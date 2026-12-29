@@ -73,7 +73,7 @@ public class PosCommercialProfileController(ZKTecoDbContext dbContext) : Authent
         return Ok(AppResponse<object>.Success(VietQrBusinessLookup.ToDto(found)));
     }
 
-    // Chỉ người sửa được «Trung tâm thiết lập»: số tài khoản, con dấu in trên báo giá / hợp đồng không để thu ngân
+    // Chỉ người có quyền sửa «Thiết lập SBOX»: số tài khoản, con dấu in trên báo giá / hợp đồng không để thu ngân
     // (PosSell) hay người lập báo giá (PosQuotes) đổi. App chỉ gọi PUT từ trang «Thông tin cửa hàng» (cần SettingsHub).
     [HttpPut]
     [RequireModulePermission("SettingsHub", ModulePermissionAction.Edit)]

@@ -107,11 +107,12 @@ void main() {
     expect(flagged.enableMultiDeviceDraftLock, isTrue);
   });
 
-  test('Tìm «thuế», «VAT» ra Hóa đơn điện tử; trình Bắt đầu bán hàng có trong Thiết lập', () {
+  test('Tìm «thuế», «VAT» ra trang thuế khi bán; trình Bắt đầu bán hàng có trong Thiết lập', () {
     final all = SettingsHubCatalog.allItems;
-    expect(SettingsHubCatalog.search(all, 'vat').map((e) => e.code), ['einvoice']);
-    expect(SettingsHubCatalog.search(all, 'thuế gtgt').map((e) => e.code), ['einvoice']);
-    expect(SettingsHubCatalog.search(all, 'thuế').map((e) => e.code), contains('einvoice'));
+    expect(SettingsHubCatalog.search(all, 'vat').map((e) => e.code), ['taxFees']);
+    expect(SettingsHubCatalog.search(all, 'thuế gtgt').map((e) => e.code), ['taxFees']);
+    expect(SettingsHubCatalog.search(all, 'thuế').first.code, 'taxFees');
+    expect(SettingsHubCatalog.search(all, 'hóa đơn đỏ').first.code, 'einvoice');
     expect(SettingsHubCatalog.byCode('setupWizard')?.index, 37);
   });
 }

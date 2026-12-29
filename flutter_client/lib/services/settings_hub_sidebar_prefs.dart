@@ -2,7 +2,7 @@ import '../models/settings_hub_sidebar_config.dart';
 import '../services/api_service.dart';
 import '../utils/settings_hub_catalog.dart';
 
-/// Tải / lưu cấu hình sidebar Thiết lập HRM (theo cửa hàng qua AppSettings).
+/// Tải / lưu thứ tự và các mục đang ẩn của Thiết lập SBOX (theo cửa hàng qua AppSettings).
 class SettingsHubSidebarPrefs {
   SettingsHubSidebarPrefs._();
 
@@ -40,7 +40,7 @@ class SettingsHubSidebarPrefs {
       final res = await ApiService().upsertAppSetting(
         key: SettingsHubSidebarConfig.storageKey,
         value: config.toStorageValue(),
-        description: 'Thứ tự và hiển thị module sidebar Thiết lập HRM',
+        description: 'Thứ tự và mục đang ẩn của Thiết lập SBOX',
         group: 'ui',
         dataType: 'json',
       );

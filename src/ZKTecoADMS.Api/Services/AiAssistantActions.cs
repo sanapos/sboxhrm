@@ -470,7 +470,7 @@ public sealed partial class AiAssistantActions(
         - Chuyển kho: propose_stock_transfer (tên chi nhánh, find_branches). Thu nợ: find_customers → propose_collect_debt.
         - Thông báo nội bộ: propose_announcement. Giao việc: propose_task. Chốt ca: hỏi tiền ĐẾM THỰC TẾ → propose_close_cashier_shift.
         - «Phạt ai đi trễ / về sớm / vắng…» cả loạt: propose_penalties_for_late (MỘT thẻ, tự bỏ người đã có phiếu). Không có amount =
-          theo Thiết lập phạt; mức ghi trong nội quy / hồ sơ cửa hàng thì PHẢI truyền amount.
+          theo trang Mức phạt; mức ghi trong nội quy / hồ sơ cửa hàng thì PHẢI truyền amount.
         - Nhập hàng theo gợi ý: find_reorder_suggestions → người dùng chốt → propose_purchase_receipt mỗi NCC một lần.
         - Xin nghỉ / cho nhân viên nghỉ: propose_leave (ca tự lấy theo lịch; báo lỗi thiếu ca → hỏi ca, find_shift_templates).
         - Báo giá: find_products từng hàng (+ find_customers) → propose_quote. Đặt bàn / phòng / lịch hẹn: find_resources → propose_reservation.

@@ -535,7 +535,7 @@ public partial class PosPrintersController
         if (printer.IsDeviceLocal)
         {
             return BadRequest(AppResponse<object>.Fail(
-                "Máy nội bộ: gán sản phẩm trên thiết bị đó, không ghi đè map cửa hàng / máy khác."));
+                "Máy in này cài riêng trên một máy bán hàng: gán món ngay trên máy đó (Thiết lập SBOX › Máy in › «Trên máy này»)."));
         }
         var forLabel = await ResolveAssignForLabelAsync(printerId, storeId, dto.ForLabel);
         var laneName = forLabel ? "tem" : "phiếu bếp";
@@ -684,7 +684,7 @@ public partial class PosPrintersController
                 forLabel = false,
                 productsCopied = 0,
                 categoriesCopied = 0,
-                message = "Máy nội bộ và máy Agent cùng cổng — đã dùng chung danh sách gán món.",
+                message = "Hai mục này là cùng một máy in — đã dùng chung danh sách gán món.",
             }));
         }
 

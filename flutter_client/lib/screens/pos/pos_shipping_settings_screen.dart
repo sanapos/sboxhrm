@@ -9,6 +9,7 @@ import '../../utils/pos_shipping_label_print.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
 import '../../widgets/hrm_page_chrome.dart';
+import '../../widgets/settings/settings_anchor.dart';
 import '../../widgets/settings/settings_page.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_theme.dart';
@@ -331,7 +332,9 @@ class _PosShippingSettingsScreenState extends State<PosShippingSettingsScreen> {
   }
 
   /// In tem vận đơn trên máy này (máy tem, khổ, tự in) — lưu theo máy, không cần quyền sửa thiết lập.
-  Widget _labelPrintCard() {
+  Widget _labelPrintCard() => SettingsAnchor('shipLabel', child: _labelPrintCardBody());
+
+  Widget _labelPrintCardBody() {
     final s = _labelSettings;
     return Material(
       color: Colors.white,
@@ -360,17 +363,17 @@ class _PosShippingSettingsScreenState extends State<PosShippingSettingsScreen> {
                   ? 'Đang kiểm tra máy tem…'
                   : _labelPrinterReady!
                       ? 'Đã có máy tem nhận tem vận đơn. Nhãn GHTK / GHN / Viettel Post / SPX và tem tự giao in thẳng ra máy tem.'
-                      : 'Chưa có máy tem khổ lớn: thêm máy tem 100×150 trong Máy in nội bộ (vai trò «Tem vận đơn») hoặc qua Agent. '
-                          'Chưa có máy tem thì vẫn mở link in của hãng như trước.'),
+                      : 'Chưa có máy tem khổ lớn: thêm máy tem 100×150 ở Thiết lập SBOX › Máy in (vai trò «Tem vận đơn») hoặc qua Agent. Chưa có máy tem thì vẫn mở link in của hãng như trước.'),
               style: TextStyle(fontSize: 12, color: SboxColors.slate600),
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               value: s.size,
+              isExpanded: true,
               decoration: PosTheme.inputDecoration(label: 'Khổ tem'),
               items: [
                 for (final e in PosShippingLabelSettings.sizes.entries)
-                  DropdownMenuItem(value: e.key, child: Text(tr(e.value))),
+                  DropdownMenuItem(value: e.key, child: Text(tr(e.value), overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => _saveLabelSettings(s.copyWith(size: v)),
             ),

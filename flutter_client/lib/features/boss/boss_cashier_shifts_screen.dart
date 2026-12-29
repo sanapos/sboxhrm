@@ -203,7 +203,7 @@ class _BossCashierShiftsScreenState extends State<BossCashierShiftsScreen> {
                 const SboxEmptyState(
                   icon: Icons.point_of_sale_rounded,
                   title: 'Cửa hàng chưa bật ca thu ngân',
-                  message: 'Bật «Ca thu ngân» trong Thiết lập SBOX › Ngành hàng & cách bán để thu ngân mở / đóng ca và đếm két.',
+                  message: 'Bật ở Thiết lập SBOX › Ca thu ngân & ngày bán để thu ngân mở / đóng ca và đếm két.',
                 )
               else if (shown.isEmpty)
                 SboxEmptyState(

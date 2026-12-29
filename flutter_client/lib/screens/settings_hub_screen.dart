@@ -1,20 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../widgets/page_max_width.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
+import '../app/app_shells.dart';
 import '../config/sbox_app_variant.dart';
 import '../models/settings_hub_sidebar_config.dart';
 import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../services/biometric_login_service.dart';
 import '../services/branch_session.dart';
 import '../services/settings_hub_sidebar_prefs.dart';
+import '../utils/landing_guide_groups.dart';
+import '../utils/landing_guide_url.dart';
+import '../utils/landing_usage_guide.dart';
+import '../utils/navigation_notifier.dart';
 import '../utils/permission_navigation.dart';
-import '../models/pos_sell_industry.dart';
 import '../utils/pos_sell_settings_helper.dart';
+import '../utils/responsive_helper.dart';
 import '../utils/settings_hub_catalog.dart';
+import '../utils/settings_hub_features.dart';
 import '../utils/settings_hub_pending.dart';
 import '../utils/settings_hub_hrm_hook.dart';
 import '../utils/store_role_helper.dart';
@@ -28,17 +37,33 @@ import '../widgets/store_agent_support_card.dart';
 import 'account_management_screen.dart';
 import 'ai_settings_screen.dart';
 import 'branch_management_screen.dart';
+import 'landing_guide_screen.dart';
 import 'notification_settings_screen.dart';
 import 'pos/pos_customer_display_settings_screen.dart';
 import 'pos/pos_einvoice_settings_screen.dart';
+import 'pos/pos_kds_screen.dart';
+import 'pos/pos_label_print_hub_screen.dart';
 import 'pos/pos_payment_gateway_settings_screen.dart';
 import 'pos/pos_bida_light_settings_screen.dart';
 import 'pos/pos_cancel_return_settings_screen.dart';
 import 'pos/pos_loyalty_settings_screen.dart';
+import 'pos/pos_price_lists_screen.dart';
 import 'pos/pos_printers_tabs_screen.dart';
+import 'pos/pos_promotions_screen.dart';
+import 'pos/pos_qr_menu_screen.dart';
 import 'pos/pos_qr_table_order_screen.dart';
 import 'pos/pos_resource_floor_screen.dart';
 import 'pos/pos_sell_industry_settings_screen.dart';
+import 'pos/pos_topping_groups_screen.dart';
+import 'pos/pos_vouchers_screen.dart';
+import 'pos/sell_setup/cash_shift_setup_screen.dart';
+import 'pos/sell_setup/customer_debt_setup_screen.dart';
+import 'pos/sell_setup/sample_data_setup_screen.dart';
+import 'pos/sell_setup/sell_screen_setup_screen.dart';
+import 'pos/sell_setup/staff_sale_setup_screen.dart';
+import 'pos/sell_setup/stock_scale_setup_screen.dart';
+import 'pos/sell_setup/table_rules_setup_screen.dart';
+import 'pos/sell_setup/tax_fees_setup_screen.dart';
 import 'pos/setup_wizard/pos_setup_printers.dart';
 import 'pos/setup_wizard/pos_setup_wizard_screen.dart';
 import 'pos_products_screen.dart';
@@ -47,14 +72,19 @@ import 'pos/pos_shipping_settings_screen.dart';
 import 'pos/pos_store_settings_hub_screen.dart';
 import 'pos_print_templates_screen.dart';
 import 'role_permissions_screen.dart';
+import 'settings_screen.dart';
 import 'store_access_devices_screen.dart';
-import 'system_settings_screen.dart';
 import 'zalo_bot_settings_screen.dart';
 
-/// Thiết lập SBOX: tìm kiếm, tình trạng từng mục (chưa cấu hình / cần chú ý), mở gần đây,
-/// nhóm theo nghiệp vụ. Máy tính: menu nhóm bên trái + nội dung bên phải. Điện thoại: danh sách.
+/// Thiết lập SBOX: mỗi mục có một dòng nói bên trong có gì, tìm được tới từng công tắc, tình trạng từng mục
+/// (chưa cấu hình / cần chú ý), mở gần đây, nhóm theo việc khách làm. Máy tính: menu nhóm bên trái + nội dung
+/// bên phải. Điện thoại: ô tìm + hàng nhóm cố định phía trên, danh sách bên dưới.
 class SettingsHubScreen extends StatefulWidget {
-  const SettingsHubScreen({super.key});
+  const SettingsHubScreen({super.key, this.initialCode, this.initialAnchor});
+
+  /// Mở đè lên màn khác để sửa đúng một mục (và tới đúng một dòng trong trang): «Quay lại» thì về màn đó.
+  final String? initialCode;
+  final String? initialAnchor;
 
   /// Mục Thiết lập người dùng này thấy được (quyền + gói) — hub và ô «Tìm chức năng» dùng chung.
   static List<SettingsHubItemDef> visibleItems(BuildContext context, List<SettingsHubItemDef> items) =>
@@ -98,8 +128,31 @@ class SettingsHubScreen extends StatefulWidget {
   /// Mục sẽ mở thẳng — giữ ở [SettingsHubPending] để nơi điều hướng không phải nạp cả màn này.
   static ValueNotifier<int?> get pendingSubIndex => SettingsHubPending.subIndex;
 
-  /// Mở thẳng một mục theo mã chữ cố định (vd `printers`, `printTemplates`, `device`).
-  static bool openCode(String code) => SettingsHubPending.openCode(code);
+  /// Mở thẳng một mục theo mã chữ cố định (vd `printers`, `printTemplates`, `device`), có thể tới đúng một dòng.
+  static bool openCode(String code, {String? anchor}) => SettingsHubPending.openCode(code, anchor: anchor);
+
+  /// Người dùng này có mở được mục [code] không (quyền + gói dịch vụ).
+  static bool canOpen(BuildContext context, String code) =>
+      (debugPermittedItems ?? visibleItems(context, SettingsHubCatalog.itemsForCurrentApp)).any((i) => i.code == code);
+
+  /// Mở mục [code] từ một màn bất kỳ, có thể tới đúng một dòng trong trang. Đang ở trong Thiết lập SBOX thì chuyển
+  /// trang tại chỗ («Quay lại» về trang vừa đứng); từ màn khác thì mở đè lên, đóng là về màn đó.
+  static void open(BuildContext context, String code, {String? anchor}) {
+    final index = SettingsHubCatalog.byCode(code)?.index;
+    if (index == null) return;
+    final hub = context.findAncestorStateOfType<_SettingsHubScreenState>();
+    if (hub != null) {
+      unawaited(hub._requestOpen(index, anchor: anchor, fromPage: true));
+    } else {
+      unawaited(push(context, code, anchor: anchor));
+    }
+  }
+
+  /// Mở mục [code] đè lên màn đang đứng (giữ nguyên màn đó), xong khi người dùng quay lại.
+  static Future<void> push(BuildContext context, String code, {String? anchor}) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => PosHubScope.pushed(child: SettingsHubScreen(initialCode: code, initialAnchor: anchor)),
+      ));
 
   /// Quay lại từ trang con Thiết lập.
   static void goBack(BuildContext context) {
@@ -115,10 +168,65 @@ class SettingsHubScreen extends StatefulWidget {
   State<SettingsHubScreen> createState() => _SettingsHubScreenState();
 }
 
+/// Một dòng trong danh sách: mục Thiết lập, màn vận hành liên quan, hoặc một thiết lập cụ thể (kết quả tìm).
+class _HubEntry {
+  const _HubEntry({
+    required this.icon,
+    required this.label,
+    required this.desc,
+    required this.onTap,
+    this.item,
+    this.external = false,
+    this.searchText = '',
+  });
+
+  final IconData icon;
+  final String label;
+
+  /// Dòng xám dưới tên — đã dịch (mục: bên trong có gì; kết quả tìm: đường đi).
+  final String desc;
+  final VoidCallback onTap;
+
+  /// Mục Thiết lập (để hiện tình trạng, đánh dấu đang mở); null = dòng khác.
+  final SettingsHubItemDef? item;
+
+  /// Mở sang màn khác, không phải trang Thiết lập.
+  final bool external;
+  final String searchText;
+}
+
+/// Một nhóm trên trang tổng quan.
+class _HubSection {
+  const _HubSection(this.group, {required this.items, required this.unused, required this.links});
+
+  final SettingsHubGroup group;
+  final List<SettingsHubItemDef> items;
+
+  /// Mục ngành đang chọn không dùng tới — gập lại, vẫn mở được.
+  final List<SettingsHubItemDef> unused;
+  final List<SettingsHubLinkDef> links;
+
+  bool get isEmpty => items.isEmpty && unused.isEmpty && links.isEmpty;
+}
+
 class _SettingsHubScreenState extends State<SettingsHubScreen> {
   static const _recentKey = 'settings_hub_recent';
 
+  /// Các màn Thiết lập đang mở, màn trên cùng đứng cuối (Thiết lập trong khung chính, Thiết lập mở đè từ màn khác).
+  /// Nút quay lại, tiêu đề của khung chính là biến dùng chung nên chỉ màn trên cùng được ghi, đóng thì trả lại.
+  static final _open = <_SettingsHubScreenState>[];
+  VoidCallback? _outerBack;
+  String? _outerTitle;
+  bool _outerHandlesBack = false;
+
   int? _selectedIndex;
+
+  /// Trang đã dẫn sang trang đang mở (bấm dòng dẫn bên trong trang): «Quay lại» về lần lượt từng trang.
+  final _trail = <int>[];
+
+  /// Mở đè để sửa đúng một mục: hết đường quay lại thì đóng hẳn, không về trang tổng quan.
+  late bool _direct = widget.initialCode != null;
+
   Map<String, dynamic>? _storeAgentContact;
   SettingsHubSidebarConfig? _sidebarConfig;
   bool _sidebarConfigLoading = true;
@@ -126,6 +234,18 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   List<int> _recent = [];
   String _q = '';
   final _search = TextEditingController();
+  Timer? _typing;
+
+  /// Cột trái của trang tổng quan: chữ đang tìm không đổi gì ở đó, gõ tìm thì dùng lại chứ không dựng lại cả cột.
+  Widget? _nav;
+  bool _navStale = true;
+  String _navLang = '';
+  final _groupKeys = <String, GlobalKey>{};
+
+  /// Nhóm đang mở phần «Chưa dùng với ngành…».
+  final _unusedOpen = <String>{};
+
+  bool get _isTop => _open.isNotEmpty && identical(_open.last, this);
 
   bool get _isSuperAdmin =>
       (Provider.of<AuthProvider>(context, listen: false).currentUser?.role ?? '').toLowerCase() == 'superadmin';
@@ -133,14 +253,26 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   @override
   void initState() {
     super.initState();
+    if (_open.isNotEmpty) {
+      _outerBack = SettingsHubScreen.internalBackCallback;
+      _outerTitle = SettingsHubScreen.activeSubPageTitle;
+      _outerHandlesBack = SettingsLeaveGuard.hostHandlesBack;
+    }
+    _open.add(this);
     SettingsHubSidebarPrefs.setCache(null);
-    final pending = SettingsHubScreen.pendingSubIndex.value;
-    if (pending != null) {
+    final initial = widget.initialCode == null ? null : SettingsHubCatalog.byCode(widget.initialCode!)?.index;
+    if (initial != null) {
+      _selectedIndex = initial;
+      // Đặt sau khung hình đầu: trang ở lớp dưới cũng nghe neo này.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) SettingsHubPending.anchor.value = widget.initialAnchor;
+      });
+    } else if (SettingsHubScreen.pendingSubIndex.value case final pending?) {
       _selectedIndex = pending;
-      SettingsHubScreen.activeSubPageTitle = _labelForIndex(pending);
-      SettingsHubScreen.internalBackCallback = _requestClose;
       SettingsHubScreen.pendingSubIndex.value = null;
     }
+    SettingsHubScreen.activeSubPageTitle = _selectedIndex == null ? null : _labelForIndex(_selectedIndex!);
+    SettingsHubScreen.internalBackCallback = _selectedIndex == null ? null : _requestBack;
     SettingsHubScreen.pendingSubIndex.addListener(_onPendingSubIndex);
     BranchSession.instance.addListener(_onBranchSessionChanged);
     _loadStoreAgentContact();
@@ -153,11 +285,51 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   void dispose() {
     SettingsHubScreen.pendingSubIndex.removeListener(_onPendingSubIndex);
     BranchSession.instance.removeListener(_onBranchSessionChanged);
-    SettingsLeaveGuard.hostHandlesBack = false;
-    SettingsHubScreen.internalBackCallback = null;
-    SettingsHubScreen.activeSubPageTitle = null;
+    final wasTop = _isTop;
+    _open.remove(this);
+    if (wasTop) {
+      final under = _open.isNotEmpty;
+      SettingsLeaveGuard.hostHandlesBack = under && _outerHandlesBack;
+      SettingsHubScreen.internalBackCallback = under ? _outerBack : null;
+      SettingsHubScreen.activeSubPageTitle = under ? _outerTitle : null;
+    }
+    _typing?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _navStale = true;
+  }
+
+  @override
+  void didUpdateWidget(SettingsHubScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _navStale = true;
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    _navStale = true;
+    super.setState(fn);
+  }
+
+  /// Gõ liền tay thì lọc một lần khi ngừng: trên T1, T2 mỗi lần lọc và vẽ lại mất cả trăm mili giây, lọc theo từng
+  /// chữ làm bàn phím rơi chữ («chi nhanh» còn «chi nha»).
+  void _onTyped(String v) {
+    _typing?.cancel();
+    if (v.trim().isEmpty) {
+      _setQuery(v);
+    } else {
+      _typing = Timer(const Duration(milliseconds: 90), () => _setQuery(v));
+    }
+  }
+
+  void _setQuery(String v) {
+    _typing?.cancel();
+    if (mounted && v != _q) super.setState(() => _q = v);
   }
 
   Future<void> _loadSidebarConfig() async {
@@ -198,6 +370,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   Future<void> _loadPrinterHealth() async {
     try {
       final summary = await loadPosSetupPrinterSummary();
+      if (!mounted) return;
       // Cửa hàng bán hàng (máy chủ mới có theo dõi món + gói có bán hàng): chưa có máy in = việc cần làm.
       final posChecks = _health.containsKey('products') && _isPermitted(16);
       final item = posPrinterHealthItem(
@@ -205,7 +378,6 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         posChecks: posChecks,
         kitchenNeeded: PosSellSettingsHelper.lastProfile?.usesKitchenNotify ?? false,
       );
-      if (!mounted) return;
       setState(() => _health = {..._health, 'cloudPrinter': item});
     } catch (_) {}
   }
@@ -235,11 +407,11 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
 
   void _onPendingSubIndex() {
     final idx = SettingsHubScreen.pendingSubIndex.value;
-    if (idx != null && mounted) {
-      SettingsHubScreen.pendingSubIndex.value = null;
-      // Qua cùng cửa hỏi «chưa lưu» như bấm menu — trước đây mở thẳng, mất thay đổi trang đang sửa.
-      _requestOpen(idx);
-    }
+    if (idx == null || !mounted || !_isTop) return;
+    SettingsHubScreen.pendingSubIndex.value = null;
+    // Qua cùng cửa hỏi «chưa lưu» như bấm menu — trước đây mở thẳng, mất thay đổi trang đang sửa.
+    // Neo (nếu có) do [SettingsHubPending.openCode] đặt ngay sau lời gọi này.
+    unawaited(_requestOpen(idx, keepAnchor: true));
   }
 
   String? _labelForIndex(int index) => SettingsHubCatalog.byIndex(index)?.label;
@@ -248,15 +420,6 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     final role = (Provider.of<AuthProvider>(context, listen: false).currentUser?.role ?? '').toLowerCase();
     if (role == 'superadmin' || role == 'admin') return true;
     return Provider.of<PermissionProvider>(context, listen: false).canEdit('SystemSettings');
-  }
-
-  /// App SBOX POS: chỉ các mục bán hàng, không có nhân sự / lương. Bản khác: Super Admin rút gọn; cửa hàng thấy mọi mục gói đã chọn.
-  List<SettingsHubItemDef> _catalogItems() {
-    final role = (Provider.of<AuthProvider>(context, listen: false).user?.role ?? '').toLowerCase();
-    final base = (SboxAppVariant.posUsesMainLayout || (SboxAppVariant.standalonePos && role == 'superadmin'))
-        ? SettingsHubCatalog.itemsForCurrentApp
-        : SettingsHubCatalog.allItems;
-    return _applyBranchLabel(base);
   }
 
   /// Khi cửa hàng mới có 1 chi nhánh: mục «Chi nhánh» đổi thành «Thêm chi nhánh»
@@ -271,9 +434,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
           i.copyWith(
             icon: Icons.add_business_outlined,
             label: 'Thêm chi nhánh',
-            desc: s.branches.isEmpty
-                ? 'Chưa có chi nhánh nào — thêm để dùng báo cáo & chuyển kho nhiều CN'
-                : 'Đang có 1 chi nhánh — thêm để dùng báo cáo & chuyển kho nhiều CN',
+            desc: s.branches.isEmpty ? 'Chưa có chi nhánh nào' : 'Đang có 1 chi nhánh',
           )
         else
           i,
@@ -285,9 +446,20 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     if (mounted) setState(() {});
   }
 
-  List<SettingsHubItemDef> _permittedHubItems() => SettingsHubScreen.debugPermittedItems ?? _filterItems(_catalogItems());
+  /// App SBOX POS / KDS: chỉ các mục bán hàng, không có nhân sự / lương (gói đó cũng không chứa các màn này).
+  List<SettingsHubItemDef> _permittedHubItems() =>
+      SettingsHubScreen.debugPermittedItems ??
+      SettingsHubScreen.visibleItems(context, _applyBranchLabel(SettingsHubCatalog.itemsForCurrentApp));
 
   List<SettingsHubItemDef> _orderedHubItems() => SettingsHubCatalog.applyConfig(_permittedHubItems(), _sidebarConfig);
+
+  /// Mục cửa hàng đã tắt ở «Sắp xếp / ẩn mục» — không nằm trong danh sách nhưng ô tìm vẫn ra và cuối trang có nhắc.
+  List<SettingsHubItemDef> _hiddenHubItems() {
+    final config = _sidebarConfig;
+    if (config == null || config.order.isEmpty) return const [];
+    final hidden = SettingsHubCatalog.hiddenFor(config);
+    return [for (final i in _permittedHubItems()) if (hidden.contains(i.index)) i];
+  }
 
   bool _isPermitted(int index) {
     final i = SettingsHubCatalog.canonicalIndex(index);
@@ -310,51 +482,62 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     if (_selectedIndex != null && !visibleIds.contains(_selectedIndex)) _closeSubPage();
   }
 
+  // ─── Mở / đóng trang con ───────────────────────────────────────
+
   void _openSubPage(int index) {
-    setState(() {
-      _selectedIndex = index;
+    setState(() => _selectedIndex = index);
+    if (_isTop) {
       SettingsHubScreen.activeSubPageTitle = _labelForIndex(index);
-      SettingsHubScreen.internalBackCallback = _requestClose;
-    });
+      SettingsHubScreen.internalBackCallback = _requestBack;
+    }
     _remember(index);
   }
 
-  /// Đóng trang con — hỏi trước nếu trang còn thay đổi chưa lưu.
-  Future<void> _requestClose() async {
+  /// Mở mục [index] — hỏi trước nếu trang đang mở chưa lưu. [fromPage]: bấm dòng dẫn bên trong trang, nhớ đường
+  /// về. [anchor]: dòng cần cuộn tới; [keepAnchor]: nơi gọi đã đặt neo rồi.
+  Future<void> _requestOpen(int index, {String? anchor, bool fromPage = false, bool keepAnchor = false}) async {
+    if (_selectedIndex != index) {
+      if (!await SettingsLeaveGuard.canLeave() || !mounted) return;
+      final from = _selectedIndex;
+      if (fromPage && from != null) {
+        _trail.add(from);
+      } else {
+        _trail.clear();
+        _direct = false;
+      }
+      _openSubPage(index);
+    }
+    // Neo cũ (dòng đang ẩn nên chưa ai nhận) cũng xóa ở đây, không để trang mở sau nhận nhầm.
+    if (!keepAnchor) SettingsHubPending.anchor.value = anchor;
+  }
+
+  /// «Quay lại»: về trang đã dẫn sang trang này; hết thì về trang tổng quan, hoặc đóng hẳn khi mở đè từ màn khác.
+  Future<void> _requestBack() async {
+    if (!await SettingsLeaveGuard.canLeave() || !mounted) return;
+    if (_trail.isNotEmpty) return _openSubPage(_trail.removeLast());
+    if (_direct) return Navigator.of(context).pop();
+    _closeSubPage();
+  }
+
+  /// «Tổng quan thiết lập» ở menu trái: về thẳng trang tổng quan.
+  Future<void> _requestHome() async {
+    if (_selectedIndex == null) return;
     if (await SettingsLeaveGuard.canLeave()) _closeSubPage();
   }
 
-  /// Chuyển sang mục khác từ menu trái — hỏi trước nếu trang hiện tại chưa lưu.
-  Future<void> _requestOpen(int index) async {
-    if (_selectedIndex == index) return;
-    if (await SettingsLeaveGuard.canLeave()) _openSubPage(index);
-  }
-
   void _closeSubPage() {
+    _trail.clear();
+    _direct = false;
     if (!mounted) {
       _selectedIndex = null;
-      SettingsHubScreen.activeSubPageTitle = null;
-      SettingsHubScreen.internalBackCallback = null;
       return;
     }
-    setState(() {
-      _selectedIndex = null;
+    setState(() => _selectedIndex = null);
+    if (_isTop) {
       SettingsHubScreen.activeSubPageTitle = null;
       SettingsHubScreen.internalBackCallback = null;
-    });
+    }
     _loadHealth();
-  }
-
-  void _ensureSubPageCallback() {
-    final index = _selectedIndex;
-    if (index == null) return;
-    SettingsHubScreen.activeSubPageTitle = _labelForIndex(index);
-    SettingsHubScreen.internalBackCallback ??= _requestClose;
-  }
-
-  void _syncHubChrome() {
-    SettingsHubScreen.activeSubPageTitle = null;
-    SettingsHubScreen.internalBackCallback = null;
   }
 
   Widget _getScreen(int index) {
@@ -370,8 +553,6 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         return const AccountManagementScreen();
       case 8:
         return const RolePermissionsScreen();
-      case 9:
-        return const SystemSettingsScreen();
       case 11:
         return const AiSettingsScreen();
       case 13:
@@ -379,7 +560,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
       case 15:
         return const PosPrintTemplatesScreen(embeddedInSettings: true);
       case 16:
-        return const PosSellIndustrySettingsScreen(embeddedInSettings: true);
+        return const PosSellIndustrySettingsScreen();
       case 17:
         return const PosStoreSettingsHubScreen();
       case 18:
@@ -413,11 +594,198 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         return const ZaloBotSettingsScreen();
       case 37:
         return const PosSetupWizardScreen(embedded: true);
+      case 38:
+        return const SellScreenSetupScreen();
+      case 39:
+        return const TableRulesSetupScreen();
+      case 40:
+        return const CashShiftSetupScreen();
+      case 41:
+        return const StaffSaleSetupScreen();
+      case 42:
+        return const CustomerDebtSetupScreen();
+      case 43:
+        return const TaxFeesSetupScreen();
+      case 44:
+        return const StockScaleSetupScreen();
+      case 45:
+        return const SampleDataSetupScreen();
       default:
         // Các mục chỉ có ở SBOX HRM được gắn từ main.dart; bản SBOX Bán Hàng không nạp chúng.
         return settingsHubHrmPage?.call(index) ?? const SizedBox();
     }
   }
+
+  /// Mở màn vận hành (Bảng giá, Khuyến mãi…) đè lên; màn nhân sự thì chuyển menu chính.
+  Future<void> _openLink(SettingsHubLinkDef l) async {
+    if (l.navModule case final module?) {
+      if (!await SettingsLeaveGuard.canLeave() || !mounted) return;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      NavigationNotifier.goToModule(module);
+      return;
+    }
+    final Widget? page = switch (l.code) {
+      'qrMenu' => const PosQrMenuScreen(),
+      'kds' => const PosKdsScreen(),
+      'promotions' => const PosPromotionsScreen(),
+      'vouchers' => const PosVouchersScreen(),
+      'priceLists' => const PosPriceListsScreen(),
+      'toppings' => const PosToppingGroupsScreen(),
+      'labels' => const PosLabelPrintHubScreen(),
+      _ => null,
+    };
+    if (page == null) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PosHubScope.pushed(child: page)));
+  }
+
+  // ─── Nội dung danh sách ────────────────────────────────────────
+
+  List<SettingsHubLinkDef> _visibleLinks() {
+    final profile = PosSellSettingsHelper.lastProfile;
+    final user = Provider.of<AuthProvider>(context, listen: false).user;
+    final perm = Provider.of<PermissionProvider>(context, listen: false);
+    return [
+      for (final l in SettingsHubCatalog.linksForCurrentApp)
+        if ((!l.fnbOnly || profile == null || profile.usesKitchenNotify) &&
+            (l.navModule == null || NavigationNotifier.mainLayoutReady.value) &&
+            (SettingsHubScreen.debugPermittedItems != null ||
+                PermissionNavigation.canAccessModule(
+                  l.moduleCode,
+                  allowedModules: user?.allowedModules,
+                  perm: perm,
+                  role: user?.role,
+                )))
+          l,
+    ];
+  }
+
+  List<_HubSection> _sections() {
+    final items = _orderedHubItems();
+    final links = _visibleLinks();
+    final profile = PosSellSettingsHelper.lastProfile;
+    final timed = PosSellSettingsHelper.usageHas('timedProducts') || PosSellSettingsHelper.usageHas('dayProducts');
+    bool fits(SettingsHubItemDef i) => profile == null || SettingsHubCatalog.fitsIndustry(i.code, profile, timed: timed);
+    return [
+      for (final g in SettingsHubCatalog.groups)
+        _HubSection(
+          g,
+          items: [for (final i in items) if (i.groupTitle == g.title && fits(i)) i],
+          unused: [for (final i in items) if (i.groupTitle == g.title && !fits(i)) i],
+          links: [for (final l in links) if (l.groupTitle == g.title) l],
+        ),
+    ].where((s) => !s.isEmpty).toList();
+  }
+
+  _HubEntry _itemEntry(SettingsHubItemDef i, {String? desc}) => _HubEntry(
+        icon: i.icon,
+        label: i.label,
+        desc: desc ?? tr(i.desc),
+        item: i,
+        // Cả bản dịch: app đang tiếng Anh / Hàn… gõ «printer» cũng ra.
+        searchText: '${i.searchText} ${tr(i.label)} ${tr(i.desc)} ${tr(i.groupTitle)}',
+        onTap: () => _requestOpen(i.index),
+      );
+
+  _HubEntry _linkEntry(SettingsHubLinkDef l, {bool showGroup = false}) => _HubEntry(
+        icon: l.icon,
+        label: l.label,
+        desc: showGroup ? '${tr(l.groupTitle)} · ${tr(l.desc)}' : tr(l.desc),
+        external: true,
+        searchText: '${l.searchText} ${tr(l.label)} ${tr(l.desc)} ${tr(l.groupTitle)}',
+        onTap: () => _openLink(l),
+      );
+
+  /// Kết quả tìm: mục, từng thiết lập bên trong các mục, màn liên quan, cài đặt cá nhân — xếp chung một danh sách.
+  List<_HubEntry> _searchHits() {
+    final hidden = _hiddenHubItems();
+    final items = [..._orderedHubItems(), ...hidden];
+    final byCode = {for (final i in items) i.code: i};
+    String where(SettingsHubItemDef page, String desc) => hidden.contains(page) ? '${tr('Đang ẩn')} · $desc' : desc;
+    return SettingsHubCatalog.rank<_HubEntry>(
+      [
+        for (final i in items) _itemEntry(i, desc: where(i, '${tr(i.groupTitle)} · ${tr(i.desc)}')),
+        for (final l in _visibleLinks()) _linkEntry(l, showGroup: true),
+        for (final f in SettingsHubFeatures.of(items))
+          if (byCode[f.itemCode] case final page?)
+            _HubEntry(
+              icon: page.icon,
+              label: f.label,
+              desc: where(page, '${tr(page.groupTitle)} › ${tr(page.label)}'),
+              searchText: '${f.searchText} ${page.label} ${tr(f.label)} ${tr(page.label)}',
+              onTap: () => _requestOpen(page.index, anchor: f.target),
+            ),
+        for (final p in SettingsHubFeatures.personal)
+          if (_hasPersonal(p))
+            _HubEntry(
+              icon: p.icon,
+              label: p.label,
+              desc: tr('Cài đặt cá nhân'),
+              external: true,
+              searchText: '${p.searchText} ${tr(p.label)}',
+              onTap: () {
+                SettingsHubPending.anchor.value = p.anchor;
+                Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen(showAppBar: true)));
+              },
+            ),
+      ],
+      _q,
+      label: (h) => h.label,
+      text: (h) => h.searchText,
+    ).take(30).toList();
+  }
+
+  /// Dòng có thật trên trang «Cài đặt» của máy này.
+  bool _hasPersonal(SettingsPersonalDef p) => switch (p.anchor) {
+        'meQuickLogin' => AppShells.quickLoginTiles != null && BiometricLoginService.instance.offered,
+        'meBottomBar' => Responsive.isMobile(context) && !SboxAppVariant.companionApp,
+        _ => true,
+      };
+
+  LandingGuideData? _guide;
+  String _guideQuery = '';
+  List<LandingGuideSearchHit> _guideFound = const [];
+
+  // SBOX POS iOS: bài hướng dẫn chung có nhắc chức năng nhân sự (App Store 2.3.1).
+  static bool get _guideOffered => !SboxAppVariant.iosPosApp;
+
+  /// Bài hướng dẫn nói về từ đang tìm: «gộp bàn», «hạn sử dụng», «định lượng» có trong app nhưng không phải một
+  /// mục thiết lập — chỉ sang cách làm, để khách không tưởng là không có.
+  List<_HubEntry> _guideHits() {
+    final q = _q.trim().toLowerCase();
+    if (q.length < 3 || !_guideOffered) return const [];
+    if (_guideQuery != q) {
+      _guideQuery = q;
+      // Gõ có dấu thì bài phải có đúng chữ đó: «két» không ra «kết nối».
+      final plain = SboxCommandPalette.fold(q) == q;
+      bool says(LandingUsageGuideStep s) =>
+          plain || [s.title, s.desc, s.tip, ...s.keywords, ...s.bullets].any((t) => t.toLowerCase().contains(q));
+      _guideFound = (_guide ??= LandingGuideData.defaults).search(q).where((h) => says(h.step)).take(3).toList();
+    }
+    return [
+      for (final h in _guideFound)
+        _HubEntry(
+          icon: Icons.menu_book_outlined,
+          label: h.step.title,
+          desc: switch (LandingGuideGroups.locate(h.step.id)) {
+            (final area, final group) => '${tr(area.title)} › ${tr(group.title)}',
+            null => tr('Hướng dẫn sử dụng'),
+          },
+          external: true,
+          onTap: () => _openGuide(
+              GuideDeepLink(section: LandingGuideData.keyForIndex(h.sectionIndex), stepId: h.step.id)),
+        ),
+    ];
+  }
+
+  void _openGuide([GuideDeepLink? link]) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => LandingGuideScreen(initialLink: link)));
+
+  static String _guideTitle(bool hasHits) =>
+      hasHits ? 'Cách làm trong Hướng dẫn sử dụng' : 'Không có mục thiết lập này. Cách làm có trong Hướng dẫn sử dụng:';
+
+  String _unusedLabel(int count) =>
+      '${tr('Chưa dùng với ngành')} «${tr(PosSellSettingsHelper.lastProfile?.label ?? '')}» ($count)';
 
   @override
   Widget build(BuildContext context) {
@@ -425,39 +793,46 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     final ownChrome = !HrmShellChrome.isVisible(context);
     final wide = MediaQuery.of(context).size.width >= 1100;
     final sub = _selectedIndex;
-    if (sub != null) _ensureSubPageCallback();
-    if (sub == null) _syncHubChrome();
+    if (_isTop) {
+      SettingsHubScreen.activeSubPageTitle = sub == null ? null : _labelForIndex(sub);
+      if (sub == null) {
+        SettingsHubScreen.internalBackCallback = null;
+      } else {
+        SettingsHubScreen.internalBackCallback ??= _requestBack;
+      }
+      // Mở thành trang riêng (app đồng hành, POS): nút Back của máy cũng về danh sách và hỏi nếu chưa lưu.
+      SettingsLeaveGuard.hostHandlesBack = ownChrome && sub != null;
+    }
 
-    Widget content;
+    // Khóa theo mục: «Máy in» và lối tắt «Máy in cloud» cùng một màn, mở mục nào phải dựng lại mục đó.
+    final page = sub == null ? _home(wide) : KeyedSubtree(key: ValueKey('settings-$sub'), child: _getScreen(sub));
+    Widget content = page;
     if (wide) {
       content = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(width: 290, child: _sideNav()),
+        SizedBox(width: 290, child: _navColumn()),
         const VerticalDivider(width: 1, color: SboxColors.border),
-        Expanded(child: sub == null ? _home(wide) : _getScreen(sub)),
+        Expanded(child: page),
       ]);
-    } else {
-      content = sub == null ? _home(wide) : _getScreen(sub);
     }
     content = ColoredBox(color: PosTheme.background, child: content);
     // Luôn cùng một cấu trúc (Scaffold), chỉ bật / tắt AppBar. Trước đây trả `content` trần khi
     // shell có thanh tiêu đề, bọc Scaffold khi không — trạng thái này đổi lúc mở menu / hộp
     // thoại → cả trang con bị dựng lại từ đầu (vd. Máy in cloud: chọn menu ⋮ không chạy).
-    // Mở thành trang riêng (app đồng hành, POS): nút Back của máy cũng về danh sách và hỏi nếu chưa lưu.
-    SettingsLeaveGuard.hostHandlesBack = ownChrome && sub != null;
     return PopScope(
       canPop: !ownChrome || sub == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _requestClose();
+        if (!didPop) _requestBack();
       },
       child: Scaffold(
         backgroundColor: PosTheme.background,
         appBar: !ownChrome
             ? null
             : AppBar(
-                title: Text(tr(sub == null ? 'Thiết lập SBOX' : (SettingsHubScreen.activeSubPageTitle ?? 'Thiết lập SBOX'))),
+                title: Text(tr((sub == null ? null : _labelForIndex(sub)) ?? 'Thiết lập SBOX')),
                 leading: IconButton(
                   icon: const Icon(Icons.arrow_back),
-                  onPressed: sub == null ? () => Navigator.maybePop(context) : _requestClose,
+                  tooltip: tr('Quay lại'),
+                  onPressed: sub == null ? () => Navigator.maybePop(context) : _requestBack,
                 ),
               ),
         body: content,
@@ -478,7 +853,8 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         _ => null,
       };
 
-  Widget? _statusChip(SettingsHubItemDef i) {
+  Widget? _statusChip(SettingsHubItemDef? i) {
+    if (i == null) return null;
     final h = _healthOf(i);
     final t = _toneOf(h?['status']?.toString());
     if (h == null || t == null) return null;
@@ -487,40 +863,37 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
 
   // ─── Menu bên trái (máy tính) ──────────────────────────────────
 
+  Widget _navColumn() {
+    if (_selectedIndex != null) return _sideNav();
+    final lang = tr('Thiết lập SBOX');
+    if (_nav == null || _navStale || lang != _navLang) {
+      _nav = _sideNav();
+      _navStale = false;
+      _navLang = lang;
+    }
+    return _nav!;
+  }
+
   Widget _sideNav() {
-    final ordered = _orderedHubItems();
-    final groups = SettingsHubCatalog.groupOrderedItems(SettingsHubCatalog.search(ordered, _q));
+    final searching = _q.trim().isNotEmpty;
     return Material(
       color: SboxColors.surface,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // Trang tổng quan đã có ô tìm kiếm lớn; chỉ hiện ô này khi đang mở một trang con.
         if (_selectedIndex != null)
-          Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: _searchField(dense: true))
+          Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: _searchField('Tìm thiết lập'))
         else
           const SizedBox(height: 10),
         Expanded(
           child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
             _navTile(
-              icon: Icons.space_dashboard_outlined,
-              label: 'Tổng quan thiết lập',
+              _HubEntry(icon: Icons.space_dashboard_outlined, label: 'Tổng quan thiết lập', desc: '', onTap: _requestHome),
               selected: _selectedIndex == null,
-              onTap: _requestClose,
             ),
-            for (final g in groups) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
-                child: Text(tr(g.title).toUpperCase(),
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: SboxColors.slate400, letterSpacing: 0.4)),
-              ),
-              for (final i in g.items)
-                _navTile(
-                  icon: i.icon,
-                  label: i.label,
-                  selected: _selectedIndex != null && SettingsHubCatalog.canonicalIndex(_selectedIndex!) == i.index,
-                  status: _healthOf(i)?['status']?.toString(),
-                  onTap: () => _requestOpen(i.index),
-                ),
-            ],
+            if (searching && _selectedIndex != null)
+              ..._navHits()
+            else
+              for (final s in _sections()) ..._navSection(s),
           ]),
         ),
         if (_canCustomizeSidebar())
@@ -536,12 +909,47 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     );
   }
 
-  Widget _navTile({required IconData icon, required String label, required bool selected, required VoidCallback onTap, String? status}) {
-    final dot = switch (status) {
+  List<Widget> _navHits() {
+    final hits = _searchHits();
+    final guides = _guideHits();
+    Widget note(String s) => Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 12, 4),
+          child: Text(tr(s), style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
+        );
+    return [
+      for (final h in hits) _navTile(h, selected: h.item != null && _isSelected(h.item!), twoLines: true),
+      if (guides.isNotEmpty) note(_guideTitle(hits.isNotEmpty)),
+      for (final g in guides) _navTile(g, selected: false, twoLines: true),
+      if (hits.isEmpty && guides.isEmpty) note('Không tìm thấy thiết lập'),
+    ];
+  }
+
+  bool _isSelected(SettingsHubItemDef i) =>
+      _selectedIndex != null && SettingsHubCatalog.canonicalIndex(_selectedIndex!) == i.index;
+
+  List<Widget> _navSection(_HubSection s) {
+    final open = _unusedOpen.contains(s.group.title) || s.unused.any(_isSelected);
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
+        child: Text(tr(s.group.title).toUpperCase(),
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: SboxColors.slate400, letterSpacing: 0.4)),
+      ),
+      for (final i in s.items) _navTile(_itemEntry(i), selected: _isSelected(i)),
+      for (final l in s.links) _navTile(_linkEntry(l), selected: false),
+      if (s.unused.isNotEmpty) _unusedToggle(s, open, dense: true),
+      if (open)
+        for (final i in s.unused) _navTile(_itemEntry(i), selected: _isSelected(i)),
+    ];
+  }
+
+  Widget _navTile(_HubEntry e, {required bool selected, bool twoLines = false}) {
+    final dot = switch (e.item == null ? null : _healthOf(e.item!)?['status']?.toString()) {
       'todo' => SboxColors.warning,
       'warn' => SboxColors.danger,
       _ => null,
     };
+    final fg = selected ? SboxColors.brand700 : SboxColors.slate800;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
@@ -549,21 +957,27 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
+          onTap: e.onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: twoLines ? 7 : 9),
             child: Row(children: [
-              Icon(icon, size: 19, color: selected ? SboxColors.brand700 : SboxColors.slate500),
+              Icon(e.icon, size: 19, color: selected ? SboxColors.brand700 : SboxColors.slate500),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(tr(label),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                        color: selected ? SboxColors.brand700 : SboxColors.slate800)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr(e.label),
+                      maxLines: twoLines ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: fg)),
+                  if (twoLines)
+                    Text(e.desc,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11.5, color: SboxColors.slate500)),
+                ]),
               ),
               if (dot != null) Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+              if (e.external) const Icon(Icons.open_in_new_rounded, size: 14, color: SboxColors.slate400),
             ]),
           ),
         ),
@@ -571,9 +985,13 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     );
   }
 
-  Widget _searchField({bool dense = false}) => TextField(
+  /// Ô tìm luôn là một nút riêng với trình đọc màn hình. Để mặc định thì lúc không có kết quả nó bị gộp chung với cả
+  /// khung bên dưới: bản web tạo lại ô nhập, chữ đang gõ mất sạch.
+  Widget _searchField(String hint) => Semantics(container: true, child: _searchInput(hint));
+
+  Widget _searchInput(String hint) => TextField(
         controller: _search,
-        onChanged: (v) => setState(() => _q = v),
+        onChanged: _onTyped,
         decoration: InputDecoration(
           isDense: true,
           prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -581,16 +999,13 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
               ? null
               : IconButton(
                   icon: const Icon(Icons.close_rounded, size: 18),
-                  onPressed: () => setState(() {
-                    _q = '';
+                  tooltip: tr('Xóa'),
+                  onPressed: () {
                     _search.clear();
-                  }),
+                    _setQuery('');
+                  },
                 ),
-          hintText: tr(dense
-              ? 'Tìm thiết lập'
-              : SboxAppVariant.posUsesMainLayout
-                  ? 'Tìm thiết lập: VAT, máy in, sơ đồ bàn…'
-                  : 'Tìm thiết lập: VAT, BHXH, máy in, ca đêm…'),
+          hintText: tr(hint),
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: SboxColors.border)),
@@ -601,91 +1016,153 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   // ─── Trang tổng quan ───────────────────────────────────────────
 
   Widget _home(bool wide) {
-    final ordered = _orderedHubItems();
     final hPad = wide ? 28.0 : 12.0;
-    final children = <Widget>[
-      _header(wide),
-      if (_storeAgentContact != null) ...[
-        const SizedBox(height: 12),
-        StoreAgentSupportCard.fromMap(_storeAgentContact!),
-      ],
-      const SizedBox(height: 14),
-    ];
+    final searching = _q.trim().isNotEmpty;
+    final sections = _sidebarConfigLoading || searching ? const <_HubSection>[] : _sections();
+    final children = <Widget>[];
+    if (_storeAgentContact != null && !searching) {
+      children.addAll([StoreAgentSupportCard.fromMap(_storeAgentContact!), const SizedBox(height: 14)]);
+    }
     if (_sidebarConfigLoading) {
       children.add(const Padding(padding: EdgeInsets.symmetric(vertical: 48), child: Center(child: CircularProgressIndicator(strokeWidth: 2))));
-    } else if (_q.trim().isNotEmpty) {
-      final found = SettingsHubCatalog.search(ordered, _q);
-      children.add(found.isEmpty
-          ? SboxEmptyState(icon: Icons.search_off_rounded, title: 'Không tìm thấy thiết lập', message: 'Thử từ khóa khác, ví dụ: VAT, BHXH, máy in.')
-          : _grid(found, wide));
+    } else if (searching) {
+      final hits = _searchHits();
+      final guides = _guideHits();
+      if (hits.isNotEmpty) children.add(_entryList(hits));
+      if (guides.isNotEmpty) {
+        children.addAll([
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
+            child: Text(tr(_guideTitle(hits.isNotEmpty)),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: SboxColors.slate600)),
+          ),
+          _entryList(guides),
+        ]);
+      }
+      if (hits.isEmpty && guides.isEmpty) {
+        children.add(SboxEmptyState(
+          icon: Icons.search_off_rounded,
+          title: 'Không tìm thấy thiết lập',
+          message: 'Thử từ khóa khác, ví dụ: VAT, máy in, loa MoMo.',
+          action: _guideOffered
+              ? SboxButton.secondary(label: 'Hướng dẫn sử dụng', icon: Icons.menu_book_outlined, onPressed: _openGuide)
+              : null,
+        ));
+      }
     } else {
+      final ordered = _orderedHubItems();
       final todo = _checklist(ordered);
       if (todo != null) children.addAll([todo, const SizedBox(height: 14)]);
       final recent = _recent.map((i) => ordered.where((x) => x.index == i).firstOrNull).whereType<SettingsHubItemDef>().toList();
       if (recent.isNotEmpty) children.addAll([_recentRow(recent), const SizedBox(height: 14)]);
-      for (final g in SettingsHubCatalog.groupOrderedItems(ordered)) {
-        final meta = SettingsHubCatalog.groupOf(g.title);
-        children.addAll([
-          Padding(
-            padding: EdgeInsets.fromLTRB(wide ? 2 : 6, wide ? 8 : 10, 0, wide ? 8 : 6),
-            child: Row(children: [
-              Icon(meta.icon, size: wide ? 18 : 15, color: meta.color),
-              const SizedBox(width: 8),
-              Text(wide ? tr(g.title) : tr(g.title).toUpperCase(),
-                  style: TextStyle(
-                      fontSize: wide ? 15 : 12,
-                      letterSpacing: wide ? 0 : 0.4,
-                      fontWeight: FontWeight.w800,
-                      color: wide ? SboxColors.slate800 : SboxColors.slate500)),
-            ]),
-          ),
-          _grid(g.items, wide),
-          const SizedBox(height: 10),
-        ]);
+      for (final s in sections) {
+        children.addAll([_groupTitle(s.group, wide), _sectionBody(s), const SizedBox(height: 10)]);
       }
+      final hidden = _hiddenHubItems();
+      if (hidden.isNotEmpty) children.add(_hiddenNote(hidden));
     }
-    return ListView(
-      padding: EdgeInsets.fromLTRB(hPad, wide ? 20 : 10, hPad, 32),
+    final list = ListView(
+      padding: EdgeInsets.fromLTRB(hPad, wide ? 2 : 6, hPad, 32),
       children: [
         Center(child: PageMaxWidth(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children))),
       ],
     );
+    // Ô tìm (điện thoại thêm hàng nhóm) đứng yên phía trên — danh sách dài, không phải cuộn lên lại.
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (wide)
+        Padding(
+          padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 12),
+          child: Center(child: PageMaxWidth(child: _header(true))),
+        )
+      else
+        Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 6), child: _header(false)),
+      if (!wide && sections.length > 2) _groupChips(sections),
+      Expanded(child: list),
+    ]);
   }
 
+  Widget _groupTitle(SettingsHubGroup g, bool wide) => Padding(
+        key: _groupKeys.putIfAbsent(g.title, GlobalKey.new),
+        padding: EdgeInsets.fromLTRB(wide ? 2 : 6, wide ? 8 : 10, 0, wide ? 8 : 6),
+        child: Row(children: [
+          Icon(g.icon, size: wide ? 18 : 15, color: g.color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(wide ? tr(g.title) : tr(g.title).toUpperCase(),
+                style: TextStyle(
+                    fontSize: wide ? 15 : 12,
+                    letterSpacing: wide ? 0 : 0.4,
+                    fontWeight: FontWeight.w800,
+                    color: wide ? SboxColors.slate800 : SboxColors.slate500)),
+          ),
+        ]),
+      );
+
+  /// Hàng tên nhóm cuộn ngang: chạm là nhảy tới nhóm đó.
+  Widget _groupChips(List<_HubSection> sections) => SizedBox(
+        height: 42,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          itemCount: sections.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 8),
+          itemBuilder: (_, k) {
+            final g = sections[k].group;
+            return ActionChip(
+              visualDensity: VisualDensity.compact,
+              avatar: Icon(g.icon, size: 16, color: g.color),
+              label: Text(tr(g.title), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              onPressed: () {
+                final target = _groupKeys[g.title]?.currentContext;
+                if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 260), curve: Curves.easeOut);
+              },
+            );
+          },
+        ),
+      );
+
   Widget _header(bool wide) {
-    final title = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(tr('Thiết lập SBOX'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: SboxColors.slate900)),
-      Text(tr(SboxAppVariant.posUsesMainLayout
-          ? 'Mọi cấu hình của cửa hàng: bán hàng, thanh toán, in ấn, người dùng'
-          : 'Mọi cấu hình của cửa hàng: bán hàng, thanh toán, in ấn, nhân sự, lương, người dùng'), style: const TextStyle(color: SboxColors.slate500)),
-    ]);
-    final customize = _canCustomizeSidebar() && !wide
-        ? IconButton(
-            tooltip: tr('Sắp xếp / ẩn mục'),
-            onPressed: _sidebarConfigLoading ? null : _openSidebarConfigDialog,
-            icon: const Icon(Icons.dashboard_customize_outlined, color: SboxColors.brand600),
-          )
-        : null;
     if (wide) {
-      return Row(children: [Expanded(child: title), SizedBox(width: 420, child: _searchField())]);
+      return Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Thiết lập SBOX'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: SboxColors.slate900)),
+            Text(tr(SboxAppVariant.standalonePos
+                ? 'Mọi cấu hình của cửa hàng: bán hàng, thanh toán, in ấn, người dùng'
+                : 'Mọi cấu hình của cửa hàng: bán hàng, thanh toán, in ấn, nhân sự, lương, người dùng'), style: const TextStyle(color: SboxColors.slate500)),
+          ]),
+        ),
+        SizedBox(width: 420, child: _searchField('Tìm thiết lập: VAT, máy in, loa MoMo…')),
+      ]);
     }
-    return Row(children: [Expanded(child: _searchField(dense: true)), if (customize != null) customize]);
+    return Row(children: [
+      Expanded(child: _searchField('Tìm thiết lập: VAT, máy in, loa MoMo…')),
+      if (_canCustomizeSidebar())
+        IconButton(
+          tooltip: tr('Sắp xếp / ẩn mục'),
+          onPressed: _sidebarConfigLoading ? null : _openSidebarConfigDialog,
+          icon: const Icon(Icons.dashboard_customize_outlined, color: SboxColors.brand600),
+        ),
+    ]);
   }
 
   /// Mục «Món / hàng hóa» trong «Việc cần làm» — không phải mục Thiết lập (màn vận hành), mở màn Hàng hóa.
   static const _productsDef = SettingsHubItemDef(
     index: -1, code: 'products', icon: Icons.restaurant_menu_rounded, label: 'Món / hàng hóa',
-    desc: '', accent: SboxColors.success, groupTitle: SettingsHubCatalog.gSell, healthKey: 'products',
+    desc: '', groupTitle: SettingsHubCatalog.gGoods, healthKey: 'products',
   );
 
-  /// «Món / hàng hóa» chỉ cho cửa hàng có bán hàng (cùng điều kiện mục «Ngành hàng & cách bán»).
+  /// «Món / hàng hóa» chỉ cho cửa hàng có bán hàng (cùng điều kiện mục «Ngành hàng»).
   List<SettingsHubItemDef> _checklistItems(List<SettingsHubItemDef> items) => [
         if (_health.containsKey('products') && _isPermitted(16)) _productsDef,
         ...items,
       ];
 
   void _openChecklistItem(SettingsHubItemDef i) {
-    if (i.index >= 0) return _openSubPage(i.index);
+    if (i.index >= 0) {
+      unawaited(_requestOpen(i.index));
+      return;
+    }
     Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => PosHubScope.pushed(child: const PosProductsScreen())))
         .then((_) => _loadHealth());
@@ -729,6 +1206,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
             child: Text(tr(pending.isEmpty ? 'Các thiết lập chính đã sẵn sàng' : 'Việc cần làm (${pending.length})'),
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           ),
+          const SizedBox(width: 10),
           Text('$done/${tracked.length}', style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate600)),
         ]),
         const SizedBox(height: 8),
@@ -753,7 +1231,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => _openSubPage(37),
+              onPressed: () => _requestOpen(37),
               icon: const Icon(Icons.rocket_launch_outlined, size: 18),
               label: Text(tr('Làm theo trình «Bắt đầu bán hàng»')),
             ),
@@ -771,137 +1249,183 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
             ActionChip(
               avatar: Icon(i.icon, size: 17, color: SboxColors.brand600),
               label: Text(tr(i.label)),
-              onPressed: () => _openSubPage(i.index),
+              onPressed: () => _requestOpen(i.index),
             ),
         ]),
       ]);
 
-  Widget _grid(List<SettingsHubItemDef> items, bool wide) => LayoutBuilder(builder: (context, box) {
+  /// Một nhóm: mục, màn liên quan, rồi dòng gập «Chưa dùng với ngành…».
+  Widget _sectionBody(_HubSection s) => LayoutBuilder(builder: (context, box) {
+        final open = _unusedOpen.contains(s.group.title);
+        final entries = [for (final i in s.items) _itemEntry(i), for (final l in s.links) _linkEntry(l)];
+        final unused = [for (final i in s.unused) _itemEntry(i)];
         final cols = box.maxWidth >= 1000 ? 3 : (box.maxWidth >= 620 ? 2 : 1);
-        if (cols == 1) return _groupList(items);
+        if (cols == 1) {
+          return _box([
+            for (final e in entries) _row(e),
+            if (unused.isNotEmpty) _unusedToggle(s, open),
+            if (open) for (final e in unused) _row(e),
+          ]);
+        }
         final w = (box.maxWidth - (cols - 1) * 12) / cols;
-        return Wrap(spacing: 12, runSpacing: 12, children: [for (final i in items) SizedBox(width: w, child: _card(i))]);
+        Widget grid(List<_HubEntry> list) =>
+            Wrap(spacing: 12, runSpacing: 12, children: [for (final e in list) SizedBox(width: w, child: _card(e))]);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (entries.isNotEmpty) grid(entries),
+          if (unused.isNotEmpty) _unusedToggle(s, open),
+          if (open) grid(unused),
+        ]);
       });
 
-  /// Điện thoại: các mục của 1 nhóm nằm chung 1 khung, mỗi mục 1 dòng gọn (kiểu cài đặt điện thoại).
-  Widget _groupList(List<SettingsHubItemDef> items) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: SboxColors.slate200),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: [
-        for (var k = 0; k < items.length; k++) ...[
-          if (k > 0) const Divider(height: 1, indent: 60, color: SboxColors.divider),
-          _row(items[k]),
-        ],
-      ]),
-    );
-  }
-
-  Widget _row(SettingsHubItemDef i) {
-    final chip = _statusChip(i);
-    return Material(
-      color: Colors.white,
-      child: InkWell(
-        onTap: () => _openSubPage(i.index),
+  Widget _unusedToggle(_HubSection s, bool open, {bool dense = false}) => InkWell(
+        onTap: () => setState(() {
+          if (!_unusedOpen.remove(s.group.title)) _unusedOpen.add(s.group.title);
+        }),
+        borderRadius: BorderRadius.circular(10),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-          // Chỉ tên mục; trạng thái (xanh / vàng / đỏ) xuống hàng dưới — không cắt chữ «Tài …», «Máy chấm…».
+          padding: EdgeInsets.fromLTRB(dense ? 18 : 14, dense ? 7 : 11, 12, dense ? 7 : 11),
           child: Row(children: [
-            SboxIconTile(i.icon, size: 36, iconSize: 20, radius: 10),
-            const SizedBox(width: 12),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr(i.label),
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: SboxColors.slate900)),
-                if (chip != null) ...[const SizedBox(height: 5), chip],
-              ]),
+              child: Text(_unusedLabel(s.unused.length),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: dense ? 12 : 13, color: SboxColors.slate500)),
             ),
-            const Icon(Icons.chevron_right_rounded, color: SboxColors.slate400),
+            Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: SboxColors.slate400),
           ]),
         ),
+      );
+
+  /// Cuối trang: nói rõ mục nào đang bị ẩn để khách không tưởng là không có.
+  Widget _hiddenNote(List<SettingsHubItemDef> hidden) => Padding(
+        padding: const EdgeInsets.fromLTRB(6, 4, 0, 0),
+        child: Row(children: [
+          const Icon(Icons.visibility_off_outlined, size: 17, color: SboxColors.slate500),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('${tr('Đang ẩn')} ${hidden.length}: ${hidden.map((i) => tr(i.label)).join(', ')}',
+                style: const TextStyle(fontSize: 13, color: SboxColors.slate500)),
+          ),
+          if (_canCustomizeSidebar())
+            TextButton(onPressed: _sidebarConfigLoading ? null : _openSidebarConfigDialog, child: Text(tr('Hiện lại'))),
+        ]),
+      );
+
+  Widget _entryList(List<_HubEntry> entries) => _box([for (final e in entries) _row(e)]);
+
+  /// Các dòng của 1 nhóm nằm chung 1 khung, mỗi mục 1 dòng gọn (kiểu cài đặt điện thoại).
+  Widget _box(List<Widget> rows) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: SboxColors.slate200),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.white,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var k = 0; k < rows.length; k++) ...[
+              if (k > 0) const Divider(height: 1, indent: 60, color: SboxColors.divider),
+              rows[k],
+            ],
+          ]),
+        ),
+      );
+
+  Widget _trailing(_HubEntry e) => e.external
+      ? const Padding(
+          padding: EdgeInsets.only(right: 4),
+          child: Icon(Icons.open_in_new_rounded, size: 17, color: SboxColors.slate400),
+        )
+      : const Icon(Icons.chevron_right_rounded, color: SboxColors.slate400);
+
+  Widget _row(_HubEntry e) {
+    final chip = _statusChip(e.item);
+    return InkWell(
+      onTap: e.onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        // Tên, một dòng nói bên trong có gì; trạng thái (xanh / vàng / đỏ) xuống hàng dưới — không cắt tên mục.
+        child: Row(children: [
+          SboxIconTile(e.icon, size: 36, iconSize: 20, radius: 10),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr(e.label),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: SboxColors.slate900)),
+              if (e.desc.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(e.desc,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
+                ),
+              if (chip != null) ...[const SizedBox(height: 5), chip],
+            ]),
+          ),
+          const SizedBox(width: 4),
+          _trailing(e),
+        ]),
       ),
     );
   }
 
-  Widget _card(SettingsHubItemDef i) {
-    final chip = _statusChip(i);
+  Widget _card(_HubEntry e) {
+    final chip = _statusChip(e.item);
     return SboxCard(
-      onTap: () => _openSubPage(i.index),
+      onTap: e.onTap,
       padding: const EdgeInsets.all(14),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SboxIconTile(i.icon, size: 40, iconSize: 21, radius: 12),
+        SboxIconTile(e.icon, size: 40, iconSize: 21, radius: 12),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(i.label), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: SboxColors.slate900)),
+            Text(tr(e.label), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: SboxColors.slate900)),
+            if (e.desc.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(e.desc,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, height: 1.35, color: SboxColors.slate500)),
+              ),
             if (chip != null) ...[const SizedBox(height: 8), chip],
           ]),
         ),
+        if (e.external) _trailing(e),
       ]),
     );
   }
-
-  // ─── Quyền / gói dịch vụ ───────────────────────────────────────
-
-  List<SettingsHubItemDef> _filterItems(List<SettingsHubItemDef> items) =>
-      SettingsHubScreen.visibleItems(context, items);
 }
 
 /// Lọc mục Thiết lập theo quyền / gói — dùng chung cho hub và ô «Tìm chức năng».
-List<SettingsHubItemDef> _settingsVisibleItems(BuildContext context, List<SettingsHubItemDef> allItems) {
-    // Đèn bàn bi-a chỉ dành cho ngành Karaoke / Bi-a / Phòng giờ (chưa tải được ngành thì chưa ẩn).
-    final profile = PosSellSettingsHelper.lastProfile;
-    // Ngành khác mà vẫn bán dịch vụ tính giờ (quán cafe có bàn bi-a, đổi ngành sau khi lắp rơ-le) vẫn vào được.
-    final items = profile == null ||
-            profile == PosSellProfile.roomHourly ||
-            PosSellSettingsHelper.usageHas('timedProducts')
-        ? allItems
-        : allItems.where((i) => i.code != 'bidaLight').toList();
-    final authUser = Provider.of<AuthProvider>(context, listen: false).user;
-    final role = (authUser?.role ?? '').toLowerCase();
-    if (role == 'superadmin') return items;
-    final bypassPackage = StoreRoleHelper.bypassesPackageFilter(authUser?.role);
-    final permProvider = Provider.of<PermissionProvider>(context, listen: false);
-    final allowedModules = authUser?.allowedModules;
-    bool allowed(String? code) =>
-        PermissionNavigation.isAllowedByPackageOrRole(
-          code,
-          allowedModules: allowedModules,
-          perm: permProvider,
-          bypassPackageFilter: bypassPackage,
-        ) &&
-        (code == null || permProvider.canViewExact(code));
-    return items.where((item) {
-      // Mục có mã thay thế (Máy in = thiết bị hoặc cloud): đủ một mã là thấy; từng tab tự lọc quyền.
-      if (item.altModuleCodes.isNotEmpty) {
-        return [item.moduleCode, ...item.altModuleCodes].any(allowed);
-      }
-      if (!PermissionNavigation.isAllowedByPackageOrRole(
-        item.moduleCode,
+List<SettingsHubItemDef> _settingsVisibleItems(BuildContext context, List<SettingsHubItemDef> items) {
+  final authUser = Provider.of<AuthProvider>(context, listen: false).user;
+  final role = (authUser?.role ?? '').toLowerCase();
+  if (role == 'superadmin') return items;
+  final bypassPackage = StoreRoleHelper.bypassesPackageFilter(authUser?.role);
+  final permProvider = Provider.of<PermissionProvider>(context, listen: false);
+  final allowedModules = authUser?.allowedModules;
+  bool inPackage(String? code) => PermissionNavigation.isAllowedByPackageOrRole(
+        code,
         allowedModules: allowedModules,
         perm: permProvider,
         bypassPackageFilter: bypassPackage,
-      )) {
-        return false;
-      }
-      if (item.packageModule != null &&
-          !PermissionNavigation.isAllowedByPackageOrRole(
-            item.packageModule,
-            allowedModules: allowedModules,
-            perm: permProvider,
-            bypassPackageFilter: bypassPackage,
-          )) {
-        return false;
-      }
-      // Tick đúng chức năng trên Phân quyền — không suy từ PosSell.
-      if (item.moduleCode != null && !permProvider.canViewExact(item.moduleCode!)) return false;
-      if (item.requiresEdit && !permProvider.canEdit(item.moduleCode)) return false;
-      return true;
-    }).toList();
+      );
+  bool allowed(String? code) => inPackage(code) && (code == null || permProvider.canViewExact(code));
+  return items.where((item) {
+    // Mục có mã thay thế (Máy in = thiết bị hoặc cloud): đủ một mã là thấy; từng tab tự lọc quyền.
+    if (item.altModuleCodes.isNotEmpty) {
+      return [item.moduleCode, ...item.altModuleCodes].any(allowed);
+    }
+    if (!inPackage(item.moduleCode)) return false;
+    if (item.packageModule != null && !inPackage(item.packageModule)) return false;
+    // Tick đúng chức năng trên Phân quyền — không suy từ PosSell.
+    if (item.moduleCode != null && !permProvider.canViewExact(item.moduleCode!)) return false;
+    if (item.requiresEdit && !permProvider.canEdit(item.moduleCode)) return false;
+    return true;
+  }).toList();
 }
 
 class _SettingsAccessDeniedScreen extends StatelessWidget {

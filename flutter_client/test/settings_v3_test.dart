@@ -15,6 +15,7 @@ import 'package:zkteco_flutter_client/providers/permission_provider.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
 import 'package:zkteco_flutter_client/screens/settings_hub_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_localizations.dart';
+import 'package:zkteco_flutter_client/screens/pos/pos_local_printers_screen.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_printers_tabs_screen.dart';
 import 'package:zkteco_flutter_client/screens/settings_screen.dart';
 import 'package:zkteco_flutter_client/utils/settings_hub_catalog.dart';
@@ -93,10 +94,15 @@ void main() {
   });
   tearDown(() => SettingsHubScreen.debugPermittedItems = null);
 
-  testWidgets('Máy in: một mục, hai tab (trên máy này / cloud)', (t) async {
+  testWidgets('Máy in: một mục, bốn tab, mở ra là danh sách máy in', (t) async {
     await _pump(t, const Scaffold(body: PosPrintersTabsScreen(debugTabs: (device: true, cloud: true))), const Size(900, 700), 'v3_printers_tabs');
-    expect(find.text('Trên máy này'), findsOneWidget);
-    expect(find.text('Máy in cloud'), findsOneWidget);
+    for (final tab in ['Trên máy này', 'Máy in cloud', 'Tùy chọn in', 'Hàng đợi in']) {
+      expect(find.text(tab), findsOneWidget, reason: tab);
+    }
+    expect(find.byType(PosLocalPrintersScreen), findsOneWidget);
+    // Máy tính chạy bài thử có máy in thật thì máy in vừa nhận báo bằng thẻ nổi 3 giây — chờ thẻ tắt.
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('Máy in: chỉ có quyền cloud thì không có tab «Trên máy này»', (t) async {

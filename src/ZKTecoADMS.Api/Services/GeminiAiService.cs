@@ -485,9 +485,9 @@ Hãy viết trực tiếp nội dung, KHÔNG bọc trong JSON hay markdown code 
     public async Task<string> GeneratePlainTextAsync(string systemPrompt, string userPrompt, int maxTokens = 1024)
     {
         if (!IsConfigured)
-            throw new InvalidOperationException("Gemini API key chưa được cấu hình. Vui lòng cấu hình tại Cài đặt → Thiết lập AI (Gemini).");
+            throw new InvalidOperationException("Gemini API key chưa được cấu hình. Vui lòng nhập khóa tại Thiết lập SBOX › Trợ lý AI.");
         if (!IsEnabled)
-            throw new InvalidOperationException("Gemini AI chưa được bật. Vui lòng bật trong Cài đặt → Thiết lập AI (Gemini).");
+            throw new InvalidOperationException("Gemini AI chưa được bật. Vui lòng bật tại Thiết lập SBOX › Trợ lý AI.");
 
         var requestBody = new
         {

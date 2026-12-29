@@ -459,7 +459,7 @@ class PosStoreSellSettingsDto {
     return jsonEncode(root);
   }
 
-  /// Nút phụ dưới hóa đơn (cửa hàng chọn trong Ngành hàng & cách bán):
+  /// Nút phụ dưới hóa đơn (cửa hàng chọn trong Thiết lập SBOX › Màn hình bán hàng):
   /// 'auto' = theo ngành (bán lẻ / gym: Báo kho, nhà hàng: Báo chế biến), 'warehouse' = Báo kho,
   /// 'kitchen' = Báo chế biến (karaoke, salon… cũng dùng được), 'none' = không hiện.
   String get invoiceActionButton {

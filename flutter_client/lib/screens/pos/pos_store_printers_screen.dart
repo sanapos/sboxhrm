@@ -35,6 +35,7 @@ import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/pos_lan_printer_scan_sheet.dart';
 import 'pos_local_printers_screen.dart';
+import 'pos_printers_tabs_screen.dart' show PosPrinterTabsScope;
 import 'pos_network_report_screen.dart';
 import 'pos_product_printer_assignment_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -79,7 +80,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
 
   /// Đang mở menu ⋮ của một máy in → hoãn dựng lại màn (poll Agent 8 giây / heartbeat).
   /// PopupMenuButton bị dựng lại trong lúc menu mở thì bỏ luôn lựa chọn — trước đây bấm
-  /// «Test in qua cloud» / «Sửa» không có phản hồi gì.
+  /// «In thử qua cloud» / «Sửa» không có phản hồi gì.
   bool _menuOpen = false;
   bool _rebuildPending = false;
 
@@ -713,7 +714,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
           _localPrinters.where((p) => p.enabled).isEmpty) {
         NotificationOverlayManager().showWarning(
           title: 'Chưa có máy in cloud',
-          message: tr('Thêm máy in trên thiết bị (Máy in nội bộ) rồi chọn chip Agent'),
+          message: tr('Thêm máy in trên máy này trước, rồi chọn máy đó ở đây để chia sẻ'),
         );
       }
 
@@ -846,14 +847,16 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
   Widget _cloudPrinterFab() => SboxActionFab(actions: [
         if (_canManageCloudPrinters)
           SboxFabAction(icon: Icons.add, label: 'Thêm máy in', onTap: () => _openEditor()),
-        SboxFabAction(
-          icon: Icons.phone_android,
-          label: 'Máy in nội bộ',
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const PosLocalPrintersScreen()),
-          ).then((_) => _load()),
-        ),
+        // Trong Thiết lập SBOX › Máy in: máy nội bộ đã là tab bên cạnh.
+        if (!PosPrinterTabsScope.inTabs(context))
+          SboxFabAction(
+            icon: Icons.phone_android,
+            label: 'Máy in trên máy này',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PosLocalPrintersScreen()),
+            ).then((_) => _load()),
+          ),
         SboxFabAction(
           icon: Icons.wifi_tethering,
           label: 'Mạng cửa hàng',
@@ -965,7 +968,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
 
   /// Tính một lần khi mở màn. Trước đây tính lại mỗi lần dựng: menu ⋮ / hộp thoại cũng là
   /// route trên Navigator → canPop() đổi true → cả màn dựng lại kiểu có AppBar, nút ⋮ bị hủy
-  /// → bấm «Test in qua cloud», «Sửa», «Xóa» không có phản hồi.
+  /// → bấm «In thử qua cloud», «Sửa», «Xóa» không có phản hồi.
   bool? _hideCloudChromeCached;
 
   bool get _hideCloudChrome =>
@@ -1588,7 +1591,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  tr('Thiết bị này chưa có máy in — thêm ở tab «Trên máy này» › Máy in nội bộ, rồi chọn ở đây để chia sẻ'),
+                  tr('Thiết bị này chưa có máy in — thêm ở tab «Trên máy này» rồi chọn ở đây để chia sẻ'),
                   style: const TextStyle(fontSize: 11, color: Colors.orange),
                 ),
               ),
@@ -2127,12 +2130,12 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                     if (locallyReadyNow)
                       PopupMenuItem(
                           value: 'test',
-                          child: Text(tr('Test in cục bộ'))),
+                          child: Text(tr('In thử từ máy này'))),
                     PopupMenuItem(
                       value: 'test_cloud',
                       child: Text(tr(isRemoteCloud
-                          ? 'Test in qua cloud'
-                          : 'Test in qua cloud (máy thu ngân)')),
+                          ? 'In thử qua cloud'
+                          : 'In thử qua cloud (máy thu ngân)')),
                     ),
                     if (_canManageCloudPrinters) ...[
                       PopupMenuItem(

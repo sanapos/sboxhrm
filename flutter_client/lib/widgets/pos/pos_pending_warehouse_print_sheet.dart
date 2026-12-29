@@ -576,7 +576,7 @@ class _PendingWarehousePrintSheetBodyState
     }
     if (list.isEmpty) {
       setState(() => _statusMessage =
-          'Chưa có máy in cloud/cửa hàng — mở Máy in cửa hàng rồi thử lại');
+          'Chưa có máy in nào — thêm ở Thiết lập SBOX › Máy in rồi thử lại');
       return null;
     }
     return showDialog<PosStorePrinter>(

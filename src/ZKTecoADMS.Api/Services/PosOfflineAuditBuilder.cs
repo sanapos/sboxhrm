@@ -291,7 +291,7 @@ public static class PosOfflineAuditBuilder
         {
             verdict = "off";
             verdictText = "Cửa hàng chưa bật bán offline";
-            verdictDetail = "Mất mạng thì máy chỉ giữ giỏ hàng, không thu tiền được. Bật ở Thiết lập > Ngành hàng & cách bán.";
+            verdictDetail = "Mất mạng thì máy chỉ giữ giỏ hàng, không thu tiền được. Bật ở Thiết lập SBOX › Màn hình bán hàng › «Cho bán offline khi mất mạng».";
         }
         else
         {

@@ -386,7 +386,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                 const SizedBox(height: 10),
                 Text(
                   tr('Chọn "Duyệt và phạt" nếu nhân viên quên chấm công và bạn '
-                  'muốn tạo thêm phiếu phạt theo mức phạt trong Thiết lập phạt.'),
+                  'muốn tạo thêm phiếu phạt theo mức ở Thiết lập SBOX › Mức phạt.'),
                   style: TextStyle(fontSize: 12, color: SboxColors.slate600),
                 ),
               ],
@@ -473,7 +473,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
         appNotification.showWarning(
             title: 'Không tạo được phiếu phạt',
             message: tr(
-                'Mức phạt "Quên chấm công" chưa được cấu hình (0đ). Vui lòng vào Thiết lập phạt để cài đặt.'));
+                'Mức phạt "Quên chấm công" chưa được cấu hình (0đ). Vào Thiết lập SBOX › Mức phạt để đặt.'));
         return false;
       }
 

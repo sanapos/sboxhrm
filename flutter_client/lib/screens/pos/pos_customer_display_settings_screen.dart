@@ -116,6 +116,8 @@ class _PosCustomerDisplaySettingsScreenState
   }
 
   Widget _linkRow(String link) => Container(
+        // Màn rộng: ô này nằm cùng hàng với nhãn nên phải có bề ngang tối đa (không thì dòng link đòi rộng vô hạn).
+        constraints: const BoxConstraints(maxWidth: 460),
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
         decoration: BoxDecoration(
@@ -457,6 +459,8 @@ class _PosCustomerDisplaySettingsScreenState
     return LayoutBuilder(builder: (context, c) {
       final side = c.maxWidth > 992 ? (c.maxWidth - 960) / 2 : 16.0;
       return ListView(
+        // Dựng sẵn cả trang: ô tìm kiếm mở tới dòng ở dưới màn hình.
+        cacheExtent: 4000,
         padding: EdgeInsets.fromLTRB(side, 16, side, 24),
         children: [
           // ── 1. Bật & loại màn hình

@@ -1,6 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zkteco_flutter_client/screens/pos/pos_printers_tabs_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/screens/pos_print_templates_screen.dart';
 
 import 'guide_shot_kit.dart';
@@ -38,6 +40,42 @@ final _printers = [
   },
 ];
 
+/// Máy in nối với chính máy bán hàng.
+final _devicePrinters = [
+  {
+    'id': 'l1', 'name': 'Máy in hóa đơn', 'kind': 'thermal', 'roles': ['SaleInvoice', 'EndOfDayReport'],
+    'connectionType': 'lan', 'lanHost': '192.168.1.50', 'lanPort': 9100, 'paperSize': 'K80', 'enabled': true,
+  },
+  {
+    'id': 'l2', 'name': 'Máy in bếp / pha chế', 'kind': 'thermal', 'roles': ['KitchenSlip', 'KitchenVoid'],
+    'connectionType': 'lan', 'lanHost': '192.168.1.51', 'lanPort': 9100, 'paperSize': 'K80', 'enabled': true,
+  },
+  {
+    'id': 'l3', 'name': 'Máy in tem ly', 'kind': 'label', 'roles': ['KitchenLabel', 'BarcodeLabel'],
+    'connectionType': 'lan', 'lanHost': '192.168.1.52', 'lanPort': 9100, 'paperSize': '50x30', 'enabled': true,
+  },
+];
+
+/// Ghi danh sách máy in của máy bán hàng rồi mới mở màn (bộ chụp xóa dữ liệu lưu trên máy trước mỗi ảnh).
+class _WithDevicePrinters extends StatefulWidget {
+  const _WithDevicePrinters({required this.child});
+  final Widget child;
+
+  @override
+  State<_WithDevicePrinters> createState() => _WithDevicePrintersState();
+}
+
+class _WithDevicePrintersState extends State<_WithDevicePrinters> {
+  late final _saved = SharedPreferences.getInstance()
+      .then((p) => p.setString('pos_local_printers_v1', jsonEncode(_devicePrinters)));
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: _saved,
+        builder: (_, s) => s.hasData ? widget.child : const SizedBox(),
+      );
+}
+
 final _api = posGuideApi((req) {
   final p = req.url.path;
   if (p.endsWith('/api/pos/printers')) return _printers;
@@ -52,21 +90,17 @@ void main() {
       await guideShot(
         t,
         name: 'pos-printers-1$suffix',
-        screen: withPosPackage(const PosPrintersTabsScreen(debugTabs: (device: true, cloud: true))),
+        screen: _WithDevicePrinters(child: settingsHubPage('printers')),
         api: _api,
         crumbs: const ['Thiết lập SBOX', 'Máy in'],
         size: size,
-        act: (t) async {
-          // Bật «In hóa đơn khi thanh toán» như cửa hàng đang dùng.
-          await t.tap(find.byType(Switch).first);
-          await t.pump(const Duration(milliseconds: 300));
-        },
         marks: [
-          GuideMark(1, [find.text('Trên máy này').first, find.text('Máy in cloud').first], pad: 8),
-          GuideMark(2, [find.text('In hóa đơn khi thanh toán'), find.byType(Switch).first], pad: 10),
-          // ③ Máy in hóa đơn của thiết bị: «Máy nội bộ» → bật vai trò Hóa đơn (mục «Máy in hóa đơn cloud» đã bỏ).
-          GuideMark(3, [GuideMark.button(find.byTooltip('Máy in nội bộ'))]),
-          GuideMark(4, [find.text('Mẫu in hóa đơn'), find.textContaining('Cà phê Mộc')], pad: 10),
+          GuideMark(1, [
+            GuideMark.within(find.text('Trên máy này').first, 'Tab'),
+            GuideMark.within(find.text('Máy in cloud').first, 'Tab'),
+          ], pad: 0),
+          GuideMark(2, [GuideMark.button(find.text('Thêm máy in'))]),
+          GuideMark(3, [GuideMark.within(find.text('Tùy chọn in').first, 'Tab')], pad: 0),
         ],
       );
     });

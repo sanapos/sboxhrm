@@ -1053,7 +1053,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
     if (!await PosShippingLabelPrinter.hasPrinter()) {
       NotificationOverlayManager().showWarning(
         title: 'Chưa có máy tem vận đơn',
-        message: tr('Thêm máy tem 100×150 (vai trò «Tem vận đơn») trong Máy in nội bộ hoặc Agent.'),
+        message: tr('Thêm máy tem 100×150 (vai trò «Tem vận đơn») ở Thiết lập SBOX › Máy in, hoặc in qua Agent.'),
       );
       return;
     }

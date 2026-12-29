@@ -76,7 +76,7 @@ final _api = posGuideApi((req) {
 void main() {
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
     final mobile = suffix.isNotEmpty;
-    const crumbs = ['POS', 'Menu QR / Online'];
+    const crumbs = ['Thiết lập SBOX', 'QR order tại bàn'];
 
     testWidgets('pos-qr-order-1$suffix: QR từng bàn', (t) async {
       await guideShot(
@@ -86,9 +86,9 @@ void main() {
         api: _api,
         crumbs: crumbs,
         size: size,
-        act: (t) async => guideScrollTo(t, find.textContaining('In tất cả QR'), alignment: mobile ? 0.45 : 0.55),
+        act: (t) async => guideScrollTo(t, find.textContaining('In tất cả QR'), alignment: mobile ? 0.62 : 0.55),
         marks: [
-          if (!mobile) GuideMark(1, [find.text('Tự in phiếu bếp')]),
+          GuideMark(1, [find.text('Tự in phiếu bếp')]),
           GuideMark(2, [find.text('Bật xác nhận order (QR)')]),
           GuideMark(3, [GuideMark.button(find.textContaining('In tất cả QR'))]),
           GuideMark(4, [find.text('Tầng 1 · Bàn 1'), find.byTooltip('In QR').first]),
@@ -119,7 +119,7 @@ void main() {
         name: 'pos-qr-order-3$suffix',
         screen: withPosPackage(const PosQrOnlineOrdersScreen()),
         api: _api,
-        crumbs: const ['POS', 'Menu QR / Online', 'Đơn online'],
+        crumbs: const ['POS', 'Đơn online'],
         size: size,
         act: (t) async {
           await t.tap(find.text('ON000087'));

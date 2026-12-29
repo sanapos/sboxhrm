@@ -45,6 +45,17 @@ public class SettingsHealthController(ZKTecoDbContext db) : AuthenticatedControl
                 ? new("device", "warn", $"{offline}/{total} máy mất kết nối")
                 : new("device", "ok", $"{total} máy đang kết nối");
 
+    /// <summary>
+    /// Chưa khai nhân viên nào thì chưa ai chấm công: không đưa vào «Việc cần làm» (quán chỉ bán hàng từng bị nhắc
+    /// «Chưa có vị trí chấm công» mãi, không biết phải làm gì).
+    /// </summary>
+    public static HealthItem MobileLocations(int locations, int employees) =>
+        locations > 0
+            ? new("mobile", "ok", $"{locations} vị trí chấm công")
+            : employees == 0
+                ? new("mobile", "info", "Dùng khi đã có nhân viên")
+                : new("mobile", "todo", "Chưa có vị trí chấm công");
+
     public static HealthItem Payment(int accounts, bool hasDefault) =>
         accounts == 0
             ? new("payment", "todo", "Chưa có tài khoản nhận tiền")
@@ -177,9 +188,8 @@ public class SettingsHealthController(ZKTecoDbContext db) : AuthenticatedControl
             + await db.DeviceChangeRequests.CountAsync(r => r.StoreId == storeId && r.Status == 0);
         items.Add(pendingPhones > 0
             ? new("mobile", "warn", $"{pendingPhones} điện thoại chờ duyệt")
-            : locations == 0
-                ? new("mobile", "todo", "Chưa có vị trí chấm công")
-                : new("mobile", "ok", $"{locations} vị trí chấm công"));
+            : MobileLocations(locations, await db.Employees.CountAsync(e => e.StoreId == storeId && e.Deleted == null
+                && e.WorkStatus != EmployeeWorkStatus.Resigned)));
 
         items.Add(await db.InsuranceSettings.AnyAsync(s => s.StoreId == storeId)
             ? new("insurance", "ok", "Đã cấu hình")

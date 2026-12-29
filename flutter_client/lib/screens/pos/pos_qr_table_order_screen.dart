@@ -12,12 +12,14 @@ import '../../utils/pos_sell_settings_helper.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/pos/pos_theme.dart';
+import '../../widgets/settings/settings_anchor.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import 'pos_qr_menu_screen.dart';
 import 'pos_qr_online_orders_screen.dart';
 import '../../services/branch_session.dart';
 
 import '../../theme/sbox_tokens.dart';
-/// In / quản lý QR order tại bàn. Tắt mặc định trong thiết lập ngành hàng.
+/// QR order tại bàn: bật / tắt, quy tắc gọi món, đặt hàng online, in mã QR dán bàn. Mặc định tắt.
 class PosQrTableOrderScreen extends StatefulWidget {
   const PosQrTableOrderScreen({super.key});
 
@@ -197,32 +199,50 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
           PosQrTablePrintItem(label: t.label, url: t.url),
       ];
 
-  Future<void> _enable() async {
+  /// Bật / tắt khách gọi món bằng QR tại bàn. Mã QR của bàn giữ nguyên khi tắt — bật lại là dùng tiếp.
+  Future<void> _setEnabled(bool on) async {
+    final failTitle = on ? 'Không bật được' : 'Không tắt được';
     setState(() => _busy = true);
     final helper = PosSellSettingsHelper(_api);
     final loaded = await helper.load();
     if (loaded.settings == null) {
       if (mounted) setState(() => _busy = false);
       NotificationOverlayManager().showError(
-        title: 'Không bật được',
+        title: failTitle,
         message: loaded.error ?? 'Thiếu thiết lập POS',
       );
       return;
     }
     final saved = await helper.save(
-      loaded.settings!.copyWith(enableQrTableOrder: true),
+      loaded.settings!.copyWith(enableQrTableOrder: on),
       applyDefaults: false,
     );
     if (!mounted) return;
     setState(() => _busy = false);
     if (saved.settings == null) {
       NotificationOverlayManager().showError(
-        title: 'Không bật được',
+        title: failTitle,
         message: saved.error ?? 'Thử lại',
       );
       return;
     }
     await _load(silent: true);
+  }
+
+  /// Trước đây trang này chỉ có nút bật; muốn tắt phải sang trang ngành hàng.
+  Future<void> _confirmDisable() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Tắt QR order tại bàn?')),
+        content: Text(tr('Khách quét mã QR trên bàn sẽ không gọi món được nữa. Mã QR đã in giữ nguyên, bật lại là dùng tiếp.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Tắt'))),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await _setEnabled(false);
   }
 
   /// SĐT / địa chỉ quán hiện trên trang đặt hàng (trước đây chỉ lấy lúc đăng ký, chủ quán không sửa được).
@@ -1108,50 +1128,46 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
+                // Dựng sẵn phần thiết lập: ô tìm kiếm mở tới dòng ở dưới màn hình.
+                cacheExtent: 4000,
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                 children: [
                   if (_error != null) ...[
                     Text(_error!, style: TextStyle(color: Colors.red.shade700)),
                     const SizedBox(height: 12),
                   ],
-                  _buildBrandCard(),
-                  const SizedBox(height: 12),
-                  _buildOnlineOrdersShortcut(),
-                  const SizedBox(height: 12),
-                  _buildOnlineCard(),
-                  const SizedBox(height: 12),
                   if (!_enabled) _buildDisabled() else _buildEnabled(),
+                  const SizedBox(height: 12),
+                  SettingsAnchor('qrOnline', child: _buildOnlineCard()),
+                  const SizedBox(height: 12),
+                  _buildRelatedPages(),
+                  const SizedBox(height: 12),
+                  SettingsAnchor('qrBrand', child: _buildBrandCard()),
                 ],
               ),
             ),
     );
   }
 
-  Widget _buildOnlineOrdersShortcut() {
+  /// Hai màn đi kèm: món khách thấy khi quét mã, và danh sách đơn đặt online.
+  Widget _buildRelatedPages() {
+    Widget row(IconData icon, String title, String subtitle, Widget page) => ListTile(
+          leading: Icon(icon, color: PosTheme.kiotBlue),
+          title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr(subtitle)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PosHubScope.pushed(child: page))),
+        );
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(14),
-      child: ListTile(
-        leading: const Icon(Icons.delivery_dining_outlined,
-            color: PosTheme.kiotBlue),
-        title: Text(
-          tr('Đơn online'),
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(tr(
-            'Theo dõi & đổi trạng thái: chờ xác nhận → chuẩn bị → giao hàng')),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const PosHubScope(
-                embeddedInHub: false,
-                pushedSubPage: true,
-                child: PosQrOnlineOrdersScreen(),
-              ),
-            ),
-          );
-        },
+      child: Column(
+        children: [
+          row(Icons.restaurant_menu_outlined, 'Menu QR / Online', 'Chọn món khách thấy khi quét mã', const PosQrMenuScreen()),
+          const Divider(height: 1),
+          row(Icons.delivery_dining_outlined, 'Đơn online',
+              'Theo dõi & đổi trạng thái: chờ xác nhận → chuẩn bị → giao hàng', const PosQrOnlineOrdersScreen()),
+        ],
       ),
     );
   }
@@ -1516,7 +1532,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
   }
 
   Widget _buildDisabled() {
-    return Material(
+    return SettingsAnchor('qrEnable', child: Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(14),
       child: Padding(
@@ -1537,45 +1553,32 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: _busy ? null : _enable,
+              onPressed: _busy ? null : () => _setEnabled(true),
               icon: const Icon(Icons.qr_code_2),
               label: Text(tr(_busy ? 'Đang bật…' : 'Bật QR order')),
             ),
           ],
         ),
       ),
-    );
+    ));
   }
 
+  /// Đang bật: công tắc tắt, quy tắc gọi món, nút in cả loạt rồi tới mã từng bàn ([_buildTableQrs]).
   Widget _buildEnabled() {
+    Widget card(String anchor, Widget child) => SettingsAnchor(
+          anchor,
+          child: Material(color: Colors.white, borderRadius: BorderRadius.circular(14), child: child),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_storeName.trim().isNotEmpty) ...[
-          Material(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            child: ListTile(
-              leading: const Icon(Icons.storefront_outlined),
-              title: Text(
-                _storeName,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(tr(kPosTableQrSboxIntro)),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          child: SwitchListTile(
-            title: Text(tr('Tự in phiếu bếp')),
-            subtitle: Text(tr(_autoPrint
-                ? 'Khách gửi món là in phiếu qua Agent'
-                : 'Tắt: thu ngân bấm Báo bếp để in thủ công')),
-            value: _autoPrint,
-            onChanged: _busy ? null : _setAutoPrint,
+        card(
+          'qrEnable',
+          SwitchListTile(
+            title: Text(tr('QR order tại bàn'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(tr('Khách quét mã dán trên bàn để tự gọi món')),
+            value: true,
+            onChanged: _busy ? null : (_) => _confirmDisable(),
           ),
         ),
         const SizedBox(height: 12),
@@ -1584,42 +1587,59 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
           borderRadius: BorderRadius.circular(14),
           child: Column(
             children: [
-              SwitchListTile(
-                title: Text(tr('Chỉ gọi món khi đã mở bàn')),
-                subtitle: Text(tr(
-                    'Khóa mạnh nhất: khách ngoài quán quét QR cũ cũng không tự mở đơn. '
-                    'Thu ngân mở bàn trên sơ đồ rồi khách mới đặt được.')),
-                value: _requireOpenSession,
-                onChanged: _busy
-                    ? null
-                    : (v) => _setLock(requireOpenSession: v),
+              SettingsAnchor(
+                'qrAutoPrint',
+                child: SwitchListTile(
+                  title: Text(tr('Tự in phiếu bếp')),
+                  subtitle: Text(tr(_autoPrint
+                      ? 'Khách gửi món là in phiếu qua Agent'
+                      : 'Tắt: thu ngân bấm Báo bếp để in thủ công')),
+                  value: _autoPrint,
+                  onChanged: _busy ? null : _setAutoPrint,
+                ),
+              ),
+              SettingsAnchor(
+                'qrConfirm',
+                child: SwitchListTile(
+                  title: Text(tr('Bật xác nhận order (QR)')),
+                  subtitle: Text(tr(_requireOrderConfirmation
+                      ? 'Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).'
+                      : 'Mặc định tắt: không cần xác nhận — theo «Tự in phiếu bếp».')),
+                  value: _requireOrderConfirmation,
+                  onChanged: _busy ? null : (v) => _setLock(requireOrderConfirmation: v),
+                ),
+              ),
+              SettingsAnchor(
+                'qrRequireOpen',
+                child: SwitchListTile(
+                  title: Text(tr('Chỉ gọi món khi đã mở bàn')),
+                  subtitle: Text(tr(
+                      'Khóa mạnh nhất: khách ngoài quán quét QR cũ cũng không tự mở đơn. '
+                      'Thu ngân mở bàn trên sơ đồ rồi khách mới đặt được.')),
+                  value: _requireOpenSession,
+                  onChanged: _busy ? null : (v) => _setLock(requireOpenSession: v),
+                ),
               ),
               // SBOX POS iOS không có vùng chấm công và không dùng vị trí.
-              if (!SboxAppVariant.iosPosApp) SwitchListTile(
-                title: Text(tr('Chỉ gọi món trong phạm vi quán (GPS)')),
-                subtitle: Text(tr(_geoConfigured
-                    ? 'Dùng vùng chấm công (geofence) của cửa hàng. Khách phải bật vị trí.'
-                    : 'Chưa có vùng GPS — vào Chấm công → Vùng chấm công, tạo vòng 80–150m quanh quán rồi bật lại.')),
-                value: _requireGeofence,
-                onChanged: _busy
-                    ? null
-                    : (v) => _setLock(requireGeofence: v),
-              ),
-              SwitchListTile(
-                title: Text(tr('Bật xác nhận order (QR)')),
-                subtitle: Text(tr(_requireOrderConfirmation
-                    ? 'Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).'
-                    : 'Mặc định tắt: không cần xác nhận — theo «Tự in phiếu bếp».')),
-                value: _requireOrderConfirmation,
-                onChanged: _busy
-                    ? null
-                    : (v) => _setLock(requireOrderConfirmation: v),
-              ),
+              if (!SboxAppVariant.iosPosApp)
+                SettingsAnchor(
+                  'qrGeofence',
+                  child: SwitchListTile(
+                    title: Text(tr('Chỉ gọi món trong phạm vi quán (GPS)')),
+                    subtitle: Text(tr(_geoConfigured
+                        ? 'Dùng vị trí chấm công của cửa hàng. Khách phải bật định vị trên điện thoại.'
+                        : SboxAppVariant.standalonePos
+                            ? 'Chưa có vị trí của quán. Thêm ở web sboxhrm.com: Thiết lập SBOX › Chấm công Mobile › Vị trí chấm công.'
+                            : 'Chưa có vị trí của quán. Vào Thiết lập SBOX › Chấm công Mobile › Vị trí chấm công, thêm vòng 80–150 m quanh quán rồi bật lại.')),
+                    value: _requireGeofence,
+                    onChanged: _busy ? null : (v) => _setLock(requireGeofence: v),
+                  ),
+                ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        if (_hasLanUrl)
+        if (_hasLanUrl) ...[
+          const SizedBox(height: 12),
           Material(
             color: SboxColors.warningSoft,
             borderRadius: BorderRadius.circular(14),
@@ -1632,21 +1652,46 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
               ),
             ),
           ),
-        if (_hasLanUrl) const SizedBox(height: 12),
-        if (_tables.isNotEmpty)
-          FilledButton.icon(
-            onPressed: _busy ? null : _openPrintAllSheet,
-            icon: const Icon(Icons.print_outlined),
-            label: Text(tr('In tất cả QR (${_tables.length} bàn)')),
+        ],
+        if (_tables.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SettingsAnchor(
+            'qrTables',
+            child: FilledButton.icon(
+              onPressed: _busy ? null : _openPrintAllSheet,
+              icon: const Icon(Icons.print_outlined),
+              label: Text(tr('In tất cả QR (${_tables.length} bàn)')),
+            ),
           ),
+        ],
         const SizedBox(height: 12),
-        if (_tables.isEmpty)
-          Text(tr('Chưa có bàn — thêm bàn trong sơ đồ rồi quay lại.'),
-              style: TextStyle(color: SboxColors.slate700)),
-        for (final t in _tables)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
+        _buildTableQrs(),
+      ],
+    );
+  }
+
+  /// Mã QR từng bàn: sao chép link, in lại một tem. Quán nhiều bàn thì gập sẵn, khỏi đẩy phần đặt hàng online xuống sâu.
+  Widget _buildTableQrs() {
+    if (_tables.isEmpty) {
+      return Text(tr('Chưa có bàn — thêm bàn trong sơ đồ rồi quay lại.'),
+          style: TextStyle(color: SboxColors.slate700));
+    }
+    final open = _tables.length <= 6;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        key: ValueKey('qr-tables-$open'),
+        initiallyExpanded: open,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        title: Text(tr('Mã QR từng bàn'), style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(_storeName.trim().isEmpty ? tr(kPosTableQrSboxIntro) : '$_storeName · ${tr(kPosTableQrSboxIntro)}'),
+        children: [
+          for (final t in _tables) ...[
+            const Divider(height: 1),
+            ListTile(
               title: Text(t.label, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(t.url, maxLines: 2, overflow: TextOverflow.ellipsis),
               trailing: Wrap(
@@ -1671,8 +1716,9 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
                 ],
               ),
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 }

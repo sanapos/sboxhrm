@@ -308,7 +308,7 @@ public sealed partial class AiAssistantActions
             throw new ActionError("Các ca này đã có sẵn (" + string.Join(", ", plan.Shifts.Select(s => s.Name))
                                   + ") — không cần tạo thêm. Muốn xếp nhân viên vào ca thì dùng propose_assign_shift.");
         if (plan.Shifts.Any(s => s.ExistingId == null))
-            warnings.Add("Mốc trễ / về sớm / tăng ca để mặc định như form tạo ca (cho trễ 5 phút, tăng ca sau 30 phút) — chỉnh sau ở Thiết lập ca.");
+            warnings.Add("Mốc trễ / về sớm / tăng ca để mặc định như form tạo ca (cho trễ 5 phút, tăng ca sau 30 phút) — chỉnh sau ở Thiết lập SBOX › Ca làm việc.");
         return New(c, "shift_plan", "Tạo ca theo giờ mở cửa", lines, "POST", steps[0].Path, null, "ShiftSetup", warnings) with
         {
             Steps = steps, Batch = true, BatchUndo = undo,

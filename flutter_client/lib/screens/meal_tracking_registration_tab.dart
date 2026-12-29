@@ -235,7 +235,7 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
   Widget build(BuildContext context) {
     if (widget.sessions.isEmpty) {
       return Center(
-          child: Text(tr('Chưa cấu hình buổi ăn (menu Cài đặt → Buổi ăn)')));
+          child: Text(tr('Chưa cấu hình buổi ăn. Quản lý vào «Quản lý buổi ăn» để thêm Sáng / Trưa / Tối.')));
     }
 
     return Column(

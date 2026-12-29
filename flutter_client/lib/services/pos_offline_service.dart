@@ -834,7 +834,7 @@ class PosOfflineService {
   String? offlineSaleBlockedReason() {
     if (kIsWeb) return webBlockedReason;
     if (!_ready) return 'Chưa sẵn sàng bán offline';
-    if (!enabled) return 'Cửa hàng chưa bật «Cho bán offline» (Thiết lập → Ngành hàng & cách bán)';
+    if (!enabled) return 'Cửa hàng chưa bật «Cho bán offline» (Thiết lập SBOX › Màn hình bán hàng)';
     if (remainingSerials <= 0) {
       return 'Máy chưa được cấp số hóa đơn offline — cần có mạng ít nhất 1 lần sau khi bật bán offline';
     }

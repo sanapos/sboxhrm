@@ -127,7 +127,7 @@ public sealed partial class AiAssistantActions
             {
                 ["date"] = ("STRING", "Ngày yyyy-MM-dd (mặc định hôm nay)"),
                 ["type"] = ("STRING", "Late (đi trễ) | EarlyLeave (về sớm) | UnauthorizedLeave (vắng không phép)"),
-                ["amount"] = ("NUMBER", "Tiền phạt mỗi người. Bỏ trống = theo Thiết lập phạt; mức ghi trong nội quy → PHẢI truyền"),
+                ["amount"] = ("NUMBER", "Tiền phạt mỗi người. Bỏ trống = theo trang Mức phạt; mức ghi trong nội quy → PHẢI truyền"),
                 ["employee_ids"] = ("STRING", "Chỉ xét các nhân viên này (bỏ trống = mọi người trong phạm vi)"),
                 ["description"] = ("STRING", "Nội dung / căn cứ nội quy"),
             }, []),
@@ -395,7 +395,7 @@ public sealed partial class AiAssistantActions
             var st = await db.ShiftTemplates.AsNoTracking().Where(s => s.Id == sid && s.StoreId == c.StoreId)
                          .Select(s => new { s.Name, s.StartTime, s.EndTime, s.IsActive }).FirstOrDefaultAsync(ct)
                      ?? throw new ActionError("Không tìm thấy ca — dùng find_shift_templates lấy đúng id.");
-            if (!st.IsActive) throw new ActionError($"Ca «{st.Name}» đang tắt — bật lại ở Thiết lập ca làm việc.");
+            if (!st.IsActive) throw new ActionError($"Ca «{st.Name}» đang tắt — bật lại ở Thiết lập SBOX › Ca làm việc.");
             shiftId = sid;
             shiftLabel = $"{st.Name} ({st.StartTime:hh\\:mm}–{st.EndTime:hh\\:mm})";
         }
@@ -965,7 +965,7 @@ public sealed partial class AiAssistantActions
         PenaltySetting? settings = null;
         if (flat == null)
             settings = await db.PenaltySettings.AsNoTracking().FirstOrDefaultAsync(s => s.StoreId == c.StoreId && s.Deleted == null, ct)
-                       ?? throw new ActionError("Cửa hàng chưa có Thiết lập phạt — hỏi người dùng số tiền phạt mỗi người "
+                       ?? throw new ActionError("Cửa hàng chưa đặt Mức phạt — hỏi người dùng số tiền phạt mỗi người "
                                                 + "(hoặc lấy đúng mức trong nội quy cửa hàng) rồi truyền amount.");
 
         var label = PenaltyLabels[type];
@@ -1016,7 +1016,7 @@ public sealed partial class AiAssistantActions
         var lines = new List<Line>
         {
             new("Ngày", date.ToString("dd/MM/yyyy")), new("Loại", label),
-            new("Mức phạt", flat is decimal f ? $"{Vnd(f)} / người" : "Theo Thiết lập phạt của cửa hàng"),
+            new("Mức phạt", flat is decimal f ? $"{Vnd(f)} / người" : "Theo «Mức phạt» của cửa hàng"),
         };
         lines.AddRange(rows);
         lines.Add(new("Tổng", $"{steps.Count} phiếu · {Vnd(total)}"));

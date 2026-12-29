@@ -663,7 +663,7 @@ class _PosPaymentGatewaySettingsScreenState
       appBar: HrmPageChrome.hideOuterChrome(context)
           ? null
           : AppBar(
-              title: Text(tr('Cổng thanh toán')),
+              title: Text(tr('Tài khoản nhận tiền')),
               backgroundColor: SboxColors.appBarBg(Colors.white),
         surfaceTintColor: Colors.white,
         elevation: 0.5,

@@ -67,7 +67,7 @@ class _PosPrinterSettingsHubScreenState
       return Scaffold(
         backgroundColor: HrmPageChrome.background,
         appBar: AppBar(
-          title: Text(tr('Thiết lập in')),
+          title: Text(tr('Tùy chọn in')),
           backgroundColor: SboxColors.appBarBg(Colors.white),
           foregroundColor: SboxColors.appBarFg(PosTheme.textPrimary),
           elevation: 0,

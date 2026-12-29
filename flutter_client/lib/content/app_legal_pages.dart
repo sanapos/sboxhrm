@@ -275,7 +275,7 @@ Hướng dẫn nhanh các việc hay làm. Không tìm thấy câu trả lời? 
 
 ## Gọi món QR & đơn online
 
-- **QR tại bàn**: in mã QR từng bàn ở **Menu QR / Online**. Khách quét mã để gọi món; món vào thẳng đơn của bàn.
+- **QR tại bàn**: in mã QR từng bàn ở **Thiết lập SBOX › QR order tại bàn**, chọn món khách thấy ở **Menu QR / Online**. Khách quét mã để gọi món; món vào thẳng đơn của bàn.
 - **Đơn online**: khách đặt qua đường link online của cửa hàng. Đơn đi qua các bước: Chờ xác nhận → Đang chuẩn bị → Đang giao → Giao thành công.
 - **Thu tiền đơn online**: bấm **Thanh toán** trên đơn, hoặc chuyển sang **Giao thành công** — hệ thống tự ghi nhận thu tiền khi giao (COD), trừ kho và ghi sổ quỹ.
 

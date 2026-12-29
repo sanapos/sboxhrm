@@ -68,7 +68,7 @@ public class AiAssistController(
             else
             {
                 return BadRequest(AppResponse<AiAssistResponse>.Fail(
-                    "Chưa có AI provider nào được bật. Vui lòng cấu hình tại Thiết lập HRM > Tích hợp AI."));
+                    "Chưa bật AI nào. Vào Thiết lập SBOX › Trợ lý AI để bật rồi thử lại."));
             }
 
             return Ok(AppResponse<AiAssistResponse>.Success(new AiAssistResponse

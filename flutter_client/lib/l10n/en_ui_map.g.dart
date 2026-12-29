@@ -819,7 +819,7 @@ const Map<String, String> kEnUiMap = <String, String>{
   'Bật thì mỗi lần hủy món bếp, hủy đơn hoặc trả hàng phải chọn lý do': 'If enabled, each time you cancel an item, cancel an order or return an item, you must select a reason',
   'Bật trong Cài đặt ngành hàng trước': 'Enable in Industry Settings first',
   'Bật trong Thiết lập SBOX › Màn hình phụ trước': 'Enable it in SBOX Setup › Customer display first',
-  'Bật trong Thiết lập máy in → Tem dán ly': 'Turn on in Printer Settings → Cup Stickers',
+  'Bật trong Thiết lập SBOX › Máy in › Tem dán ly': 'Turn it on in SBOX Setup › Printers › Cup sticker',
   'Bật tài nguyên phục vụ': 'Enable serving resources',
   'Bật tích điểm / đổi điểm': 'Bật tích điểm / đổi điểm',
   'Bật và cấu hình phân hệ bán hàng: ngành hàng, cửa hàng/kho, máy in, bàn phòng (F&B) trước khi bán.': 'Enable and configure the sales module: product line, store/warehouse, printer, room desk (F&B) before selling.',

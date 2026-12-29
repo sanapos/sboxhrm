@@ -800,7 +800,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
     if (!Provider.of<PermissionProvider>(context, listen: false).canEdit('SettingsHub')) {
       NotificationOverlayManager().showWarning(
         title: tr('Chưa có $_noun'),
-        message: tr('Nhờ quản lý tạo $_noun trong Thiết lập SBOX › Sơ đồ bàn.'),
+        message: tr('Nhờ quản lý tạo $_noun trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.'),
       );
       return;
     }

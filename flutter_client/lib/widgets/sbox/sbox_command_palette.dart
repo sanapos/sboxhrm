@@ -13,6 +13,7 @@ class SboxCommandItem {
     this.group = '',
     this.subtitle,
     this.keywords = const [],
+    this.detail = false,
   });
 
   final String label;
@@ -20,6 +21,9 @@ class SboxCommandItem {
   final String group;
   final String? subtitle;
   final List<String> keywords;
+
+  /// Một dòng bên trong một màn (từng thiết lập): chưa gõ thì không liệt kê, gõ rồi xếp sau các màn khớp tên / mô tả.
+  final bool detail;
   final VoidCallback onSelect;
 }
 
@@ -34,16 +38,33 @@ abstract final class SboxCommandPalette {
     picked?.onSelect();
   }
 
-  /// Bỏ dấu tiếng Việt + chữ thường để so khớp.
-  static String fold(String input) {
+  static final _plain = () {
     const from = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
     const to = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
-    final b = StringBuffer();
-    for (final ch in input.toLowerCase().split('')) {
-      final i = from.indexOf(ch);
-      b.write(i >= 0 ? to[i] : ch);
+    return {for (var i = 0; i < from.length; i++) from.codeUnitAt(i): to.codeUnitAt(i)};
+  }();
+
+  /// Bỏ dấu tiếng Việt + chữ thường để so khớp. Gõ một chữ là so lại mọi dòng nên phải nhẹ. Bộ gõ để «Unicode tổ hợp»
+  /// gửi dấu thành ký tự riêng (U+0300–U+036F): bỏ luôn.
+  static String fold(String input) {
+    final s = input.toLowerCase();
+    final out = <int>[];
+    var same = true;
+    for (var i = 0; i < s.length; i++) {
+      final c = s.codeUnitAt(i);
+      if (c < 0x80) {
+        out.add(c);
+        continue;
+      }
+      if (c >= 0x300 && c <= 0x36F) {
+        same = false;
+        continue;
+      }
+      final p = _plain[c];
+      if (p != null) same = false;
+      out.add(p ?? c);
     }
-    return b.toString();
+    return same ? s : String.fromCharCodes(out);
   }
 }
 
@@ -61,7 +82,8 @@ class _PaletteState extends State<_Palette> {
   final _ctrl = TextEditingController();
   final _scroll = ScrollController();
   int _sel = 0;
-  late List<SboxCommandItem> _hits = widget.items;
+  late final _screens = [for (final it in widget.items) if (!it.detail) it];
+  late List<SboxCommandItem> _hits = _screens;
 
   @override
   void dispose() {
@@ -75,12 +97,12 @@ class _PaletteState extends State<_Palette> {
     setState(() {
       _sel = 0;
       if (f.isEmpty) {
-        _hits = widget.items;
+        _hits = _screens;
         return;
       }
       final words = f.split(RegExp(r'\s+'));
-      final scored = <(int, SboxCommandItem)>[];
-      for (final it in widget.items) {
+      final scored = <(int, int, SboxCommandItem)>[];
+      for (final (n, it) in widget.items.indexed) {
         final label = SboxCommandPalette.fold(tr(it.label));
         final hay = SboxCommandPalette.fold(
             '${tr(it.label)} ${tr(it.group)} ${it.subtitle == null ? '' : tr(it.subtitle!)} ${it.keywords.join(' ')}');
@@ -102,16 +124,17 @@ class _PaletteState extends State<_Palette> {
                         : words.every(label.contains)
                             ? 4
                             // Mọi từ khớp ở đầu một chữ trước khớp giữa chữ — «hoa don ban» ra «Đơn hàng»
-                            // (Hóa đơn · Bán hàng) trước «Ngành hàng & cách bán» (k-hóa đơn tạm).
+                            // (Hóa đơn · Bán hàng) trước «Màn hình bán hàng» (k-hóa đơn tạm).
                             : words.every((w) => starts.contains(' $w'))
                                 ? 5
                                 : words.every(own.contains)
                                     ? 6
                                     : 7;
-        scored.add((score, it));
+        scored.add((it.detail && score < 4 ? score + 4 : score, n, it));
       }
-      scored.sort((a, b) => a.$1.compareTo(b.$1));
-      _hits = [for (final s in scored) s.$2];
+      // Cùng điểm thì giữ thứ tự trong danh sách.
+      scored.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+      _hits = [for (final s in scored) s.$3];
     });
   }
 

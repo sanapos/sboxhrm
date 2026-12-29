@@ -128,6 +128,37 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
                           'Chi nhánh'),
                 ),
                 const SizedBox(height: 12),
+                // Hai lối vào duy nhất: «Thiết lập SBOX» (cấu hình cửa hàng) và «Cài đặt» (của tôi). Đặt trên cùng —
+                // trước nằm dưới mấy chục ô chức năng, khách không biết là có.
+                Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(children: [
+                    if (_canOpenSetup(perm)) ...[
+                      ListTile(
+                        leading: const Icon(Icons.tune_rounded, color: PosTheme.kiotBlue),
+                        title: Text(tr('Thiết lập SBOX'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text(tr('Cửa hàng, bán hàng, thanh toán, máy in, người dùng')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => const SettingsHubScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                    ],
+                    ListTile(
+                      leading: const Icon(Icons.person_outline, color: PosTheme.kiotBlue),
+                      title: Text(tr('Cài đặt'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(tr('Hồ sơ, mật khẩu, giao diện, ngôn ngữ, phiên bản')),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const SettingsScreen(showAppBar: true)),
+                      ),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 12),
                 _section(
                   context,
                   perm,
@@ -188,7 +219,7 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
                     _Item('Ca thu ngân', Icons.account_balance_wallet_outlined, 'PosCashierShift',
                         const PosCashierShiftScreen(),
                         visible: _shiftOn),
-                    _Item('QR order bàn', Icons.qr_code_2, 'PosQrOrder',
+                    _Item('QR order tại bàn', Icons.qr_code_2, 'PosQrOrder',
                         const PosQrTableOrderScreen(),
                         visible: _qrOn),
                     _Item('Menu QR / Online', Icons.restaurant_menu, 'PosQrOrder',
@@ -253,34 +284,6 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                // Hai lối vào duy nhất: «Cài đặt» (của tôi) và «Thiết lập SBOX» (cấu hình cửa hàng).
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Column(children: [
-                    ListTile(
-                      leading: const Icon(Icons.person_outline, color: PosTheme.kiotBlue),
-                      title: Text(tr('Cài đặt'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(tr('Hồ sơ, mật khẩu, giao diện, ngôn ngữ, phiên bản')),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const SettingsScreen(showAppBar: true)),
-                      ),
-                    ),
-                    if (_canOpenSetup(perm)) ...[
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.tune_rounded, color: PosTheme.kiotBlue),
-                        title: Text(tr('Thiết lập SBOX'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text(tr('Cửa hàng, bán hàng, thanh toán, máy in, người dùng')),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(builder: (_) => const SettingsHubScreen()),
-                        ),
-                      ),
-                    ],
-                  ]),
-                ),
                 if (PermissionNavigation.canAccessModule(
                   'PosSalesReport',
                   allowedModules: auth.user?.allowedModules,

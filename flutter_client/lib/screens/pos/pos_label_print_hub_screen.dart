@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../models/pos_print_template.dart';
 import '../../models/pos_product.dart';
 import '../../services/api_service.dart';
+import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/pos/pos_barcode_label_dialog.dart';
 import '../../widgets/pos/pos_scale_label_dialog.dart';
 import '../../widgets/pos/pos_theme.dart';
@@ -82,7 +83,19 @@ class PosLabelPrintHubScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: PosTheme.background,
-      // Tiêu đề do khung trang chủ vẽ («In tem nhãn» trên thanh trên).
+      // Trong khung trang chủ: khung đã vẽ tiêu đề. Mở đè từ Thiết lập SBOX: tự vẽ, không thì mất nút quay lại.
+      appBar: HrmPageChrome.isPushedOverShell(context)
+          ? shellAwareAppBar(
+              context,
+              AppBar(
+                title: Text(tr('In tem nhãn')),
+                backgroundColor: SboxColors.appBarBg(Colors.white),
+                foregroundColor: SboxColors.appBarFg(SboxColors.text),
+                surfaceTintColor: Colors.white,
+                elevation: 0.5,
+              ),
+            )
+          : null,
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
         children: [

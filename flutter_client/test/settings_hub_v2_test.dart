@@ -120,8 +120,8 @@ void main() {
       expect(SettingsHubCatalog.groups.map((g) => g.title), contains(i.groupTitle));
     }
     expect(SettingsHubCatalog.search(SettingsHubCatalog.allItems, 'bhxh').map((e) => e.label), ['Bảo hiểm']);
-    // Thiết lập % VAT đã chuyển từ Thông tin cửa hàng sang Hóa đơn điện tử.
-    expect(SettingsHubCatalog.search(SettingsHubCatalog.allItems, 'vat').map((e) => e.label), ['Hóa đơn điện tử']);
+    // Thuế khi bán có trang riêng (trước nằm trong Thông tin cửa hàng, rồi Hóa đơn điện tử).
+    expect(SettingsHubCatalog.search(SettingsHubCatalog.allItems, 'vat').map((e) => e.label), ['Thuế VAT & phụ thu']);
     expect(SettingsHubCatalog.search(SettingsHubCatalog.allItems, 'ca đêm').first.label, 'Ca làm việc');
     expect(SettingsHubCatalog.byIndex(28)!.moduleCode, 'BankAccount');
   });

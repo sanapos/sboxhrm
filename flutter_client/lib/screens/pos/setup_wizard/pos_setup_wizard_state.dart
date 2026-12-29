@@ -11,7 +11,7 @@ extension PosSetupStepX on PosSetupStep {
   String get id => name;
 
   String get title => switch (this) {
-        PosSetupStep.industry => 'Ngành & cách bán',
+        PosSetupStep.industry => 'Ngành hàng',
         PosSetupStep.products => 'Món / hàng hóa',
         PosSetupStep.tables => 'Bàn / phòng',
         PosSetupStep.printers => 'Máy in',

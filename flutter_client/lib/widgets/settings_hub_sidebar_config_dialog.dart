@@ -6,7 +6,8 @@ import '../widgets/hrm_page_chrome.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
-/// Dialog tùy chỉnh thứ tự và hiển thị module trong Thiết lập HRM.
+
+/// Hộp «Sắp xếp / ẩn mục» của Thiết lập SBOX: bật / tắt từng mục, kéo đổi thứ tự trong nhóm.
 class SettingsHubSidebarConfigDialog extends StatefulWidget {
   const SettingsHubSidebarConfigDialog({
     super.key,
@@ -50,34 +51,56 @@ class _SettingsHubSidebarConfigDialogState
   @override
   void initState() {
     super.initState();
-    final permittedIds = widget.permittedItems.map((e) => e.index).toSet();
-    final baseOrder = widget.initialConfig.order.isNotEmpty
-        ? List<int>.from(widget.initialConfig.order)
-        : List<int>.from(SettingsHubCatalog.defaultOrder);
+    // Mục mới có từ sau lần lưu trước đứng đúng chỗ trong nhóm của nó; mục tách từ mục đã ẩn vẫn đang ẩn.
     _order = [
-      for (final id in baseOrder)
-        if (permittedIds.contains(id)) id,
-      for (final item in widget.permittedItems)
-        if (!baseOrder.contains(item.index)) item.index,
+      for (final id in _baseOrder)
+        if (_itemMap.containsKey(id)) id,
     ];
-    _hidden = widget.initialConfig.hidden
-        .where((id) => permittedIds.contains(id))
-        .toSet();
+    _hidden = SettingsHubCatalog.hiddenFor(widget.initialConfig).where(_itemMap.containsKey).toSet();
+  }
+
+  late final Map<int, SettingsHubItemDef> _itemMap = {for (final item in widget.permittedItems) item.index: item};
+
+  List<int> get _baseOrder => SettingsHubCatalog.mergedOrder(
+        widget.initialConfig.order.isNotEmpty ? widget.initialConfig.order : SettingsHubCatalog.defaultOrder,
+        widget.permittedItems,
+      );
+
+  String _groupOf(int id) => _itemMap[id]!.groupTitle;
+
+  /// Các dòng trong hộp: tên nhóm (chuỗi) rồi tới từng mục của nhóm (số).
+  List<Object> get _rows => [
+        for (final g in SettingsHubCatalog.groups)
+          if (_order.any((id) => _groupOf(id) == g.title)) ...[
+            g.title,
+            for (final id in _order)
+              if (_groupOf(id) == g.title) id,
+          ],
+      ];
+
+  /// Trang Thiết lập luôn xếp theo nhóm nên kéo chỉ đổi thứ tự trong nhóm: thả ra ngoài thì đứng đầu / cuối nhóm.
+  void _reorder(int from, int to) {
+    final rows = _rows;
+    final id = rows[from];
+    if (id is! int) return;
+    final first = rows.indexOf(_groupOf(id)) + 1;
+    final last = rows.lastIndexWhere((r) => r is int && _groupOf(r) == _groupOf(id));
+    final target = (to > from ? to - 1 : to).clamp(first, last);
+    setState(() {
+      rows
+        ..removeAt(from)
+        ..insert(target, id);
+      _order = rows.whereType<int>().toList();
+    });
   }
 
   /// Cấu hình dùng chung cả cửa hàng: mục người lưu không thấy (khác gói / quyền, app POS) giữ nguyên chỗ và
   /// trạng thái ẩn của cấu hình cũ — trước đây bị bỏ khỏi danh sách nên mục chủ đã ẩn hiện lại / mất thứ tự.
   SettingsHubSidebarConfig get _currentConfig {
-    final permittedIds = widget.permittedItems.map((e) => e.index).toSet();
-    final baseOrder = widget.initialConfig.order.isNotEmpty
-        ? widget.initialConfig.order
-        : SettingsHubCatalog.defaultOrder;
     final queue = List<int>.from(_order);
-    final seen = <int>{};
     final merged = <int>[];
-    for (final id in baseOrder) {
-      if (!seen.add(id)) continue;
-      if (permittedIds.contains(id)) {
+    for (final id in _baseOrder) {
+      if (_itemMap.containsKey(id)) {
         // Chỗ của mục thấy được → lấy lần lượt theo thứ tự người dùng vừa xếp.
         if (queue.isNotEmpty) merged.add(queue.removeAt(0));
       } else {
@@ -89,13 +112,10 @@ class _SettingsHubSidebarConfigDialogState
       order: merged,
       hidden: {
         ..._hidden,
-        ...widget.initialConfig.hidden.where((id) => !permittedIds.contains(id)),
+        ...widget.initialConfig.hidden.where((id) => !_itemMap.containsKey(id)),
       },
     );
   }
-
-  Map<int, SettingsHubItemDef> get _itemMap =>
-      {for (final item in widget.permittedItems) item.index: item};
 
   Future<void> _handleSave() async {
     setState(() => _saving = true);
@@ -127,6 +147,7 @@ class _SettingsHubSidebarConfigDialogState
     final dialogWidth = width < 720
         ? (width < 520 ? width * 0.94 : 520.0)
         : 640.0;
+    final rows = _rows;
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -135,7 +156,7 @@ class _SettingsHubSidebarConfigDialogState
           Icon(Icons.tune_rounded, color: HrmPageChrome.primaryNavy, size: 22),
           SizedBox(width: 10),
           Expanded(
-            child: Text(tr('Tùy chỉnh module Thiết lập HRM'),
+            child: Text(tr('Sắp xếp / ẩn mục'),
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
           ),
@@ -147,27 +168,28 @@ class _SettingsHubSidebarConfigDialogState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('Bật/tắt module và kéo thả để sắp xếp thứ tự hiển thị trên trang Thiết lập HRM.'),
+            Text(tr('Tắt mục cửa hàng không dùng, kéo để đổi thứ tự trong nhóm. Áp dụng cho mọi máy của cửa hàng.'),
               style: TextStyle(fontSize: 13, color: SboxColors.slate500, height: 1.45),
             ),
             const SizedBox(height: 14),
             Expanded(
               child: ReorderableListView.builder(
                 buildDefaultDragHandles: false,
-                itemCount: _order.length,
-                onReorder: (oldIndex, newIndex) {
-                  setState(() {
-                    if (newIndex > oldIndex) newIndex -= 1;
-                    final item = _order.removeAt(oldIndex);
-                    _order.insert(newIndex, item);
-                  });
-                },
+                itemCount: rows.length,
+                onReorder: _reorder,
                 itemBuilder: (context, index) {
-                  final id = _order[index];
-                  final item = _itemMap[id];
-                  if (item == null) {
-                    return SizedBox(key: ValueKey('missing-$id'));
+                  final row = rows[index];
+                  if (row is! int) {
+                    return Padding(
+                      key: ValueKey('hub-group-$row'),
+                      padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
+                      child: Text(tr('$row').toUpperCase(),
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: SboxColors.slate500)),
+                    );
                   }
+                  final id = row;
+                  final item = _itemMap[id]!;
                   final visible = !_hidden.contains(id);
                   return Material(
                     key: ValueKey('hub-item-$id'),
@@ -192,8 +214,10 @@ class _SettingsHubSidebarConfigDialogState
                         ),
                       ),
                       subtitle: Text(
-                        tr(item.groupTitle),
-                        style: const TextStyle(fontSize: 11),
+                        tr(item.desc),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11.5, color: SboxColors.slate500),
                       ),
                       trailing: Switch(
                         value: visible,

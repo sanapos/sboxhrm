@@ -164,7 +164,7 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
         var storeId = RequiredStoreId;
         var userId = CurrentUserId;
         if (!await IsEnabledAsync(storeId))
-            return BadRequest(AppResponse<object>.Fail("Chưa bật ca thu ngân trong thiết lập POS"));
+            return BadRequest(AppResponse<object>.Fail("Chưa bật ca thu ngân — bật ở Thiết lập SBOX › Ca thu ngân & ngày bán"));
         var exists = await db.PosCashierShifts.AsNoTracking()
             .AnyAsync(s => s.StoreId == storeId && s.Deleted == null && s.Status == "Open"
                 && s.OpenedByUserId == userId);

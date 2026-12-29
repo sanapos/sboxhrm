@@ -50,7 +50,7 @@ final _api = guideApi({
   ],
 });
 
-const _crumbs = ['Thiết lập SBOX', 'Người dùng & bảo mật', 'Tài khoản nhân viên'];
+const _crumbs = ['Thiết lập SBOX', 'Nhân viên & phân quyền', 'Tài khoản nhân viên'];
 
 Finder _inDialog(Finder f) => find.descendant(of: find.byType(Dialog), matching: f);
 

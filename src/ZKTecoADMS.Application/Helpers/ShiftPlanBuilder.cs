@@ -83,7 +83,7 @@ public static class ShiftPlanBuilder
             var match = existing.FirstOrDefault(x => x.Start == sl.Start && x.End == sl.End);
             if (match != null)
             {
-                if (!match.IsActive) warnings.Add($"Ca «{match.Name}» cùng giờ đang tắt — bật lại ở Thiết lập ca làm việc.");
+                if (!match.IsActive) warnings.Add($"Ca «{match.Name}» cùng giờ đang tắt — bật lại ở Thiết lập SBOX › Ca làm việc.");
                 shifts.Add(new PlannedShift(match.Name, sl.Start, sl.End, brk, lunch?.Item1, lunch?.Item2, type, days, match.Id, match.Name));
                 continue;
             }

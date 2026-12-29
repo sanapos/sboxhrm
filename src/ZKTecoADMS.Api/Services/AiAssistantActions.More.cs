@@ -110,7 +110,7 @@ public sealed partial class AiAssistantActions
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Name)
             .Select(r => new { r.Id, r.Name, r.Code, r.ResourceKind, r.Capacity, Area = r.Area != null ? r.Area.Name : null })
             .Take(300).ToListAsync(ct);
-        if (rows.Count == 0) return new { ket_qua = "Cửa hàng chưa tạo bàn / phòng — tạo ở Thiết lập SBOX › Bàn / phòng." };
+        if (rows.Count == 0) return new { ket_qua = "Cửa hàng chưa tạo bàn / phòng — tạo ở Thiết lập SBOX › Sơ đồ bàn / ghế / phòng." };
         var q = VnSearch.FoldText(S(a, "query"));
         var hits = q.Length == 0 ? rows : rows.Where(r => VnSearch.Has($"{r.Name} {r.Code} {r.Area}", q)).ToList();
         if (hits.Count == 0) return new { ket_qua = "Không có bàn / phòng khớp", tat_ca = rows.Take(40).Select(r => r.Name) };

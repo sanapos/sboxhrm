@@ -12,6 +12,7 @@ import 'product_salary_settings_screen.dart';
 import 'shift_settings_screen.dart';
 import 'staffing_quota_settings_screen.dart';
 import 'store_access_devices_screen.dart';
+import 'system_settings_screen.dart';
 import 'tax_settings_screen.dart';
 
 /// Các mục Thiết lập SBOX chỉ có ở bản HRM. Mã mục giữ nguyên như bảng cũ trong `settings_hub_screen.dart`
@@ -27,6 +28,7 @@ Widget? hrmSettingsHubPage(int index) => switch (index) {
       4 => const PenaltySettingsScreen(),
       5 => const InsuranceSettingsScreen(),
       6 => const TaxSettingsScreen(),
+      9 => const SystemSettingsScreen(),
       10 => const ProductSalarySettingsScreen(),
       12 => const DeviceManagementSettingsScreen(),
       14 => const StaffingQuotaSettingsScreen(),

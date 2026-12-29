@@ -4947,7 +4947,7 @@ public partial class MobileAttendanceController : AuthenticatedControllerBase
             message = string.IsNullOrEmpty(normalizedBssid)
 
 
-                ? "Không đọc được MAC WiFi (BSSID). Bật quyền Vị trí + GPS, hoặc cấu hình lại MAC router tại Thiết lập → Chấm công mobile."
+                ? "Không đọc được MAC WiFi (BSSID). Bật quyền Vị trí + GPS, hoặc cấu hình lại MAC router tại Thiết lập SBOX › Chấm công Mobile."
 
 
                 : "MAC WiFi (BSSID) không khớp với vị trí đã cấu hình. Kiểm tra MAC router/AP đang dùng (mesh có thể có nhiều MAC).",

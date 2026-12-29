@@ -40,7 +40,7 @@ final _links = [
   {'userId': 'u6', 'name': 'Hồ Ngọc Ánh', 'linked': false},
 ];
 
-const _crumbs = ['Thiết lập SBOX', 'Tích hợp & thông báo', 'Zalo bot'];
+const _crumbs = ['Thiết lập SBOX', 'Thông báo & kết nối', 'Zalo bot'];
 
 Finder _tile(String label) => GuideMark.within(find.text(label), 'SettingsTile');
 

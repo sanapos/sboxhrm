@@ -1647,7 +1647,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(tr('Tài khoản chỉ có quyền xem Tổng quan. Dùng Trang chủ để mở các module khác đã được cấp, hoặc liên hệ quản trị để bổ sung gói quyền (Chấm công, Thiết lập HRM…).'),
+                Text(tr('Tài khoản chỉ có quyền xem Tổng quan. Dùng Trang chủ để mở các module khác đã được cấp, hoặc liên hệ quản trị để bổ sung gói quyền (Chấm công, Thiết lập SBOX…).'),
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.45,

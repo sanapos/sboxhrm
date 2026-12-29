@@ -2,23 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../config/sbox_app_variant.dart';
 import '../l10n/app_tr.dart';
-import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
-import '../utils/permission_navigation.dart';
-import '../utils/settings_hub_catalog.dart';
-import '../utils/store_role_helper.dart';
 import '../utils/shift_records_calculator.dart';
-import '../utils/pos_sell_store_settings.dart';
 import '../widgets/sbox/sbox_ui.dart';
-import '../widgets/settings/pos_sell_tax_fee_sections.dart';
-import '../widgets/settings/sample_data_section.dart';
 import '../widgets/settings/settings_page.dart';
-import 'settings_hub_screen.dart';
 
-/// Giá trị tham số hệ thống (AppSettings của cửa hàng).
+/// Quy tắc tính công của cửa hàng (AppSettings).
 class SystemParams {
   SystemParams({
     this.dayEnd = Duration.zero,
@@ -104,8 +95,9 @@ class SystemParams {
   int get hashCode => toSettings().toString().hashCode;
 }
 
-/// Tham số hệ thống: ranh giới ngày làm việc, cách tính công, chấm công bù, số cấp duyệt; cửa hàng có bán hàng
-/// thêm phụ thu & phí giao hàng (chuyển từ «Thông tin cửa hàng», lưu trong PosSellStoreSettings).
+/// Quy tắc tính công (tên cũ «Tham số hệ thống», mã quyền SystemSettings): ranh giới ngày làm việc, cách tính công,
+/// chấm công bù, số cấp duyệt. Phụ thu / phí giao hàng đã sang «Thuế VAT & phụ thu», dữ liệu mẫu có trang riêng.
+/// Chỉ có ở SBOX HRM: app SBOX Bán Hàng không chứa chức năng chấm công (App Store 2.3.1 / 2.5.19).
 class SystemSettingsScreen extends StatefulWidget {
   const SystemSettingsScreen({super.key, this.canEditOverride});
 
@@ -137,22 +129,6 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
   late final TextEditingController _percent = TextEditingController();
   late final TextEditingController _half = TextEditingController();
 
-  /// Phụ thu & phí giao hàng — chỉ tài khoản có Bán hàng.
-  final _fees = PosSellTaxFeeDraft();
-  PosSellStoreSettings? _feesBase;
-  String _savedFees = '';
-  bool _showFees = false;
-
-  bool get _canEditFees {
-    try {
-      return Provider.of<PermissionProvider>(context, listen: false).canEditPosSetup();
-    } catch (_) {
-      return false;
-    }
-  }
-
-  bool get _feesDirty => _showFees && _fees.feeSnapshot != _savedFees;
-
   bool get _canEdit {
     if (widget.canEditOverride != null) return widget.canEditOverride!;
     try {
@@ -165,43 +141,13 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
   @override
   void initState() {
     super.initState();
-    for (final c in _fees.controllers) {
-      c.addListener(() {
-        if (mounted) setState(() {});
-      });
-    }
-    _showFees = _feesBelongHere();
     _load();
   }
-
-  /// Phụ thu & phí giao hàng hiện ở ĐÚNG một chỗ: trang này khi cửa hàng có gói bán hàng và người dùng thấy
-  /// «Thông tin cửa hàng» (trang đó ẩn phần phí khi «Tham số hệ thống» hiện). Trước đây trang này đòi thêm quyền xem
-  /// Bán hàng → người sửa được thiết lập nhưng không có quyền Bán hàng không thấy phần phí ở đâu cả.
-  bool _feesBelongHere() {
-    try {
-      final auth = Provider.of<AuthProvider>(context, listen: false).user;
-      final perm = Provider.of<PermissionProvider>(context, listen: false);
-      final storeSells = PermissionNavigation.isAllowedByPackageOrRole(
-        'PosSell',
-        allowedModules: auth?.allowedModules,
-        perm: perm,
-        bypassPackageFilter: StoreRoleHelper.bypassesPackageFilter(auth?.role),
-      );
-      return storeSells &&
-          SettingsHubScreen.visibleItems(context, SettingsHubCatalog.itemsForCurrentApp).any((i) => i.code == 'store');
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Không tải được phụ thu / phí từ máy chủ → không cho lưu phần này (lưu bản cũ trên máy đè máy khác).
-  String? _feesError;
 
   @override
   void dispose() {
     _percent.dispose();
     _half.dispose();
-    _fees.dispose();
     super.dispose();
   }
 
@@ -218,16 +164,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
       _error = null;
     });
     final res = await Future.wait(_keys.map(_api.getAppSetting));
-    // Bản mới nhất trên máy chủ (không dùng bản đệm) — tránh lưu đè thay đổi của máy khác.
-    final fresh = _showFees ? await PosSellStoreSettings.loadFresh() : null;
     if (!mounted) return;
-    if (fresh != null) {
-      final store = fresh.settings;
-      _feesError = fresh.error;
-      _feesBase = store;
-      _fees.loadFrom(store);
-      _savedFees = _fees.feeSnapshot;
-    }
     final values = <String, String?>{};
     for (var i = 0; i < _keys.length; i++) {
       final r = res[i];
@@ -252,24 +189,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
       _toast(err, error: true);
       return;
     }
-    if (_feesDirty && _canEditFees && _feesError != null) {
-      _toast('Chưa tải được phụ thu & phí giao hàng từ máy chủ — bấm «Thử lại» rồi sửa lại.', error: true);
-      return;
-    }
     setState(() => _saving = true);
-    if (_feesDirty && _canEditFees) {
-      // Máy chủ đọc lại cấu hình mới nhất rồi chỉ ghi phụ thu / phí giao hàng — tên, VAT, VietQR… giữ nguyên.
-      final next = _fees.applyTo(_feesBase ?? const PosSellStoreSettings(), fees: true);
-      final feesErr = await next.save(sections: const {PosSellStoreSection.fees});
-      if (!mounted) return;
-      if (feesErr != null) {
-        setState(() => _saving = false);
-        _toast('Chưa lưu được phụ thu & phí giao hàng: $feesErr', error: true);
-        return;
-      }
-      _feesBase = next;
-      _savedFees = _fees.feeSnapshot;
-    }
     final changed = _p.toSettings().entries.where((e) => _saved.toSettings()[e.key] != e.value).toList();
     final results = await Future.wait(changed.map((e) => _api.upsertAppSetting(
           key: e.key,
@@ -281,7 +201,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
     final failed = results.where((r) => r['isSuccess'] != true).toList();
     if (failed.isEmpty) {
       setState(() => _saved = _p.copy());
-      _toast('Đã lưu tham số hệ thống');
+      _toast('Đã lưu quy tắc tính công');
     } else {
       _toast('Không lưu được: ${failed.first['message'] ?? 'lỗi không xác định'}', error: true);
     }
@@ -296,27 +216,21 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final edit = _canEdit;
-    // App SBOX POS không có chấm công / nghỉ phép: chỉ còn phần bán hàng (App Store 2.3.1 từng từ chối vì nhắc chức năng nhân sự).
-    final posOnly = SboxAppVariant.standalonePos;
     return SettingsPage(
-      title: 'Tham số hệ thống',
-      subtitle: posOnly
-          ? 'Phụ thu, phí giao hàng và dữ liệu mẫu'
-          : 'Ranh giới ngày làm việc, cách tính công, chấm công bù, quy trình duyệt, phụ thu & phí giao hàng',
-      icon: Icons.settings_suggest_outlined,
+      title: 'Quy tắc tính công',
+      subtitle: 'Ranh giới ngày làm việc, cách tính công, chấm công bù, quy trình duyệt',
+      icon: Icons.calculate_outlined,
       loading: _loading,
       error: _error,
       onRetry: _load,
-      dirty: _p != _saved || _feesDirty,
+      dirty: _p != _saved,
       saving: _saving,
       onSave: _save,
       onDiscard: () => _set(() {
         _p = _saved.copy();
         _fillControllers();
-        final base = _feesBase;
-        if (base != null) _fees.loadFrom(base);
       }),
-      onResetDefaults: edit && !posOnly
+      onResetDefaults: edit
           ? () => _set(() {
                 _p = SystemParams();
                 _fillControllers();
@@ -324,26 +238,9 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
           : null,
       children: [
         if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Liên hệ quản trị để thay đổi.', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
-        if (!posOnly) ...[
-          _dayEndSection(edit),
-          _creditSection(edit),
-          _approvalSection(edit),
-        ],
-        if (_showFees && _feesError != null)
-          Row(children: [
-            Icon(Icons.error_outline_rounded, color: SboxColors.danger, size: 20),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(tr('Chưa tải được phụ thu & phí giao hàng từ máy chủ — bấm «Thử lại» rồi sửa lại.'),
-                  style: TextStyle(color: SboxColors.danger, fontSize: 13)),
-            ),
-            TextButton(onPressed: _saving ? null : _load, child: Text(tr('Thử lại'))),
-          ]),
-        if (_showFees)
-          PosSellFeesSection(
-              draft: _fees, edit: _canEditFees && _feesError == null, onChanged: () => setState(() {})),
-        // Dữ liệu mẫu (trước nằm ở «Cài đặt» cá nhân) — thao tác trên dữ liệu cả cửa hàng.
-        if (edit) const SampleDataSection(),
+        _dayEndSection(edit),
+        _creditSection(edit),
+        _approvalSection(edit),
       ],
     );
   }
@@ -354,6 +251,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
     final end = _p.dayEndText;
     final night = _p.dayEnd > Duration.zero;
     return SettingsSection(
+      anchor: 'dayEnd',
       title: 'Ngày làm việc kết thúc lúc',
       subtitle: 'Dùng cho cửa hàng có ca đêm: lần chấm trước giờ này được tính cho ngày hôm trước',
       icon: Icons.nightlight_round,
@@ -404,6 +302,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
         );
     final fmt = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     return SettingsSection(
+      anchor: 'workCredit',
       title: 'Cách tính công trong ngày',
       subtitle: 'Từ số giờ làm thực tế so với giờ chuẩn 1 công của nhân viên (mặc định 8 giờ)',
       icon: Icons.calculate_outlined,
@@ -510,6 +409,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
       icon: Icons.approval_outlined,
       children: [
         SettingsTile(
+          anchor: 'correction',
           divider: false,
           label: 'Cho phép xin sửa / bổ sung công',
           help: _p.allowCorrection ? 'Nhân viên gửi yêu cầu bổ sung lần chấm bị thiếu' : 'Nhân viên không gửi được yêu cầu sửa công',
@@ -522,6 +422,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
             control: levels(_p.correctionLevels, (v) => _set(() => _p.correctionLevels = v)),
           ),
         SettingsTile(
+          anchor: 'leaveApproval',
           label: 'Duyệt đơn nghỉ phép',
           help: levelText[_p.leaveLevels],
           control: levels(_p.leaveLevels, (v) => _set(() => _p.leaveLevels = v)),

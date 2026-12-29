@@ -57,7 +57,7 @@ public static class PlatformSecrets
 }
 
 /// <summary>
-/// Khóa AppSettings chứa bí mật (khóa API, token bot, mật khẩu): màn «Tham số hệ thống» chỉ thấy dạng che,
+/// Khóa AppSettings chứa bí mật (khóa API, token bot, mật khẩu): màn cấu hình hệ thống (Super Admin) chỉ thấy dạng che,
 /// gửi lại dạng che thì giữ nguyên giá trị.
 /// </summary>
 public static partial class SecretSettingKeys

@@ -1,12 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_gym_checkin_screen.dart';
-import 'package:zkteco_flutter_client/screens/pos/pos_sell_industry_settings_screen.dart';
 
 import 'guide_shot_kit.dart';
 import 'pos_guide_common.dart';
 
-/// Ảnh tab «Ngành hàng»: check-in hội viên gym (ind_gym), cài đặt ngành — tiền phòng theo đêm
-/// (ind_hotel), bật hoa hồng nhân viên (ind_commission).
+/// Ảnh tab «Ngành hàng»: check-in hội viên gym (ind_gym), tiền phòng theo đêm (ind_hotel), bật hoa hồng nhân
+/// viên (ind_commission).
 
 String _today(int h, int m) {
   final n = DateTime.now();
@@ -120,16 +119,16 @@ void main() {
       await guideShot(
         t,
         name: 'ind-hotel-4$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage('tableRules'),
         api: posGuideApi((req) => req.url.path.endsWith('/api/pos/sell-settings') ? _settings('hotel') : null),
-        crumbs: const ['Thiết lập SBOX', 'Ngành hàng & cách bán'],
+        crumbs: const ['Thiết lập SBOX', 'Bàn, phòng & tính giờ'],
         size: size,
         act: (t) => guideScrollTo(t, find.text('Tính tiền phòng theo đêm'), alignment: 0.2),
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Tính tiền phòng theo đêm'), 'SwitchListTile')]),
+          GuideMark(1, [GuideMark.within(find.text('Tính tiền phòng theo đêm'), 'SettingsTile')]),
           GuideMark(2, [
-            GuideMark.within(find.text('Giờ nhận phòng'), 'ListTile'),
-            GuideMark.within(find.text('Ân hạn (phút)'), 'ListTile'),
+            GuideMark.within(find.text('Giờ nhận phòng'), 'SettingsTile'),
+            GuideMark.within(find.text('Ân hạn (phút)'), 'SettingsTile'),
           ]),
         ],
       );
@@ -139,14 +138,13 @@ void main() {
       await guideShot(
         t,
         name: 'ind-commission-2$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage('staffSale'),
         api: posGuideApi((req) =>
             req.url.path.endsWith('/api/pos/sell-settings') ? _settings('salon', commission: true) : null),
-        crumbs: const ['Thiết lập SBOX', 'Ngành hàng & cách bán'],
+        crumbs: const ['Thiết lập SBOX', 'Hoa hồng & gói buổi'],
         size: size,
-        act: (t) => guideScrollTo(t, find.text('Hoa hồng nhân viên'), alignment: 0.3),
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Hoa hồng nhân viên'), 'SwitchListTile')]),
+          GuideMark(1, [GuideMark.within(find.text('Chọn nhân viên làm dịch vụ khi bán'), 'SettingsTile')]),
         ],
       );
     });

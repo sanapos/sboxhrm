@@ -383,7 +383,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
           NotificationOverlayManager().showError(
             title: 'Sai máy in tem',
             message: tr(
-              'Máy tem đang chọn Sunmi (hóa đơn). Vào Máy in nội bộ → chọn USB/BT/LAN máy tem.',
+              'Máy tem đang chọn là máy in hóa đơn Sunmi. Vào Thiết lập SBOX › Máy in, chọn máy tem USB / Bluetooth / LAN.',
             ),
           );
           return;
@@ -445,7 +445,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
         }
         NotificationOverlayManager().showWarning(
           title: 'Cloud tem lỗi',
-          message: tr('Thử in trực tiếp máy nội bộ…'),
+          message: tr('Đang in thẳng từ máy này…'),
         );
       }
     }
@@ -456,7 +456,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
       setState(() => _printing = false);
       NotificationOverlayManager().showError(
         title: 'Chưa cấu hình máy tem',
-        message: tr('Thêm máy in Tem (USB/BT/LAN) trong Máy in nội bộ.'),
+        message: tr('Thêm máy in tem (USB / Bluetooth / LAN) ở Thiết lập SBOX › Máy in.'),
       );
       return;
     }
@@ -466,7 +466,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
       setState(() => _printing = false);
       NotificationOverlayManager().showError(
         title: 'Chưa chọn máy in',
-        message: tr('Cấu hình máy in tem trong Máy in nội bộ'),
+        message: tr('Chọn máy in tem ở Thiết lập SBOX › Máy in'),
       );
       return;
     }

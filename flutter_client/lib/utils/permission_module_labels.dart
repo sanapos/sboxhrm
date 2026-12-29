@@ -1,4 +1,7 @@
-/// Tên hiển thị module phân quyền — khớp menu app (main_layout, settings_hub).
+import '../config/sbox_app_variant.dart';
+
+/// Tên hiển thị module phân quyền — khớp menu app (main_layout) và tên mục trong Thiết lập SBOX
+/// (settings_hub_catalog): cấp quyền theo đúng tên khách thấy trên màn.
 class PermissionModuleLabels {
   PermissionModuleLabels._();
 
@@ -53,7 +56,7 @@ class PermissionModuleLabels {
     'PosDebtAdjust': '↳ Điều chỉnh công nợ & hạn mức',
     'PosGymCheckIn': 'Check-in hội viên (gym)',
     'PosGymTrainer': '↳ PT · Khách của tôi & lịch tập',
-    'PosPrintTemplates': 'Mẫu in POS',
+    'PosPrintTemplates': 'Mẫu in',
     'PosSaleOrders': 'Đơn hàng POS',
     'PosQuotes': 'Báo giá',
     'PosContracts': 'Hợp đồng & thu tiền theo đợt',
@@ -86,12 +89,12 @@ class PermissionModuleLabels {
     'PosBooking': 'Đặt bàn / lịch hẹn',
     'PosCustomers': 'Khách hàng POS',
     'PosWarranty': 'Bảo hành POS',
-    'PosCustomerDisplay': 'Màn hình phụ POS',
-    'PosEInvoice': 'Hóa đơn điện tử POS',
+    'PosCustomerDisplay': 'Màn hình phụ',
+    'PosEInvoice': 'Hóa đơn điện tử',
     'PosKds': 'Màn hình bếp (KDS)',
-    'PosQrOrder': 'QR order bàn',
+    'PosQrOrder': 'QR order tại bàn',
     'PosCashierShift': 'Ca thu ngân',
-    'PosPrinters': 'Máy in thiết bị',
+    'PosPrinters': 'Máy in (trên máy này)',
     'PosStorePrinters': 'Máy in cloud',
     'PosShipping': 'Đơn vị giao hàng',
     // Tài chính
@@ -100,7 +103,7 @@ class PermissionModuleLabels {
     'AdvanceRequests': 'Ứng lương',
     'BusinessTripExpense': 'Công tác phí',
     'CashTransaction': 'Thu chi',
-    'BankAccount': 'Tài khoản ngân hàng',
+    'BankAccount': 'Tài khoản nhận tiền',
     // Vận hành
     'Asset': 'Tài sản',
     'Task': 'Công việc',
@@ -118,23 +121,23 @@ class PermissionModuleLabels {
     'BusinessTripReport': 'Báo cáo công tác phí',
     'AssetReport': 'Báo cáo tài sản',
     // Thiết lập HRM
-    'SettingsHub': 'Trung tâm thiết lập (ngành hàng, cửa hàng, sơ đồ bàn)',
-    'ShiftSetup': 'Thiết lập ca',
+    'SettingsHub': 'Thiết lập SBOX (cửa hàng, cách bán, bàn phòng, thuế)',
+    'ShiftSetup': 'Ca làm việc',
     'Holiday': 'Ngày lễ',
     'Device': 'Máy chấm công',
     'Allowance': 'Phụ cấp',
-    'PenaltySetup': 'Phạt',
+    'PenaltySetup': 'Mức phạt',
     'Insurance': 'Bảo hiểm',
     'Tax': 'Thuế TNCN',
     'ProductSalary': 'Lương sản phẩm',
     'Branch': 'Chi nhánh',
     'Geofence': 'Vùng chấm công',
-    'UserManagement': 'Tài khoản',
+    'UserManagement': 'Tài khoản nhân viên, thiết bị truy cập',
     'Role': 'Phân quyền',
     'DepartmentPermission': 'PQ Phòng ban',
-    'SystemSettings': 'Hệ thống',
+    'SystemSettings': 'Quy tắc tính công, dữ liệu mẫu, Zalo bot',
     'NotificationSettings': 'Thiết lập thông báo',
-    'AIGemini': 'Thiết lập AI',
+    'AIGemini': 'Trợ lý AI',
     'Settings': 'Cài đặt',
     // Legacy / API aliases (ẩn UI)
     'Shift': 'Ca làm việc (API)',
@@ -148,6 +151,8 @@ class PermissionModuleLabels {
 
   static String? forModule(String? module) {
     if (module == null || module.isEmpty) return null;
+    // App SBOX Bán Hàng không có phần tính công.
+    if (module == 'SystemSettings' && SboxAppVariant.standalonePos) return 'Dữ liệu mẫu, Zalo bot';
     return byModule[module];
   }
 

@@ -345,7 +345,7 @@ public static class PosNetworkReportBuilder
                 "Router đổi IP máy in là nguyên nhân hay gặp."));
         if (netOutages.Any(o => o.Seconds >= BadOutageSec))
             recs.Add(new("OUTAGE", "high", "Có lúc mất mạng lâu",
-                "Dùng router 4G dự phòng tự chuyển khi mất Internet; gán món vào máy in nội bộ trên máy cạnh máy in " +
+                "Dùng router 4G dự phòng tự chuyển khi mất Internet; cài máy in ở «Máy in» › «Trên máy này» và gán món ngay tại máy đặt cạnh máy in " +
                 "để vẫn in được khi mất Internet (mạng trong quán vẫn chạy)."));
         if (!degrades && (p95All ?? 0) > 1500)
             recs.Add(new("ISP", "medium", "Đường truyền chậm cả lúc vắng khách",

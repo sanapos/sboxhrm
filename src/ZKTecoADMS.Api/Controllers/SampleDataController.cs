@@ -52,7 +52,7 @@ public class SampleDataController(
             var isAuth = User.Identity?.IsAuthenticated == true;
             if (hasEmployees && !isAuth)
                 return BadRequest(AppResponse<SampleDataResult>.Error(
-                    "Cửa hàng đã có nhân viên. Đăng nhập rồi cài mẫu POS trong Cài đặt."));
+                    "Cửa hàng đã có nhân viên. Đăng nhập rồi cài ở Thiết lập SBOX › Dữ liệu mẫu."));
 
             if (hasEmployees)
             {
@@ -1162,7 +1162,7 @@ public class SampleDataController(
                     ZKTecoADMS.Application.Constants.ModulePermissionAction.Edit))
                 return null;
             return StatusCode(StatusCodes.Status403Forbidden,
-                AppResponse<object>.Error("Chỉ chủ cửa hàng hoặc người được sửa Thiết lập mới cài được dữ liệu mẫu."));
+                AppResponse<object>.Error("Chỉ chủ cửa hàng hoặc người được sửa Thiết lập SBOX mới cài được dữ liệu mẫu."));
         }
 
         return StatusCode(StatusCodes.Status403Forbidden,

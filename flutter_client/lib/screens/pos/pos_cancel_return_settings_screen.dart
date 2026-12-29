@@ -9,6 +9,7 @@ import '../../utils/pos_sell_settings_helper.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/settings/settings_page.dart';
 import 'pos_cancel_return_history_screen.dart';
+import 'sell_setup/sell_setup_base.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 /// Thiết lập kiểm soát lý do hủy / trả + lối vào lịch sử.
@@ -106,6 +107,7 @@ class _PosCancelReturnSettingsScreenState
       error: _error,
       onRetry: _load,
       saving: _saving,
+      autoSave: true,
       children: [
         SettingsSection(
           title: 'Lý do hủy / trả',
@@ -113,6 +115,8 @@ class _PosCancelReturnSettingsScreenState
           icon: Icons.fact_check_outlined,
           children: [
             SettingsTile(
+              anchor: 'cancelReason',
+              divider: false,
               label: 'Bắt buộc chọn lý do',
               help: 'Áp dụng cả hủy đơn đã hoàn thành và trả hàng',
               control: Switch(
@@ -130,24 +134,34 @@ class _PosCancelReturnSettingsScreenState
             ),
           ],
         ),
-        // Tùy chọn này thuộc «Cho phép tạm tính» — chỉ hiện khi cửa hàng đang dùng tạm tính.
-        if (_settings?.allowProvisionalBill == true)
-          SettingsSection(
-            title: 'Sau tạm tính',
-            subtitle: 'Khách đã cầm phiếu tạm tính — chặn giảm tiền khi không có quản lý',
-            icon: Icons.admin_panel_settings_outlined,
-            children: [
+        SettingsSection(
+          anchor: 'afterBillApproval',
+          title: 'Sau tạm tính',
+          subtitle: 'Khách đã cầm phiếu tạm tính — chặn giảm tiền khi không có quản lý',
+          icon: Icons.admin_panel_settings_outlined,
+          children: [
+            // Chỉ có tác dụng khi cửa hàng dùng tạm tính: chưa bật thì chỉ đường bật, không giấu tùy chọn đi.
+            if (_settings?.allowProvisionalBill == true)
               SettingsTile(
+                divider: false,
                 label: 'Cần quản lý duyệt',
-                help: 'Hủy món, hủy / xóa đơn, thu ít hơn phiếu tạm tính: chủ / quản lý nhập mật khẩu trên máy để duyệt. '
-                    'Người duyệt được ghi vào lịch sử.',
+                help: 'Hủy món, hủy / xóa đơn, thu ít hơn phiếu tạm tính: chủ / quản lý nhập mật khẩu trên máy để duyệt. Người duyệt được ghi vào lịch sử.',
                 control: Switch(
                   value: PosAfterBillApprovalConfig.enabledIn(_settings?.extraJson),
                   onChanged: _saving ? null : _setAfterBillApproval,
                 ),
+              )
+            else ...[
+              const SettingsNote('Cửa hàng chưa bật tạm tính nên chưa cần duyệt. Bật «Cho phép tạm tính» trước.'),
+              const SettingsItemLink(
+                code: 'sellScreen',
+                anchor: 'provisionalBill',
+                label: 'Bật tạm tính',
+                help: 'Ở «Màn hình bán hàng»',
               ),
             ],
-          ),
+          ],
+        ),
       ],
     );
     if (HrmPageChrome.isHubBody(context)) return page;
