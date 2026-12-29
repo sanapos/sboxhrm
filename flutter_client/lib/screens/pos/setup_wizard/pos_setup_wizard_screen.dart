@@ -16,6 +16,7 @@ import '../../../utils/permission_navigation.dart';
 import '../../../utils/permission_role_options.dart';
 import '../../../utils/pos_printer_auto_detect.dart';
 import '../../../utils/pos_sell_settings_helper.dart';
+import '../../../utils/screen_refresh_notifier.dart';
 import '../../../utils/settings_hub_catalog.dart';
 import '../../../utils/store_role_helper.dart';
 import '../../../widgets/hrm_page_chrome.dart';
@@ -27,6 +28,7 @@ import '../../../widgets/pos/pos_hub_scope.dart';
 import '../../../widgets/pos/pos_sample_catalog_picker.dart';
 import '../../../widgets/pos/pos_theme.dart';
 import '../../../widgets/sbox/sbox_ui.dart';
+import '../../../widgets/settings/settings_page.dart';
 import '../../account_management_screen.dart';
 import '../../accounts_v2/ac_common.dart';
 import '../../accounts_v2/ac_editor.dart';
@@ -234,6 +236,12 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
             ),
     ));
     if (mounted) await _load();
+  }
+
+  /// Món thêm từ đây: lưới bán và màn Hàng hóa nằm dưới trình này phải tải lại, nếu không vào bán vẫn thấy trống.
+  void _productsChanged() {
+    ScreenRefreshNotifier.refreshPosProducts();
+    ScreenRefreshNotifier.refreshPosSellProductGrid();
   }
 
   void _close() => Navigator.of(context).maybePop();
@@ -549,26 +557,36 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
           ),
         );
         if (ok != true) return;
-        final r = await _sellHelper.save(next, applyDefaults: true);
-        if (r.settings == null) {
-          NotificationOverlayManager().showError(
-            title: r.status == 403 ? 'Không có quyền' : 'Lỗi',
-            message: (r.error ?? '').trim().isNotEmpty ? r.error! : 'Không lưu được',
-          );
-          return;
-        }
-        _sell = r.settings;
+        if (!await _saveSell(next, applyDefaults: true)) return;
         NotificationOverlayManager().showSuccess(title: 'Đã lưu', message: tr('Ngành hàng: ${v.label}'));
         await _load();
       });
+
+  /// Lưu thiết lập bán hàng; false = máy chủ không nhận (đã báo nguyên câu của máy chủ).
+  Future<bool> _saveSell(PosStoreSellSettingsDto next, {bool applyDefaults = false}) async {
+    final r = await _sellHelper.save(next, applyDefaults: applyDefaults);
+    if (r.settings == null) {
+      NotificationOverlayManager().showError(
+        title: r.status == 403 ? 'Không có quyền' : 'Lỗi',
+        message: (r.error ?? '').trim().isNotEmpty ? r.error! : 'Không lưu được',
+      );
+      return false;
+    }
+    _sell = r.settings;
+    return true;
+  }
 
   // ─── 2. Món ────────────────────────────────────────────────────
 
   Widget _productsBody() {
     final s = _status!;
+    final outOfStock = s.products > 0 && _sell != null ? _outOfStockSwitch(_sell!) : null;
     if (!_perm.canCreate('PosProducts')) {
-      return _note('Tài khoản chưa có quyền thêm hàng hóa. Nhờ chủ cửa hàng thêm món hoặc cấp quyền «Hàng hóa».',
-          icon: Icons.lock_outline_rounded);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _note('Tài khoản chưa có quyền thêm hàng hóa. Nhờ chủ cửa hàng thêm món hoặc cấp quyền «Hàng hóa».',
+            icon: Icons.lock_outline_rounded),
+        if (outOfStock != null) outOfStock,
+      ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _note(s.products == 0
@@ -585,9 +603,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
           icon: Icons.auto_awesome_outlined,
           onPressed: _busy
               ? null
-              : () => _run(() async {
-                    if (await showPosAiMenuImport(context, _api)) await _load();
-                  }),
+              : () => _run(() async => _afterImport(await showPosAiMenuImport(context, _api))),
         ),
         SboxButton.secondary(label: 'Nhập từ Excel', icon: Icons.upload_file_outlined, onPressed: _busy ? null : _importExcel),
         SboxButton.ghost(label: 'Tải file Excel mẫu', icon: Icons.download_outlined, onPressed: _busy ? null : _downloadTemplate),
@@ -620,6 +636,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
         SboxButton(label: 'Thêm', icon: Icons.add_rounded, onPressed: _busy ? null : _quickAddProduct),
       ]),
       const SizedBox(height: 8),
+      if (outOfStock != null) outOfStock,
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
@@ -631,11 +648,30 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
     ]);
   }
 
+  /// Cửa hàng mới mặc định chặn bán khi hết hàng, mà món vừa thêm có tồn kho 0: không nói ở đây thì tới bước bán thử
+  /// máy báo «Hết hàng», khách không biết vì sao. Cùng một công tắc với trang «Tồn kho & cân điện tử».
+  Widget _outOfStockSwitch(PosStoreSellSettingsDto sell) => SettingsTile(
+        label: 'Cho phép bán khi hết hàng / tồn âm',
+        help: sell.allowNegativeStock
+            ? 'Đang bật: món chưa nhập tồn kho vẫn bán được.'
+            : 'Đang tắt: món chưa nhập tồn kho sẽ báo «Hết hàng», không bán được. Quán ăn, cafe, dịch vụ không đếm tồn thì bật lên.',
+        control: Switch(
+          value: sell.allowNegativeStock,
+          onChanged: _busy ? null : (v) => _run(() => _saveSell(sell.copyWith(allowNegativeStock: v))),
+        ),
+      );
+
+  Future<void> _afterImport(bool created) async {
+    if (!created) return;
+    _productsChanged();
+    await _load();
+  }
+
   Future<void> _pickSample() => _run(() async {
         final created = await showPosSampleCatalogPicker(context, _api, initialKind: _status?.profile.sampleCatalogKind);
         if (created == null) return;
         NotificationOverlayManager().showSuccess(title: 'Đã thêm', message: created.name);
-        await _load();
+        await _afterImport(true);
       });
 
   Future<void> _quickAddProduct() => _run(() async {
@@ -653,12 +689,10 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
         _productName.clear();
         _productPrice.clear();
         NotificationOverlayManager().showSuccess(title: 'Đã thêm', message: name);
-        await _load();
+        await _afterImport(true);
       });
 
-  Future<void> _importExcel() => _run(() async {
-        if (await showPosProductExcelImport(context, _api)) await _load();
-      });
+  Future<void> _importExcel() => _run(() async => _afterImport(await showPosProductExcelImport(context, _api)));
 
   Future<void> _downloadTemplate() => _run(() async {
         final res = await _api.exportPosProductsExcelTemplate(null);
@@ -855,6 +889,9 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
 
   Widget _trySaleBody() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _note('Mở màn bán hàng, chọn một món và thanh toán thử bằng tiền mặt để kiểm tra hóa đơn, phiếu bếp và mã nhận tiền. Đơn thử hủy được trong danh sách hóa đơn.'),
+        if (_status!.products > 0 && _sell?.allowNegativeStock == false)
+          _note('Cửa hàng đang chặn bán khi hết hàng. Máy báo «Hết hàng» thì nhập tồn kho cho món, hoặc bật «Cho phép bán khi hết hàng / tồn âm» ở bước 2.',
+              icon: Icons.inventory_2_outlined),
         Align(
           alignment: Alignment.centerLeft,
           child: SboxButton(label: 'Mở màn bán hàng', icon: Icons.point_of_sale_rounded, onPressed: _goSell),
