@@ -109,7 +109,7 @@ public static partial class AiAssistantHelpCorpus
             [
                 "Bật: Thiết lập SBOX › «Ngành hàng & cách bán» › «Cho phép tạm tính» (hiện nút Tạm tính lúc thanh toán)",
                 "Quyền: tài khoản phải được tick «In tạm tính» trong Phân quyền, không thì báo «Tài khoản chưa được cấp quyền «In tạm tính»»",
-                "Nhà hàng: chạm giữ (hoặc «⋯») bàn đang có khách trên sơ đồ › «Tạm tính»; muốn bỏ thì «Huỷ tạm tính»",
+                "Nhà hàng, ngay trên sơ đồ: bấm menu «⋯» ở góc ô bàn đang có khách › «Tạm tính» — chỉ đánh dấu bàn đã tạm tính, không in phiếu; muốn bỏ thì «Huỷ tạm tính»",
                 "Trong đơn: nút «Tạm tính» cạnh nút «HOÀN TẤT» ở khung thanh toán (bán lẻ / gym: in hóa đơn chưa thu tiền)",
                 "Đơn phải được lưu trước khi in tạm tính; đơn QR online có nút «In tạm tính» riêng",
                 "Chống sửa sau tạm tính: bật «Sau tạm tính: cần quản lý duyệt»",
@@ -226,7 +226,7 @@ public static partial class AiAssistantHelpCorpus
             "Ghi số khách đang dùng bàn; có thể bắt hỏi mỗi lần mở bàn.",
             [
                 "Trong bàn: biểu tượng «Số khách» trên thanh trên, hoặc Menu ≡ › «Số khách (n)», hoặc «Chức năng khác» › «Số khách»",
-                "Trên sơ đồ: chạm giữ bàn đang dùng › «Số khách»",
+                "Trên sơ đồ: bấm menu «⋯» ở góc ô bàn đang dùng › «Số khách»",
                 "Hộp «Số khách» › nhập «Số khách đang dùng bàn» → «Lưu»",
                 "Hỏi tự động khi mở bàn: Thiết lập SBOX › «Ngành hàng & cách bán» › «Hỏi số khách khi mở bàn» (tắt thì mặc định 1 khách)",
             ],
@@ -234,11 +234,11 @@ public static partial class AiAssistantHelpCorpus
             "số khách nhập số khách bàn mấy người bao nhiêu khách hỏi số khách khi mở bàn tắt hỏi số khách số người",
             ["nav_pos_sell"], [], "sbox"),
         new(ServerMode, "pos_clear_table", "Trả bàn về trống / xóa đơn tạm khi khách bỏ về",
-            "Khách chưa gọi gì hoặc bỏ về: trả bàn về trống để xóa đơn tạm — luôn cần mật khẩu chủ cửa hàng / quản lý.",
+            "Khách chưa gọi gì hoặc bỏ về: trả bàn về trống để xóa đơn tạm — bàn đã có món hay có tiền thì luôn cần mật khẩu chủ cửa hàng / quản lý.",
             [
                 "Trong bàn: Menu ≡ › «Trả về bàn trống» (chọn bàn hiện tại hoặc «Tất cả (n)»)",
-                "Trên sơ đồ: chạm giữ bàn › «Trả về bàn trống»",
-                "Nhập mật khẩu ở hộp «Xác nhận chủ cửa hàng»",
+                "Trên sơ đồ: bấm menu «⋯» ở góc ô bàn › «Trả về bàn trống»",
+                "Nhập mật khẩu ở hộp «Xác nhận chủ cửa hàng»; bàn chưa có món, chưa có tiền thì không hỏi (riêng app trên máy Android 6 vẫn hỏi)",
                 "Món đã báo bếp bị bỏ được ghi vào «Phiếu hủy bếp» / «Lịch sử hủy / trả»",
             ],
             "Đòi mật khẩu là để chống xóa đơn đã phục vụ rồi thu tiền ngoài.",
