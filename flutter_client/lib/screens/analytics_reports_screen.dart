@@ -80,7 +80,7 @@ const _labels = <String, String>{
   'paidEntitlement': 'Phép năm được hưởng', 'paidUsed': 'Phép năm đã dùng', 'paidRemaining': 'Phép năm còn lại',
   'unpaidUsed': 'Nghỉ không lương', 'sickUsed': 'Nghỉ ốm', 'otherUsed': 'Nghỉ khác', 'usagePercent': 'Tỷ lệ đã dùng (%)',
   'year': 'Năm', 'month': 'Tháng', 'approvalDate': 'Ngày duyệt', 'approved': 'Đã duyệt', 'rejected': 'Từ chối',
-  'cancelled': 'Đã hủy', 'avgResponseHours': 'TB giờ phản hồi', 'totalRequests': 'Tổng đơn', 'approvalRate': 'Tỷ lệ duyệt (%)',
+  'cancelled': 'Đã hủy', 'avgResponseHours': 'TB giờ phản hồi', 'totalRequests': 'Tổng yêu cầu', 'approvalRate': 'Tỷ lệ duyệt (%)',
   'rejectionRate': 'Tỷ lệ từ chối (%)', 'avgResolutionHours': 'TB giờ xử lý', 'minEmployees': 'Tối thiểu (người)',
   'maxEmployees': 'Tối đa (người)', 'totalRequested': 'Tổng yêu cầu', 'totalSwaps': 'Tổng lượt đổi ca',
   'totalApproved': 'Tổng đã duyệt', 'totalRejected': 'Tổng từ chối',

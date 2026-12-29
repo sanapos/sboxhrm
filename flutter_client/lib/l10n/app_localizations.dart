@@ -254,7 +254,6 @@ class AppLocalizations {
   // ── Leave ──
   String get leaveManagement => get('leaveManagement');
   String get leaveSubtitle => get('leaveSubtitle');
-  String get createRequest => get('createRequest');
   String get pending => get('pending');
   String get approved => get('approved');
   String get rejected => get('rejected');
@@ -715,7 +714,6 @@ class AppLocalizations {
       // Leave
       'leaveManagement': 'Quản lý nghỉ phép',
       'leaveSubtitle': 'Tạo, theo dõi và duyệt đơn nghỉ phép',
-      'createRequest': 'Tạo đơn',
       'pending': 'Chờ duyệt',
       'approved': 'Đã duyệt',
       'rejected': 'Từ chối',
@@ -1174,7 +1172,6 @@ class AppLocalizations {
       // Leave
       'leaveManagement': 'Leave Management',
       'leaveSubtitle': 'Create, track and approve leave requests',
-      'createRequest': 'Create Request',
       'pending': 'Pending',
       'approved': 'Approved',
       'rejected': 'Rejected',

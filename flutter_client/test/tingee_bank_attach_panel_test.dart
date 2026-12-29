@@ -14,12 +14,13 @@ import 'package:url_launcher_platform_interface/link.dart';
 // ignore: depend_on_referenced_packages
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
+import 'package:zkteco_flutter_client/screens/system_admin/tingee_store_setup_card.dart';
 import 'package:zkteco_flutter_client/utils/tingee_supported_banks.dart';
 import 'package:zkteco_flutter_client/widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/widgets/pos/tingee_bank_attach_panel.dart';
 
 /// Khung gắn tài khoản Tingee trên điện thoại: tiêu đề dài không tràn khung; tài khoản đã gắn ghi tên ngân hàng và
-/// trạng thái tiếng Việt, không hiện mã «970436» với «[active]».
+/// trạng thái tiếng Việt, không hiện mã «970436» với «[active]». Thẻ tạo cửa hàng Tingee của Super Admin ghi cùng kiểu.
 /// Đặt SBOX_SHOT_DIR để lưu ảnh.
 
 class _Launcher extends UrlLauncherPlatform {
@@ -186,4 +187,50 @@ void main() {
       });
     });
   }
+
+  testWidgets('Super Admin: tài khoản trên Tingee ghi tên ngân hàng, chủ tài khoản, trạng thái tiếng Việt', (t) async {
+    t.view.physicalSize = const Size(900, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final admin = MockClient((rq) async {
+      final p = rq.url.path;
+      final Object? data = p.endsWith('/admin/tingee-banks')
+          ? [{'bin': '970452', 'code': 'KLB', 'name': 'Ngân hàng TMCP Kiên Long', 'shortName': 'KienlongBank'}]
+          : p.endsWith('/admin/tingee-store')
+              ? {
+                  'tingeeMerchantId': 'm1', 'tingeeShopId': 's1', 'tingeeVaAccountNumber': 'VQR0001', 'confirmId': '', 'message': '',
+                  'accounts': [
+                    _acc('970436', 'NGUYEN VAN AN', 'active', va: 'VQR0001'),
+                    _acc('970452', 'TRAN THI MAI', 'lock', va: 'VQR0002'),
+                    _acc('970418', '', 'inactive', va: 'VQR0003'),
+                  ],
+                }
+              : null;
+      return http.Response(jsonEncode({'isSuccess': true, 'data': data}), 200,
+          headers: {'content-type': 'application/json; charset=utf-8'});
+    });
+    await http.runWithClient(() async {
+      await t.pumpWidget(MaterialApp(
+        theme: ThemeProvider().lightTheme,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: TingeeStoreSetupCard(stores: [{'id': 'st1', 'name': 'Cà phê Mộc', 'phone': '0903456789'}]),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Tải trạng thái'));
+      await t.pumpAndSettle();
+      final rows = [
+        for (final e in find.byType(ListTile).evaluate())
+          if (e.widget case ListTile(title: Text(data: final va), subtitle: Text(data: final info))) (va, info),
+      ];
+      expect(rows, [
+        ('VQR0001', 'Vietcombank · NGUYEN VAN AN · Đang hoạt động'),
+        ('VQR0002', 'KienlongBank · TRAN THI MAI · Đã khóa'),
+        ('VQR0003', 'BIDV · Chưa hoạt động'),
+      ]);
+      await t.pump(const Duration(seconds: 12)); // thông báo tự tắt
+    }, () => admin);
+  });
 }

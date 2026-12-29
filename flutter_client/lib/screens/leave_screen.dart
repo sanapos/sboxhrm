@@ -489,7 +489,7 @@ class _LeaveScreenState extends State<LeaveScreen>
         ),
         HrmTopBarAction(
           icon: Icons.add_rounded,
-          label: _l10n.createRequest,
+          label: trAs('Tạo đơn', 'Tạo đơn nghỉ'),
           primary: true,
           showLabel: true,
           onPressed: () => _showLeaveFormDialog(),
@@ -1205,8 +1205,8 @@ class _LeaveScreenState extends State<LeaveScreen>
             ),
           )
         : _buildFilterChip(
-            title: 'Số đơn',
-            value: '$orderCount đơn',
+            title: trAs('Số đơn', 'Số đơn nghỉ'),
+            value: trAs('$orderCount đơn', '$orderCount đơn nghỉ'),
             icon: Icons.analytics_outlined,
             accentColor: theme.primaryColor,
             onTap: null,
@@ -2705,7 +2705,7 @@ class _LeaveScreenState extends State<LeaveScreen>
     final confirm = await _showConfirmDialog(
       title: 'Hủy đơn nghỉ phép',
       content: 'Bạn có chắc chắn muốn hủy đơn nghỉ phép này?',
-      confirmText: 'Hủy đơn',
+      confirmText: trAs('Hủy đơn', 'Hủy đơn nghỉ phép'),
       confirmVariant: AppButtonVariant.danger,
       icon: Icons.cancel_rounded,
     );

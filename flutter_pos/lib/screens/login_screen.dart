@@ -14,6 +14,7 @@ import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../services/app_permission_service.dart';
 import '../services/pos_app_update_service.dart';
+import '../utils/vietnamese_font.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/sbox_hrm_brand.dart';
 import '../widgets/sbox_pos_hero_panel.dart';
@@ -475,7 +476,11 @@ class _LoginScreenState extends State<LoginScreen>
                         foregroundColor: SboxColors.slate500,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 4, vertical: 4),
-                        textStyle: const TextStyle(fontSize: 13),
+                        textStyle: const TextStyle(
+                          fontFamily: kVietnameseFontFamily,
+                          fontFamilyFallback: kVietnameseFontFallback,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ),

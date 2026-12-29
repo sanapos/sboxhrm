@@ -3144,7 +3144,7 @@
   "Chưa có đăng ký khuôn mặt": "얼굴 등록이 없습니다",
   "Chưa có đăng ký nào": "등록 내역이 없습니다",
   "Chưa có đăng ký trong ngày": "오늘 등록 내역이 없습니다",
-  "Chưa có đơn": "신청서가 없습니다",
+  "Chưa có đơn": "주문이 없습니다",
   "Chưa có đơn bán gắn khách này": "이 고객과 연결된 판매 주문이 없습니다",
   "Chưa có đơn bán offline.": "오프라인 판매 주문이 없습니다.",
   "Chưa có đơn bán trong kỳ": "기간 내 판매 주문이 없습니다",
@@ -8700,7 +8700,7 @@
   "Không cập nhật được": "업데이트할 수 없습니다",
   "Không cập nhật được quyền": "권한을 업데이트할 수 없습니다",
   "Không cập nhật được quyền — PermissionId không hợp lệ hoặc không khớp module": "권한을 업데이트할 수 없습니다 — PermissionId가 유효하지 않거나 모듈과 일치하지 않습니다",
-  "Không cập nhật được đơn": "신청서를 업데이트할 수 없습니다",
+  "Không cập nhật được đơn": "주문을 업데이트할 수 없습니다",
   "Không cập nhật được đại lý": "대리점을 업데이트할 수 없습니다",
   "Không cập nhật được ảnh sản phẩm": "상품 이미지를 업데이트할 수 없습니다",
   "Không cộng": "가산 안 함",
@@ -9461,7 +9461,7 @@
   "Không tìm thấy điểm bán": "판매 지점을 찾을 수 없습니다",
   "Không tìm thấy đăng ký": "신청 내역을 찾을 수 없습니다",
   "Không tìm thấy đăng ký khuôn mặt": "얼굴 등록 내역을 찾을 수 없습니다",
-  "Không tìm thấy đơn": "신청서를 찾을 수 없습니다",
+  "Không tìm thấy đơn": "주문을 찾을 수 없습니다",
   "Không tìm thấy đơn hàng": "주문을 찾을 수 없습니다",
   "Không tìm thấy đơn hàng hoặc đã xóa": "주문을 찾을 수 없거나 삭제되었습니다",
   "Không tìm thấy đơn nghỉ phép": "휴가 신청을 찾을 수 없습니다",
@@ -10314,7 +10314,7 @@
   "Loại xác thực": "인증 유형",
   "Loại yêu cầu": "요청 유형",
   "Loại yêu cầu *": "요청 유형 *",
-  "Loại đơn": "신청 유형",
+  "Loại đơn": "주문 유형",
   "Loại: Phiếu chế biến (KitchenSlip) · khổ K58/K80/A5/A4": "유형: 조리 전표 (KitchenSlip) · K58/K80/A5/A4 용지",
   "Luôn giữ lại:": "항상 유지:",
   "Luôn in phiếu tiếp nhận cho khách giữ — phiếu có số phiếu, seri, phụ kiện đã nhận để đối chiếu khi trả máy.": "접수증은 항상 인쇄해 고객이 보관하게 하세요 — 접수 번호, 시리얼, 받은 부속품이 적혀 있어 기기를 돌려줄 때 대조할 수 있습니다.",
@@ -15425,6 +15425,7 @@
   "Số đêm": "박 수",
   "Số đơn": "주문 수",
   "Số đơn hàng": "주문 수",
+  "Số đơn nghỉ": "신청 수",
   "Số đếm = số trong file (ghi đè số đã đếm)": "실사 수량 = 파일 수량 (기존 실사 수량 덮어쓰기)",
   "Số ảnh đăng ký tối đa": "최대 등록 사진 수",
   "Sổ buổi / trừ buổi": "회차 장부 / 회차 차감",
@@ -17020,6 +17021,7 @@
   "Thử loa": "스피커 테스트",
   "Thử lưu lại": "다시 저장 시도",
   "Thử lại": "다시 시도",
+  "Thử lại bàn còn món.": "메뉴가 남은 테이블을 다시 시도하세요.",
   "Thử lại mở camera": "카메라 다시 열기",
   "Thử lại sau": "나중에 다시 시도",
   "Thử lại sau hoặc mở tệp rồi chia sẻ từ ứng dụng xem tệp": "잠시 후 다시 시도하거나 파일을 열어 파일 뷰어 앱에서 공유하세요",
@@ -17511,6 +17513,7 @@
   "Trạng thái tạm ứng": "가불 상태",
   "Trạng thái vận đơn": "운송장 상태",
   "Trạng thái đơn": "주문 상태",
+  "Trạng thái đơn nghỉ": "신청 상태",
   "Trạng thái đơn online đã cập nhật": "온라인 주문 상태가 업데이트되었습니다",
   "Trạng thái:": "상태:",
   "Trạng thái: ": "상태: ",
@@ -19290,8 +19293,9 @@
   "Tổng đã trả": "총 지급액",
   "Tổng đã ứng": "총 가불 금액",
   "Tổng đăng ký: ": "총 신청 수: ",
-  "Tổng đơn": "총 주문 수",
+  "Tổng đơn": "주문 합계",
   "Tổng đơn OT": "총 OT 신청 수",
+  "Tổng đơn nghỉ": "총 신청 수",
   "Tổng đơn đã duyệt": "승인된 신청 합계",
   "Tổng ứng": "총 가불",
   "Tổng ứng (đ)": "총 가불 (đ)",
@@ -19365,7 +19369,7 @@
   "Từng hóa đơn vừa thanh toán, lịch chăm sóc khách báo giá": "방금 결제된 각 계산서, 견적 고객 관리 일정",
   "Từng khối trên bảng điều khiển": "대시보드의 각 블록",
   "Từng ngày": "일별",
-  "Từng ngày vắng không có đơn": "주문 없는 결근일별",
+  "Từng ngày vắng không có đơn": "신청서 없이 결근한 날별",
   "Từng nhân viên": "직원별",
   "Từng phương thức: tổng / số giao dịch của phương thức đó. Bấm để xem phiếu.": "방식별: 해당 방식의 합계 / 거래 수. 눌러서 전표를 확인하세요.",
   "Tự báo có tiền": "입금 자동 알림",
@@ -23073,7 +23077,7 @@
   "Đã hoàn thành": "완료됨",
   "Đã hoàn thành phiếu kiểm": "실사 전표 완료됨",
   "Đã hoàn tác": "되돌림",
-  "Đã hoàn tác trạng thái đơn": "주문 상태를 되돌렸습니다",
+  "Đã hoàn tác trạng thái đơn": "신청 상태를 되돌렸습니다",
   "Đã hoàn tất — chờ khách lấy máy": "완료 — 고객 수령 대기",
   "Đã hoàn tồn kho": "재고가 복원되었습니다",
   "Đã huỷ": "취소됨",
@@ -23451,7 +23455,7 @@
   "Đã trả hết": "전액 지급됨",
   "Đã trả hết các phiếu": "모든 전표 정산 완료",
   "Đã trả hết hàng trong đơn": "주문의 모든 상품을 반품했습니다",
-  "Đã trả hết về trống": "모두 반납하여 빈 테이블이 되었습니다",
+  "Đã trả hết về trống": "모두 빈 상태로 되돌렸습니다",
   "Đã trả khách": "고객에게 반환됨",
   "Đã trả lại": "반환됨",
   "Đã trả máy": "기기 반환 완료",
@@ -23459,7 +23463,7 @@
   "Đã trả nợ NCC": "공급업체 미지급금 상환됨",
   "Đã trả trong kỳ": "기간 내 지급",
   "Đã trả trước": "선결제 완료",
-  "Đã trả về trống": "반납하여 빈 테이블이 되었습니다",
+  "Đã trả về trống": "빈 상태로 되돌렸습니다",
   "Đã trả đủ": "전액 지급 완료",
   "Đã trừ 1 buổi": "1회 차감됨",
   "Đã trừ HĐ": "계산서에서 차감됨",
@@ -24969,6 +24973,8 @@
   "Ổ đĩa trống": "디스크 여유 공간",
   "Ổn định": "안정",
   "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n": "다음 단계에서 시스템이 카메라와 위치 권한을 요청합니다. 기기의 대화상자에서 허용 또는 허용 안 함을 선택하세요.\n\n",
+  "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n• Camera — quét mã vạch và chụp ảnh hàng\n• Vị trí — giao hàng hoặc xác định cửa hàng khi bạn dùng chức năng đó": "다음 단계에서 시스템이 카메라와 위치 권한을 요청합니다. 기기의 대화 상자에서 허용 또는 허용 안 함을 선택하세요.\n\n• 카메라 — 바코드 스캔 및 상품 사진 촬영\n• 위치 — 해당 기능을 사용할 때 배송 또는 매장 위치 확인",
+  "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n• Camera — đăng ký khuôn mặt, chấm công\n• Vị trí — xác nhận địa điểm chấm công": "다음 단계에서 시스템이 카메라와 위치 권한을 요청합니다. 기기의 대화 상자에서 허용 또는 허용 안 함을 선택하세요.\n\n• 카메라 — 얼굴 등록 및 출퇴근 기록\n• 위치 — 출퇴근 기록 장소 확인",
   "Ở lại": "머무르기",
   "Ở lại bàn": "테이블에 머물기",
   "Ở màn thanh toán: quay lại hóa đơn": "결제 화면에서: 영수증으로 돌아가기",
@@ -34739,7 +34745,7 @@
   ],
   [
    "Trả {0} về trống?",
-   "{0}을(를) 빈 테이블로 되돌릴까요?"
+   "{0}을(를) 빈 상태로 되돌릴까요?"
   ],
   [
    "Trễ {0}",
@@ -37398,6 +37404,18 @@
    "3일간 새 글 {0}개"
   ],
   [
+   "{0} bàn còn món",
+   "메뉴가 남은 테이블 {0}개"
+  ],
+  [
+   "{0} bàn lỗi",
+   "실패한 테이블 {0}개"
+  ],
+  [
+   "{0} bàn đang dùng",
+   "사용 중인 테이블 {0}개"
+  ],
+  [
    "{0} báo giá",
    "견적서 {0}건"
   ],
@@ -39963,7 +39981,7 @@
   ],
   [
    "{0} đơn cần được xử lý",
-   "처리가 필요한 주문 {0}건"
+   "처리가 필요한 신청 {0}건"
   ],
   [
    "{0} đơn giao hàng chưa tạo vận đơn",
@@ -39980,6 +39998,10 @@
   [
    "{0} đơn mới · {1} phiếu in · {2} máy đo\n",
    "새 주문 {0}건 · 인쇄 전표 {1}건 · 측정 단말 {2}대\n"
+  ],
+  [
+   "{0} đơn nghỉ",
+   "신청 {0}건"
   ],
   [
    "{0} đơn nghỉ chờ duyệt",
@@ -42268,6 +42290,10 @@
   [
    "Đã trả {0} / {1}",
    "{0} / {1} 지급됨"
+  ],
+  [
+   "Đã trả {0} bàn",
+   "테이블 {0}개를 비웠습니다"
   ],
   [
    "Đã trả {0} đ",

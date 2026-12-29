@@ -12,6 +12,8 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sbox_pos/l10n/app_localizations.dart';
+import 'package:sbox_pos/l10n/app_locale.dart';
+import 'package:sbox_pos/l10n/app_tr.dart';
 import 'package:sbox_pos/models/pos_sell_industry.dart';
 import 'package:sbox_pos/models/user.dart';
 import 'package:sbox_pos/providers/auth_provider.dart';
@@ -25,7 +27,7 @@ import 'package:sbox_pos/utils/pos_table_label.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 
 /// Sơ đồ lúc bán trên điện thoại (3 ô một hàng, ô ~108px): bàn đã đặt vẫn đọc được tên và nhãn «ĐẶT 18:30»;
-/// menu «⋯» gọi đúng bàn / phòng / ghế theo ngành.
+/// menu «⋯» gọi đúng bàn / phòng / ghế theo ngành; hộp «Trả về trống» đủ câu ở mọi ngôn ngữ của app.
 /// Đặt SBOX_SHOT_DIR để lưu ảnh.
 
 DateTime _today(int h, int m) {
@@ -109,6 +111,10 @@ void main() {
       // Windows chưa nhả tệp vừa ghi: để đó, máy tự dọn thư mục tạm.
     }
   });
+
+  const languages = ['vi', 'en'];
+  tearDown(() => AppLocale.setLanguageCode('vi'));
+  Future<void> speak(WidgetTester t, String lang) async => AppLocale.setLanguageCode(lang);
 
   Future<void> settle(WidgetTester t, [int n = 12]) async {
     for (var i = 0; i < n; i++) {
@@ -232,7 +238,15 @@ void main() {
         readable(t, 'Bàn 12', 'ĐẶT 18:30–20:00');
         readable(t, 'Bàn 7', 'ĐẶT');
         readable(t, 'Bàn 8', 'ĐẶT ${two(other.day)}/${two(other.month)} 18:30');
-        expect(find.descendant(of: tile('Bàn 5'), matching: find.text('Chị Mai')), findsOneWidget);
+        // Tên khách một dòng, giờ đến chỉ ở nhãn: phần còn lại vừa ô, tiền cọc đọc đủ số.
+        for (final (name, customer) in [('Bàn 5', 'Chị Mai'), ('Bàn 8', 'Anh Nguyễn Hoàng Minh Quân'), ('Bàn 7', null)]) {
+          final meta = find.descendant(of: tile(name), matching: find.textContaining('Cọc'));
+          expect(t.widget<Text>(meta).data, '6 khách · 5 món · Cọc 200.000', reason: name);
+          expect(t.renderObject<RenderParagraph>(meta).didExceedMaxLines, isFalse, reason: 'dòng phụ của «$name» bị cắt');
+          if (customer != null) {
+            expect(find.descendant(of: tile(name), matching: find.textContaining(customer)), findsOneWidget, reason: name);
+          }
+        }
         expect(find.descendant(of: tile('Bàn 12'), matching: find.textContaining('28.484.000')), findsOneWidget);
         for (final name in ['Bàn 1', 'Bàn 2']) {
           expect(find.descendant(of: tile(name), matching: find.textContaining('ĐẶT')), findsNothing, reason: name);
@@ -255,6 +269,24 @@ void main() {
       });
     });
   }
+
+  testWidgets('Ô rộng (máy tính bảng): khách tới giờ mà chưa đến thì ghi thêm «Đang chờ»', (t) async {
+    final now = DateTime.now();
+    await floor(t, PosSellProfile.restaurant, size: const Size(1280, 800), [
+      _res('Bàn 5', status: 'Reserved', booked: true, at: now.subtract(const Duration(minutes: 20)), customer: 'Chị Mai'),
+      _res('Bàn 8', status: 'Reserved', booked: true, at: now.add(const Duration(hours: 5)), customer: 'Anh Quân'),
+    ], () async {
+      await shot(t, 'soban-dat-1280');
+      for (final (name, want) in [
+        ('Bàn 5', 'Đang chờ · 6 khách · 5 món · Cọc 200.000'),
+        ('Bàn 8', '6 khách · 5 món · Cọc 200.000'),
+      ]) {
+        final meta = find.descendant(of: tile(name), matching: find.textContaining('Cọc'));
+        expect(t.widget<Text>(meta).data, want);
+        expect(t.renderObject<RenderParagraph>(meta).didExceedMaxLines, isFalse, reason: 'dòng phụ của «$name» bị cắt');
+      }
+    });
+  });
 
   for (final (profile, noun) in [
     (PosSellProfile.restaurant, 'bàn'),
@@ -373,6 +405,89 @@ void main() {
           expect(find.text('Tạo $seat nhanh'), findsWidgets);
           expect(find.text('Số $seat trong nhóm'), findsOneWidget);
           if (seat != 'bàn') expect(tableWords().difference({'Bàn'}), isEmpty); // «Bàn» là một loại ô trong danh sách chọn
+        });
+      }
+    });
+  }
+
+  for (final (profile, seat) in [
+    (PosSellProfile.restaurant, 'bàn'),
+    (PosSellProfile.roomHourly, 'phòng'),
+    (PosSellProfile.salon, 'ghế'),
+  ]) {
+    testWidgets('Trả về trống ngành ${profile.name}: hộp hỏi và thông báo đủ câu, gọi là $seat', (t) async {
+      final cap = '${seat[0].toUpperCase()}${seat.substring(1)}';
+      final say = NotificationOverlayManager();
+      final marks = RegExp('[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]', caseSensitive: false);
+      final table = RegExp('table|테이블|テーブル|桌', caseSensitive: false);
+      Map<String, Object?> busy(int n, {int bills = 1}) => {
+            ..._res('$cap $n', status: 'Occupied', guests: 4, subtotal: 212000, lines: 6),
+            'id': 't$n', 'openOrderId': 'o$n', 'openSessionId': 's$n', 'draftBillCount': bills,
+          };
+
+      /// Chữ trong hộp đang mở: tiêu đề rồi nội dung.
+      List<String> dialog() {
+        final box = t.widget<AlertDialog>(find.byType(AlertDialog));
+        return [(box.title! as Text).data!, (box.content! as Text).data!];
+      }
+
+      /// Câu của ngôn ngữ [lang]: hết chữ Việt, đủ chỗ điền số, quán không có bàn thì không nhắc tới bàn.
+      void clean(String lang, Iterable<String> texts) {
+        for (final s in texts) {
+          final own = s.replaceAll(RegExp('$cap \\d'), '').replaceAll(' đ', '');
+          expect(own, isNot(contains('{0}')), reason: '$lang: $s');
+          if (lang != 'vi') expect(marks.hasMatch(own), isFalse, reason: '$lang còn chữ Việt: $s');
+          if (lang != 'vi' && seat != 'bàn') expect(table.hasMatch(own), isFalse, reason: '$lang gọi $seat là bàn: $s');
+        }
+      }
+
+      for (final lang in languages) {
+        await floor(t, profile, [busy(3, bills: 2), busy(4), _res('$cap 5')], refuse: const {'/o4': 'Không trả được bàn còn món.'}, () async {
+          await speak(t, lang);
+
+          // Một ô, qua menu «⋯» và mật khẩu chủ quán.
+          await openMenu(t, '$cap 3');
+          final free = find.text(tr('Trả về $seat trống'));
+          await t.ensureVisible(free);
+          await t.pump(const Duration(milliseconds: 300));
+          await t.tap(free);
+          await settle(t, 6);
+          await t.enterText(find.byType(TextField), '123456');
+          await t.tap(find.text(tr('Xác nhận')));
+          await settle(t, 6);
+          await shot(t, 'tra-mot-${profile.name}-$lang');
+          if (lang == 'vi') {
+            expect(dialog(), [
+              'Trả $cap 3 về trống?',
+              '$cap còn 6 món · 212.000 đ · 2 hóa đơn.\nXóa đơn tạm, không thu tiền, đóng phiên.',
+            ]);
+          }
+          expect(dialog().join(' '), allOf(contains('$cap 3'), contains('6'), contains('212.000 đ'), contains('2')));
+          clean(lang, dialog());
+          await t.tap(find.text(tr('Huỷ')));
+          await settle(t, 6);
+
+          // Cả quán: một ô máy chủ không cho trả.
+          t.state<PosResourceFloorScreenState>(find.byType(PosResourceFloorScreen)).returnAllTablesToEmpty(requireOwnerPassword: false);
+          await settle(t, 6);
+          await shot(t, 'tra-het-${profile.name}-$lang');
+          if (lang == 'vi') {
+            expect(dialog(), [
+              'Trả hết $seat về trống?',
+              '2 $seat đang dùng · 2 $seat còn món.\nXóa đơn tạm, không thu tiền, đóng mọi phiên.',
+            ]);
+          }
+          clean(lang, dialog());
+          say.clear();
+          await t.tap(find.text(tr('Trả hết trống')));
+          await settle(t);
+          final said = [for (final n in say.notifications) ...[tr(n.title), tr(n.message)]];
+          if (lang == 'vi') {
+            expect(said, containsAll(['Trả $seat chưa xong', 'Đã trả 1 $seat · 1 $seat lỗi. Thử lại $seat còn món.']));
+          }
+          clean(lang, said);
+          say.clear();
+          await speak(t, 'vi');
         });
       }
     });

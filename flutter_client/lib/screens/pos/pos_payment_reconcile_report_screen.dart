@@ -209,7 +209,8 @@ class _PosPaymentReconcileReportScreenState
         ],
       ),
     );
-    ctrl.dispose();
+    // Hộp còn đang thu lại và vẫn vẽ ô nhập: hủy ngay thì ô nhập dùng lại bộ chữ đã hủy.
+    Future<void>.delayed(const Duration(milliseconds: 600), ctrl.dispose);
     if (note == null) return; // bấm Huỷ
     await _saveReview(e, reviewed: true, note: note);
   }
@@ -594,11 +595,10 @@ class _PosPaymentReconcileReportScreenState
                 ? const SizedBox(
                     width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.task_alt, size: 16),
-            label: Text(tr('Đánh dấu đã xử lý')),
-            style: OutlinedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-            ),
+            // Cỡ chữ đặt ở nhãn, không ở kiểu nút: kiểu nút không kèm phông thì mất phông tiếng Việt của app.
+            label: Text(tr('Đánh dấu đã xử lý'),
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
           ),
         ),
       );

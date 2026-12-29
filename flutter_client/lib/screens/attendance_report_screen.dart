@@ -14,6 +14,7 @@ import '../utils/report_access_utils.dart';
 import '../utils/report_screen_helpers.dart';
 import '../utils/salary_profile_load_utils.dart';
 import '../utils/shift_records_calculator.dart';
+import '../utils/vietnamese_font.dart';
 import '../utils/work_schedule_load_utils.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/page_top_actions.dart';
@@ -2035,6 +2036,8 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       preferBelow: false,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       textStyle: const TextStyle(
+        fontFamily: kVietnameseFontFamily,
+        fontFamilyFallback: kVietnameseFontFallback,
         color: Colors.white,
         fontSize: 12,
         height: 1.35,

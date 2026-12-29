@@ -6,6 +6,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../services/api_service.dart';
 import '../theme/sbox_tokens.dart';
 import '../utils/image_source_picker.dart';
+import '../utils/vietnamese_font.dart';
 import '../widgets/auth_cached_image.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/notification_overlay.dart';
@@ -756,7 +757,12 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
       last = m.end;
     }
     if (last < text.length) spans.add(TextSpan(text: text.substring(last), style: style));
-    return RichText(text: TextSpan(children: spans));
+    // RichText không tự lấy phông của app.
+    return RichText(
+        text: TextSpan(
+            style: const TextStyle(
+                fontFamily: kVietnameseFontFamily, fontFamilyFallback: kVietnameseFontFallback),
+            children: spans));
   }
 
   Widget _imageGrid(List<String> urls, {double size = 120}) => Wrap(

@@ -21,6 +21,7 @@ import '../utils/salary_profile_load_utils.dart';
 import '../utils/dashboard_ui_capabilities.dart';
 import '../utils/number_formatter.dart';
 import '../utils/shift_records_calculator.dart';
+import '../utils/vietnamese_font.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/pos/pos_mobile_widgets.dart';
 import '../widgets/pos/pos_theme.dart';
@@ -9461,7 +9462,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       icon: Icons.pending_actions_outlined,
       title: 'Phê duyệt chờ xử lý',
       color: HrmPageChrome.chipLight,
-      badge: totalPending > 0 ? '$totalPending đơn' : null,
+      badge: totalPending > 0 ? trAs('$totalPending đơn', '$totalPending yêu cầu') : null,
       child: Column(children: [
         _approvalRow(Icons.event_busy, 'Đơn nghỉ phép', leaveCount,
             HrmPageChrome.chipLight,
@@ -10445,7 +10446,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       icon: Icons.event_note_outlined,
       title: 'Phân tích nghỉ phép',
       color: HrmPageChrome.chipLight,
-      badge: '$leaveTotal đơn',
+      badge: trAs('$leaveTotal đơn', '$leaveTotal đơn nghỉ'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           _leaveStatBox('Đã duyệt', '$approved', SboxColors.success),
@@ -10894,6 +10895,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 style: TextButton.styleFrom(
                   foregroundColor: HrmPageChrome.chipMid,
                   textStyle: const TextStyle(
+                    fontFamily: kVietnameseFontFamily,
+                    fontFamilyFallback: kVietnameseFontFallback,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
@@ -11112,6 +11115,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   style: TextButton.styleFrom(
                     foregroundColor: HrmPageChrome.chip,
                     textStyle: const TextStyle(
+                      fontFamily: kVietnameseFontFamily,
+                      fontFamilyFallback: kVietnameseFontFallback,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -11131,6 +11136,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 style: TextButton.styleFrom(
                   foregroundColor: HrmPageChrome.chip,
                   textStyle: const TextStyle(
+                    fontFamily: kVietnameseFontFamily,
+                    fontFamilyFallback: kVietnameseFontFallback,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),

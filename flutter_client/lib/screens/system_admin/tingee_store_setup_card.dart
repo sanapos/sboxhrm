@@ -396,12 +396,15 @@ class _TingeeStoreSetupCardState extends State<TingeeStoreSetupCard> {
               ..._accounts.map((a) {
                 final va = (a['vaAccountNumber'] ?? a['accountNumber'] ?? '')
                     .toString();
-                final name = (a['accountName'] ?? '').toString();
-                final st = (a['status'] ?? '').toString();
+                final info = [
+                  tingeeBankName((a['bankBin'] ?? '').toString(), _banks),
+                  (a['accountName'] ?? '').toString(),
+                  tr(tingeeAccountStatusLabel((a['status'] ?? '').toString())),
+                ].where((s) => s.isNotEmpty);
                 return ListTile(
                   dense: true,
                   title: Text(va),
-                  subtitle: Text('$name · $st'),
+                  subtitle: Text(info.join(' · ')),
                   trailing: TextButton(
                     onPressed: _busy || va.isEmpty
                         ? null

@@ -1,4 +1,5 @@
 import '../../widgets/attendance/punch_cells.dart';
+import '../../utils/vietnamese_font.dart';
 import '../../widgets/attendance/shift_punch_slots_dialog.dart';
 import '../../utils/export_permission_guard.dart';
 import '../../widgets/attendance/attendance_day_strip.dart';
@@ -1801,6 +1802,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                         Expanded(
                           child: DefaultTextStyle(
                             style: TextStyle(
+                                fontFamily: kVietnameseFontFamily,
+                                fontFamilyFallback: kVietnameseFontFallback,
                                 fontSize: 12,
                                 color: Theme.of(context)
                                     .textTheme
@@ -1823,6 +1826,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                       Expanded(
                         child: DefaultTextStyle(
                           style: TextStyle(
+                              fontFamily: kVietnameseFontFamily,
+                              fontFamilyFallback: kVietnameseFontFallback,
                               fontSize: 12,
                               color: Theme.of(context)
                                   .textTheme

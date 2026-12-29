@@ -3877,9 +3877,10 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
   Widget _payrollTableCell(
     Widget child, {
     Alignment alignment = Alignment.center,
+    double vertical = 8,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      padding: EdgeInsets.symmetric(horizontal: 6, vertical: vertical),
       child: Align(alignment: alignment, child: child),
     );
   }
@@ -3889,17 +3890,25 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         textAlign: TextAlign.center,
         style: const TextStyle(
           fontSize: 11,
+          height: 1.2,
           fontWeight: FontWeight.bold,
           color: SboxColors.slate600,
         ),
       );
 
+  static const double _payrollHeaderH = 44;
+
+  /// Nhãn cột dài tới ba dòng (39 px): đệm dọc chỉ 2 px, dùng đệm của ô số là mất chân chữ.
   TableRow _buildPayrollHeaderRow(List<PayrollColumn> visibleCols) {
     return TableRow(
       decoration: const BoxDecoration(color: SboxColors.slate50),
-      children: visibleCols
-          .map((c) => _payrollTableCell(_payrollHeaderText(c.label)))
-          .toList(),
+      children: [
+        for (final c in visibleCols)
+          SizedBox(
+            height: _payrollHeaderH,
+            child: _payrollTableCell(_payrollHeaderText(c.label), vertical: 2),
+          ),
+      ],
     );
   }
 
@@ -4092,7 +4101,6 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     final hScroll = ScrollController();
     final columnWidths = _payrollDesktopColumnWidths(visibleCols);
     final tableMinWidth = _payrollDesktopTableMinWidth(visibleCols);
-    const headerH = 44.0;
 
     showDialog<void>(
       context: context,
@@ -4120,7 +4128,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                height: headerH,
+                height: _payrollHeaderH + 1,
                 decoration: const BoxDecoration(
                   color: SboxColors.slate50,
                   border: Border(bottom: BorderSide(color: SboxColors.slate200)),
@@ -4586,14 +4594,9 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     final leftW = _payrollDesktopTableMinWidth(leftCols);
     final rightW = _payrollDesktopTableMinWidth(rightCols);
     final midW = _payrollDesktopTableMinWidth(midCols);
-    const headerH = 44.0, groupH = 26.0, rowH = 40.0, totalH = 44.0;
+    const groupH = 26.0, rowH = 40.0, totalH = 44.0;
 
     Widget fixH(Widget c, double h) => SizedBox(height: h, child: c);
-
-    TableRow headerFor(List<PayrollColumn> cols) {
-      final r = _buildPayrollHeaderRow(cols);
-      return TableRow(decoration: r.decoration, children: [for (final c in r.children) fixH(c, headerH)]);
-    }
 
     List<TableRow> bodyFor(List<PayrollColumn> cols) {
       final rows = <TableRow>[];
@@ -4622,15 +4625,16 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     Widget tableFor(List<PayrollColumn> cols, List<TableRow> rows) =>
         _buildPayrollDesktopTable(columnWidths: _payrollDesktopColumnWidths(cols), rows: rows);
 
-    Widget headerBlock(List<PayrollColumn> cols) => Column(
+    Widget headerBlock(List<PayrollColumn> cols, double midViewport) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
             _payrollGroupHeader(cols, groupH,
+                viewport: identical(cols, midCols) ? midViewport : null,
                 continuesGroup: identical(cols, midCols) && leftCols.isNotEmpty
                     ? _payrollGroupOf(leftCols.last.key)
                     : null),
-            tableFor(cols, [headerFor(cols)]),
+            tableFor(cols, [_buildPayrollHeaderRow(cols)]),
           ],
         );
 
@@ -4675,7 +4679,12 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: groupH + headerH, child: threePart(build: headerBlock)),
+          SizedBox(
+            height: groupH + _payrollHeaderH,
+            child: LayoutBuilder(
+              builder: (_, box) => threePart(build: (cols) => headerBlock(cols, box.maxWidth - leftW - rightW)),
+            ),
+          ),
           const Divider(height: 1, color: SboxColors.slate200),
           Expanded(
             child: Scrollbar(
@@ -4728,7 +4737,8 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
 
   /// Tiêu đề tầng trên: gộp các cột liền nhau cùng nhóm thành 1 khối màu.
   /// [continuesGroup] = nhóm của cột cố định bên trái — khối đầu cùng nhóm thì không ghi lại tên.
-  Widget _payrollGroupHeader(List<PayrollColumn> cols, double height, {String? continuesGroup}) {
+  /// [viewport] = bề rộng khung nhìn của phần cuộn ngang (cột cố định thì bỏ trống).
+  Widget _payrollGroupHeader(List<PayrollColumn> cols, double height, {String? continuesGroup, double? viewport}) {
     final blocks = <(String, double)>[];
     for (final c in cols) {
       final g = _payrollGroupOf(c.key);
@@ -4739,26 +4749,35 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         blocks.add((g, w));
       }
     }
+    var left = 0.0;
+    Widget block(int i, String g, double w) {
+      final title = Text(i == 0 && g == continuesGroup ? '' : tr(g.toUpperCase()),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+              fontSize: 10.5,
+              letterSpacing: 0.6,
+              fontWeight: FontWeight.w800,
+              color: _payrollGroupColors(g).$2));
+      final start = left;
+      left += w;
+      return Container(
+        width: w,
+        decoration: BoxDecoration(
+          color: _payrollGroupColors(g).$1,
+          border: const Border(right: BorderSide(color: Colors.white, width: 2)),
+        ),
+        child: viewport == null
+            ? Center(child: title)
+            : CustomSingleChildLayout(
+                delegate: _VisibleCenter(_desktopTableHScrollBody, start, viewport), child: title),
+      );
+    }
+
     return SizedBox(
       height: height,
-      child: Row(children: [
-        for (final (i, (g, w)) in blocks.indexed)
-          Container(
-            width: w,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: _payrollGroupColors(g).$1,
-              border: const Border(right: BorderSide(color: Colors.white, width: 2)),
-            ),
-            child: Text(i == 0 && g == continuesGroup ? '' : tr(g.toUpperCase()),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 10.5,
-                    letterSpacing: 0.6,
-                    fontWeight: FontWeight.w800,
-                    color: _payrollGroupColors(g).$2)),
-          ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (i, (g, w)) in blocks.indexed) block(i, g, w),
       ]),
     );
   }
@@ -4855,6 +4874,30 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
       totalRow: totalRow,
     );
   }
+}
+
+/// Đặt tên nhóm cột vào giữa phần đang thấy của khối. Khối rộng hơn khung nhìn mà căn giữa cả khối thì chữ nằm ngoài màn hình.
+class _VisibleCenter extends SingleChildLayoutDelegate {
+  _VisibleCenter(this.scroll, this.start, this.viewport) : super(relayout: scroll);
+
+  final ScrollController scroll;
+
+  /// Mép trái của khối trong phần cuộn ngang, và bề rộng khung nhìn.
+  final double start, viewport;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final offset = scroll.hasClients && scroll.position.hasPixels ? scroll.offset : 0.0;
+    final from = (offset - start).clamp(0.0, size.width), to = (offset + viewport - start).clamp(0.0, size.width);
+    // Khối chỉ còn lộ một mẩu: chữ trôi ra cùng khối, không bị ép hẹp.
+    return Offset(((from + to - child.width) / 2).clamp(0.0, size.width - child.width), (size.height - child.height) / 2);
+  }
+
+  @override
+  bool shouldRelayout(_VisibleCenter old) => old.scroll != scroll || old.start != start || old.viewport != viewport;
 }
 
 class _SummaryItem {

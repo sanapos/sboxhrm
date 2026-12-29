@@ -3144,7 +3144,7 @@
   "Chưa có đăng ký khuôn mặt": "顔登録がありません",
   "Chưa có đăng ký nào": "登録がありません",
   "Chưa có đăng ký trong ngày": "当日の登録がありません",
-  "Chưa có đơn": "申請がありません",
+  "Chưa có đơn": "注文がありません",
   "Chưa có đơn bán gắn khách này": "この顧客に紐付く販売注文がありません",
   "Chưa có đơn bán offline.": "オフライン販売注文がありません。",
   "Chưa có đơn bán trong kỳ": "期間内に販売注文がありません",
@@ -8700,7 +8700,7 @@
   "Không cập nhật được": "更新できません",
   "Không cập nhật được quyền": "権限を更新できません",
   "Không cập nhật được quyền — PermissionId không hợp lệ hoặc không khớp module": "権限を更新できません — PermissionIdが無効、またはモジュールと一致しません",
-  "Không cập nhật được đơn": "申請書を更新できません",
+  "Không cập nhật được đơn": "注文を更新できません",
   "Không cập nhật được đại lý": "代理店を更新できません",
   "Không cập nhật được ảnh sản phẩm": "商品画像を更新できません",
   "Không cộng": "加算しない",
@@ -9461,7 +9461,7 @@
   "Không tìm thấy điểm bán": "販売拠点が見つかりません",
   "Không tìm thấy đăng ký": "申請が見つかりません",
   "Không tìm thấy đăng ký khuôn mặt": "顔登録が見つかりません",
-  "Không tìm thấy đơn": "申請書が見つかりません",
+  "Không tìm thấy đơn": "注文が見つかりません",
   "Không tìm thấy đơn hàng": "注文が見つかりません",
   "Không tìm thấy đơn hàng hoặc đã xóa": "注文が見つからないか、削除されています",
   "Không tìm thấy đơn nghỉ phép": "休暇申請が見つかりません",
@@ -10314,7 +10314,7 @@
   "Loại xác thực": "認証の種類",
   "Loại yêu cầu": "リクエストの種類",
   "Loại yêu cầu *": "リクエストの種類 *",
-  "Loại đơn": "申請の種類",
+  "Loại đơn": "注文の種類",
   "Loại: Phiếu chế biến (KitchenSlip) · khổ K58/K80/A5/A4": "種類：調理伝票（KitchenSlip）· K58/K80/A5/A4サイズ",
   "Luôn giữ lại:": "常に保持:",
   "Luôn in phiếu tiếp nhận cho khách giữ — phiếu có số phiếu, seri, phụ kiện đã nhận để đối chiếu khi trả máy.": "受付票は必ず印刷してお客様に保管してもらいましょう — 受付番号、シリアル、預かった付属品が記載されており、端末返却時の照合に使えます。",
@@ -14926,7 +14926,7 @@
   "Server không trả về dữ liệu license — vui lòng tải lại": "サーバーがライセンスデータを返しませんでした — 再読み込みしてください",
   "Server không trả về dữ liệu phiếu — vui lòng tải lại": "サーバーが伝票データを返しませんでした — 再読み込みしてください",
   "Server không trả về dữ liệu xác nhận — vui lòng tải lại danh sách": "サーバーが確認データを返しませんでした — 一覧を再読み込みしてください",
-  "Server không trả về dữ liệu đơn — vui lòng tải lại danh sách": "サーバーが申請データを返しませんでした — 一覧を再読み込みしてください",
+  "Server không trả về dữ liệu đơn — vui lòng tải lại danh sách": "サーバーが注文データを返しませんでした — 一覧を再読み込みしてください",
   "Server trước": "サーバー優先",
   "Server đang bảo trì. Vui lòng thử lại sau.": "サーバーはメンテナンス中です。しばらくしてからもう一度お試しください。",
   "Server đã có đủ": "サーバーに全て揃っています",
@@ -15425,6 +15425,7 @@
   "Số đêm": "泊数",
   "Số đơn": "注文数",
   "Số đơn hàng": "注文数",
+  "Số đơn nghỉ": "申請数",
   "Số đếm = số trong file (ghi đè số đã đếm)": "カウント数 = ファイルの数量 (カウント済み数量を上書き)",
   "Số ảnh đăng ký tối đa": "登録写真の最大枚数",
   "Sổ buổi / trừ buổi": "回数台帳 / 回数消化",
@@ -17020,6 +17021,7 @@
   "Thử loa": "スピーカーテスト",
   "Thử lưu lại": "再保存を試す",
   "Thử lại": "再試行",
+  "Thử lại bàn còn món.": "品目が残っているテーブルをもう一度お試しください。",
   "Thử lại mở camera": "カメラを再度開く",
   "Thử lại sau": "後でもう一度お試しください",
   "Thử lại sau hoặc mở tệp rồi chia sẻ từ ứng dụng xem tệp": "しばらくしてからもう一度お試しいただくか、ファイルを開いてファイルビューアアプリから共有してください",
@@ -17511,6 +17513,7 @@
   "Trạng thái tạm ứng": "前払いの状態",
   "Trạng thái vận đơn": "送り状の状態",
   "Trạng thái đơn": "注文ステータス",
+  "Trạng thái đơn nghỉ": "申請ステータス",
   "Trạng thái đơn online đã cập nhật": "オンライン注文のステータスを更新しました",
   "Trạng thái:": "ステータス:",
   "Trạng thái: ": "ステータス: ",
@@ -19292,6 +19295,7 @@
   "Tổng đăng ký: ": "申請合計： ",
   "Tổng đơn": "注文合計",
   "Tổng đơn OT": "OT申請合計",
+  "Tổng đơn nghỉ": "申請合計",
   "Tổng đơn đã duyệt": "承認済み申請の合計",
   "Tổng ứng": "前払い合計",
   "Tổng ứng (đ)": "前払い合計（đ）",
@@ -19365,7 +19369,7 @@
   "Từng hóa đơn vừa thanh toán, lịch chăm sóc khách báo giá": "会計が済んだ各伝票、見積顧客のフォロー予定",
   "Từng khối trên bảng điều khiển": "ダッシュボードの各ブロック",
   "Từng ngày": "日別",
-  "Từng ngày vắng không có đơn": "注文のない欠勤日ごと",
+  "Từng ngày vắng không có đơn": "申請のない欠勤日ごと",
   "Từng nhân viên": "従業員ごと",
   "Từng phương thức: tổng / số giao dịch của phương thức đó. Bấm để xem phiếu.": "方法別：その方法の合計／取引件数。タップして伝票を確認できます。",
   "Tự báo có tiền": "入金を自動通知",
@@ -23073,7 +23077,7 @@
   "Đã hoàn thành": "完了",
   "Đã hoàn thành phiếu kiểm": "棚卸伝票を完了しました",
   "Đã hoàn tác": "元に戻しました",
-  "Đã hoàn tác trạng thái đơn": "注文の状態を元に戻しました",
+  "Đã hoàn tác trạng thái đơn": "申請の状態を元に戻しました",
   "Đã hoàn tất — chờ khách lấy máy": "完了 — お客様の受取待ち",
   "Đã hoàn tồn kho": "在庫を戻しました",
   "Đã huỷ": "キャンセル済",
@@ -24969,6 +24973,8 @@
   "Ổ đĩa trống": "ディスクの空き容量",
   "Ổn định": "安定",
   "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n": "次のステップでカメラと位置情報の権限が求められます。端末のダイアログで「許可」または「許可しない」を選択してください。\n\n",
+  "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n• Camera — quét mã vạch và chụp ảnh hàng\n• Vị trí — giao hàng hoặc xác định cửa hàng khi bạn dùng chức năng đó": "次のステップで、カメラと位置情報の許可が求められます。端末のダイアログで「許可」または「許可しない」を選択してください。\n\n• カメラ — バーコードの読み取りと商品写真の撮影\n• 位置情報 — その機能を使うときの配達や店舗の位置確認",
+  "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n• Camera — đăng ký khuôn mặt, chấm công\n• Vị trí — xác nhận địa điểm chấm công": "次のステップで、カメラと位置情報の許可が求められます。端末のダイアログで「許可」または「許可しない」を選択してください。\n\n• カメラ — 顔の登録と打刻\n• 位置情報 — 打刻場所の確認",
   "Ở lại": "とどまる",
   "Ở lại bàn": "テーブルに留まる",
   "Ở màn thanh toán: quay lại hóa đơn": "会計画面で：伝票に戻る",
@@ -37398,6 +37404,18 @@
    "3日間の新着投稿 {0} 件"
   ],
   [
+   "{0} bàn còn món",
+   "{0}テーブルに品目が残っています"
+  ],
+  [
+   "{0} bàn lỗi",
+   "{0}テーブル失敗"
+  ],
+  [
+   "{0} bàn đang dùng",
+   "{0}テーブル使用中"
+  ],
+  [
    "{0} báo giá",
    "見積書 {0}件"
   ],
@@ -39963,7 +39981,7 @@
   ],
   [
    "{0} đơn cần được xử lý",
-   "処理が必要な注文 {0}件"
+   "対応が必要な申請 {0}件"
   ],
   [
    "{0} đơn giao hàng chưa tạo vận đơn",
@@ -39980,6 +39998,10 @@
   [
    "{0} đơn mới · {1} phiếu in · {2} máy đo\n",
    "新規注文 {0} 件 · 印刷伝票 {1} 件 · 計測端末 {2} 台\n"
+  ],
+  [
+   "{0} đơn nghỉ",
+   "申請{0}件"
   ],
   [
    "{0} đơn nghỉ chờ duyệt",
@@ -42268,6 +42290,10 @@
   [
    "Đã trả {0} / {1}",
    "{0} / {1} 支払済み"
+  ],
+  [
+   "Đã trả {0} bàn",
+   "{0}テーブルを空席に戻しました"
   ],
   [
    "Đã trả {0} đ",

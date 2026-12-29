@@ -881,6 +881,8 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                     child: RichText(
                       text: TextSpan(
                         style: const TextStyle(
+                            fontFamily: kVietnameseFontFamily,
+                            fontFamilyFallback: kVietnameseFontFallback,
                             fontSize: 11, color: SboxColors.text),
                         children: [
                           TextSpan(

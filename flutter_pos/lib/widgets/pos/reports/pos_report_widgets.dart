@@ -8,6 +8,7 @@ import '../../../utils/api_datetime.dart';
 import '../../../utils/pos_payment_label.dart';
 import '../../../utils/media_query_safe_padding.dart';
 import '../../../utils/pos_kiot_time_range.dart';
+import '../../../utils/vietnamese_font.dart';
 import '../pos_list_filters.dart';
 import '../pos_mobile_widgets.dart';
 import '../pos_theme.dart';
@@ -292,6 +293,8 @@ class PosReportMobileScaffold extends StatelessWidget {
             Expanded(
               child: DefaultTextStyle(
                 style: const TextStyle(
+                  fontFamily: kVietnameseFontFamily,
+                  fontFamilyFallback: kVietnameseFontFallback,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: _ink,

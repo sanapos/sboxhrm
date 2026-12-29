@@ -2832,7 +2832,11 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       padding: EdgeInsets.symmetric(
           horizontal: isMobile ? 10 : 16, vertical: isMobile ? 6 : 10),
-      textStyle: TextStyle(fontSize: isMobile ? 11 : 13),
+      textStyle: TextStyle(
+        fontFamily: kVietnameseFontFamily,
+        fontFamilyFallback: kVietnameseFontFallback,
+        fontSize: isMobile ? 11 : 13,
+      ),
     );
     final headerSections = _buildTargetsTabHeaders(theme, filtered, isMobile, btnStyle);
     if (isMobile) {

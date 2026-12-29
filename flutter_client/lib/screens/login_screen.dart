@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../utils/vietnamese_font.dart';
 import '../widgets/auth/auth_field_helpers.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -929,7 +930,11 @@ class _LoginScreenState extends State<LoginScreen>
                         foregroundColor: SboxColors.slate500,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 4, vertical: 4),
-                        textStyle: const TextStyle(fontSize: 13),
+                        textStyle: const TextStyle(
+                          fontFamily: kVietnameseFontFamily,
+                          fontFamilyFallback: kVietnameseFontFallback,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                       const Spacer(),
@@ -1273,6 +1278,8 @@ class _LoginScreenState extends State<LoginScreen>
                       style: TextButton.styleFrom(
                         foregroundColor: _brand,
                         textStyle: const TextStyle(
+                            fontFamily: kVietnameseFontFamily,
+                            fontFamilyFallback: kVietnameseFontFallback,
                             fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                     ),

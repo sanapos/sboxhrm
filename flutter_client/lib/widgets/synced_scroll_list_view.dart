@@ -177,6 +177,20 @@ class _RenderHorizontalClip extends RenderProxyBox {
     );
   }
 
+  // Ô được vẽ lệch theo mức cuộn thì chỗ nhận chuột cũng phải lệch theo, không thì chú thích hiện sai ô.
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.translateByDouble(-_scrollOffset, 0, 0, 1);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      child != null &&
+      result.addWithPaintOffset(
+        offset: Offset(-_scrollOffset, 0),
+        position: position,
+        hitTest: (result, at) => child!.hitTest(result, position: at),
+      );
+
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child == null) return;

@@ -14,6 +14,7 @@ import '../utils/pos_doc_status.dart';
 import '../utils/pos_mutation_result.dart';
 import '../utils/pos_purchase_receipt_print.dart';
 import '../screens/main_layout.dart' show ScreenRefreshNotifier;
+import '../utils/vietnamese_font.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/pos/pos_barcode_label_dialog.dart';
@@ -1209,6 +1210,8 @@ class _PosPurchaseReceiptListScreenState
       style: TextButton.styleFrom(
         foregroundColor: active ? _blue : PosTheme.textSecondary,
         textStyle: TextStyle(
+            fontFamily: kVietnameseFontFamily,
+            fontFamilyFallback: kVietnameseFontFallback,
             fontWeight: active ? FontWeight.w600 : FontWeight.normal,
             fontSize: 13),
       ),
@@ -1304,7 +1307,11 @@ class _PosPurchaseReceiptListScreenState
 
   Widget _meta(String label, String value) => RichText(
         text: TextSpan(
-          style: const TextStyle(fontSize: 12, color: SboxColors.text),
+          style: const TextStyle(
+            fontFamily: kVietnameseFontFamily,
+            fontFamilyFallback: kVietnameseFontFallback,
+            fontSize: 12, color: SboxColors.text,
+          ),
           children: [
             TextSpan(
                 text: tr('$label: '),

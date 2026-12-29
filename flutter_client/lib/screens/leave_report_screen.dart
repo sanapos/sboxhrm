@@ -21,6 +21,9 @@ import '../widgets/sbox/sbox_charts.dart';
 import '../utils/branch_filter_helper.dart';
 const _theme = HrmPageChrome.primaryNavy;
 
+/// «3 đơn» ở đây là đơn nghỉ; bản dịch chung của «đơn» là đơn hàng.
+String _requests(Object n) => trAs('$n đơn', '$n đơn nghỉ');
+
 class LeaveReportScreen extends StatefulWidget {
   const LeaveReportScreen({super.key, this.initialFrom, this.initialTo});
 
@@ -427,9 +430,9 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
             rows,
             keyOf: (l) => l['employeeName']?.toString() ?? '',
             valueOf: byDays ? (l) => _leaveDays(l, inPeriod: true) : null,
-            valueTextOf: byDays ? null : (v, n) => '$n đơn',
+            valueTextOf: byDays ? null : (v, n) => _requests(n),
             captionOf: (n, g) => byDays
-                ? '$n đơn'
+                ? _requests(n)
                 : _daysText(g.fold<double>(0, (s, l) => s + _leaveDays(l, inPeriod: true))),
           );
     showReportBreakdownSheet(
@@ -536,12 +539,12 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
           ),
         ),
       SboxChartCard(
-        title: 'Trạng thái đơn',
-        subtitle: 'Số đơn',
+        title: trAs('Trạng thái đơn', 'Trạng thái đơn nghỉ'),
+        subtitle: trAs('Số đơn', 'Số đơn nghỉ'),
         child: SboxDonutChart(
-          valueFormat: (v) => '${SboxFmt.number(v)} đơn',
+          valueFormat: (v) => _requests(SboxFmt.number(v)),
           centerValue: '${all.length}',
-          centerLabel: 'đơn',
+          centerLabel: trAs('đơn', 'đơn nghỉ'),
           slices: [
             for (final e in byStatus.entries) SboxSlice(_statusLabel(e.key), e.value, color: _statusColor(e.key)),
           ],
@@ -568,7 +571,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
               }),
             ),
             valueFormat: (v) => _daysText(v ?? 0),
-            items: [for (final e in byEmp.entries) SboxSlice(e.key, e.value, caption: '${cnt[e.key]} đơn')],
+            items: [for (final e in byEmp.entries) SboxSlice(e.key, e.value, caption: _requests('${cnt[e.key]}'))],
           ),
         ),
     ];
@@ -623,12 +626,12 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
     }
     return [
       ReportKpiItem(
-          label: 'Tổng đơn',
+          label: trAs('Tổng đơn', 'Tổng đơn nghỉ'),
           value: '${f.length}',
           note: pending > 0 ? '$pending đơn chờ duyệt' : (voidedNote ?? 'Đã xử lý hết'),
           icon: Icons.description_outlined,
           color: Colors.blueGrey,
-          onTap: () => _showLeaveBreakdown('Tổng đơn', f)),
+          onTap: () => _showLeaveBreakdown(trAs('Tổng đơn', 'Tổng đơn nghỉ'), f)),
       ReportKpiItem(
           label: 'Đã duyệt',
           value: approved.toString(),
@@ -1011,7 +1014,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
           name: name,
           meta: dept.isNotEmpty ? dept : null,
           primaryValue: '${_daysText(days)} nghỉ',
-          secondaryValue: '$requests đơn',
+          secondaryValue: _requests('$requests'),
           accentColor: _theme,
           onTap: () => setState(() {
             _viewTab = 0;

@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../../models/pos_sale_order.dart';
 
 import 'pos_product_image.dart';
+import '../../utils/vietnamese_font.dart';
 
 import 'pos_sale_order_helpers.dart';
 
@@ -500,7 +501,11 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
           text: TextSpan(
 
-            style: const TextStyle(fontSize: 12, color: SboxColors.text, height: 1.35),
+            style: const TextStyle(
+              fontFamily: kVietnameseFontFamily,
+              fontFamilyFallback: kVietnameseFontFallback,
+              fontSize: 12, color: SboxColors.text, height: 1.35,
+            ),
 
             children: [
 

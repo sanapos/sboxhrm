@@ -65,7 +65,7 @@ def literal_to_template(lit: str) -> tuple[str, int] | None:
     term = q * 3 if body.startswith(q * 3) else q
     body = body[len(term):-len(term)]
     out: list[str] = []
-    holes = 0
+    holes = written = 0
     i = 0
     while i < len(body):
         c = body[i]
@@ -89,10 +89,19 @@ def literal_to_template(lit: str) -> tuple[str, int] | None:
             holes += 1
             continue
         if c in "{}":
-            return None  # literal braces would clash with holes
+            # tr('Bàn còn {0} món').replaceFirst('{0}', …): the hole is already written out.
+            m = PLACEHOLDER.match(body, i)
+            if raw or not m:
+                return None  # any other literal brace would clash with holes
+            out.append(m[0])
+            written += 1
+            i = m.end()
+            continue
         out.append(c)
         i += 1
-    return "".join(out), holes
+    if holes and written:
+        return None
+    return "".join(out), holes or written
 
 
 def scan_tr_literals() -> tuple[set[str], set[str]]:

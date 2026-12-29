@@ -1,4 +1,5 @@
 import '../../widgets/attendance/punch_cells.dart';
+import '../../utils/vietnamese_font.dart';
 import '../../utils/attendance_correction_privilege.dart';
 import '../../utils/export_permission_guard.dart';
 import '../../widgets/attendance/attendance_day_strip.dart';
@@ -5906,6 +5907,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                         Expanded(
                             child: DefaultTextStyle(
                           style: TextStyle(
+                              fontFamily: kVietnameseFontFamily,
+                              fontFamilyFallback: kVietnameseFontFallback,
                               fontSize: 12,
                               color: Theme.of(context)
                                   .textTheme
@@ -5927,6 +5930,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                       Expanded(
                           child: DefaultTextStyle(
                         style: TextStyle(
+                            fontFamily: kVietnameseFontFamily,
+                            fontFamilyFallback: kVietnameseFontFallback,
                             fontSize: 12,
                             color:
                                 Theme.of(context).textTheme.bodyMedium?.color),

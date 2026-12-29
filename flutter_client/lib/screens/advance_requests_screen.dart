@@ -11,6 +11,7 @@ import '../models/cash_transaction.dart';
 import '../services/api_service.dart';
 import '../services/record_news.dart';
 import '../utils/number_formatter.dart';
+import '../utils/vietnamese_font.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/hrm_page_chrome.dart';
@@ -2221,6 +2222,8 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                         Expanded(
                           child: DefaultTextStyle(
                             style: TextStyle(
+                                fontFamily: kVietnameseFontFamily,
+                                fontFamilyFallback: kVietnameseFontFallback,
                                 fontSize: 13,
                                 color: Theme.of(context)
                                     .textTheme
@@ -2243,6 +2246,8 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                       Expanded(
                         child: DefaultTextStyle(
                           style: TextStyle(
+                              fontFamily: kVietnameseFontFamily,
+                              fontFamilyFallback: kVietnameseFontFallback,
                               fontSize: 13,
                               color: Theme.of(context)
                                   .textTheme

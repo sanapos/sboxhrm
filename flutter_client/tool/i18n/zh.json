@@ -3144,7 +3144,7 @@
   "Chưa có đăng ký khuôn mặt": "暂无人脸注册",
   "Chưa có đăng ký nào": "暂无登记",
   "Chưa có đăng ký trong ngày": "当天暂无登记",
-  "Chưa có đơn": "暂无申请",
+  "Chưa có đơn": "暂无订单",
   "Chưa có đơn bán gắn khách này": "暂无关联此客户的销售订单",
   "Chưa có đơn bán offline.": "暂无离线销售订单。",
   "Chưa có đơn bán trong kỳ": "期内没有销售订单",
@@ -8700,7 +8700,7 @@
   "Không cập nhật được": "无法更新",
   "Không cập nhật được quyền": "无法更新权限",
   "Không cập nhật được quyền — PermissionId không hợp lệ hoặc không khớp module": "无法更新权限 — PermissionId 无效或与模块不匹配",
-  "Không cập nhật được đơn": "无法更新申请单",
+  "Không cập nhật được đơn": "无法更新订单",
   "Không cập nhật được đại lý": "无法更新代理商",
   "Không cập nhật được ảnh sản phẩm": "无法更新商品图片",
   "Không cộng": "不累加",
@@ -9461,7 +9461,7 @@
   "Không tìm thấy điểm bán": "未找到销售点",
   "Không tìm thấy đăng ký": "未找到登记",
   "Không tìm thấy đăng ký khuôn mặt": "未找到人脸登记",
-  "Không tìm thấy đơn": "未找到申请单",
+  "Không tìm thấy đơn": "未找到订单",
   "Không tìm thấy đơn hàng": "未找到订单",
   "Không tìm thấy đơn hàng hoặc đã xóa": "未找到订单或已被删除",
   "Không tìm thấy đơn nghỉ phép": "未找到请假申请",
@@ -10314,7 +10314,7 @@
   "Loại xác thực": "验证类型",
   "Loại yêu cầu": "申请类型",
   "Loại yêu cầu *": "申请类型 *",
-  "Loại đơn": "申请类型",
+  "Loại đơn": "订单类型",
   "Loại: Phiếu chế biến (KitchenSlip) · khổ K58/K80/A5/A4": "类型：制作单（KitchenSlip）· K58/K80/A5/A4 规格",
   "Luôn giữ lại:": "始终保留：",
   "Luôn in phiếu tiếp nhận cho khách giữ — phiếu có số phiếu, seri, phụ kiện đã nhận để đối chiếu khi trả máy.": "务必打印接收单交给客户保管 — 单上有单号、序列号和已收配件，归还设备时可用于核对。",
@@ -14926,7 +14926,7 @@
   "Server không trả về dữ liệu license — vui lòng tải lại": "服务器未返回许可证数据 — 请刷新",
   "Server không trả về dữ liệu phiếu — vui lòng tải lại": "服务器未返回单据数据 — 请刷新",
   "Server không trả về dữ liệu xác nhận — vui lòng tải lại danh sách": "服务器未返回确认数据 — 请刷新列表",
-  "Server không trả về dữ liệu đơn — vui lòng tải lại danh sách": "服务器未返回申请数据 — 请刷新列表",
+  "Server không trả về dữ liệu đơn — vui lòng tải lại danh sách": "服务器未返回订单数据 — 请刷新列表",
   "Server trước": "服务器优先",
   "Server đang bảo trì. Vui lòng thử lại sau.": "服务器维护中，请稍后再试。",
   "Server đã có đủ": "服务器已齐全",
@@ -15425,6 +15425,7 @@
   "Số đêm": "晚数",
   "Số đơn": "订单数",
   "Số đơn hàng": "订单数",
+  "Số đơn nghỉ": "申请数",
   "Số đếm = số trong file (ghi đè số đã đếm)": "盘点数 = 文件中的数量（覆盖已盘点数量）",
   "Số ảnh đăng ký tối đa": "最多登记照片数",
   "Sổ buổi / trừ buổi": "次数账 / 扣次",
@@ -17020,6 +17021,7 @@
   "Thử loa": "测试扬声器",
   "Thử lưu lại": "尝试重新保存",
   "Thử lại": "重试",
+  "Thử lại bàn còn món.": "请重试还有菜品的桌台。",
   "Thử lại mở camera": "重新打开相机",
   "Thử lại sau": "稍后重试",
   "Thử lại sau hoặc mở tệp rồi chia sẻ từ ứng dụng xem tệp": "请稍后重试，或打开文件后通过文件查看应用分享",
@@ -17511,6 +17513,7 @@
   "Trạng thái tạm ứng": "预支状态",
   "Trạng thái vận đơn": "运单状态",
   "Trạng thái đơn": "订单状态",
+  "Trạng thái đơn nghỉ": "申请状态",
   "Trạng thái đơn online đã cập nhật": "线上订单状态已更新",
   "Trạng thái:": "状态：",
   "Trạng thái: ": "状态： ",
@@ -19290,8 +19293,9 @@
   "Tổng đã trả": "已付合计",
   "Tổng đã ứng": "已预支合计",
   "Tổng đăng ký: ": "申请总数： ",
-  "Tổng đơn": "订单总数",
+  "Tổng đơn": "订单合计",
   "Tổng đơn OT": "OT申请总数",
+  "Tổng đơn nghỉ": "申请总数",
   "Tổng đơn đã duyệt": "已审批申请合计",
   "Tổng ứng": "预支合计",
   "Tổng ứng (đ)": "预支合计（đ）",
@@ -19365,7 +19369,7 @@
   "Từng hóa đơn vừa thanh toán, lịch chăm sóc khách báo giá": "每张刚付款的账单、报价客户跟进提醒",
   "Từng khối trên bảng điều khiển": "仪表盘上的各区块",
   "Từng ngày": "按天",
-  "Từng ngày vắng không có đơn": "无订单的每个缺勤日",
+  "Từng ngày vắng không có đơn": "每个没有申请单的缺勤日",
   "Từng nhân viên": "单个员工",
   "Từng phương thức: tổng / số giao dịch của phương thức đó. Bấm để xem phiếu.": "按方式：该方式的总额 / 交易笔数。点击可查看单据。",
   "Tự báo có tiền": "到账自动通知",
@@ -23073,7 +23077,7 @@
   "Đã hoàn thành": "已完成",
   "Đã hoàn thành phiếu kiểm": "盘点单已完成",
   "Đã hoàn tác": "已撤销",
-  "Đã hoàn tác trạng thái đơn": "已撤销订单状态",
+  "Đã hoàn tác trạng thái đơn": "已撤销申请状态",
   "Đã hoàn tất — chờ khách lấy máy": "已完成 — 等待客户取机",
   "Đã hoàn tồn kho": "库存已恢复",
   "Đã huỷ": "已取消",
@@ -23451,7 +23455,7 @@
   "Đã trả hết": "已全部付清",
   "Đã trả hết các phiếu": "所有单据均已结清",
   "Đã trả hết hàng trong đơn": "订单内商品已全部退货",
-  "Đã trả hết về trống": "已全部退回，桌台已空闲",
+  "Đã trả hết về trống": "已全部恢复为空",
   "Đã trả khách": "已交还客户",
   "Đã trả lại": "已归还",
   "Đã trả máy": "已交还",
@@ -23459,7 +23463,7 @@
   "Đã trả nợ NCC": "已偿还供应商欠款",
   "Đã trả trong kỳ": "本期已付",
   "Đã trả trước": "已预付",
-  "Đã trả về trống": "已退回，桌台已空闲",
+  "Đã trả về trống": "已恢复为空",
   "Đã trả đủ": "已全额付清",
   "Đã trừ 1 buổi": "已扣1次",
   "Đã trừ HĐ": "已从账单扣除",
@@ -24969,6 +24973,8 @@
   "Ổ đĩa trống": "磁盘可用空间",
   "Ổn định": "稳定",
   "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n": "下一步系统将请求相机和位置权限，请在设备弹窗中选择“允许”或“不允许”。\n\n",
+  "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n• Camera — quét mã vạch và chụp ảnh hàng\n• Vị trí — giao hàng hoặc xác định cửa hàng khi bạn dùng chức năng đó": "下一步系统会请求相机和位置权限。请在设备弹窗中选择“允许”或“不允许”。\n\n• 相机 — 扫描条码和拍摄商品照片\n• 位置 — 使用相应功能时用于配送或确认门店位置",
+  "Ở bước tiếp theo, hệ thống sẽ hỏi quyền camera và vị trí. Bạn chọn Cho phép hoặc Không cho phép ngay trong hộp thoại của máy.\n\n• Camera — đăng ký khuôn mặt, chấm công\n• Vị trí — xác nhận địa điểm chấm công": "下一步系统会请求相机和位置权限。请在设备弹窗中选择“允许”或“不允许”。\n\n• 相机 — 人脸登记和打卡\n• 位置 — 确认打卡地点",
   "Ở lại": "留下",
   "Ở lại bàn": "留在桌台",
   "Ở màn thanh toán: quay lại hóa đơn": "在结账界面：返回账单",
@@ -26279,7 +26285,7 @@
   ],
   [
    "Bàn còn {0} món",
-   "桌上还有{0}个菜品"
+   "桌台上还有{0}个菜品"
   ],
   [
    "Bàn vẫn mở trên {0}",
@@ -34739,7 +34745,7 @@
   ],
   [
    "Trả {0} về trống?",
-   "将 {0} 恢复为空桌？"
+   "将 {0} 恢复为空？"
   ],
   [
    "Trễ {0}",
@@ -37398,6 +37404,18 @@
    "3 天内 {0} 篇新帖"
   ],
   [
+   "{0} bàn còn món",
+   "{0} 个桌台还有菜品"
+  ],
+  [
+   "{0} bàn lỗi",
+   "{0} 个桌台失败"
+  ],
+  [
+   "{0} bàn đang dùng",
+   "{0} 个桌台使用中"
+  ],
+  [
    "{0} báo giá",
    "{0} 份报价单"
   ],
@@ -39963,7 +39981,7 @@
   ],
   [
    "{0} đơn cần được xử lý",
-   "{0} 个订单需要处理"
+   "{0} 条申请需要处理"
   ],
   [
    "{0} đơn giao hàng chưa tạo vận đơn",
@@ -39980,6 +39998,10 @@
   [
    "{0} đơn mới · {1} phiếu in · {2} máy đo\n",
    "新订单 {0} 笔 · 打印单 {1} 张 · 测量设备 {2} 台\n"
+  ],
+  [
+   "{0} đơn nghỉ",
+   "{0} 份申请"
   ],
   [
    "{0} đơn nghỉ chờ duyệt",
@@ -42268,6 +42290,10 @@
   [
    "Đã trả {0} / {1}",
    "已付 {0} / {1}"
+  ],
+  [
+   "Đã trả {0} bàn",
+   "已清空 {0} 个桌台"
   ],
   [
    "Đã trả {0} đ",

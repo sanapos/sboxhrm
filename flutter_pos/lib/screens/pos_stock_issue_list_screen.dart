@@ -10,6 +10,7 @@ import '../services/api_service.dart';
 import '../screens/main_layout.dart' show ScreenRefreshNotifier;
 import '../utils/pos_doc_status.dart';
 import '../utils/pos_mutation_result.dart';
+import '../utils/vietnamese_font.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/notification_overlay.dart';
 import '../utils/pos_kiot_time_range.dart';
@@ -1116,7 +1117,11 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
 
   Widget _meta(String label, String value) => RichText(
         text: TextSpan(
-          style: const TextStyle(fontSize: 12, color: SboxColors.text),
+          style: const TextStyle(
+            fontFamily: kVietnameseFontFamily,
+            fontFamilyFallback: kVietnameseFontFallback,
+            fontSize: 12, color: SboxColors.text,
+          ),
           children: [
             TextSpan(
                 text: tr('$label: '),

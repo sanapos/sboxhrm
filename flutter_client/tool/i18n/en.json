@@ -8248,6 +8248,7 @@
   "Số điện thoại đã có ở khách": "Phone number already on the customer",
   "Số đo vòng (cm)": "Circumference (cm)",
   "Số đêm": "Nights",
+  "Số đơn nghỉ": "Requests",
   "Số đếm = số trong file (ghi đè số đã đếm)": "Count = file quantity (overwrite counted quantity)",
   "Sổ buổi / trừ buổi": "Session ledger / deduct session",
   "Sổ chi tiết tiền": "Detailed money ledger",
@@ -9019,6 +9020,7 @@
   "Thử loa": "Test speaker",
   "Thử lưu lại": "Try saving again",
   "Thử lại": "Try again",
+  "Thử lại bàn còn món.": "Try again with the tables that still have items.",
   "Thử lại sau": "Try again later",
   "Thử lại sau hoặc mở tệp rồi chia sẻ từ ứng dụng xem tệp": "Try again later, or open the file and share it from the file viewer app",
   "Thử lại sau vài giây, hoặc về sơ đồ rồi chạm lại vào bàn": "Try again in a few seconds, or go back to the map and tap the table again",
@@ -9318,6 +9320,7 @@
   "Trạng thái tạm ứng": "Advance status",
   "Trạng thái vận đơn": "Waybill status",
   "Trạng thái đơn": "Order status",
+  "Trạng thái đơn nghỉ": "Request status",
   "Trạng thái đơn online đã cập nhật": "Online order status updated",
   "Trạng thái: ": "Status: ",
   "Trả K58": "Return to K58",
@@ -10197,6 +10200,7 @@
   "Tổng đã thu": "Total collected",
   "Tổng đã trả": "Total paid",
   "Tổng đăng ký: ": "Total registrations: ",
+  "Tổng đơn nghỉ": "Total requests",
   "Tổng đơn đã duyệt": "Total approved requests",
   "Tới ca, chưa chấm": "Shift started, no punch",
   "Tủ hồ sơ 3 tầng": "3-drawer filing cabinet",
@@ -10236,7 +10240,7 @@
   "Từng cửa hàng": "Per store",
   "Từng hóa đơn vừa thanh toán, lịch chăm sóc khách báo giá": "Every invoice just paid, quote follow-up reminders",
   "Từng ngày": "By day",
-  "Từng ngày vắng không có đơn": "Each absent day without orders",
+  "Từng ngày vắng không có đơn": "Each day absent without a request",
   "Từng nhân viên": "Individual employees",
   "Từng phương thức: tổng / số giao dịch của phương thức đó. Bấm để xem phiếu.": "Per method: total / number of transactions of that method. Tap to see vouchers.",
   "Tự báo có tiền": "Payments confirmed automatically",
@@ -14126,7 +14130,7 @@
   ],
   [
    "Bàn còn {0} món",
-   "Table has {0} items left"
+   "Table still has {0} items"
   ],
   [
    "Bàn vẫn mở trên {0}",
@@ -25245,6 +25249,18 @@
    "{0} new posts in 3 days"
   ],
   [
+   "{0} bàn còn món",
+   "{0} tables with items"
+  ],
+  [
+   "{0} bàn lỗi",
+   "{0} tables failed"
+  ],
+  [
+   "{0} bàn đang dùng",
+   "{0} tables in use"
+  ],
+  [
    "{0} báo giá",
    "{0} quotes"
   ],
@@ -27810,7 +27826,7 @@
   ],
   [
    "{0} đơn cần được xử lý",
-   "{0} orders need handling"
+   "{0} requests need handling"
   ],
   [
    "{0} đơn giao hàng chưa tạo vận đơn",
@@ -27827,6 +27843,10 @@
   [
    "{0} đơn mới · {1} phiếu in · {2} máy đo\n",
    "{0} new orders · {1} print tickets · {2} measuring devices\n"
+  ],
+  [
+   "{0} đơn nghỉ",
+   "{0} requests"
   ],
   [
    "{0} đơn nghỉ chờ duyệt",
@@ -30115,6 +30135,10 @@
   [
    "Đã trả {0} / {1}",
    "Paid {0} / {1}"
+  ],
+  [
+   "Đã trả {0} bàn",
+   "{0} tables returned to empty"
   ],
   [
    "Đã trả {0} đ",

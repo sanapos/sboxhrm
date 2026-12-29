@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
+import '../../utils/vietnamese_font.dart';
 
 /// Design tokens — Material 3 + iOS (glass nhẹ, bo góc lớn, nhiều khoảng trắng).
 abstract final class WhMobileTheme {
@@ -150,6 +151,8 @@ abstract final class WhMobileTheme {
           borderRadius: BorderRadius.circular(radiusMd),
         ),
         textStyle: const TextStyle(
+          fontFamily: kVietnameseFontFamily,
+          fontFamilyFallback: kVietnameseFontFallback,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.2,
@@ -169,6 +172,8 @@ abstract final class WhMobileTheme {
           borderRadius: BorderRadius.circular(radiusMd),
         ),
         textStyle: const TextStyle(
+          fontFamily: kVietnameseFontFamily,
+          fontFamilyFallback: kVietnameseFontFallback,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.2,
