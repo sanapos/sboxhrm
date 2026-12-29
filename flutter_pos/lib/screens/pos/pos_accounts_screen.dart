@@ -11,7 +11,10 @@ import '../../widgets/pos/pos_theme.dart';
 import '../../theme/sbox_tokens.dart';
 /// Tài khoản cửa hàng trên POS — tạo / xem / sửa, đổi mật khẩu, gán khu vực bàn.
 class PosAccountsScreen extends StatefulWidget {
-  const PosAccountsScreen({super.key});
+  const PosAccountsScreen({super.key, this.createOnOpen = false});
+
+  /// Mở sẵn hộp «Tạo tài khoản» khi vào màn (từ trình «Bắt đầu bán hàng»).
+  final bool createOnOpen;
 
   @override
   State<PosAccountsScreen> createState() => _PosAccountsScreenState();
@@ -40,7 +43,9 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load().then((_) {
+      if (mounted && widget.createOnOpen) _openEditor();
+    });
   }
 
   Future<void> _load() async {

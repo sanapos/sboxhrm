@@ -42,8 +42,8 @@ class PosLiteMode {
   static bool showMore(String label) => !enabled || !hiddenMoreItems.contains(label);
   static bool showSetting(int index) => !enabled || settingsIndexes.contains(index);
 
-  /// Mã mục Thiết lập SBOX giữ lại (`SettingsHubCatalog`): cửa hàng, ngành, bán hàng, bàn, QR, ca, hủy / trả, hoa hồng,
-  /// nhận tiền, thuế & phụ thu, máy in, mẫu in, màn hình phụ, tích điểm, tồn kho. Hóa đơn điện tử, giao hàng, tài khoản,
-  /// phân quyền làm trên web — ô tìm vẫn ra và chỉ sang đó.
-  static const settingsIndexes = {17, 16, 38, 39, 19, 32, 40, 34, 41, 28, 43, 18, 15, 23, 33, 44};
+  /// Mã mục Thiết lập SBOX giữ lại (`SettingsHubCatalog`): bắt đầu bán hàng, cửa hàng, ngành, bán hàng, bàn, QR, ca,
+  /// hủy / trả, hoa hồng, nhận tiền, thuế & phụ thu, máy in, mẫu in, màn hình phụ, tích điểm, tồn kho. Hóa đơn điện tử,
+  /// giao hàng, tài khoản, phân quyền làm trên web — ô tìm vẫn ra và chỉ sang đó.
+  static const settingsIndexes = {37, 17, 16, 38, 39, 19, 32, 40, 34, 41, 28, 43, 18, 15, 23, 33, 44};
 }

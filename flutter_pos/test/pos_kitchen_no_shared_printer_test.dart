@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sbox_pos/models/pos_store_printer.dart';
+import 'package:sbox_pos/screens/pos/setup_wizard/pos_setup_printers.dart';
 import 'package:sbox_pos/utils/pos_kitchen_fanout.dart';
 import 'package:sbox_pos/utils/pos_kitchen_print.dart';
 import 'package:sbox_pos/utils/pos_local_printers_store.dart';
@@ -47,6 +48,15 @@ void main() {
     expect(failed.single.error, kitchenNoSharedPrinterMessage);
     expect(failed.single.lines, 1);
     expect(sw.elapsed, lessThan(const Duration(seconds: 20)), reason: 'không chờ Agent 120 giây');
+  });
+
+  test('trình «Bắt đầu bán hàng»: máy in riêng của thiết bị khác không tính là đã có máy nhận Báo bếp', () async {
+    PosPrintOrchestrator.instance.debugPrinters = [foreign('L1', 'Máy in XP-80C')];
+    expect((await loadPosSetupPrinterSummary(forceRefresh: false)).hasKitchen, isFalse);
+    PosPrintOrchestrator.instance.debugPrinters = [
+      const PosStorePrinter(id: 'S1', name: 'Máy bếp', connectionType: 'Lan', lanHost: '192.168.1.89', documentTypes: ['KitchenSlip']),
+    ];
+    expect((await loadPosSetupPrinterSummary(forceRefresh: false)).hasKitchen, isTrue);
   });
 
   test('máy in nhiệt đầu tiên thêm tay nhận đủ việc; bếp đã có máy dùng chung thì không giành', () {

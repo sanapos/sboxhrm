@@ -436,7 +436,7 @@ class SettingsHubCatalog {
 
   /// Mục có màn trong SBOX POS Android 6. Còn lại (chi nhánh, công nợ khách, thông báo, trợ lý AI…) làm trên web —
   /// xem [webOnlyItems].
-  static const posAppIndexes = {17, 16, 38, 39, 19, 32, 40, 34, 41, 28, 43, 26, 27, 18, 15, 23, 33, 44, 7, 8, 30};
+  static const posAppIndexes = {37, 17, 16, 38, 39, 19, 32, 40, 34, 41, 28, 43, 26, 27, 18, 15, 23, 33, 44, 7, 8, 30};
 
   static bool _onDevice(SettingsHubItemDef i) => posAppIndexes.contains(i.index) && PosLiteMode.showSetting(i.index);
 

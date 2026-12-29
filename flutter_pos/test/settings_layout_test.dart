@@ -179,9 +179,9 @@ void main() {
       List<String> on() => [for (final i in SettingsHubCatalog.itemsForCurrentApp) i.code];
       List<String> web() => [for (final i in SettingsHubCatalog.webOnlyItems) i.code];
       expect(on(), containsAll(['sellScreen', 'tableRules', 'cashShift', 'taxFees', 'einvoice', 'accounts', 'roles']));
-      expect(web(), ['setupWizard', 'branch', 'sampleData', 'bidaLight', 'customerDebt', 'notifications', 'zaloBot', 'ai']);
+      expect(web(), ['branch', 'sampleData', 'bidaLight', 'customerDebt', 'notifications', 'zaloBot', 'ai']);
       lite(true);
-      expect(on(), containsAll(['sellScreen', 'tableRules', 'qrOrder', 'cashShift', 'taxFees', 'printers', 'stockScale']));
+      expect(on(), containsAll(['setupWizard', 'sellScreen', 'tableRules', 'qrOrder', 'cashShift', 'taxFees', 'printers', 'stockScale']));
       expect(web(), containsAll(['einvoice', 'shipping', 'accounts', 'roles', 'accessDevices']));
       expect({...on(), ...web()}, {for (final i in SettingsHubCatalog.posOnlyItems) i.code});
     });

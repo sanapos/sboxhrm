@@ -28,6 +28,7 @@ import 'screens/main_layout.dart';
 import 'services/api_service.dart';
 import 'services/mobile_bottom_nav_prefs.dart';
 import 'screens/pos/pos_store_printers_screen.dart';
+import 'screens/pos/setup_wizard/pos_setup_wizard_screen.dart';
 import 'services/pos_print_agent_service.dart';
 import 'services/session_reset.dart';
 import 'services/signalr_service.dart';
@@ -329,14 +330,25 @@ class _PosAuthShellState extends State<_PosAuthShell>
           .timeout(const Duration(seconds: 4))
           .then((_) {}, onError: (_) {}),
     );
-    unawaited(_loadPermissionsInBackground(auth, perm));
+    final permsLoaded = _loadPermissionsInBackground(auth, perm);
     // SBOX KDS: không mời cập nhật APK POS (khác mã ứng dụng).
     if (!kSboxKdsApp) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(maybePromptPosAppUpdate(context));
-      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_promptAtStart(permsLoaded)));
     }
     unawaited(_connectSignalR());
+  }
+
+  /// Lời mời lúc mở app, lần lượt từng cái: cập nhật app, rồi trình «Bắt đầu bán hàng» cho cửa hàng còn trống (cần
+  /// quyền thật của tài khoản — quyền bán tạm cấp lúc vào không gồm quyền sửa thiết lập).
+  Future<void> _promptAtStart(Future<void> permsLoaded) async {
+    if (!mounted) return;
+    try {
+      await maybePromptPosAppUpdate(context);
+    } catch (e) {
+      debugPrint('⚠️ PosAuthShell update prompt: $e');
+    }
+    await permsLoaded;
+    if (mounted) await PosSetupWizardScreen.maybeAutoOpen(context);
   }
 
   Future<void> _loadPermissionsInBackground(
