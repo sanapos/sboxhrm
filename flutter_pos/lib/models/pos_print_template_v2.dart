@@ -256,6 +256,9 @@ enum PosPrintTextAlign { left, center, right }
 /// Kiểu đường kẻ.
 enum PosPrintDividerStyle { dash, equals }
 
+/// Kẻ bảng danh sách món: không kẻ · kẻ ngang mảnh giữa các món · kẻ khung đủ hàng và cột.
+enum PosPrintItemRule { none, line, grid }
+
 class PosPrintTextStyle {
   const PosPrintTextStyle({
     this.fontSize = 24,
@@ -343,6 +346,9 @@ class PosPrintBlock {
     this.label,
     this.fieldLabels,
     this.showColumnHeader = false,
+    this.itemNumbers,
+    this.itemRule,
+    this.itemGap,
     this.style = const PosPrintTextStyle(),
     this.rightStyle,
     this.divider = PosPrintDividerStyle.dash,
@@ -375,6 +381,12 @@ class PosPrintBlock {
   final Map<String, String>? fieldLabels;
   /// In dòng tiêu đề cột trước danh sách hàng.
   final bool showColumnHeader;
+  /// Danh sách hàng: đánh số thứ tự món · kiểu kẻ bảng · khoảng cách giữa hai món (điểm in).
+  /// Null = theo mẫu chuẩn của loại phiếu (PosPrintTemplateCompiler.itemTableStyle) — mẫu cửa hàng lưu từ trước
+  /// chưa có ba mục này nên tự theo mẫu chuẩn, không phải soạn lại.
+  final bool? itemNumbers;
+  final PosPrintItemRule? itemRule;
+  final double? itemGap;
   final PosPrintTextStyle style;
   final PosPrintTextStyle? rightStyle;
   final PosPrintDividerStyle divider;
@@ -448,6 +460,9 @@ class PosPrintBlock {
     Map<String, String>? fieldLabels,
     bool clearFieldLabels = false,
     bool? showColumnHeader,
+    bool? itemNumbers,
+    PosPrintItemRule? itemRule,
+    double? itemGap,
     PosPrintTextStyle? style,
     PosPrintTextStyle? rightStyle,
     PosPrintDividerStyle? divider,
@@ -483,6 +498,9 @@ class PosPrintBlock {
         label: clearLabel ? null : (label ?? this.label),
         fieldLabels: clearFieldLabels ? null : (fieldLabels ?? this.fieldLabels),
         showColumnHeader: showColumnHeader ?? this.showColumnHeader,
+        itemNumbers: itemNumbers ?? this.itemNumbers,
+        itemRule: itemRule ?? this.itemRule,
+        itemGap: itemGap ?? this.itemGap,
         style: style ?? this.style,
         rightStyle: rightStyle ?? this.rightStyle,
         divider: divider ?? this.divider,
@@ -512,6 +530,9 @@ class PosPrintBlock {
         if (label != null && label!.isNotEmpty) 'label': label,
         if (fieldLabels != null && fieldLabels!.isNotEmpty) 'fieldLabels': fieldLabels,
         if (showColumnHeader) 'showColumnHeader': true,
+        if (itemNumbers != null) 'itemNumbers': itemNumbers,
+        if (itemRule != null) 'itemRule': itemRule!.name,
+        if (itemGap != null) 'itemGap': itemGap,
         'style': style.toJson(),
         if (rightStyle != null) 'rightStyle': rightStyle!.toJson(),
         if (type == PosPrintBlockType.divider) 'divider': divider.name,
@@ -560,6 +581,9 @@ class PosPrintBlock {
       label: _restoreVnLabel(json['label']?.toString()),
       fieldLabels: labels,
       showColumnHeader: json['showColumnHeader'] == true,
+      itemNumbers: json['itemNumbers'] is bool ? json['itemNumbers'] as bool : null,
+      itemRule: PosPrintItemRule.values.where((e) => e.name == json['itemRule']).firstOrNull,
+      itemGap: (json['itemGap'] as num?)?.toDouble().clamp(0.0, kPosPrintMaxItemGap),
       style: PosPrintTextStyle.fromJson(json['style'] as Map<String, dynamic>?),
       rightStyle: json['rightStyle'] is Map
           ? PosPrintTextStyle.fromJson(json['rightStyle'] as Map<String, dynamic>)
@@ -699,6 +723,9 @@ class PosPrintTemplateV2 {
 /// Bản mẫu chuẩn hiện tại của mẫu in khối (V2). 2 = hóa đơn có giờ / thu ngân / SĐT / giao đến / ghi chú; phiếu bếp
 /// có lượt gọi / loại đơn / số khách / tổng số món / ghi chú đơn. Tăng khi mẫu chuẩn thêm trường mới.
 const kPosPrintStdRev = 2;
+
+/// Khoảng cách lớn nhất giữa hai món trong danh sách hàng (điểm in, ≈ 5,5 mm).
+const kPosPrintMaxItemGap = 40.0;
 
 /// Marker nhận diện mẫu V2 trong HtmlContent.
 const kPosPrintTemplateV2Marker = '<!--POS_TEMPLATE_V2-->';

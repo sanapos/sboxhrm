@@ -29,6 +29,7 @@ import 'main_layout.dart' show ScreenRefreshNotifier;
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/pos_order_discount.dart';
 import '../utils/pos_owner_password_gate.dart';
 const _blue = SboxColors.brand600;
 
@@ -110,6 +111,8 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
   final _api = ApiService();
   final _noteCtrl = TextEditingController();
   final _discountCtrl = TextEditingController(text: '0');
+  /// Đơn tạm giảm theo % (đặt ở màn bán). Ô giảm giá để trống là theo mức này, gõ số vào là giảm đúng số tiền đó.
+  double _discountPercent = 0;
   final _paidCtrl = TextEditingController(text: '0');
   final _deliveryAddressCtrl = TextEditingController();
   final _deliveryPhoneCtrl = TextEditingController();
@@ -246,7 +249,10 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
       _deliveryStatus = o.deliveryStatus ?? 'Chờ giao';
       _deliveryPartner = _normalizePartner(o.deliveryPartner);
       _noteCtrl.text = o.note ?? '';
-      _discountCtrl.text = o.discount.toStringAsFixed(0);
+      _discountPercent = o.status == 'Draft' ? o.discountPercent ?? 0 : 0;
+      // Tiền giảm còn gồm khuyến mãi (màn này không tính được khuyến mãi) → giữ số tiền.
+      if ((_discountByPercent - o.discount).abs() > 1) _discountPercent = 0;
+      _discountCtrl.text = _discountPercent > 0 ? '' : o.discount.toStringAsFixed(0);
       _paidCtrl.text = o.paidAmount.toStringAsFixed(0);
       _paymentMethod = o.paymentMethod;
       _deliveryAddressCtrl.text = o.deliveryAddress ?? '';
@@ -541,8 +547,12 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
 
   double get _subTotal => _lines.fold(0.0, (a, l) => a + l.lineTotal);
 
-  double get _discount =>
-      double.tryParse(_discountCtrl.text.replaceAll(',', '')) ?? 0;
+  double get _discountByPercent =>
+      PosOrderDiscount.amountOf(isPercent: true, input: _discountPercent, goods: _subTotal);
+
+  double get _discount => _discountCtrl.text.isEmpty
+      ? _discountByPercent
+      : double.tryParse(_discountCtrl.text.replaceAll(',', '')) ?? 0;
 
   double get _grandTotal => (_subTotal - _discount).clamp(0, double.infinity);
 
@@ -597,6 +607,7 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
     return {
       'lines': _lines.map((l) => l.toInputJson()).toList(),
       'discount': _discount,
+      if (_discountPercent > 0) 'discountPercent': _discountCtrl.text.isEmpty ? _discountPercent : 0,
       'paidAmount': _paidAmount,
       'paymentMethod': _paymentMethod,
       'customerId': _customerId,
@@ -1005,7 +1016,12 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
                     readOnly: _readOnly,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: PosTheme.inputDecoration(label: 'Giảm giá (VNĐ)'),
+                    decoration: PosTheme.inputDecoration(
+                      label: 'Giảm giá (VNĐ)',
+                      hint: _discountPercent > 0
+                          ? '${NumberFormat('0.##', 'vi_VN').format(_discountPercent)}% = ${_moneyFmt.format(_discountByPercent)}'
+                          : null,
+                    ).copyWith(floatingLabelBehavior: FloatingLabelBehavior.always),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),

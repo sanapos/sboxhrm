@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:sunmi_printer_plus/sunmi_printer_plus.dart';
 
+import '../models/pos_print_template_v2.dart' show PosPrintFrameStyle;
 import '../models/pos_sale_order.dart';
 import 'pos_print_code_lines.dart';
 import 'pos_print_template_compiler.dart';
@@ -384,18 +385,7 @@ class PosSunmiNativePrint {
           // Cùng các dòng ảnh với bản xem trước của trình soạn mẫu, in thành một ảnh
           // (V2s đẩy đuôi trắng sau mỗi ảnh).
           final lines = await posPrintOutputImageLines(output, paperDots: dots);
-          final png = lines.isEmpty
-              ? null
-              : await PosThermalBitmapEncoder.receiptToPng(
-                  lines,
-                  paperDots: dots,
-                  frameStyle: output.frameStyle,
-                  frameInsetMm: output.frameInsetMm,
-                  frameMarginMm: output.frameMarginOn(paperMm.toDouble()),
-                  trailingFeedLines: 0,
-                  sidePaddingMm: output.sidePaddingOn(paperMm.toDouble()),
-                );
-          if (png != null) await _emitSunmiPng(png);
+          await _emitCompiledLines(lines, output, paperMm: paperMm, dots: dots);
           if (handheld) {
             await _commitHandheldAcc(feedLines: feed, paperDots: dots);
           } else {
@@ -605,13 +595,22 @@ class PosSunmiNativePrint {
       total: 'T.T',
       header: true,
     );
-    await _rule(layout);
+    // Đánh số, kẻ mảnh, giãn dòng như hóa đơn in theo mẫu.
+    void asItem(int index, int from) {
+      final batch = _slipBatch;
+      if (batch == null) return;
+      PosThermalBitmapEncoder.applyStandardItemCells(batch, from,
+          index: index, count: lines.length, k58: layout.k58);
+    }
+
+    asItem(0, (_slipBatch?.length ?? 1) - 1);
 
     String moneyCell(double v) => layout.k58
         ? PosReceiptLayout.moneyItemCompact(v)
         : PosReceiptLayout.moneyItem(v);
 
-    for (final line in lines) {
+    for (final (n, line) in lines.indexed) {
+      final at = _slipBatch?.length ?? 0;
       final saleUnit = line.qty > 0 ? line.lineTotal / line.qty : line.unitPrice;
       final unitPrice =
           line.discountAmount > 0 ? saleUnit : line.unitPrice;
@@ -624,13 +623,7 @@ class PosSunmiNativePrint {
         total: moneyCell(line.lineTotal),
       );
       if (line.discountAmount > 0) {
-        await _saleItemRow(
-          layout,
-          name: '  ~${moneyCell(line.unitPrice)}',
-          qty: '',
-          price: '',
-          total: '',
-        );
+        await _left('  ~${moneyCell(line.unitPrice)}', size: layout.smallSize);
       }
       if (line.isTimedLine) await _left(' * ${line.timedNote(moneyCell)}', size: layout.smallSize);
       final note = posToppingNoteFromSaleLine(line, withPrice: true);
@@ -641,6 +634,7 @@ class PosSunmiNativePrint {
           await _left(posNoteIsSubLine(t) ? '  $t' : ' * $t', size: layout.smallSize);
         }
       }
+      asItem(n + 1, at);
     }
 
     await _rule(layout);
@@ -880,13 +874,57 @@ class PosSunmiNativePrint {
     }
   }
 
-  static Future<void> _emitSunmiPng(Uint8List png) async {
+  /// Ảnh in của phiếu theo mẫu. Hóa đơn dài (trên [PosThermalBitmapEncoder.maxLinesPerImage] dòng) cắt nhiều ảnh nối
+  /// liền: một ảnh quá cao bị chặn chiều cao là mất phần cuối, tức mất dòng TỔNG CỘNG. Phiếu có khung thì giữ một ảnh.
+  @visibleForTesting
+  static Future<List<({Uint8List png, int keepPx})>> compiledParts(
+    List<PosReceiptImageLine> lines,
+    PosPrintCompiledOutput output, {
+    required int paperMm,
+    required int dots,
+  }) async {
+    if (lines.isEmpty) return const [];
+    final parts = output.frameStyle == PosPrintFrameStyle.none
+        ? PosThermalBitmapEncoder.splitLongReceipt(lines)
+        : [lines];
+    final out = <({Uint8List png, int keepPx})>[];
+    for (var i = 0; i < parts.length; i++) {
+      // Ảnh giữa phiếu giữ nguyên khoảng trống cuối — chỗ nối không bị sát hơn chỗ khác.
+      final keep = i == parts.length - 1 ? 0 : 64;
+      final png = await PosThermalBitmapEncoder.receiptToPng(
+        parts[i],
+        paperDots: dots,
+        frameStyle: output.frameStyle,
+        frameInsetMm: output.frameInsetMm,
+        frameMarginMm: output.frameMarginOn(paperMm.toDouble()),
+        trailingFeedLines: 0,
+        keepPx: keep,
+        sidePaddingMm: output.sidePaddingOn(paperMm.toDouble()),
+        columnsFrom: lines,
+      );
+      if (png != null) out.add((png: png, keepPx: keep));
+    }
+    return out;
+  }
+
+  static Future<void> _emitCompiledLines(
+    List<PosReceiptImageLine> lines,
+    PosPrintCompiledOutput output, {
+    required int paperMm,
+    required int dots,
+  }) async {
+    for (final part in await compiledParts(lines, output, paperMm: paperMm, dots: dots)) {
+      await _emitSunmiPng(part.png, keepPx: part.keepPx);
+    }
+  }
+
+  static Future<void> _emitSunmiPng(Uint8List png, {int keepPx = 0}) async {
     if (await PosPrinterTransport.sunmiHasAutoCutter()) {
       final mono = await PosThermalBitmapEncoder.toMonochromePng(png);
       await SunmiPrinter.printImage(mono ?? png, align: SunmiPrintAlign.CENTER);
       return;
     }
-    final raster = await PosThermalBitmapEncoder.pngToEscPos(png);
+    final raster = await PosThermalBitmapEncoder.pngToEscPos(png, keepPx: keepPx);
     if (raster == null || raster.isEmpty) return;
     final bytes = PosPrinterTransport.stripTrailingCut(raster);
     if (_handheldEscAcc != null) {

@@ -10,6 +10,88 @@ import 'vietnamese_font.dart';
 import '../l10n/app_tr.dart';
 import '../models/pos_print_template_v2.dart';
 
+/// Bề rộng các cột của bảng món (xem [PosThermalBitmapEncoder._saleColWidths]).
+typedef _SaleCols = ({
+  double noW,
+  double noGap,
+  double nameW,
+  double qtyW,
+  double priceW,
+  double totalW,
+  double gap,
+  bool stacked,
+});
+
+/// Cách trình bày một dòng thuộc bảng món: cột số thứ tự, đệm trên / dưới, kẻ bảng.
+class PosReceiptItemCell {
+  const PosReceiptItemCell({
+    this.no,
+    this.noChars = 0,
+    this.sub = false,
+    this.grid = false,
+    this.top = false,
+    this.bottom = false,
+    this.padTop = 0,
+    this.padBottom = 0,
+  });
+
+  /// Ô cho một dòng của món thứ [index] (0 = tiêu đề cột) trong bảng [count] món: [first] là dòng tên món,
+  /// các dòng sau là giảm giá / topping / ghi chú của món đó; [last] là dòng cuối của món.
+  factory PosReceiptItemCell.of({
+    required int index,
+    required int count,
+    required bool first,
+    required bool last,
+    bool numbers = true,
+    bool grid = false,
+    bool top = false,
+    bool bottom = false,
+    double gap = 0,
+  }) {
+    // Kẻ khung: chữ không được dính nét kẻ dù đặt khoảng cách bằng 0.
+    final pad = grid && gap < 6 ? 3.0 : gap / 2;
+    return PosReceiptItemCell(
+      no: !first || !numbers
+          ? null
+          : index > 0
+              ? (grid ? '$index' : '$index.')
+              : (grid ? '#' : ''),
+      noChars: numbers ? '$count'.length + 2 : 0,
+      sub: !first,
+      grid: grid,
+      top: first && top,
+      bottom: last && bottom && grid,
+      padTop: first ? pad : 0,
+      padBottom: last ? pad : 0,
+    );
+  }
+
+  /// Khoảng cách chuẩn giữa hai món trên hóa đơn (điểm in).
+  static double standardGap({required bool k58}) => k58 ? 10 : 12;
+
+  /// Chữ đứng trước tên món ở chế độ chữ: «1. », « 1. » khi có từ 10 món; dòng phụ và tiêu đề là khoảng trắng.
+  String get leadText {
+    if (noChars <= 0) return '';
+    final n = int.tryParse((no ?? '').replaceAll('.', ''));
+    return '${(n == null ? '' : '$n.').padLeft(noChars - 1)} ';
+  }
+
+  /// Số thứ tự món («1»); chuỗi rỗng = chừa cột số nhưng không in (tiêu đề cột). Null = dòng không có cột số.
+  final String? no;
+  /// Bề rộng cột số tính bằng ký tự, cho máy in chế độ chữ. 0 = bảng không đánh số.
+  final int noChars;
+  /// Dòng phụ của món (giảm giá, topping, ghi chú): nằm dưới tên món.
+  final bool sub;
+  /// Kẻ khung đủ cột. False = chỉ kẻ ngang mảnh khi [top].
+  final bool grid;
+  /// Kẻ ngang trên dòng (chỗ bắt đầu một món) / kẻ đáy bảng.
+  final bool top;
+  final bool bottom;
+  /// Khoảng đệm giữa chữ và đường kẻ (điểm in).
+  final double padTop;
+  final double padBottom;
+}
+
 /// Một dòng trên hóa đơn cần render ảnh.
 class PosReceiptImageLine {
   const PosReceiptImageLine({
@@ -32,6 +114,7 @@ class PosReceiptImageLine {
     this.imageWidthFrac = 0.6,
     this.minHeight = 0,
     this.sourceBlockIndex,
+    this.cell,
   });
 
   final String text;
@@ -62,9 +145,34 @@ class PosReceiptImageLine {
   final double minHeight;
   /// Khối mẫu tạo ra dòng này (xem trước bấm chọn khối).
   final int? sourceBlockIndex;
+  /// Dòng của bảng món có đánh số / kẻ bảng / giãn dòng. Null = dòng thường.
+  final PosReceiptItemCell? cell;
 
   bool get hasSaleColumns =>
-      colQty != null || colPrice != null || colTotal != null;
+      colQty != null || colPrice != null || colTotal != null || cell?.no != null;
+
+  PosReceiptImageLine withCell(PosReceiptItemCell? cell) => PosReceiptImageLine(
+        text: text,
+        rightText: rightText,
+        colQty: colQty,
+        colPrice: colPrice,
+        colTotal: colTotal,
+        rightSlotFrac: rightSlotFrac,
+        bold: bold,
+        center: center,
+        right: right,
+        fontSize: fontSize,
+        isDivider: isDivider,
+        spaceBefore: spaceBefore,
+        spaceAfter: spaceAfter,
+        indentLeft: indentLeft,
+        indentRight: indentRight,
+        imageBytes: imageBytes,
+        imageWidthFrac: imageWidthFrac,
+        minHeight: minHeight,
+        sourceBlockIndex: sourceBlockIndex,
+        cell: cell,
+      );
 }
 
 /// Chuyển chữ tiếng Việt thành lệnh ESC/POS raster (GS v 0).
@@ -244,78 +352,68 @@ class PosThermalBitmapEncoder {
     }
   }
 
-  static ({
-    double nameW,
-    double qtyW,
-    double priceW,
-    double totalW,
-    double gap,
-  }) _saleColWidths(
+  /// Độ rộng cột của cả bảng món, đo theo cỡ chữ của từng dòng rồi lấy số lớn nhất: tiêu đề đậm và món chữ thường
+  /// dùng chung một bộ cột nên thẳng hàng (trước đây mỗi dòng tự đo, cột tiêu đề lệch vài điểm so với món).
+  /// [nameW] gồm cả cột số thứ tự ([noW] + [noGap]); dòng không đánh số dùng trọn.
+  /// [stacked]: cột tên còn quá hẹp (khổ 58 mm, giá chục triệu lẻ) nên từ dài sẽ gãy đôi «Lapto / p» → món nào tên
+  /// không vừa một dòng thì in tên trọn bề rộng, số lượng và tiền xuống dòng dưới, vẫn thẳng cột.
+  static _SaleCols _saleColWidths(
     double contentW, {
-    TextStyle? style,
-    List<PosReceiptImageLine> saleLines = const [],
+    required List<PosReceiptImageLine> saleLines,
+    required double scale,
+    bool grid = false,
   }) {
     final k58 = contentW < 900;
-    final gap = k58 ? 20.0 : 12.0;
-    final measureStyle = style ??
-        const TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
-    double measure(String s, double minW, double maxW) {
-      final tp = TextPainter(
-        text: TextSpan(text: s.isEmpty ? '0' : s, style: measureStyle),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-      return (tp.width + 10).clamp(minW, maxW);
+    // Kẻ khung: nét dọc nằm giữa khoảng hở nên cần hở đều hai bên.
+    final gap = k58 || grid ? 20.0 : 12.0;
+    double widest(String? Function(PosReceiptImageLine l) pick, double minW, double maxW, [double extra = 10]) {
+      var w = minW;
+      for (final line in saleLines) {
+        final v = (pick(line) ?? '').trim();
+        if (v.isEmpty) continue;
+        final tp = TextPainter(
+          text: TextSpan(text: tr(v), style: _thermalStyle(fontSize: line.fontSize * scale, bold: line.bold)),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        if (tp.width + extra > w) w = tp.width + extra;
+      }
+      return w > maxW ? maxW : w;
     }
 
-    final anyQty = saleLines.any((l) => l.colQty != null);
-    final anyPrice = saleLines.any((l) => l.colPrice != null);
-    final anyTotal = saleLines.any((l) => l.colTotal != null);
     // Đo cả giá trị thật (vd «1h55» giờ karaoke, «12,5») — trước đây chỉ đo chữ «SL» nên ô hẹp,
     // giá trị dài bị thu nhỏ còn 60% và cắt mất ký tự.
-    var qtyW = 0.0;
-    if (anyQty) {
-      qtyW = measure('SL', k58 ? 56.0 : 44.0, contentW * 0.22);
-      for (final line in saleLines) {
-        final q = (line.colQty ?? '').trim();
-        if (q.isNotEmpty) qtyW = measure(q, qtyW, contentW * 0.22);
-      }
-    }
-    var priceW = 0.0;
-    var totalW = 0.0;
-    final capPrice = contentW * 0.30;
-    final capTotal = contentW * 0.32;
-    if (anyPrice) {
-      priceW = k58 ? 80.0 : 80.0;
-      if (saleLines.isEmpty) {
-        priceW = measure('000k', priceW, capPrice);
-      } else {
-        for (final line in saleLines) {
-          final p = (line.colPrice ?? '').trim();
-          if (p.isNotEmpty) priceW = measure(p, priceW, capPrice);
-        }
-      }
-    }
-    if (anyTotal) {
-      totalW = k58 ? 88.0 : 88.0;
-      if (saleLines.isEmpty) {
-        totalW = measure('000k', totalW, capTotal);
-      } else {
-        for (final line in saleLines) {
-          final t = (line.colTotal ?? '').trim();
-          if (t.isNotEmpty) totalW = measure(t, totalW, capTotal);
-        }
-      }
-    }
-    final colCount = (anyQty ? 1 : 0) + (anyPrice ? 1 : 0) + (anyTotal ? 1 : 0);
+    final qtyW = saleLines.any((l) => l.colQty != null)
+        ? widest((l) => l.colQty, k58 ? 56.0 : 44.0, contentW * 0.22)
+        : 0.0;
+    final priceW =
+        saleLines.any((l) => l.colPrice != null) ? widest((l) => l.colPrice, 80.0, contentW * 0.30) : 0.0;
+    final totalW =
+        saleLines.any((l) => l.colTotal != null) ? widest((l) => l.colTotal, 88.0, contentW * 0.32) : 0.0;
+    final noW = widest((l) => l.cell?.no, 0, contentW * 0.16, 2);
+    final colCount = (qtyW > 0 ? 1 : 0) + (priceW > 0 ? 1 : 0) + (totalW > 0 ? 1 : 0);
     final nameW =
-        (contentW - qtyW - priceW - totalW - gap * colCount).clamp(96.0, contentW);
+        (contentW - qtyW - priceW - totalW - gap * colCount).clamp(96.0, contentW < 96 ? 96.0 : contentW);
+    final noGap = noW <= 0 ? 0.0 : (grid ? gap : 10.0);
+    final textW = nameW - noW - noGap;
+    final fontSize = saleLines.fold(0.0, (m, l) => l.fontSize > m ? l.fontSize : m) * scale;
+    // Đủ chỗ cho khoảng 13 chữ cái thì khỏi đo từng tên.
+    final stacked = colCount > 0 &&
+        textW < fontSize * 7 &&
+        (textW < fontSize * 4 ||
+            saleLines.any((l) =>
+                _tp(l.text, style: _thermalStyle(fontSize: l.fontSize * scale, bold: l.bold), maxWidth: contentW)
+                    .minIntrinsicWidth >
+                textW));
     return (
+      noW: noW,
+      noGap: noGap,
       nameW: nameW,
       qtyW: qtyW,
       priceW: priceW,
       totalW: totalW,
       gap: gap,
+      stacked: stacked,
     );
   }
 
@@ -377,6 +475,12 @@ class PosThermalBitmapEncoder {
     tp.paint(canvas, Offset(x, y));
     canvas.restore();
   }
+
+  /// Nét kẻ trong bảng món (điểm in) — 2 điểm ≈ 0,25 mm, nét 1 điểm in mờ trên nhiều máy nhiệt; độ dài một đoạn của
+  /// nét đứt; đệm hai bên trong bảng kẻ khung.
+  static const _itemRuleDots = 2;
+  static const _dashDots = 4;
+  static const _gridPadDots = 6;
 
   /// Tên hàng / ghi chú dài in đủ chữ — giấy cuộn không cần cắt; trần chỉ để chặn dữ liệu hỏng.
   static const nameMaxLines = 10;
@@ -440,11 +544,48 @@ class PosThermalBitmapEncoder {
       } catch (_) {}
     }
 
+    double boxWidth(PosReceiptImageLine l) =>
+        (contentW - (l.indentLeft + l.indentRight) * scale).clamp(40.0, contentW);
+
+    // Bảng món: đo cột một lần cho cả phiếu.
+    final colsCache = <(double, bool), _SaleCols>{};
+    _SaleCols colsFor(double w, bool grid) => colsCache[(w, grid)] ??=
+            _saleColWidths(w, saleLines: saleColLines, scale: scale.toDouble(), grid: grid);
+
+    bool thickRule(int i) => i >= 0 && i < lines.length && lines[i].isDivider;
+    bool inGrid(int i) => i >= 0 && i < lines.length && (lines[i].cell?.grid ?? false);
+    // Đường kẻ khối nằm sát bảng kẻ khung thì làm luôn viền bảng — không vẽ hai nét chồng nhau.
+    bool ruleAbove(int i) {
+      final c = lines[i].cell;
+      if (c == null || !c.top) return false;
+      return !c.grid || lines[i].spaceBefore > 0 || !thickRule(i - 1);
+    }
+
+    bool ruleBelow(int i) {
+      final c = lines[i].cell;
+      if (c == null || !c.bottom) return false;
+      return !c.grid || lines[i].spaceAfter > 0 || !thickRule(i + 1);
+    }
+
+    /// Phần trên / dưới nội dung của dòng: khoảng cách khối + nét kẻ + đệm trong ô.
+    double lead(int i) {
+      final l = lines[i];
+      return (l.spaceBefore + (l.cell?.padTop ?? 0) + (ruleAbove(i) ? _itemRuleDots : 0)) * scale;
+    }
+
+    double tail(int i) {
+      final l = lines[i];
+      return (l.spaceAfter + (l.cell?.padBottom ?? 0) + (ruleBelow(i) ? _itemRuleDots : 0)) * scale;
+    }
+
     // Bố cục một dòng: trả chiều cao phần nội dung; [paint] = null chỉ đo.
     double layoutLine(int i, Canvas? canvas, double y) {
       final line = lines[i];
-      final left = pad + line.indentLeft * scale;
-      final width = (contentW - (line.indentLeft + line.indentRight) * scale).clamp(40.0, contentW);
+      final cell = line.cell;
+      final grid = cell?.grid ?? false;
+      final gridPad = grid ? _gridPadDots * scale : 0.0;
+      var left = pad + line.indentLeft * scale + gridPad;
+      var width = boxWidth(line) - gridPad * 2;
       final img = images[i];
       if (img != null) {
         final w = (width * line.imageWidthFrac.clamp(0.1, 1.0)).clamp(8.0, width);
@@ -467,34 +608,62 @@ class PosThermalBitmapEncoder {
       if (line.isDivider) {
         if (canvas != null) {
           final ruleH = 3.0 * scale;
-          final top = y + (6.0 * scale - ruleH) / 2;
+          final top = inGrid(i + 1)
+              ? y + 6.0 * scale - ruleH
+              : inGrid(i - 1)
+                  ? y
+                  : y + (6.0 * scale - ruleH) / 2;
           canvas.drawRect(Rect.fromLTWH(left, top, width, ruleH), Paint()..color = const Color(0xFF000000));
         }
         return 6.0 * scale;
       }
       final style = _thermalStyle(fontSize: line.fontSize * scale, bold: line.bold);
       if (line.hasSaleColumns) {
-        final cols = _saleColWidths(width, style: style, saleLines: saleColLines);
-        final nameTp = _tp(line.text, style: style, maxWidth: cols.nameW, maxLines: nameMaxLines);
+        final cols = colsFor(width, grid);
+        final numbered = (cell?.noChars ?? 0) > 0;
+        final noLead = numbered ? cols.noW + cols.noGap : 0.0;
+        var nameTp = _tp(line.text, style: style, maxWidth: cols.nameW - noLead, maxLines: nameMaxLines);
+        // Số lượng và tiền nằm cùng dòng với tên, hoặc xuống dòng dưới khi cột tên quá hẹp.
+        TextPainter? numRow;
+        if (cols.stacked && nameTp.computeLineMetrics().length > 1) {
+          nameTp = _tp(line.text, style: style, maxWidth: width - noLead, maxLines: nameMaxLines);
+          final hasNums =
+              [line.colQty, line.colPrice, line.colTotal].any((v) => (v ?? '').trim().isNotEmpty);
+          if (hasNums) numRow = _tp('0', style: style, maxWidth: width, maxLines: 1);
+        }
         if (canvas != null) {
-          nameTp.paint(canvas, Offset(left, y));
-          var x = left + cols.nameW + cols.gap;
+          nameTp.paint(canvas, Offset(left + noLead, y));
+          var x = left;
+          var rowY = y;
           // Cùng đường chân chữ với tên hàng — ô bị thu nhỏ chữ không còn «nổi» lên mép trên.
-          final nameBase = nameTp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+          var rowBase = nameTp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
           void slot(String? v, double w, TextAlign a) {
             if (w <= 0) return;
             final tp = _fitInSlot(v ?? '', style, w, TextAlign.right);
             final dy = (v ?? '').isEmpty
                 ? 0.0
-                : nameBase - tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-            _paintInSlot(canvas, tp, slotLeft: x, slotW: w, y: y + dy, align: a);
+                : rowBase - tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+            _paintInSlot(canvas, tp, slotLeft: x, slotW: w, y: rowY + dy, align: a);
             x += w + cols.gap;
+          }
+          if (numbered) slot(cell?.no, cols.noW, grid ? TextAlign.center : TextAlign.right);
+          x = left + cols.nameW + cols.gap;
+          if (numRow != null) {
+            rowY += nameTp.height;
+            rowBase = numRow.computeDistanceToActualBaseline(TextBaseline.alphabetic);
           }
           slot(line.colQty, cols.qtyW, TextAlign.center);
           slot(line.colPrice, cols.priceW, TextAlign.right);
           slot(line.colTotal, cols.totalW, TextAlign.right);
         }
-        return nameTp.height + lineGap * scale;
+        return nameTp.height + (numRow?.height ?? 0) + lineGap * scale;
+      }
+      if (cell != null && cell.sub) {
+        // Dòng phụ của món thụt thẳng tên món; bảng kẻ khung thì nằm gọn trong ô tên.
+        final cols = colsFor(width, grid);
+        final noLead = cell.noChars > 0 ? cols.noW + cols.noGap : 0.0;
+        left += noLead;
+        width = ((grid && !cols.stacked ? cols.nameW : width) - noLead).clamp(40.0, contentW);
       }
       final right = (line.rightText ?? '').trim();
       if (right.isNotEmpty) {
@@ -545,7 +714,50 @@ class PosThermalBitmapEncoder {
     double rowHeight(int i, double content) {
       final l = lines[i];
       final h = content < l.minHeight * scale ? l.minHeight * scale : content;
-      return (l.spaceBefore + l.spaceAfter) * scale + h;
+      return lead(i) + tail(i) + h;
+    }
+
+    /// Nét kẻ của bảng món quanh dòng [i], bám đúng lưới điểm in (lệch nửa điểm là nét ra dày mỏng không đều).
+    void paintItemRules(Canvas canvas, int i, double rowTop, double rowBottom) {
+      final line = lines[i];
+      final cell = line.cell;
+      if (cell == null) return;
+      final ink = Paint()
+        ..color = const Color(0xFF000000)
+        ..isAntiAlias = false;
+      double snap(double v) => (v / scale).roundToDouble() * scale;
+      const th = _itemRuleDots * scale;
+      final x0 = snap(pad + line.indentLeft * scale);
+      final x1 = snap(x0 + boxWidth(line));
+      final top = snap(rowTop + line.spaceBefore * scale);
+      final bottom = snap(rowBottom - line.spaceAfter * scale);
+      if (!cell.grid) {
+        if (ruleAbove(i)) {
+          for (var x = x0; x < x1; x += _dashDots * 2 * scale) {
+            final e = x + _dashDots * scale;
+            canvas.drawRect(Rect.fromLTRB(x, top, e > x1 ? x1 : e, top + th), ink);
+          }
+        }
+        return;
+      }
+      if (ruleAbove(i)) canvas.drawRect(Rect.fromLTRB(x0, top, x1, top + th), ink);
+      if (ruleBelow(i)) canvas.drawRect(Rect.fromLTRB(x0, bottom - th, x1, bottom), ink);
+      void bar(double x) => canvas.drawRect(Rect.fromLTRB(x, top, x + th, bottom), ink);
+      bar(x0);
+      bar(x1 - th);
+      const inset = _gridPadDots * scale;
+      final cols = colsFor(boxWidth(line) - inset * 2, true);
+      // Nét dọc giữa hai cột, nằm chính giữa khoảng hở.
+      void between(double colEnd, double gap) => bar(snap(colEnd + (gap - th) / 2));
+      var x = x0 + inset;
+      if (cell.noChars > 0 && cols.noW > 0) between(x + cols.noW, cols.noGap);
+      if (cols.stacked) return; // tên nằm trên các cột số → không kẻ dọc giữa chúng
+      x += cols.nameW;
+      for (final w in [cols.qtyW, cols.priceW, cols.totalW]) {
+        if (w <= 0) continue;
+        between(x, cols.gap);
+        x += cols.gap + w;
+      }
     }
 
     var totalH = 0.0;
@@ -565,8 +777,9 @@ class PosThermalBitmapEncoder {
     var y = framed ? pad : 0.0;
     for (var i = 0; i < lines.length; i++) {
       final top = y;
-      final content = layoutLine(i, canvas, y + lines[i].spaceBefore * scale);
+      final content = layoutLine(i, canvas, y + lead(i));
       y += rowHeight(i, content);
+      paintItemRules(canvas, i, top, y);
       rowsOut?.add((line: i, top: top / scale, height: (y - top) / scale));
     }
 
@@ -1029,6 +1242,40 @@ class PosThermalBitmapEncoder {
     final bd = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     return bd?.buffer.asUint8List();
+  }
+
+  /// Hóa đơn in không theo mẫu (đường dự phòng): gắn số thứ tự, kẻ mảnh, giãn dòng chuẩn cho các dòng của món
+  /// thứ [index] vừa thêm vào [lines] từ vị trí [from] (0 = tiêu đề cột) — giống hóa đơn in theo mẫu.
+  static void applyStandardItemCells(
+    List<PosReceiptImageLine> lines,
+    int from, {
+    required int index,
+    required int count,
+    required bool k58,
+  }) {
+    for (var i = from; i < lines.length; i++) {
+      lines[i] = lines[i].withCell(PosReceiptItemCell.of(
+        index: index,
+        count: count,
+        first: i == from,
+        last: i == lines.length - 1,
+        top: index > 0,
+        gap: PosReceiptItemCell.standardGap(k58: k58),
+      ));
+    }
+  }
+
+  /// Kẻ ngang nét đứt mảnh (GS v 0) giữa hai món ở chế độ chữ — không tự xuống dòng.
+  static List<int> dashedRuleEscPos({required int paperDots}) {
+    final bytesPerRow = (paperDots.clamp(8, 576)) ~/ 8;
+    return [
+      0x1D, 0x76, 0x30, 0x00,
+      bytesPerRow & 0xFF,
+      (bytesPerRow >> 8) & 0xFF,
+      _itemRuleDots,
+      0x00,
+      ...List<int>.filled(bytesPerRow * _itemRuleDots, 0xF0),
+    ];
   }
 
   /// Số dòng tối đa mỗi ảnh — phiếu tổng kết trăm món vẽ một ảnh vượt giới hạn chiều cao (mất đuôi) và tốn RAM.

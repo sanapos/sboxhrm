@@ -2348,7 +2348,6 @@ const Map<String, String> kEnUiMore = <String, String>{
   'Phụ phí / phí giao': 'Surcharge / delivery fee',
   'Phụ thu, phí GH': 'Surcharge, delivery fee',
   'Phụ thu, phí giao hàng thu khách': 'Surcharges and shipping fees charged to customers',
-  'Phụ thu:': 'Surcharge:',
   'Print Agent không nhận lệnh trong 120 giây. Kiểm tra Sunmi: Agent BẬT + đã chọn chip máy in + app đang mở.': 'Print Agent did not receive the command within 120 seconds. Check Sunmi: Agent ON + printer chip selected + app open.',
   'QR bàn': 'Table QR',
   'QR cần xác nhận': 'QR needing confirmation',

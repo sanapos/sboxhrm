@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 
 import '../models/pos_sale_order.dart';
 import '../models/pos_print_template_v2.dart';
+import 'pos_sell_store_settings.dart';
 import 'pos_topping_format.dart';
 
 import 'pos_esc_pos_text_codec.dart';
@@ -313,7 +314,13 @@ class PosThermalPrinterService {
     // Mẫu K58 trên máy 80 mm: giữ bề rộng mẫu, căn giữa giấy.
     b._frameMarginMm = output.frameMarginOn(settings.paperWidthMm.toDouble());
     b._sidePaddingMm = output.sidePaddingOn(settings.paperWidthMm.toDouble());
-    for (final step in output.steps) {
+    bool rule(int i) {
+      final s = i >= 0 && i < output.steps.length ? output.steps[i] : null;
+      return s is PosPrintCompiledLine && s.isDivider;
+    }
+
+    for (var i = 0; i < output.steps.length; i++) {
+      final step = output.steps[i];
       if (step is PosPrintCompiledQr) {
         if (b._useImageBatch) await b.flushImageBatch();
         b.center();
@@ -374,6 +381,12 @@ class PosThermalPrinterService {
           ));
           continue;
         }
+        final cell = line.cell;
+        if (cell != null) {
+          await b.itemSubLine(line.text, cell);
+          if (cell.bottom && !rule(i + 1)) b.itemRule(cell.padBottom);
+          continue;
+        }
         if (line.center) {
           b.center();
         } else if (line.right) {
@@ -393,15 +406,24 @@ class PosThermalPrinterService {
       } else if (step is PosPrintCompiledSaleRow) {
         b.left();
         final layout = PosReceiptLayout.fromSettingsChars(b.maxChars);
+        final cell = step.cell;
+        final lead = cell?.leadText ?? '';
+        if (cell != null && i > 0 && !rule(i - 1)) {
+          cell.top ? b.itemRule(cell.padTop) : b.feedDots(cell.padTop * 2);
+        }
         final rows = step.nameOnly
-            ? PosReceiptLayout.wrap(step.name, layout.chars)
+            ? [
+                for (final (n, t) in PosReceiptLayout.wrap(step.name, layout.chars - lead.length).indexed)
+                  '${n == 0 ? lead : ' ' * lead.length}$t',
+              ]
             : (step.showQty && !step.showPrice && !step.showTotal)
-                ? [layout.pair(step.name, step.qty)]
+                ? layout.nameQtyRows(name: step.name, qty: step.qty, lead: lead)
                 : layout.saleItemRows(
                     name: step.name,
                     qty: step.showQty ? step.qty : '',
                     price: step.showPrice ? step.price : '',
                     total: step.showTotal ? step.total : '',
+                    lead: lead,
                   );
         for (final row in rows) {
           if (step.bold) {
@@ -410,6 +432,7 @@ class PosThermalPrinterService {
             await b.line(row);
           }
         }
+        if (cell != null && cell.bottom && !rule(i + 1)) b.itemRule(cell.padBottom);
       } else if (step is PosPrintCompiledPair) {
         b.left();
         if (step.bold) {
@@ -915,12 +938,46 @@ class PosThermalPrinterService {
     String money(double v) => layout.k58
         ? PosReceiptLayout.moneyItemCompact(v)
         : PosReceiptLayout.moneyItem(v);
-    for (final h in layout.saleHeadersVi) {
-      await b.boldLine(h, size: layout.k58 ? 17 : 21);
-    }
-    await b.separator();
 
-    for (final line in lines) {
+    /// Món thứ [no] (0 = tiêu đề cột) kèm các dòng phụ — đánh số, kẻ mảnh, giãn dòng như hóa đơn in theo mẫu.
+    Future<void> item(int no, String name, String qty, String price, String total, [List<String> subs = const []]) async {
+      if (b._useImageBatch) {
+        final at = b._imageLines.length;
+        final size = layout.k58 ? 18.0 : 24.0;
+        b.queueReceiptImageLine(PosReceiptImageLine(
+          text: name,
+          colQty: qty,
+          colPrice: price,
+          colTotal: total,
+          fontSize: size,
+          bold: no == 0,
+        ));
+        for (final t in subs) {
+          b.queueReceiptImageLine(PosReceiptImageLine(text: '  $t', fontSize: size - 3));
+        }
+        PosThermalBitmapEncoder.applyStandardItemCells(b._imageLines, at,
+            index: no, count: lines.length, k58: layout.k58);
+        return;
+      }
+      final cell = PosReceiptItemCell.of(
+        index: no,
+        count: lines.length,
+        first: true,
+        last: true,
+        gap: PosReceiptItemCell.standardGap(k58: layout.k58),
+      );
+      if (no > 0) b.itemRule(cell.padTop);
+      final rows = layout.saleItemRows(name: name, qty: qty, price: price, total: total, lead: cell.leadText);
+      for (final row in rows) {
+        no == 0 ? await b.boldLine(row, size: layout.k58 ? 17 : 21) : await b.line(row);
+      }
+      for (final t in subs) {
+        await b.itemSubLine(t, cell);
+      }
+    }
+
+    await item(0, 'Tên hàng', 'SL', 'Đ.giá', 'T.T');
+    for (final (n, line) in lines.indexed) {
       final name = line.productName;
       // Tiền giờ theo giờ: «1h55» thay «1,92».
       final qty = line.timedQtyLabel ?? _qty.format(line.qty);
@@ -932,25 +989,13 @@ class PosThermalPrinterService {
           ? money(line.unitPrice)
           : null;
       final total = money(line.lineTotal);
-      final rows = layout.saleItemRows(
-        name: name,
-        qty: qty,
-        price: price,
-        total: total,
-        originalPrice: original,
-      );
-      for (final row in rows) {
-        await b.line(row);
-      }
-      if (line.isTimedLine) await b.line(' * ${line.timedNote(money)}');
       final note = posToppingNoteFromSaleLine(line, withPrice: true);
-      if (note.isNotEmpty) {
-        for (final part in note.split('\n')) {
-          final t = part.trim();
-          if (t.isEmpty) continue;
-          await b.line(posNoteIsSubLine(t) ? '  $t' : ' * $t');
-        }
-      }
+      await item(n + 1, name, qty, price, total, [
+        if (original != null) '~$original',
+        if (line.isTimedLine) '* ${line.timedNote(money)}',
+        for (final t in note.split('\n').map((s) => s.trim()))
+          if (t.isNotEmpty) posNoteIsSubLine(t) ? t : '* $t',
+      ]);
     }
   }
 
@@ -992,7 +1037,7 @@ class PosThermalPrinterService {
       await b.pair('VAT:', _money.format(vatAmount));
     }
     if (surchargeAmount > 0) {
-      await b.pair('Phụ thu:', _money.format(surchargeAmount));
+      await b.pair('${PosSellStoreSettings.billSurchargeName}:', _money.format(surchargeAmount));
     }
     if (deliveryFee > 0) {
       await b.pair('Phí giao hàng:', _money.format(deliveryFee));
@@ -1374,6 +1419,29 @@ class _EscPosBuilder {
     appendRaw(PosThermalBitmapEncoder.horizontalRuleEscPos(
       paperDots: _paperDots,
     ));
+  }
+
+  /// Khoảng trống nhỏ hơn một dòng chữ (ESC J), chỉ dùng ở chế độ chữ.
+  void feedDots(double dots) {
+    final n = dots.round().clamp(0, 255);
+    if (n > 0 && !_useImageBatch) _add([0x1B, 0x4A, n]);
+  }
+
+  /// Kẻ mảnh giữa hai món ở chế độ chữ, cách chữ mỗi bên [pad] điểm.
+  void itemRule(double pad) {
+    left();
+    feedDots(pad);
+    _add(PosThermalBitmapEncoder.dashedRuleEscPos(paperDots: _paperDots));
+    feedDots(pad);
+  }
+
+  /// Dòng phụ của món (giảm giá, topping, ghi chú) ở chế độ chữ: thụt dưới tên món.
+  Future<void> itemSubLine(String text, PosReceiptItemCell cell) async {
+    left();
+    final hang = ' ' * (cell.noChars + 2);
+    for (final row in PosReceiptLayout.wrap(text.trim(), maxChars - hang.length)) {
+      await line('$hang$row');
+    }
   }
 
   void feed(int lines) {

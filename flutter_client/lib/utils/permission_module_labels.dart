@@ -56,6 +56,7 @@ class PermissionModuleLabels {
     'PosDebtAdjust': '↳ Điều chỉnh công nợ & hạn mức',
     'PosGymCheckIn': 'Check-in hội viên (gym)',
     'PosGymTrainer': '↳ PT · Khách của tôi & lịch tập',
+    'ActivityLog': 'Lịch sử thao tác',
     'PosPrintTemplates': 'Mẫu in',
     'PosSaleOrders': 'Đơn hàng POS',
     'PosQuotes': 'Báo giá',

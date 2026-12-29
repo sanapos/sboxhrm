@@ -180,6 +180,10 @@ class PosSellStoreSettings {
     return double.tryParse(t) ?? 0;
   }
 
+  /// Tên phụ phí ghi trên hóa đơn (chủ cửa hàng đặt «Phí dịch vụ» thì giấy ghi đúng vậy) — theo lần đọc thiết lập gần
+  /// nhất; mọi đường in đều đọc thiết lập ngay trước khi in. Trước đây giấy luôn ghi «Phụ thu».
+  static String billSurchargeName = 'Phụ thu';
+
   /// Bản vừa lưu — màn bán đang mở (giữ sống dưới màn thiết lập) nhận thay đổi ngay.
   static final ValueNotifier<PosSellStoreSettings?> saved = ValueNotifier(null);
 
@@ -266,7 +270,7 @@ class PosSellStoreSettings {
     final serverTax = parseSellTax(extraJson);
     final fees = parseFees(extraJson);
     final vietQr = parseVietQr(extraJson);
-    return PosSellStoreSettings(
+    final settings = PosSellStoreSettings(
       storeName: name.trim(),
       address: address.trim(),
       phone: phone.trim(),
@@ -303,11 +307,17 @@ class PosSellStoreSettings {
       // Bản trên máy để mất mạng vẫn in được mã tĩnh.
       staticQrPayload: parseStaticQr(extraJson) ?? prefs.getString(_kStaticQr) ?? '',
     );
+    billSurchargeName = settings.surchargeDisplayName;
+    return settings;
   }
 
   /// Tải thẳng từ máy chủ, bỏ bản đệm — màn thiết lập dùng trước khi cho sửa (bản đệm có thể cũ, lưu lại sẽ
   /// đè thay đổi của máy khác). [error] khác null: không tải được, [settings] là bản trên máy chỉ để xem.
-  static Future<({PosSellStoreSettings settings, String? error})> loadFresh({ApiService? api}) async {
+  ///
+  /// [feesOnThisDeviceOnly]: phụ thu / phí giao hàng đang bật trên máy này nhưng máy chủ chưa có (bản app cũ ghi lên máy
+  /// trước khi máy chủ nhận) → tài khoản và máy khác không thấy; màn thiết lập phải mời bấm Lưu.
+  static Future<({PosSellStoreSettings settings, String? error, bool feesOnThisDeviceOnly})> loadFresh(
+      {ApiService? api}) async {
     String? error;
     String? extra;
     try {
@@ -324,12 +334,38 @@ class PosSellStoreSettings {
       error = 'Không tải được thiết lập';
     }
     final s = await load(extraJson: extra, peekServer: false);
-    return (settings: s, error: error);
+    return (
+      settings: s,
+      error: error,
+      feesOnThisDeviceOnly: error == null && parseFees(extra) == null && (s.enableSurcharge || s.enableDeliveryFee),
+    );
   }
 
-  /// Lưu trên máy + máy chủ. Trả null khi máy chủ đã lưu, ngược lại là lý do lỗi (trước đây lỗi vẫn im lặng).
+  /// Lưu lên máy chủ rồi mới ghi bản trên máy. Trả null khi máy chủ đã lưu, ngược lại là lý do lỗi.
   /// [sections]: chỉ ghi các nhóm này lên máy chủ (null = mọi nhóm, như cũ).
+  ///
+  /// Trước đây ghi bản trên máy trước: máy chủ từ chối (mất mạng, không có quyền) thì máy này vẫn chạy theo số mới còn
+  /// tài khoản khác thì không — «bật phụ thu ở đây được, nhân viên đăng nhập lại không có».
   Future<String?> save({ApiService? api, Set<PosSellStoreSection>? sections}) async {
+    invalidateServerCache();
+    final err = await persistSellTax(api ?? ApiService(), includeReceiptStore: true, sections: sections);
+    if (err != null) return err;
+    // Nhóm không sửa lấy theo máy chủ (bản vừa lưu) để màn bán đang mở không nhận lại bản cũ trên máy.
+    final serverExtra = _peekedExtraJson;
+    final kept = sections == null
+        ? this
+        : withServerReceiptStore(serverExtra)
+            .withServerTax(serverExtra)
+            .withServerFees(serverExtra)
+            .withServerVietQr(serverExtra)
+            .withServerStaticQr(serverExtra);
+    await kept._writeDeviceCopy();
+    saved.value = kept;
+    return null;
+  }
+
+  /// Bản trên máy: dùng khi mất mạng.
+  Future<void> _writeDeviceCopy() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kName, storeName.trim());
     await prefs.setString(_kAddress, address.trim());
@@ -350,19 +386,6 @@ class PosSellStoreSettings {
     await prefs.setDouble(_kSurchargeDefault, surchargeDefault);
     await prefs.setDouble(_kDeliveryFeeDefault, deliveryFeeDefault);
     await prefs.setString(_kStaticQr, staticQrPayload.trim());
-    invalidateServerCache();
-    saved.value = this;
-    final err = await persistSellTax(api ?? ApiService(), includeReceiptStore: true, sections: sections);
-    final serverExtra = _peekedExtraJson;
-    if (err == null && sections != null && serverExtra != null) {
-      // Nhóm không sửa lấy theo máy chủ (bản vừa lưu) để màn bán đang mở không nhận lại bản cũ trên máy.
-      saved.value = withServerReceiptStore(serverExtra)
-          .withServerTax(serverExtra)
-          .withServerFees(serverExtra)
-          .withServerVietQr(serverExtra)
-          .withServerStaticQr(serverExtra);
-    }
-    return err;
   }
 
   /// Server thắng prefs — QR bill đọc ExtraJson.sellTax.

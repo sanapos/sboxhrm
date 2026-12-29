@@ -1,3 +1,4 @@
+using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Domain.Entities;
 
 namespace ZKTecoADMS.Api.Controllers;
@@ -6,9 +7,11 @@ public partial class PosSalesController
 {
     /// <summary>Một dòng trong bản giỏ máy bán nhận từ server lần đồng bộ gần nhất (nền để gộp 3 chiều).</summary>
     /// <param name="KitchenSentQty">Số đã báo bếp máy thấy lúc đồng bộ (null = app cũ không gửi).</param>
+    /// <param name="DiscountPercent">Mức giảm % của dòng lúc đồng bộ; 0 = không giảm theo % (null = app cũ không gửi).</param>
     public record BaseLineDto(
         Guid? Id, Guid ProductId, Guid? VariantId, string? ToppingsJson, string? LineNote, decimal Qty,
-        decimal? KitchenSentQty = null, string? KitchenSentContent = null, Guid? UnitId = null);
+        decimal? KitchenSentQty = null, string? KitchenSentContent = null, Guid? UnitId = null,
+        decimal? DiscountPercent = null);
 
     public record DraftMergeResult(List<SaleLineDto> Lines, int MergedKeys);
 
@@ -33,45 +36,65 @@ public partial class PosSalesController
         static string Key(Guid productId, Guid? variantId, string? toppingsJson, string? lineNote, Guid? unitId) =>
             KitchenMergeKey(productId, variantId, toppingsJson, lineNote) + "|u:" + (unitId?.ToString("N") ?? "");
 
+        // Cùng một món có dòng đang giảm 10%, có dòng không giảm → đếm riêng từng mức, để món máy khác (khách quét QR) gọi thêm
+        // không nhập vào dòng đang giảm. App cũ không gửi % thì chỉ đếm theo món; món tính giờ cũng vậy — tách thành hai dòng là
+        // tính tiền phòng hai lần.
+        var rated = client.TrueForAll(l => l.DiscountPercent != null) && baseLines.TrueForAll(l => l.DiscountPercent != null);
+        var timed = client.Where(l => l.ServiceStartedAt != null).Select(l => l.ProductId)
+            .Concat(server.Where(l => l.ServiceStartedAt != null).Select(l => l.ProductId))
+            .ToHashSet();
+        decimal RateOf(Guid productId, decimal? percent) =>
+            rated && !timed.Contains(productId) ? PosOrderDiscountHelper.Rate(percent ?? 0) ?? 0 : 0;
+
+        var counts = new Dictionary<string, Dictionary<decimal, (decimal B, decimal C, decimal S)>>();
+        void Count(string key, decimal rate, decimal b = 0, decimal c = 0, decimal s = 0)
+        {
+            if (!counts.TryGetValue(key, out var rates)) counts[key] = rates = [];
+            var q = rates.GetValueOrDefault(rate);
+            rates[rate] = (q.B + b, q.C + c, q.S + s);
+        }
+        foreach (var l in server)
+            Count(Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId), RateOf(l.ProductId, l.DiscountPercent), s: l.Qty);
+        foreach (var l in client)
+            Count(Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId), RateOf(l.ProductId, l.DiscountPercent), c: l.Qty);
         var serverById = server.ToDictionary(l => l.Id);
-        var b = new Dictionary<string, decimal>();
         foreach (var l in baseLines)
         {
             // Ưu tiên khóa của dòng trên server (cùng Id) — chuỗi topping máy gửi lại có thể lệch định dạng.
             var key = l.Id is Guid id && serverById.TryGetValue(id, out var row)
                 ? Key(row.ProductId, row.VariantId, row.ToppingsJson, row.LineNote, row.UnitId)
                 : Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId);
-            b[key] = b.GetValueOrDefault(key) + l.Qty;
-        }
-        var c = new Dictionary<string, decimal>();
-        foreach (var l in client)
-        {
-            var key = Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId);
-            c[key] = c.GetValueOrDefault(key) + l.Qty;
-        }
-        var s = new Dictionary<string, decimal>();
-        foreach (var l in server)
-        {
-            var key = Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId);
-            s[key] = s.GetValueOrDefault(key) + l.Qty;
+            Count(key, RateOf(l.ProductId, l.DiscountPercent), b: l.Qty);
         }
 
         var result = client.ToList();
         var merged = 0;
-        foreach (var key in s.Keys.Union(c.Keys).Union(b.Keys).ToList())
+        foreach (var (key, rates) in counts)
         {
-            var bq = b.GetValueOrDefault(key);
-            var cq = c.GetValueOrDefault(key);
-            var sq = s.GetValueOrDefault(key);
-            if (sq == bq || sq == cq) continue;
-            var target = Math.Max(0, sq + cq - bq);
-            if (target == cq) continue;
+            if (rates.Values.All(q => q.S == q.B) || rates.Values.All(q => q.S == q.C)) continue;
+            var cq = rates.Values.Sum(q => q.C);
+            var delta = Math.Max(0, cq + rates.Values.Sum(q => q.S - q.B)) - cq;
+            if (delta == 0) continue;
             merged++;
-            var delta = target - cq;
-            var idx = result
-                .Select((l, i) => (l, i))
-                .Where(x => Key(x.l.ProductId, x.l.VariantId, x.l.ToppingsJson, x.l.LineNote, x.l.UnitId) == key)
-                .Select(x => x.i)
+            // Máy khác thêm / bớt ở mức giảm nào thì đổi dòng mức đó; mức đó máy này không còn (vừa đổi mức) thì bớt ở dòng khác.
+            foreach (var (rate, q) in rates)
+                delta -= Change(key, rate, Math.Clamp(q.S - q.B, Math.Min(delta, 0), Math.Max(delta, 0)));
+            Change(key, null, delta);
+        }
+        return new(result, merged);
+
+        // Thêm / bớt số lượng một món trong giỏ đang gộp, ở mức giảm rate (null = mức nào cũng được). Trả về phần đã đổi được.
+        decimal Change(string key, decimal? rate, decimal change)
+        {
+            if (change == 0) return 0;
+            var delta = change;
+            var idx = Enumerable.Range(0, result.Count)
+                .Where(i => result[i] is var l && Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId) == key
+                    && (rate == null || RateOf(l.ProductId, l.DiscountPercent) == rate))
+                .ToList();
+            var rows = server
+                .Where(l => Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId) == key
+                    && (rate == null || RateOf(l.ProductId, l.DiscountPercent) == rate))
                 .ToList();
             // Phần máy khác gọi thêm chỉ cộng vào dòng CHƯA báo bếp của máy này. Cộng vào dòng đã báo (phiên 1)
             // thì món gọi thêm ở phiên 2 bị gộp vào phiên 1 — chép dòng server riêng, giữ phiên của nó.
@@ -79,18 +102,16 @@ public partial class PosSalesController
             if (delta > 0 && unsentIdx.Count > 0)
             {
                 var last = unsentIdx[^1];
-                result[last] = result[last] with { Qty = result[last].Qty + delta };
+                result[last] = WithQty(result[last], result[last].Qty + delta);
+                delta = 0;
             }
             else if (delta > 0 && idx.Count > 0)
             {
                 // Dòng server có phiên máy này chưa có là phần máy khác vừa thêm — lấy trước.
                 var clientRounds = idx.Select(i => result[i].KitchenRound ?? 0).ToHashSet();
-                var rows = server
-                    .Where(l => Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId) == key)
-                    .OrderBy(l => clientRounds.Contains(l.KitchenRound))
-                    .ThenByDescending(l => l.KitchenRound)
-                    .ToList();
-                foreach (var row in rows)
+                foreach (var row in rows
+                             .OrderBy(l => clientRounds.Contains(l.KitchenRound))
+                             .ThenByDescending(l => l.KitchenRound))
                 {
                     if (delta <= 0) break;
                     var take = Math.Min(delta, row.Qty);
@@ -107,14 +128,14 @@ public partial class PosSalesController
                 if (delta > 0)
                 {
                     var last = idx[^1];
-                    result[last] = result[last] with { Qty = result[last].Qty + delta };
+                    result[last] = WithQty(result[last], result[last].Qty + delta);
+                    delta = 0;
                 }
             }
             else if (delta > 0)
             {
                 // Máy này chưa có món đó → chép dòng server (giữ giá, đã báo bếp, nhân viên…).
-                foreach (var row in server.Where(l =>
-                             Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId) == key))
+                foreach (var row in rows)
                 {
                     if (delta <= 0) break;
                     var take = Math.Min(delta, row.Qty);
@@ -122,20 +143,31 @@ public partial class PosSalesController
                     result.Add(LineDtoFromRow(row, take));
                 }
             }
-            else
+            else if (delta < 0)
             {
-                var cut = -delta;
-                for (var j = idx.Count - 1; j >= 0 && cut > 0; j--)
+                for (var j = idx.Count - 1; j >= 0 && delta < 0; j--)
                 {
                     var i = idx[j];
-                    var take = Math.Min(cut, result[i].Qty);
-                    cut -= take;
-                    result[i] = result[i] with { Qty = result[i].Qty - take };
+                    var take = Math.Min(-delta, result[i].Qty);
+                    delta += take;
+                    result[i] = WithQty(result[i], result[i].Qty - take);
                 }
                 result.RemoveAll(l => l.Qty <= 0);
             }
+            return change - delta;
         }
-        return new(result, merged);
+    }
+
+    /// <summary>Đổi số lượng một dòng máy bán gửi: dòng giảm theo % thì tiền giảm đổi theo.</summary>
+    static SaleLineDto WithQty(SaleLineDto line, decimal qty)
+    {
+        if (line.DiscountPercent is not > 0 || line.UnitPrice is not { } price) return line with { Qty = qty };
+        var each = price + ToppingExtraPerUnit(line.ToppingsJson);
+        return line with
+        {
+            Qty = qty,
+            DiscountAmount = PosLineDiscountHelper.On(line.DiscountPercent, line.DiscountAmount, each * line.Qty, each * qty),
+        };
     }
 
     /// <summary>Món có trong kết quả gộp nhiều hơn giỏ máy gửi (máy khác vừa thêm) — «Tên x2; Tên2 x1».</summary>
@@ -174,5 +206,6 @@ public partial class PosSalesController
         ServicePausedAt: row.ServicePausedAt,
         ServicePauseMinutes: row.ServicePauseMinutes,
         KitchenRound: row.KitchenRound,
-        KitchenSentContent: row.KitchenSentContent);
+        KitchenSentContent: row.KitchenSentContent,
+        DiscountPercent: row.DiscountPercent ?? 0);
 }

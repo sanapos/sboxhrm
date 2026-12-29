@@ -1847,6 +1847,7 @@ public partial class PosSellIndustryController(
             order.ResourceSessionId = session.Id;
             order.UpdatedAt = now;
             await TryAutoAddHourlyLineAsync(storeId, resource, order, now);
+            PosOrderSurchargeHelper.Seed(order, (await LoadSellSettingsAsync(storeId))?.ExtraJson);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
 
@@ -3052,7 +3053,7 @@ public partial class PosSellIndustryController(
             var session = SessionOf(r.Line.SaleOrderId);
             // Tạm dừng cả bàn + tạm dừng riêng của dòng, đêm khách sạn, phụ thu khung giờ, topping — như lúc thanh
             // toán (trước đây chỉ tính phút thô: bàn đang dừng vẫn thấy tiền chạy, phòng KS hiện theo giờ).
-            var (_, _, _, live) = PosSalesController.ComputeTimedLine(
+            var (_, _, _, live, _) = PosSalesController.ComputeTimedLine(
                 r.Product, r.Line, started, now, session?.AccumulatedPauseMinutes ?? 0, session?.PauseLogJson,
                 hotelPolicy, pausedAt: r.Line.ServicePausedAt);
             var extra = live - r.Line.LineTotal;

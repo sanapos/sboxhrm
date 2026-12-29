@@ -88,6 +88,13 @@ class _SellScreenSetupScreenState extends State<SellScreenSetupScreen> with Sell
               onChanged: sellReady ? (v) => patchAndSave((c) => c.copyWith(allowProvisionalBill: v)) : null,
             ),
           ),
+          // Công tắc trên là của cả cửa hàng; ai được in thì theo vai trò — chủ quán hay tìm chỗ đó ở đây.
+          if (s.allowProvisionalBill)
+            const SettingsItemLink(
+              code: 'roles',
+              label: 'Ai được in tạm tính',
+              help: 'Ở trang «Phân quyền», dòng «In tạm tính» của từng vai trò',
+            ),
           if (s.allowProvisionalBill)
             const SettingsItemLink(
               code: 'cancelControl',

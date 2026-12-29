@@ -28,6 +28,8 @@ class _TaxFeesSetupScreenState extends State<TaxFeesSetupScreen> {
   PosSellStoreSettings? _base;
   String _savedTax = '';
   String _savedFees = '';
+  /// Phí đang bật riêng trên máy này, máy chủ chưa có → coi là chưa lưu để bấm Lưu được.
+  bool _feesDeviceOnly = false;
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -68,6 +70,7 @@ class _TaxFeesSetupScreenState extends State<TaxFeesSetupScreen> {
     _draft.loadFrom(s);
     _savedTax = _draft.taxSnapshot;
     _savedFees = _draft.feeSnapshot;
+    _feesDeviceOnly = false;
   }
 
   Future<void> _load() async {
@@ -82,6 +85,10 @@ class _TaxFeesSetupScreenState extends State<TaxFeesSetupScreen> {
       _loading = false;
       _error = r.error;
       if (r.error == null) _fill(r.settings);
+      if (r.feesOnThisDeviceOnly && _canEdit) {
+        _feesDeviceOnly = true;
+        _savedFees = '';
+      }
     });
   }
 
@@ -130,7 +137,8 @@ class _TaxFeesSetupScreenState extends State<TaxFeesSetupScreen> {
         children: [
           if (!_canEdit) const SellSetupReadOnlyNote(),
           PosSellVatSection(draft: _draft, edit: edit, onChanged: _rebuild, anchor: 'vat'),
-          PosSellFeesSection(draft: _draft, edit: edit, onChanged: _rebuild, anchor: 'fees'),
+          PosSellFeesSection(
+              draft: _draft, edit: edit, deviceOnly: _feesDeviceOnly, onChanged: _rebuild, anchor: 'fees'),
           if (SettingsHubScreen.canOpen(context, 'einvoice'))
             const SboxCard(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 2),

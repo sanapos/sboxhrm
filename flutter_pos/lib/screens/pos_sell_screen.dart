@@ -81,6 +81,8 @@ import '../utils/pos_browser_fullscreen.dart';
 import '../utils/store_role_helper.dart';
 import '../utils/system_ui_inset_mode.dart';
 import '../utils/play_system_ui.dart';
+import '../utils/pos_order_discount.dart';
+import '../utils/pos_order_surcharge.dart';
 import '../utils/pos_sell_store_settings.dart';
 import '../utils/pos_loyalty_rates.dart';
 import '../utils/pos_sell_tax.dart';
@@ -577,13 +579,13 @@ class _SellCartLine {
   String? promoLabel;
 
   /// Chiết khấu tay của thu ngân.
-  double get manualDiscountAmount {
-    if (discountInput <= 0) return 0;
-    if (discountIsPercent) {
-      return (lineGross * discountInput / 100).roundToDouble().clamp(0, lineGross);
-    }
-    return discountInput.clamp(0, lineGross);
-  }
+  double get manualDiscountAmount =>
+      PosOrderDiscount.amountOf(isPercent: discountIsPercent, input: discountInput, goods: lineGross)
+          .clamp(0, lineGross)
+          .toDouble();
+
+  /// Mức giảm % gửi kèm khi lưu đơn: 0 = số tiền cố định.
+  double get discountPercent => discountIsPercent ? discountInput : 0;
 
   double get discountAmount =>
       (manualDiscountAmount + promoDiscount).clamp(0, lineGross).toDouble();
@@ -717,8 +719,13 @@ class _SellInvoiceTab {
   double get promoBillDiscount => promo?.billDiscount ?? 0;
   bool surchargeIsPercent = false;
   double surchargeInput = 0;
-  double surchargeAmount = 0;
   double deliveryFee = 0;
+  /// Phí của đơn đã có người quyết (kể cả quyết không thu). Chưa quyết thì theo mức cửa hàng đang bật.
+  bool surchargeSettled = false;
+  bool deliveryFeeSettled = false;
+  /// Đơn đã từng mang phí: ô phí vẫn hiện dù thiết lập của cửa hàng đang tắt.
+  bool carriesSurcharge = false;
+  bool carriesDeliveryFee = false;
   double vatRate = 8;
   bool vatExempt = false;
   String paymentMethod = 'Tiền mặt';
@@ -882,8 +889,11 @@ class _SellInvoiceTab {
     discount = 0;
     surchargeIsPercent = false;
     surchargeInput = 0;
-    surchargeAmount = 0;
     deliveryFee = 0;
+    surchargeSettled = false;
+    deliveryFeeSettled = false;
+    carriesSurcharge = false;
+    carriesDeliveryFee = false;
     vatRate = defaultVatRate;
     vatExempt = false;
     paymentMethod = 'Tiền mặt';
@@ -964,33 +974,56 @@ class _SellInvoiceTab {
   }
 
   void applyDiscount(double baseAfterLineDiscount) {
-    final manual = discountIsPercent
-        ? (baseAfterLineDiscount * discountInput / 100).roundToDouble()
-        : discountInput;
+    final manual = PosOrderDiscount.amountOf(
+        isPercent: discountIsPercent, input: discountInput, goods: baseAfterLineDiscount);
     discount = (manual + promoBillDiscount).clamp(0, baseAfterLineDiscount).toDouble();
   }
 
-  void applySurcharge(double baseAfterDiscount) {
-    if (surchargeIsPercent) {
-      surchargeAmount =
-          (baseAfterDiscount * surchargeInput / 100).roundToDouble().clamp(0, double.infinity);
-    } else {
-      surchargeAmount = surchargeInput.clamp(0, double.infinity);
-    }
+  /// Mức giảm gửi kèm khi lưu đơn: 0 = số tiền cố định.
+  double get discountPercent => discountIsPercent ? discountInput : 0;
+
+  /// Phí phải thu — % tính trên tiền hàng sau giảm giá đơn, trước voucher và điểm. Giỏ trống thì chưa có gì để tính: bàn
+  /// vừa mở không được hiện sẵn 10.000 đ.
+  double get surchargeDue => cart.isEmpty
+      ? 0
+      : PosOrderSurcharge.amountOf(
+          isPercent: surchargeIsPercent,
+          input: surchargeInput,
+          goods: cart.fold(0.0, (a, c) => a + c.lineTotal) - discount);
+  double get deliveryFeeDue => cart.isEmpty ? 0 : deliveryFee;
+
+  /// Mức % gửi kèm khi lưu đơn (xem [PosOrderSurcharge.percentToSave]).
+  double? get surchargePercentToSave => cart.isEmpty
+      ? null
+      : PosOrderSurcharge.percentToSave(
+          isPercent: surchargeIsPercent, input: surchargeInput, settled: surchargeSettled);
+
+  void setSurcharge({required bool isPercent, required double input}) {
+    surchargeIsPercent = isPercent;
+    surchargeInput = input;
+    if (input > 0) carriesSurcharge = true;
+    _surchargeCtrl.text = PosSellStoreSettings.formatAmount(input);
   }
 
+  void setDeliveryFee(double fee) {
+    deliveryFee = fee;
+    if (fee > 0) carriesDeliveryFee = true;
+    _deliveryFeeCtrl.text = PosSellStoreSettings.formatAmount(fee);
+  }
+
+  /// Phí chưa ai quyết → theo mức cửa hàng đang bật. Gọi lại được mỗi khi thiết lập đổi hoặc vừa gắn bàn.
   void applyFeeDefaults(PosSellStoreSettings store) {
-    if (store.enableSurcharge && store.surchargeDefault > 0) {
-      surchargeIsPercent = store.surchargeIsPercent;
-      surchargeInput = store.surchargeDefault;
-      _surchargeCtrl.text =
-          PosSellStoreSettings.formatAmount(store.surchargeDefault);
-      applySurcharge(0);
+    if (!surchargeSettled) {
+      carriesSurcharge = false;
+      setSurcharge(
+        isPercent: store.enableSurcharge && store.surchargeIsPercent,
+        input: store.enableSurcharge ? store.surchargeDefault : 0,
+      );
     }
-    if (store.enableDeliveryFee && store.deliveryFeeDefault > 0) {
-      deliveryFee = store.deliveryFeeDefault;
-      _deliveryFeeCtrl.text =
-          PosSellStoreSettings.formatAmount(store.deliveryFeeDefault);
+    if (!deliveryFeeSettled) {
+      carriesDeliveryFee = false;
+      // Khách ngồi tại bàn không có phí giao hàng.
+      setDeliveryFee(store.enableDeliveryFee && !isTableBound ? store.deliveryFeeDefault : 0);
     }
   }
 }
@@ -1207,7 +1240,6 @@ class _PosSellScreenState extends State<_PosSellBody>
   bool _quickIssueEInvoice = false;
   PosEInvoiceSettings _eInvoiceSettings = const PosEInvoiceSettings();
   PosSellStoreSettings _storeSettings = const PosSellStoreSettings();
-  bool _appliedFeeDefaultsOnce = false;
   /// Máy tem USB/Agent đang kết nối — nút Tem chỉ hiệu lực khi true.
   bool _hasReadyLabelPrinter = false;
   PosStoreSellSettingsDto? _industrySettings;
@@ -2312,13 +2344,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         }
         _ensureDefaultPaymentLines(t);
       }
-      if (!_appliedFeeDefaultsOnce) {
-        for (final t in _tabs) {
-          if (t.cart.isEmpty && t.draftOrderId == null) {
-            t.applyFeeDefaults(store);
-          }
-        }
-        _appliedFeeDefaultsOnce = true;
+      // Mọi thẻ, kể cả hóa đơn đã có đơn tạm trên máy chủ (trước đây chỉ thẻ chưa có đơn tạm được điền phí).
+      for (final t in _tabs) {
+        t.applyFeeDefaults(store);
       }
       _syncPaidAmount();
     });
@@ -3055,11 +3083,27 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
+  /// Thiết lập cửa hàng vừa về / vừa đổi: đơn chưa ai đặt phí theo ngay mức mới. Gọi trong setState.
+  void _useStoreSettings(PosSellStoreSettings s) {
+    final before = _grandTotal;
+    _storeSettings = s;
+    for (final t in _tabs) {
+      t.applyFeeDefaults(s);
+    }
+    _recalcTotals();
+    if ((_grandTotal - before).abs() < 0.5) return;
+    if (_tab.paidManuallyEdited || _tab.paymentsManuallyEdited) {
+      _resyncMixedAutoTransfer();
+    } else {
+      _syncPaidAmount();
+    }
+  }
+
   Future<void> _loadStoreSettings() async {
     final s = await PosSellStoreSettings.load();
     if (mounted) {
       setState(() {
-        _storeSettings = s;
+        _useStoreSettings(s);
         for (final t in _tabs) {
           t.vatRate = s.defaultVatRate;
         }
@@ -3125,7 +3169,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     setState(() {
       _industrySettings = effective;
       _syncRoomTimeKitchen();
-      _storeSettings = store;
+      _useStoreSettings(store);
       // Đơn đang có món giữ % VAT đã tính; đơn trống theo % mới.
       if (vatChanged) {
         for (final t in _tabs) {
@@ -3392,8 +3436,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             tableName: _tab.serviceResourceName,
           )
         : null;
-    final fees = (_storeSettings.enableSurcharge ? _tab.surchargeAmount : 0.0) +
-        (_storeSettings.enableDeliveryFee ? _tab.deliveryFee : 0.0);
+    final fees = _tab.surchargeDue + _tab.deliveryFeeDue;
     final grand = _grandTotal;
     // VAT cộng thêm (thuế đã gồm trong giá thì không hiện dòng cộng).
     final vatAdded = (grand - fees - _merchandiseAfterPromo).clamp(0.0, double.infinity).toDouble();
@@ -3963,15 +4006,19 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
-  /// Đổi công tắc QR nổi ở Thiết lập có tác dụng ngay, không cần mở lại màn bán.
+  /// Đổi công tắc QR nổi, phụ thu, phí giao hàng ở Thiết lập có tác dụng ngay, không cần mở lại màn bán.
   void _onStoreSettingsSaved() {
     final saved = PosSellStoreSettings.saved.value;
     if (saved == null || !mounted) return;
-    setState(() {
-      _storeSettings = _storeSettings.copyWith(
-        showPaymentQrOverlay: saved.showPaymentQrOverlay,
-      );
-    });
+    setState(() => _useStoreSettings(_storeSettings.copyWith(
+          showPaymentQrOverlay: saved.showPaymentQrOverlay,
+          enableSurcharge: saved.enableSurcharge,
+          enableDeliveryFee: saved.enableDeliveryFee,
+          surchargeLabel: saved.surchargeLabel,
+          surchargeIsPercent: saved.surchargeIsPercent,
+          surchargeDefault: saved.surchargeDefault,
+          deliveryFeeDefault: saved.deliveryFeeDefault,
+        )));
   }
 
   bool _shouldShowPaymentQrOverlay() {
@@ -7600,30 +7647,11 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
-  /// Chiết khấu dòng lưu trên server gồm cả khuyến mãi → tách lấy phần giảm tay (khuyến mãi tự tính lại).
-  /// Nhiều dòng cùng khóa: trừ dần phần khuyến mãi còn lại.
-  double _manualPartOfSavedDiscount(Map<String, dynamic>? saved, String productId,
-      String? variantId, String? unitId, double saved_) {
-    final lines = saved?['lines'];
-    if (lines is! Map) return saved_;
-    final key = '$productId|${variantId ?? ''}|${unitId ?? ''}';
-    final left = (lines[key] as num?)?.toDouble() ?? 0;
-    if (left <= 0) return saved_;
-    final take = left < saved_ ? left : saved_;
-    lines[key] = left - take;
-    return saved_ - take;
-  }
-
   double get _afterLineDiscount => (_subTotal - _lineDiscountTotal).clamp(0, double.infinity);
 
   void _recalcTotals({bool publishDisplay = true}) {
     _applyPromotionsFor(_tab);
     _tab.applyDiscount(_afterLineDiscount);
-    final afterOrderDiscount =
-        (_afterLineDiscount - _tab.discount).clamp(0.0, double.infinity).toDouble();
-    if (_storeSettings.enableSurcharge) {
-      _tab.applySurcharge(afterOrderDiscount);
-    }
     // Voucher % / đơn tối thiểu phụ thuộc tiền đơn — giỏ đổi thì máy chủ tính lại (trước đây giữ số cũ:
     // màn bán thu theo số cũ, máy chủ ghi số mới → lệch két).
     if (_tab.voucherCode != null &&
@@ -7735,8 +7763,8 @@ class _PosSellScreenState extends State<_PosSellBody>
   }
 
   double get _grandTotal {
-    final fees = (_storeSettings.enableSurcharge ? _tab.surchargeAmount : 0) +
-        (_storeSettings.enableDeliveryFee ? _tab.deliveryFee : 0);
+    // Phí đi theo đơn: máy chưa kịp nhận thiết lập mới vẫn cộng phí máy khác đã đặt.
+    final fees = _tab.surchargeDue + _tab.deliveryFeeDue;
     return PosSellTax.grandTotal(
           mode: _storeSettings.taxMode,
           netTotal: _merchandiseAfterPromo,
@@ -10304,8 +10332,10 @@ class _PosSellScreenState extends State<_PosSellBody>
         'orderNo': '',
         'status': 'Draft',
         'discount': tab.discount,
-        'surchargeAmount': tab.surchargeAmount,
-        'deliveryFee': tab.deliveryFee,
+        'discountPercent': tab.discountPercent,
+        'surchargeAmount': tab.surchargeDue,
+        'surchargePercent': tab.surchargePercentToSave,
+        'deliveryFee': tab.deliveryFeeDue,
         'note': tab.note,
         'customerName': tab.customer?.name,
         if (tab.priceListId != null) 'priceListId': tab.priceListId,
@@ -10324,6 +10354,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               'qty': l.qty,
               'unitPrice': l.unitPrice,
               'discountAmount': l.discountAmount,
+              'discountPercent': l.discountPercent,
               'lineTotal': l.lineTotal,
               'lineNote': l.lineNote,
               'kitchenSentQty': l.kitchenSentQty,
@@ -10553,6 +10584,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       _tab.serviceAreaName = result['areaName']?.toString();
       _tab.serviceStartedAt = startedAt;
       if (guests > 0) _tab.tableGuestCount = guests;
+      _tab.applyFeeDefaults(_storeSettings);
       _showSellAfterAttach();
     });
     _suspendDraftAutosave = false;
@@ -11237,7 +11269,18 @@ class _PosSellScreenState extends State<_PosSellBody>
   void _markServerSynced(_SellInvoiceTab tab, PosSaleOrder order) {
     tab.syncedVersion = order.lockVersion;
     tab.syncedFp = _orderSyncFingerprint(order);
+    // Phí tự điền đã nằm trên đơn máy chủ → từ đây là phí của đơn, cửa hàng đổi mức thì đơn này giữ mức cũ.
+    if (order.surchargePercent != null || order.surchargeAmount > 0) tab.surchargeSettled = true;
+    if (order.lines.isNotEmpty) tab.deliveryFeeSettled = true;
   }
+
+  /// Tiền hàng của đơn máy chủ trước voucher, điểm — nền tính phụ thu theo %.
+  PosOrderSurcharge _surchargeOf(PosSaleOrder order) => PosOrderSurcharge.read(
+        amount: order.surchargeAmount,
+        percent: order.surchargePercent,
+        goods: order.total + order.voucherDiscount + order.pointsDiscount,
+        store: _storeSettings,
+      );
 
   /// Món + số lượng có đổi giữa hai lần máy chủ trả về (bỏ qua trạng thái bếp, giảm giá, thứ tự dòng).
   bool _dishesChanged(List<Map<String, dynamic>>? base, PosSaleOrder order) {
@@ -11290,6 +11333,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             // (vẫn thấy «đã báo») lưu lại không đánh dấu lại.
             'kitchenSentQty': raw['kitchenSentQty'] ?? raw['KitchenSentQty'] ?? 0,
             'kitchenSentContent': raw['kitchenSentContent'] ?? raw['KitchenSentContent'],
+            'discountPercent': raw['discountPercent'] ?? raw['DiscountPercent'] ?? 0,
           },
     ];
   }
@@ -11318,6 +11362,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           'qty': l.qty,
           'kitchenSentQty': l.kitchenSentQty,
           if (l.kitchenSentContent != null) 'kitchenSentContent': l.kitchenSentContent,
+          'discountPercent': l.discountPercent ?? 0,
         },
     ];
   }
@@ -11502,6 +11547,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (_tableAttachStale(attachEpoch)) return false;
     final promoSaved = _parsePromoSaved(order.promotionsJson);
     final cartLines = <_SellCartLine>[];
+    final savedDiscounts = <({String key, double gross, double amount, double percent})>[];
     final orphanNames = <String>[];
     for (final line in order.lines) {
       if (line.productId.isEmpty) continue;
@@ -11547,9 +11593,6 @@ class _PosSellScreenState extends State<_PosSellBody>
         unitViews: views,
         qty: line.qty,
         lineNote: line.lineNote,
-        discountInput: _manualPartOfSavedDiscount(promoSaved, line.productId,
-            line.variantId, view.unitId, line.discountAmount),
-        discountIsPercent: false,
         vatRate: p.vatExempt ? 0 : p.vatRate,
         vatExempt: p.vatExempt,
       );
@@ -11600,6 +11643,18 @@ class _PosSellScreenState extends State<_PosSellBody>
         ..addAll(split.selected);
       cartLine.noteCtrl.text = split.extra;
       cartLines.add(cartLine);
+      savedDiscounts.add((
+        key: cartLine.promoSaveKey,
+        gross: line.lineTotal + line.discountAmount,
+        amount: line.discountAmount,
+        percent: line.discountPercent ?? 0,
+      ));
+    }
+    final savedPromos = promoSaved?['lines'];
+    for (final (i, d) in PosOrderDiscount.readLines(savedDiscounts, savedPromos is Map ? savedPromos : null).indexed) {
+      cartLines[i]
+        ..discountIsPercent = d.isPercent
+        ..discountInput = d.input;
     }
     // Trước đây số tem đã in chỉ nằm trong bộ nhớ dòng giỏ → mở lại bàn / dựng lại giỏ về 0, thanh toán in
     // lại toàn bộ tem.
@@ -11710,26 +11765,23 @@ class _PosSellScreenState extends State<_PosSellBody>
         final r = orderJson['orderVatRate'];
         if (r is num) tab.vatRate = r.toDouble();
       }
-      final billPromo = (promoSaved?['bill'] as num?)?.toDouble() ?? 0;
-      final manualBill = (order.discount - billPromo).clamp(0.0, double.infinity).toDouble();
+      final discount = PosOrderDiscount.read(
+        amount: order.discount,
+        percent: order.discountPercent,
+        promotion: (promoSaved?['bill'] as num?)?.toDouble() ?? 0,
+      );
       tab.discount = order.discount;
-      tab.discountInput = manualBill;
-      tab.discountIsPercent = false;
-      tab._discountCtrl.text = manualBill == manualBill.roundToDouble()
-          ? manualBill.toStringAsFixed(0)
-          : manualBill.toStringAsFixed(2);
-      tab.surchargeIsPercent = false;
-      tab.surchargeInput = order.surchargeAmount;
-      tab.surchargeAmount = order.surchargeAmount;
-      tab._surchargeCtrl.text = order.surchargeAmount ==
-              order.surchargeAmount.roundToDouble()
-          ? order.surchargeAmount.toStringAsFixed(0)
-          : order.surchargeAmount.toStringAsFixed(2);
-      tab.deliveryFee = order.deliveryFee;
-      tab._deliveryFeeCtrl.text =
-          order.deliveryFee == order.deliveryFee.roundToDouble()
-              ? order.deliveryFee.toStringAsFixed(0)
-              : order.deliveryFee.toStringAsFixed(2);
+      tab.discountInput = discount.input;
+      tab.discountIsPercent = discount.isPercent;
+      tab._discountCtrl.text = discount.isPercent
+          ? _percentText(discount.input)
+          : PosSellStoreSettings.formatAmount(discount.input);
+      final surcharge = _surchargeOf(order);
+      tab.surchargeSettled = surcharge.settled;
+      tab.setSurcharge(isPercent: surcharge.isPercent, input: surcharge.input);
+      // Giỏ trống chưa có phí nào của đơn; đơn đã có món thì phí giao hàng đúng như đơn đang ghi (kể cả 0 đ).
+      tab.deliveryFeeSettled = order.lines.isNotEmpty || order.deliveryFee > 0;
+      tab.setDeliveryFee(order.deliveryFee);
       tab.note = order.note;
       tab._noteCtrl.text = order.note ?? '';
       tab.serviceResourceId =
@@ -11751,6 +11803,9 @@ class _PosSellScreenState extends State<_PosSellBody>
           tab.serviceResourceName;
       tab.serviceAreaName = order.serviceAreaName ?? tab.serviceAreaName;
       tab.orderSalesChannel = order.salesChannel;
+      // Khách đặt online đã xem tổng tiền trước khi gửi đơn → không tự cộng thêm phí nào.
+      if (order.isQrOnline) tab.surchargeSettled = tab.deliveryFeeSettled = true;
+      tab.applyFeeDefaults(_storeSettings);
       if (order.isDelivery ||
           (order.deliveryAddress ?? '').trim().isNotEmpty ||
           (order.deliveryPhone ?? '').trim().isNotEmpty) {
@@ -11865,12 +11920,17 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   /// Dấu sửa của một dòng (SL / giá / giảm / ghi chú / topping / ĐVT) — so trước / sau khi nạp đơn từ máy chủ.
   String _lineEditSig(_SellCartLine l) =>
-      '${l.qty}|${l.unitPrice}|${l.discountInput}|${l.lineNote ?? ''}|${l.toppings.length}|${l.activeViewKey}';
+      '${l.qty}|${l.unitPrice}|${l.discountIsPercent}|${l.discountInput}|${l.lineNote ?? ''}|${l.toppings.length}|'
+      '${l.activeViewKey}';
 
   String _cartSyncFingerprint(_SellInvoiceTab tab) {
     final parts = <String>[
       'note=${tab.note ?? ''}',
-      'disc=${tab.discount.toStringAsFixed(2)}',
+      if (tab.cart.isNotEmpty) ...[
+        'disc=${PosOrderDiscount.mark(percent: tab.discountPercent, amount: tab.discount)}',
+        'fee=${PosOrderSurcharge.mark(isPercent: tab.surchargeIsPercent, input: tab.surchargeInput, settled: tab.surchargeSettled)}',
+        'ship=${tab.deliveryFee.toStringAsFixed(0)}',
+      ],
     ];
     for (final c in tab.cart) {
       parts.add([
@@ -11879,7 +11939,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         c.unitLabel,
         c.qty.toStringAsFixed(4),
         c.unitPrice.toStringAsFixed(2),
-        c.discountAmount.toStringAsFixed(2),
+        PosOrderDiscount.mark(percent: c.discountPercent, amount: c.discountAmount),
         c.lineNote ?? '',
         c.kitchenSentQty.toStringAsFixed(4),
         c.toppings.map((t) => '${t.id}:${t.price}x${t.safeQty}').join(','),
@@ -11889,9 +11949,14 @@ class _PosSellScreenState extends State<_PosSellBody>
   }
 
   String _orderSyncFingerprint(PosSaleOrder order) {
+    final fee = _surchargeOf(order);
     final parts = <String>[
       'note=${order.note ?? ''}',
-      'disc=${order.discount.toStringAsFixed(2)}',
+      if (order.lines.isNotEmpty) ...[
+        'disc=${PosOrderDiscount.mark(percent: order.discountPercent ?? 0, amount: order.discount)}',
+        'fee=${PosOrderSurcharge.mark(isPercent: fee.isPercent, input: fee.input, settled: fee.settled || order.isQrOnline)}',
+        'ship=${order.deliveryFee.toStringAsFixed(0)}',
+      ],
     ];
     for (final l in order.lines) {
       parts.add([
@@ -11900,7 +11965,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         l.unitName ?? '',
         l.qty.toStringAsFixed(4),
         l.unitPrice.toStringAsFixed(2),
-        l.discountAmount.toStringAsFixed(2),
+        PosOrderDiscount.mark(percent: l.discountPercent ?? 0, amount: l.discountAmount),
         l.lineNote ?? '',
         l.kitchenSentQty.toStringAsFixed(4),
         l.toppings.map((t) => '${t.id}:${t.price}x${t.qty}').join(','),
@@ -13036,6 +13101,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     setState(() {
       _tab.surchargeInput = v;
+      _tab.surchargeSettled = true;
       if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
         _syncPaidAmount();
       } else {
@@ -13050,9 +13116,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (!_guardReadOnlyEdit()) return;
     if (_tab.surchargeIsPercent == isPercent) return;
     setState(() {
-      _tab.surchargeIsPercent = isPercent;
-      _tab.surchargeInput = 0;
-      _tab._surchargeCtrl.text = '0';
+      _tab.surchargeSettled = true;
+      _tab.setSurcharge(isPercent: isPercent, input: 0);
       if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
         _syncPaidAmount();
       } else {
@@ -13071,6 +13136,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (_tab._deliveryFeeCtrl.text != shown) _tab._deliveryFeeCtrl.text = shown;
     setState(() {
       _tab.deliveryFee = v;
+      _tab.deliveryFeeSettled = true;
       if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
         _syncPaidAmount();
       } else {
@@ -14283,6 +14349,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           'qty': c.qty,
           'unitPrice': c.unitPrice,
           'discountAmount': c.discountAmount,
+          'discountPercent': c.discountPercent,
           'lineNote': c.lineNote,
           if (kitchenOnPay && c.kitchenHasPending) ...{
             'kitchenSentQty': c.qty,
@@ -14348,10 +14415,11 @@ class _PosSellScreenState extends State<_PosSellBody>
         return line;
       }).toList(),
       'discount': tab.discount,
+      'discountPercent': tab.discountPercent,
       'promotionsJson': _promotionsJsonFor(tab),
-      'surchargeAmount':
-          _storeSettings.enableSurcharge ? tab.surchargeAmount : 0,
-      'deliveryFee': _storeSettings.enableDeliveryFee ? tab.deliveryFee : 0,
+      'surchargeAmount': tab.surchargeDue,
+      if (tab.surchargePercentToSave != null) 'surchargePercent': tab.surchargePercentToSave,
+      'deliveryFee': tab.deliveryFeeDue,
       'paidAmount': paid,
       if (complete) 'vatAmount': _vatAmount,
       // Lựa chọn thuế của đơn: hoàn tất ở nơi khác (danh sách đơn, máy khác) giữ «Không VAT» / thuế suất riêng.
@@ -15221,8 +15289,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     final feeRaw = data['fee'] ?? data['Fee'] ?? 0;
     final fee = (feeRaw is num) ? feeRaw.toDouble() : double.tryParse('$feeRaw') ?? 0;
     setState(() {
-      _tab.deliveryFee = fee;
-      _tab._deliveryFeeCtrl.text = fee.toStringAsFixed(0);
+      _tab.deliveryFeeSettled = true;
+      _tab.setDeliveryFee(fee.roundToDouble());
     });
     onMutate?.call();
     NotificationOverlayManager().showSuccess(
@@ -20220,7 +20288,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               style: TextStyle(fontSize: 12, color: Colors.red.shade700),
             ),
           ),
-        if (_storeSettings.enableSurcharge) ...[
+        if (_showSurcharge) ...[
           if (!forMobilePayment || _payAdjustOpen) ...[
           const SizedBox(height: 8),
           Row(
@@ -20260,17 +20328,17 @@ class _PosSellScreenState extends State<_PosSellBody>
             ],
           ),
           ],
-          if (_tab.surchargeAmount > 0)
+          if (_tab.surchargeDue > 0)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '${trLabel(_storeSettings.surchargeDisplayName)}: +${_moneyFmt.format(_tab.surchargeAmount)}',
+                '${trLabel(_storeSettings.surchargeDisplayName)}: +${_moneyFmt.format(_tab.surchargeDue)}',
                 textAlign: TextAlign.right,
                 style: TextStyle(fontSize: 12, color: Colors.orange.shade800),
               ),
             ),
         ],
-        if (_storeSettings.enableDeliveryFee && (!forMobilePayment || _payAdjustOpen)) ...[
+        if (_showDeliveryFee && (!forMobilePayment || _payAdjustOpen)) ...[
           const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -20309,10 +20377,10 @@ class _PosSellScreenState extends State<_PosSellBody>
           _buildVoucherRow(onMutate: onMutate),
           ..._pointsRedeemFields(onMutate: onMutate),
         ],
-        if (forMobilePayment && !_payAdjustOpen && _storeSettings.enableDeliveryFee && _tab.deliveryFee > 0)
+        if (forMobilePayment && !_payAdjustOpen && _tab.deliveryFeeDue > 0)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: _summaryRow('Phí GH', '+${_moneyFmt.format(_tab.deliveryFee)}'),
+            child: _summaryRow('Phí GH', '+${_moneyFmt.format(_tab.deliveryFeeDue)}'),
           ),
         if (_sellMode == _SellMode.delivery) ...[
           const SizedBox(height: 12),
@@ -20603,13 +20671,26 @@ class _PosSellScreenState extends State<_PosSellBody>
   /// Đóng mục thì khoản nào đang áp dụng vẫn hiện thành một dòng tiền.
   bool _payAdjustOpen = false;
 
+  /// Ô phí hiện khi cửa hàng bật, hoặc khi đơn đã mang phí (cửa hàng vừa tắt, đơn online có phí ship).
+  bool get _showSurcharge => _storeSettings.enableSurcharge || _tab.carriesSurcharge;
+  bool get _showDeliveryFee => _storeSettings.enableDeliveryFee || _tab.carriesDeliveryFee;
+
+  /// Khoản làm tổng khác tiền các dòng, hiện ngay chân giỏ — tổng 105.000 mà món cộng 100.000 thì phải thấy vì sao.
+  List<(String, double, Color)> get _cartAdjustments => [
+        if (_tab.discount > 0) (tr('Giảm giá đơn'), -_tab.discount, Colors.red.shade700),
+        if (_tab.surchargeDue > 0) (trLabel(_storeSettings.surchargeDisplayName), _tab.surchargeDue, Colors.orange.shade800),
+        if (_tab.deliveryFeeDue > 0) (tr('Phí GH'), _tab.deliveryFeeDue, Colors.orange.shade800),
+      ];
+
+  String _signedMoney(double v) => '${v < 0 ? '-' : '+'}${_moneyFmt.format(v.abs())}';
+
   Widget _payAdjustTile({VoidCallback? onMutate}) {
     final parts = <String>[
-      'Giảm giá',
-      if (_storeSettings.enableSurcharge) _storeSettings.surchargeDisplayName,
-      if (_storeSettings.enableDeliveryFee) 'Phí GH',
-      'Voucher',
-      if (_tab.customer != null && _loyaltyRates.canRedeem && _tab.customer!.pointBalance > 0) 'Đổi điểm',
+      tr('Giảm giá'),
+      if (_showSurcharge) trLabel(_storeSettings.surchargeDisplayName),
+      if (_showDeliveryFee) tr('Phí GH'),
+      tr('Voucher'),
+      if (_tab.customer != null && _loyaltyRates.canRedeem && _tab.customer!.pointBalance > 0) tr('Đổi điểm'),
     ];
     return Material(
       color: Colors.white,
@@ -20630,7 +20711,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                parts.map((e) => tr(e)).join(' · '),
+                parts.join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -21842,14 +21923,16 @@ class _PosSellScreenState extends State<_PosSellBody>
     );
   }
 
-  Widget _summaryRow(String label, String value, {bool bold = false, bool blue = false, double? labelSize}) {
+  /// [labelShown]: nhãn đã dịch sẵn, hoặc là tên cửa hàng đặt.
+  Widget _summaryRow(String label, String value,
+      {bool bold = false, bool blue = false, double? labelSize, bool labelShown = false}) {
     final ls = labelSize ?? 14;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Text(
-            tr(label),
+            labelShown ? label : tr(label),
             style: TextStyle(fontSize: ls, fontWeight: bold ? FontWeight.w600 : null),
           ),
         ),
@@ -22945,8 +23028,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Giảm giá đơn đặt ở màn thanh toán vẫn lưu trên bàn — hiện ra để tổng không «tự nhỏ đi».
-          if (_tab.discount > 0) ...[
-            _summaryRow('Giảm giá đơn', '-${_moneyFmt.format(_tab.discount)}'),
+          for (final (label, value, _) in _cartAdjustments) ...[
+            _summaryRow(label, _signedMoney(value), labelShown: true),
             const SizedBox(height: 4),
           ],
           _summaryRow(
@@ -23044,7 +23127,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     );
   }
 
-  /// Hàng nút dưới hóa đơn: Xuất kho · Thông báo · Thanh toán.
+  /// Hàng nút dưới hóa đơn: Xuất kho · Thông báo · Tạm tính (người chỉ gọi món) · Thanh toán.
   Widget _buildInvoiceActionButtons({
     required bool canPay,
     required bool canOrder,
@@ -23059,6 +23142,10 @@ class _PosSellScreenState extends State<_PosSellBody>
     final needsTable = _showKitchenNeedsTable;
     final showKitchen = _showKitchenAction || needsTable;
     final notifyBusy = _kitchenSending || busy;
+    // Phục vụ không thu tiền thì không vào được màn Thanh toán, mà nút «Tạm tính» chỉ nằm ở đó: được cấp quyền
+    // «In tạm tính» vẫn không có chỗ bấm.
+    final showProvisional = !canPay && canOrder && cartOk && _allowProvisionalBill &&
+        Provider.of<PermissionProvider>(context, listen: false).canPosPrintBill();
 
     final secondaries = <Widget>[
       if (showWh)
@@ -23100,6 +23187,14 @@ class _PosSellScreenState extends State<_PosSellBody>
                   : needsTable
                       ? _promptTableForKitchen
                       : () => unawaited(_kitchenSendCurrentTable()),
+        ),
+      if (showProvisional)
+        _invoiceSecondaryButton(
+          label: 'Tạm tính',
+          color: SboxColors.warningText,
+          busy: _provisionalPrinting,
+          height: height,
+          onPressed: notifyBusy ? null : () => unawaited(_printProvisionalBill()),
         ),
     ];
 
@@ -23849,17 +23944,16 @@ class _PosSellScreenState extends State<_PosSellBody>
             children: [
               // Giảm giá đơn đặt ở màn thanh toán (đóng mà chưa thu) vẫn lưu trên bàn: trước đây tổng 126.000
               // trong khi các dòng cộng 140.000, không ghi giảm ở đâu.
-              if (_tab.discount > 0)
+              for (final (label, value, color) in _cartAdjustments)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(tr('Giảm giá đơn'),
-                            style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
+                        child: Text(label, style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
                       ),
-                      Text('-${_moneyFmt.format(_tab.discount)} đ',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.red.shade700)),
+                      Text('${_signedMoney(value)} đ',
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
                     ],
                   ),
                 ),

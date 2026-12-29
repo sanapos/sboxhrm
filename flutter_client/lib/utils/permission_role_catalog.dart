@@ -167,6 +167,9 @@ class PermissionRoleCatalog {
         'PosSaleReturns',
         'PosBooking',
         'PosCustomers',
+        'PosDebtAdjust',
+        'PosGymCheckIn',
+        'PosGymTrainer',
         'PosWarranty',
         'PosKds',
         'PosQrOrder',
@@ -258,7 +261,12 @@ class PermissionRoleCatalog {
       description: 'Tài khoản, phân quyền, PQ phòng ban',
       icon: Icons.admin_panel_settings_outlined,
       color: SboxColors.slate600,
-      moduleCodes: ['UserManagement', 'Role', 'DepartmentPermission'],
+      moduleCodes: [
+        'UserManagement',
+        'Role',
+        'DepartmentPermission',
+        'ActivityLog',
+      ],
     ),
   ];
 

@@ -539,7 +539,7 @@ public class PermissionManagementController(
         if (module.Equals("DataScope", StringComparison.OrdinalIgnoreCase)) return false;
         // Quyền theo gói (khóa AI chung), không phân cho vai trò.
         if (module.Equals(FeatureModuleCatalog.SharedAiModule, StringComparison.OrdinalIgnoreCase)) return false;
-        return allowed.Contains(module);
+        return allowed.Contains(module) || PermissionPresetCatalog.IsSubModuleAllowed(module, allowed);
     }
 
     private async Task<List<Permission>> FilterPermissionEntitiesByStorePackageAsync(List<Permission> modules)

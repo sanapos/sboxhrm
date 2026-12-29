@@ -146,6 +146,19 @@ abstract final class SettingsHubFeatures {
     // ── Tồn kho & cân
     SettingsFeatureDef('Cho phép bán khi hết hàng / tồn âm', 'stockScale', anchor: 'negativeStock', keywords: ['bán âm kho', 'chặn bán khi hết']),
     SettingsFeatureDef('Đọc mã vạch cân điện tử', 'stockScale', anchor: 'scaleBarcode', keywords: ['mã cân', 'plu', 'tem cân', 'bán theo ký']),
+    // ── Phân quyền: quyền con lúc bán, chọn theo từng vai trò
+    SettingsFeatureDef('Ai được in tạm tính', 'roles',
+        anchor: SettingsFeatureDef.pageOnly, keywords: ['cho nhân viên in tạm tính', 'quyền in tạm tính', 'không in được tạm tính']),
+    SettingsFeatureDef('Ai được giảm giá khi bán', 'roles',
+        anchor: SettingsFeatureDef.pageOnly, keywords: ['quyền giảm giá', 'nhân viên giảm giá', 'chặn giảm giá']),
+    SettingsFeatureDef('Ai được sửa giá khi bán', 'roles',
+        anchor: SettingsFeatureDef.pageOnly, keywords: ['quyền sửa giá', 'đổi giá lúc bán', 'chặn sửa giá']),
+    SettingsFeatureDef('Ai được hủy hóa đơn đã thu', 'roles', anchor: SettingsFeatureDef.pageOnly, keywords: ['quyền hủy hóa đơn', 'hủy bill']),
+    SettingsFeatureDef('Ai được hủy món đã gửi bếp', 'roles', anchor: SettingsFeatureDef.pageOnly, keywords: ['quyền hủy món']),
+    SettingsFeatureDef('Ai được xem giá vốn, lợi nhuận', 'roles',
+        anchor: SettingsFeatureDef.pageOnly, keywords: ['ẩn giá vốn', 'giấu giá vốn', 'giá nhập', 'tiền lãi']),
+    SettingsFeatureDef('Ai được điều chỉnh công nợ', 'roles',
+        anchor: SettingsFeatureDef.pageOnly, keywords: ['quyền sửa công nợ', 'quyền sửa hạn mức nợ']),
     // ── Tài khoản nhân viên
     SettingsFeatureDef('Đặt lại mật khẩu nhân viên', 'accounts', anchor: SettingsFeatureDef.pageOnly, keywords: ['quên mật khẩu', 'đổi mật khẩu nhân viên']),
     SettingsFeatureDef('Khu vực bàn được phục vụ', 'accounts', anchor: SettingsFeatureDef.pageOnly, keywords: ['phân khu', 'nhân viên order']),

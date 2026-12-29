@@ -114,12 +114,15 @@ class PosSellVatSection extends StatelessWidget {
 /// «Phụ thu & phí giao hàng»: bật ô nhập trên màn thanh toán + số gợi ý tự điền.
 class PosSellFeesSection extends StatelessWidget {
   const PosSellFeesSection(
-      {super.key, required this.draft, required this.edit, required this.onChanged, this.anchor});
+      {super.key, required this.draft, required this.edit, required this.onChanged, this.anchor, this.deviceOnly = false});
 
   final PosSellTaxFeeDraft draft;
   final bool edit;
   final VoidCallback onChanged;
   final String? anchor;
+
+  /// Phí đang bật riêng trên máy này, máy chủ chưa có → nhắc bấm Lưu.
+  final bool deviceOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +132,12 @@ class PosSellFeesSection extends StatelessWidget {
       subtitle: 'Bật thì ô nhập hiện trên màn thanh toán, có số gợi ý tự điền',
       icon: Icons.add_card_outlined,
       children: [
+        if (deviceOnly)
+          const SettingsNote(
+            'Phụ thu / phí giao hàng mới bật riêng trên máy này nên tài khoản và máy khác chưa thấy. Bấm «Lưu» để cả cửa hàng cùng dùng.',
+            icon: Icons.sync_problem_outlined,
+            tone: SboxTone.warning,
+          ),
         SettingsTile(
           divider: false,
           label: 'Phụ thu',

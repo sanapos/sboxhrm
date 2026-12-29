@@ -1434,7 +1434,7 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
         Expanded(
           child: Text(
             tr(_previewAsDevice
-                ? 'Máy này in khổ 58 mm — đang xem đúng bản in ở máy này. Nên dùng mẫu K58.'
+                ? 'Máy này in khổ 58 mm và dùng mẫu K58 khi in. Sửa mẫu K80 này không đổi bản in ở máy này.'
                 : 'Đang xem khổ 80 mm của mẫu — máy này chỉ in 58 mm.'),
             style: const TextStyle(fontSize: 12, color: Color(0xFF92400E)),
           ),
@@ -2101,6 +2101,15 @@ class _BlockPropertiesPanelState extends State<_BlockPropertiesPanel> {
         if (block.type == PosPrintBlockType.totals)
           ..._totalsEditor(block, readOnly),
         if (block.type == PosPrintBlockType.lineItems) ...[
+          if (!PosPrintPaperSizes.isLabelDoc(widget.documentType ?? '') &&
+              !PosPrintPaperSizes.isLabelSize(widget.paperSize))
+            PosPrintItemTableEditor(
+              block: block,
+              paperSize: widget.paperSize,
+              documentType: widget.documentType,
+              onChanged: onChanged,
+              readOnly: readOnly,
+            ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Tùy chọn cột hàng')),

@@ -43,6 +43,25 @@ public class PosPromotionsTests
         Assert.Equal("Giảm 10%", applied[0].GetProperty("name").GetString()); // tên theo máy chủ
     }
 
+    [Theory]
+    [InlineData("15000", "15000")]
+    [InlineData("\"chuỗi lạ\"", null)]
+    public async Task Chi_tiet_qua_dai_thi_rut_gon_nhung_van_giu_phan_giam_hoa_don(string sent, string? kept)
+    {
+        await using var db = NewDb();
+        var store = Guid.NewGuid();
+        var promo = new PosPromotion { Id = Guid.NewGuid(), StoreId = store, Name = "Giảm 10%", Type = "time_discount" };
+        db.PosPromotions.Add(promo);
+        await db.SaveChangesAsync();
+
+        var (json, total) = await PosPromotionsController.SanitizeForStoreAsync(db, store,
+            $$"""{"applied":[{"id":"{{promo.Id}}","amount":15000}],"note":"{{new string('x', 20001)}}","bill":{{sent}}}""");
+        Assert.Equal(15000, total);
+        Assert.True(json!.Length < 1000);
+        var left = JsonDocument.Parse(json).RootElement;
+        Assert.Equal(kept, left.TryGetProperty("bill", out var bill) ? bill.GetRawText() : null);
+    }
+
     [Fact]
     public async Task Khong_co_chuong_trinh_hop_le_thi_khong_luu()
     {
