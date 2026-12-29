@@ -428,8 +428,10 @@ Future<bool> printPosSaleOrder({
   final effectiveVat = vatAmount ?? printOrder.vatAmount;
   // Ưu tiên flag caller; không có thì theo thiết lập cửa hàng (giá đã gồm → không cộng VAT).
   final storeTaxMode = (await storeSettingsF).taxMode;
+  // Đơn có VAT > 0 thì lúc bán đã cộng thuế (máy chủ lưu VAT 0 ở chế độ «giá đã gồm thuế») — in đúng như đơn, kể cả khi
+  // cửa hàng đổi chế độ sau đó (trước đây in lại: Tổng 100.000, Thanh toán 108.000, Tiền thừa 8.000).
   final effectiveIncluded = vatIncludedInPrice ??
-      (storeTaxMode == PosSellTaxMode.includedInPrice);
+      (effectiveVat > 0.5 ? false : storeTaxMode == PosSellTaxMode.includedInPrice);
 
   // Luôn lấy tên/địa chỉ/SĐT cửa hàng từ thiết lập POS nếu caller không truyền.
   if (branchName == null ||

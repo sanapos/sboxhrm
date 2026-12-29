@@ -203,7 +203,7 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
     final p = _product;
     final isGoods = p.productType == PosProductType.goods;
     final isCombo = p.productType == PosProductType.combo;
-    final tracksStock = p.productType.tracksInventory;
+    final tracksStock = p.tracksStock;
 
     return Scaffold(
       backgroundColor: PosTheme.background,
@@ -408,7 +408,7 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
 
   Widget _buildInfoRows(PosProduct p) {
     final isService = p.productType == PosProductType.service;
-    final tracksStock = p.productType.tracksInventory;
+    final tracksStock = p.tracksStock;
     return Column(
       children: [
         _detailRow('Mã hàng', p.productCode),
@@ -560,7 +560,7 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
   }
 
   Widget _buildActions(PermissionProvider perm) {
-    final isGoods = _product.productType.tracksInventory;
+    final isGoods = _product.tracksStock;
     return Wrap(
       spacing: 8,
       runSpacing: 8,

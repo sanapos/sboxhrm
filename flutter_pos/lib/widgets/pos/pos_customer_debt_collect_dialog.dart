@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -36,6 +38,9 @@ class _PosCustomerDebtCollectDialogState extends State<PosCustomerDebtCollectDia
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   String _method = 'Tiền mặt';
   bool _saving = false;
+  /// Một mã cho mỗi lần mở hộp: bấm lại sau khi mất mạng / hết giờ chờ không ghi phiếu thu thứ hai.
+  final String _requestId =
+      'debt-${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}';
 
   static const _methods = ['Tiền mặt', 'Chuyển khoản', 'Thẻ', 'Khác'];
 
@@ -73,6 +78,7 @@ class _PosCustomerDebtCollectDialogState extends State<PosCustomerDebtCollectDia
       'paymentMethod': _method,
       'note': _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
       'paidAt': posServerUtcNow().toIso8601String(),
+      'clientRequestId': _requestId,
     });
     if (!mounted) return;
     setState(() => _saving = false);

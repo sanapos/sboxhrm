@@ -1198,6 +1198,17 @@ class PosOfflineService {
     }
   }
 
+  /// Số đơn phải gửi xong mới được đóng ca ở chi nhánh đang chọn. Không tính đơn bán ở chi nhánh khác mà tài khoản này
+  /// không được gửi: tiền nằm ở két bên đó, tính vào thì người ở đây không bao giờ đóng được ca.
+  int get pendingSalesForShift {
+    final here = ApiService.currentBranchId ?? '';
+    return sales.where((r) {
+      if (r.status != 'pending') return false;
+      final soldAt = r.body['offlineBranchId']?.toString() ?? '';
+      return r.error == null || soldAt.isEmpty || soldAt == here;
+    }).length;
+  }
+
   /// Ghi trạng thái mới của MỘT đơn vào kho hiện tại. Không ghi đè cả danh sách bằng bản chụp lấy trước
   /// lúc gọi máy chủ: đơn offline bán thêm trong lúc đang gửi (mạng chập chờn) sẽ bị xóa mất.
   void _patchSale(OfflineSaleRecord r) {

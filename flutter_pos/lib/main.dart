@@ -22,6 +22,7 @@ import 'screens/pos/pos_customer_display_screen.dart';
 import 'screens/pos/pos_mobile_hub_screen.dart';
 import 'screens/pos/pos_kds_screen.dart';
 import 'utils/sbox_app_variant.dart';
+import 'utils/store_role_helper.dart';
 import 'models/hrm.dart';
 import 'screens/main_layout.dart';
 import 'services/api_service.dart';
@@ -31,6 +32,7 @@ import 'services/pos_print_agent_service.dart';
 import 'services/session_reset.dart';
 import 'services/signalr_service.dart';
 import 'utils/notification_display_utils.dart';
+import 'utils/notification_navigation.dart';
 import 'utils/navigation_notifier.dart';
 import 'utils/pos_print_agent_settings.dart';
 import 'utils/pos_print_orchestrator.dart';
@@ -281,6 +283,11 @@ class _PosAuthShellState extends State<_PosAuthShell>
   StreamSubscription? _notificationsChangedSub;
   bool _connectingSignalR = false;
 
+  /// Chỉ màn bếp: app SBOX KDS, hoặc tài khoản vai Bếp / Bar đăng nhập app POS (trước đây vào màn bán, mọi nút báo
+  /// «không có quyền»).
+  bool get _kitchen =>
+      kSboxKdsApp || StoreRoleHelper.isKitchenRole(context.read<AuthProvider>().userRole);
+
   @override
   void initState() {
     super.initState();
@@ -380,8 +387,10 @@ class _PosAuthShellState extends State<_PosAuthShell>
         unawaited(PosPrinterAutoDetect.instance.start());
         await _signalR.joinStoreGroup(storeId);
         await PosPrintOrchestrator.instance.ensureListening();
-        // SBOX KDS chỉ hiện / in phiếu bếp — không làm Agent in hộ, không nghe cổng thanh toán.
-        final agentSettings = kSboxKdsApp ? null : await PosPrintAgentSettings.load();
+        // Màn bếp chỉ hiện / in phiếu bếp — không làm Agent in hộ, không nghe cổng thanh toán.
+        if (!mounted) return;
+        final kds = _kitchen;
+        final agentSettings = kds ? null : await PosPrintAgentSettings.load();
         if (agentSettings != null && agentSettings.enabled) {
           final u = auth.user;
           final label = [
@@ -392,7 +401,7 @@ class _PosAuthShellState extends State<_PosAuthShell>
             await agentSettings.copyWith(accountLabel: label).save();
           }
         }
-        if (!kSboxKdsApp) {
+        if (!kds) {
           PosPrintAgentService.instance
             ..canConfigurePrinters = (() => mounted && context.read<PermissionProvider>().canEdit('PosPrinters'))
             ..openPrinterSettings = () {
@@ -406,7 +415,7 @@ class _PosAuthShellState extends State<_PosAuthShell>
         }
         unawaited(PosQrOrderVoiceAlert.instance.start(
             canTakePayment: () => context.mounted && context.read<PermissionProvider>().canPosPay()));
-        if (!kSboxKdsApp) PosPaymentGatewayListener.instance.start();
+        if (!kds) PosPaymentGatewayListener.instance.start();
       }
       final userId = auth.user?.id;
       if (userId != null && userId.isNotEmpty) {
@@ -424,10 +433,27 @@ class _PosAuthShellState extends State<_PosAuthShell>
     }
   }
 
+  /// Bấm thông báo «món đã xong» / «Gửi thu ngân» / khách QR gọi: sang tab Bán, mở đúng bàn.
+  void _openTapped(Map<String, dynamic> data) {
+    final rowId = (data['notificationId'] ?? data['id'])?.toString();
+    if (rowId != null && rowId.isNotEmpty) {
+      unawaited(ApiService().markNotificationAsRead(rowId).then((_) {
+        ScreenRefreshNotifier.refreshNotificationCount();
+      }));
+    }
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    requestOpenPosTableFromNotification(
+      normalizeNotificationEntityType(data['relatedEntityType']?.toString()),
+      data['relatedEntityId']?.toString(),
+    );
+  }
+
   void _handleNewNotification(Map<String, dynamic> data) {
     try {
-      // Đang ở màn thu ngân: bỏ popup thông tin nền (đơn bán xong của người khác, tồn thấp, hạn dùng) — xem ở chuông.
-      if (PosNotifyFocus.active &&
+      // Màn bếp / đang ở màn thu ngân: bỏ popup thông tin nền (đơn bán xong của người khác, tồn thấp, hạn dùng) —
+      // xem ở chuông.
+      if ((_kitchen || PosNotifyFocus.active) &&
           !PosNotifyFocus.isRelevant(
               relatedEntityType: data['relatedEntityType']?.toString(),
               categoryCode: data['categoryCode']?.toString())) {
@@ -447,6 +473,11 @@ class _PosAuthShellState extends State<_PosAuthShell>
         message: display.body.isEmpty ? 'Có thông báo mới' : display.body,
         type: type,
         relatedEntityType: data['relatedEntityType']?.toString(),
+        onTap: !_kitchen &&
+                isPosTableNotification(
+                    normalizeNotificationEntityType(data['relatedEntityType']?.toString()))
+            ? () => _openTapped(data)
+            : null,
       );
       ScreenRefreshNotifier.refreshNotificationCount();
     } catch (e) {
@@ -503,8 +534,8 @@ class _PosAuthShellState extends State<_PosAuthShell>
         if (handler != null && await handler()) return;
         SystemNavigator.pop();
       },
-      // SBOX KDS: chỉ màn hình bếp. POS: luôn vào tab Bán hàng (không khôi phục tab cũ).
-      child: kSboxKdsApp
+      // Màn bếp: chỉ màn hình bếp. POS: luôn vào tab Bán hàng (không khôi phục tab cũ).
+      child: _kitchen
           ? const PosKdsScreen()
           : const PosMobileHubScreen(initialTab: 2, restoreLastTab: false),
     );

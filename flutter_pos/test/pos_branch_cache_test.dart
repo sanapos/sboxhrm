@@ -33,7 +33,13 @@ void main() {
   test('Danh mục lưu trên máy giữ cờ tồn kho của thành phần combo; bản lưu của app cũ thiếu cờ thì vẫn hiện nhưng phải tải lại',
       () async {
     final dir = Directory.systemTemp.createTempSync('sbox_cache');
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException catch (_) {
+        // Windows chưa nhả tệp vừa đọc: để đó, máy tự dọn thư mục tạm.
+      }
+    });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir.path);
     final combo = PosProduct.fromJson({

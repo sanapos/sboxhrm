@@ -48,7 +48,7 @@ List<String> _printerScopeTags(PosStorePrinter p) => [
       if (_multiBranchStore())
         p.branchId == null
             ? tr('Dùng chung mọi chi nhánh')
-            : (p.branchName ?? tr('Chi nhánh')),
+            : (p.branchName ?? BranchSession.instance.nameOf(p.branchId)),
       if ((p.slotCode ?? '').isNotEmpty) tr(PosPrinterSlotCode.labelOf(p.slotCode)),
     ];
 

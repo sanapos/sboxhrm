@@ -268,6 +268,19 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                 _sumRow('Tổng cộng', money.format(order.total + returned), bold: true, accent: returned <= 0),
 
+                // VAT / phụ thu / phí giao nằm ngoài «Tổng cộng» (tiền hàng) — trước đây không hiện nên đơn có phụ thu
+                // đọc thành «Tổng cộng 80.000 · Đã thanh toán 88.000» mà không biết 8.000 ở đâu ra.
+                if (order.vatAmount > 0.5) _sumRow('VAT', money.format(order.vatAmount)),
+                if (order.surchargeAmount > 0.5) _sumRow('Phụ thu', money.format(order.surchargeAmount)),
+                if (order.deliveryFee > 0.5) _sumRow('Phí giao hàng', money.format(order.deliveryFee)),
+                if (order.vatAmount > 0.5 || order.surchargeAmount > 0.5 || order.deliveryFee > 0.5)
+                  _sumRow(
+                    'Phải trả',
+                    money.format(order.total + returned + order.vatAmount + order.surchargeAmount + order.deliveryFee),
+                    bold: true,
+                    accent: returned <= 0,
+                  ),
+
                 if (returned > 0) ...[
                   _sumRow('Đã trả hàng', '-${money.format(returned)}', negative: true),
                   _sumRow('Còn lại sau trả hàng', money.format(order.payableTotal), bold: true, accent: true),
@@ -396,6 +409,11 @@ class PosSaleOrderReceiptView extends StatelessWidget {
             _infoLine('Người bán', (order.soldByName ?? order.soldBy)!.trim()),
 
           _infoLine('Khách hàng', customerLabel),
+
+          // Đơn F&B (kể cả đơn tách bill) — ghi rõ bàn nào; trước đây chi tiết không có dòng bàn.
+          if (_tableLabel(order) case final table?)
+
+            _infoLine('Bàn', table),
 
           if (order.customerPhone != null && order.customerPhone!.trim().isNotEmpty)
 
@@ -559,6 +577,24 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
 
 
+  /// «Khu · Bàn» của đơn gắn bàn; null nếu không có bàn.
+  static String? _tableLabel(PosSaleOrder order) {
+    final table = (order.serviceResourceName ?? '').trim();
+    if (table.isEmpty) return null;
+    final area = (order.serviceAreaName ?? '').trim();
+    return area.isEmpty ? table : '$area · $table';
+  }
+
+  /// ĐVT hiển thị: tên món đã gồm size («Trà sữa — Size L») thì không lặp lại «Size L» ở cột ĐVT.
+  static String _displayUnit(PosSaleOrderLine line, {String empty = ''}) {
+    final unit = (line.unitName ?? '').trim();
+    if (unit.isEmpty) return empty;
+    final name = line.productName.trim().toLowerCase();
+    final u = unit.toLowerCase();
+    if (name.endsWith('— $u') || name.endsWith('- $u') || name.endsWith('($u)')) return empty;
+    return unit;
+  }
+
   Widget _cartHeaderCompact() {
     const hdr = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PosTheme.textSecondary);
     return Container(
@@ -576,7 +612,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
   }
 
   Widget _cartRowCompact(PosSaleOrderLine line, int index, NumberFormat money, NumberFormat qtyFmt) {
-    final unit = (line.unitName ?? '').trim();
+    final unit = _displayUnit(line);
     return Padding(
       padding: const EdgeInsets.fromLTRB(_sidePadding, 8, _sidePadding, 8),
       child: Row(
@@ -797,7 +833,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
               child: Text(
 
-                tr(line.unitName ?? '—'),
+                tr(_displayUnit(line, empty: '—')),
 
                 textAlign: TextAlign.center,
 

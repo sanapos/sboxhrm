@@ -200,11 +200,10 @@ class PermissionProvider extends ChangeNotifier {
 
       _isLoaded = true;
       _fromServer = data.isNotEmpty;
-      // Quyền bán hàng mặc định chỉ khi máy chủ trả rỗng. Máy chủ trả «không» (vd chủ bỏ tick Bán hàng của thu ngân)
-      // thì giữ đúng «không» — trước đây máy tự cấp lại Xem / Thêm / Sửa / thanh toán rồi lưu vào bản lưu.
-      if (data.isEmpty && StoreRoleHelper.isPosCashierRole(role)) {
-        ensurePosSellDefaults();
-      }
+      // Quyền bán hàng mặc định chỉ khi máy chủ trả rỗng và chưa từng có quyền thật (mọi vai: đây là app SBOX POS;
+      // trước đây chỉ vai thu ngân nên 10 phút sau nhân viên khác bị khóa màn đang bán). Máy chủ trả «không» (vd chủ
+      // bỏ tick Bán hàng của thu ngân) thì giữ đúng «không» — không tự cấp lại Xem / Thêm / Sửa.
+      if (data.isEmpty) ensurePosSellDefaults();
       unawaited(_saveCache(role));
       final viewableModules = _permissions.entries.where((e) => e.value.canView).map((e) => e.key).toList();
       debugPrint('✅ PermissionProvider: Loaded ${_permissions.length} modules, canView: $viewableModules');
@@ -220,9 +219,7 @@ class PermissionProvider extends ChangeNotifier {
         _loadError = false;
       }
       // Lỗi mạng: đã có quyền thật (lần trước / bản lưu) thì giữ nguyên; chưa có gì mới dùng mặc định (không lưu).
-      if (!_fromServer && StoreRoleHelper.isPosCashierRole(role)) {
-        ensurePosSellDefaults();
-      }
+      if (!_fromServer) ensurePosSellDefaults();
     } finally {
       _isLoading = false;
       // Quyền như cũ (thường gặp: bản lưu đúng) → không vẽ lại menu.

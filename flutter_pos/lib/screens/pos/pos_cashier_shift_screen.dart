@@ -8,10 +8,12 @@ import 'package:provider/provider.dart';
 
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
+import '../../services/pos_offline_service.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/pos/pos_numeric_keypad.dart';
 import '../../widgets/pos/pos_theme.dart';
+import '../../widgets/pos/pos_shift_summary_sheet.dart';
 import '../../widgets/pos/pos_vnd_thousands_formatter.dart';
 import 'pos_sell_industry_settings_screen.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
@@ -40,6 +42,8 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
   bool _enabled = false;
   bool _open = false;
   _ShiftSnap? _shift;
+  /// Thành phần «tiền mặt kỳ vọng» của ca đang mở (API `current` → `cashBreakdown`).
+  Map<String, dynamic>? _cashBreakdown;
   List<_ShiftSnap> _todayShifts = const [];
   List<_ShiftSnap> _historyShifts = const [];
   int _historyDays = 7;
@@ -88,6 +92,9 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     final shift = raw is Map
         ? _ShiftSnap.fromJson(Map<String, dynamic>.from(raw))
         : null;
+    final rawBreakdown = data['cashBreakdown'] ?? data['CashBreakdown'];
+    final breakdown =
+        rawBreakdown is Map ? Map<String, dynamic>.from(rawBreakdown) : null;
     _cashCtrl.text = '';
     _noteCtrl.text = shift?.note ?? '';
 
@@ -117,6 +124,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
       _enabled = enabled;
       _open = open;
       _shift = shift;
+      _cashBreakdown = breakdown;
       _todayShifts = today;
       _historyShifts = history;
       _loading = false;
@@ -222,6 +230,20 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     final id = _shift?.id;
     if (_busy || id == null || id.isEmpty) return;
     setState(() => _busy = true);
+    // Đơn bán offline chưa gửi: tiền đã vào két nhưng máy chủ chưa có → đóng ca chốt «tiền phải có» thiếu, ca báo thừa
+    // mãi (gửi muộn không sửa lại số đã chốt). Gửi trước; còn thì không cho đóng.
+    final offline = PosOfflineService.instance;
+    if (offline.pendingSales.value > 0) await offline.syncAll();
+    if (!mounted) return;
+    final left = offline.pendingSalesForShift;
+    if (left > 0) {
+      setState(() => _busy = false);
+      NotificationOverlayManager().showWarning(
+        title: 'Còn đơn offline chưa gửi',
+        message: tr('Còn $left đơn bán offline chưa gửi lên máy chủ — kết nối mạng, chờ gửi xong rồi đóng ca.'),
+      );
+      return;
+    }
     final counted = _parseCash();
     final res = await _api.closePosCashierShift(
       id,
@@ -255,6 +277,8 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
       message: tr('Đếm ${_money.format(counted)} · $diffLabel'),
     );
     await _load();
+    // Đóng ca xong mở ngay phiếu tổng kết ca (xem / in giao ca).
+    if (mounted) await showPosShiftSummarySheet(context, id);
   }
 
   @override
@@ -593,6 +617,16 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
                 ),
                 row('Ghi chú', (s.note ?? '').trim()),
                 const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    showPosShiftSummarySheet(context, s.id);
+                  },
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                  icon: const Icon(Icons.summarize_outlined, size: 18),
+                  label: Text(tr('Tổng kết ca · in phiếu')),
+                ),
+                const SizedBox(height: 8),
                 FilledButton(
                   onPressed: () => Navigator.pop(ctx),
                   style: FilledButton.styleFrom(
@@ -824,12 +858,46 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
                   style: TextStyle(color: SboxColors.slate700),
                 ),
               ],
+              if (_longOpenWarning(s?.openedAt) case final warn?) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: SboxColors.warningText.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                        color: SboxColors.warningText.withOpacity(0.3)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          size: 18, color: SboxColors.warningText),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          warn,
+                          style: const TextStyle(
+                            color: SboxColors.warningText,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               _kv('Tiền mặt đầu ca', '${_money.format(opening)} đ'),
+              ..._breakdownRows(),
               _kv('Tiền mặt kỳ vọng', '${_money.format(expected)} đ'),
               Text(
                 tr(
-                  'Kỳ vọng = đầu ca + đơn hoàn thành thanh toán tiền mặt trong ca này.',
+                  'Kỳ vọng = đầu ca + phiếu thu tiền mặt (bán hàng, thu nợ khách, thu cọc, thu khác) '
+                  '− phiếu chi tiền mặt (hoàn tiền trả hàng, hoàn cọc, chi khác) do tài khoản mở ca ghi trong ca này.',
                 ),
                 style: TextStyle(
                   fontSize: 12,
@@ -940,6 +1008,54 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     );
   }
 
+  /// Ca mở quá 24 giờ — thường là quên đóng ca, tiền két dồn nhiều ngày khó đối chiếu.
+  String? _longOpenWarning(DateTime? openedAt) {
+    if (openedAt == null) return null;
+    final age = DateTime.now().difference(openedAt);
+    if (age.inHours < 24) return null;
+    final days = age.inDays;
+    final hours = age.inHours - days * 24;
+    final span = hours > 0 ? '$days ngày $hours giờ' : '$days ngày';
+    return tr('Ca đã mở $span — nên đóng ca cuối mỗi ngày để đối chiếu két.');
+  }
+
+  /// Chi tiết các nguồn tiền mặt cộng/trừ vào «kỳ vọng» (chỉ dòng khác 0).
+  List<Widget> _breakdownRows() {
+    final b = _cashBreakdown;
+    if (b == null) return const [];
+    double v(String k) => (b[k] as num?)?.toDouble() ?? 0;
+    final rows = <(String, double, bool)>[
+      ('Tiền mặt bán hàng', v('saleCash'), true),
+      ('Thu nợ khách', v('debtCash'), true),
+      ('Thu cọc đặt bàn', v('depositCash'), true),
+      ('Thu khác', v('otherCashIn'), true),
+      ('Hoàn tiền trả hàng', v('refundCash'), false),
+      ('Hoàn cọc', v('depositRefundCash'), false),
+      ('Chi khác', v('otherCashOut'), false),
+    ];
+    return [
+      for (final r in rows)
+        if (r.$2 != 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, left: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${r.$3 ? '+' : '−'} ${tr(r.$1)}',
+                    style: const TextStyle(color: SboxColors.slate600, fontSize: 13),
+                  ),
+                ),
+                Text(
+                  '${_money.format(r.$2)} đ',
+                  style: const TextStyle(color: SboxColors.slate700, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+    ];
+  }
+
   Widget _kv(String label, String value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -996,6 +1112,7 @@ class _ShiftSnap {
   factory _ShiftSnap.fromJson(Map<String, dynamic> json) {
     double n(dynamic v) =>
         v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+    double? nn(dynamic v) => v == null ? null : n(v);
     DateTime? d(dynamic v) {
       if (v == null) return null;
       return parseApiUtcDateTime(v);
@@ -1008,17 +1125,11 @@ class _ShiftSnap {
       openedByName: (json['openedByName'] ?? json['OpenedByName'])?.toString(),
       closedByName: (json['closedByName'] ?? json['ClosedByName'])?.toString(),
       openingCash: n(json['openingCash'] ?? json['OpeningCash']),
-      countedCash: json.containsKey('countedCash') ||
-              json.containsKey('CountedCash')
-          ? n(json['countedCash'] ?? json['CountedCash'])
-          : null,
-      expectedCash: json.containsKey('expectedCash') ||
-              json.containsKey('ExpectedCash')
-          ? n(json['expectedCash'] ?? json['ExpectedCash'])
-          : null,
-      difference: json.containsKey('difference') || json.containsKey('Difference')
-          ? n(json['difference'] ?? json['Difference'])
-          : null,
+      // API ghi cả trường null (ca đang mở chưa đếm két) — xét giá trị, không xét có khóa;
+      // trước đây ca đang mở hiện «Tiền đếm két 0 đ · Chênh lệch 0 đ».
+      countedCash: nn(json['countedCash'] ?? json['CountedCash']),
+      expectedCash: nn(json['expectedCash'] ?? json['ExpectedCash']),
+      difference: nn(json['difference'] ?? json['Difference']),
       note: (json['note'] ?? json['Note'])?.toString(),
       status: (json['status'] ?? json['Status'] ?? 'Open').toString(),
     );

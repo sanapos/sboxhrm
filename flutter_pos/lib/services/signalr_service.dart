@@ -105,6 +105,7 @@ class SignalRService {
   final _printJobStatusController = StreamController<Map<String, dynamic>>.broadcast();
   final _printerStatusController = StreamController<Map<String, dynamic>>.broadcast();
   final _posFloorChangedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _posRemoteApprovalController = StreamController<Map<String, dynamic>>.broadcast();
 
   // Recent notification IDs for deduplication (id -> arrival time).
   // Drops duplicate NewNotification events delivered within [_dedupWindow].
@@ -149,6 +150,10 @@ class SignalRService {
   /// POS sơ đồ / draft bàn — mở/đóng/chuyển/TT/báo bếp…
   Stream<Map<String, dynamic>> get onPosFloorChanged =>
       _posFloorChangedController.stream;
+
+  /// Duyệt từ xa đổi trạng thái {id, status} — máy POS đang chờ nhận kết quả ngay, BOSS tải lại «Cần duyệt».
+  Stream<Map<String, dynamic>> get onPosRemoteApprovalChanged =>
+      _posRemoteApprovalController.stream;
   
   /// Whether the connection is active
   bool get isConnected => _isConnected;
@@ -249,6 +254,7 @@ class SignalRService {
       _hubConnection!.on('PrinterStatusChanged', _handlePrinterStatusChanged);
       _hubConnection!.on('PrinterAgentHeartbeat', _handlePrintAgentHeartbeat);
       _hubConnection!.on('PosFloorChanged', _handlePosFloorChanged);
+      _hubConnection!.on('PosRemoteApprovalChanged', _handlePosRemoteApprovalChanged);
 
       // Connection state handlers
       _hubConnection!.onclose(({Exception? error}) {
@@ -477,6 +483,18 @@ class SignalRService {
 
   @visibleForTesting
   void debugPosFloorChanged(String reason) => _handlePosFloorChanged([{'reason': reason}]);
+
+  @visibleForTesting
+  void debugPosRemoteApprovalChanged(String id) => _handlePosRemoteApprovalChanged([{'id': id}]);
+
+  void _handlePosRemoteApprovalChanged(List<Object?>? args) {
+    try {
+      if (args == null || args.isEmpty || args[0] is! Map) return;
+      _posRemoteApprovalController.add(Map<String, dynamic>.from(args[0] as Map));
+    } catch (e) {
+      debugPrint('📡 Error parsing PosRemoteApprovalChanged: $e');
+    }
+  }
 
   void _handlePosFloorChanged(List<Object?>? args) {
     try {

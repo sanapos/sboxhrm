@@ -846,7 +846,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                 section('TRẢ / HỦY'),
                 // Doanh thu / DT ròng đã trừ hàng trả (API) — dòng «Sau trả» cũ bằng đúng DT ròng,
                 // đặt dưới «Trả hàng» làm người đọc tưởng phải trừ thêm lần nữa.
-                _summaryLine('', 'Trả hàng (đã trừ DT)', _fmt(r.refundTotal)),
+                _summaryLine('', 'Trả hàng trong ngày', _fmt(r.refundTotal)),
                 _summaryLine('', 'Hủy đơn', '${r.canceledCount}'),
                 const Divider(height: 16),
                 section('THANH TOÁN BÁN HÀNG'),
@@ -888,8 +888,24 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                     if (r.otherCashOut > 0) _summaryLine('', 'Chi khác', '-${_fmt(r.otherCashOut)}', indent: true),
                   ],
                 ],
+                // Thiếu nhóm này thì các số trên màn không cộng ra «Tiền mặt thu trong kỳ» (phiếu in đã có).
+                if (r.debtCollected > 0 || r.refundPaid > 0) ...[
+                  const Divider(height: 16),
+                  section('THU NỢ / HOÀN TRẢ'),
+                  _summaryLine('', 'Khách trả nợ', _fmt(r.debtCollected), indent: true),
+                  if (r.debtCollectedCash > 0 && r.debtCollectedCash != r.debtCollected)
+                    _summaryLine('', '· tiền mặt', _fmt(r.debtCollectedCash), indent: true),
+                  _summaryLine('', 'Hoàn tiền trả hàng', r.refundPaid > 0 ? '-${_fmt(r.refundPaid)}' : '0', indent: true),
+                  if (r.refundPaidCash > 0 && r.refundPaidCash != r.refundPaid)
+                    _summaryLine('', '· tiền mặt', '-${_fmt(r.refundPaidCash)}', indent: true),
+                ],
+                if (r.codCollected > 0) ...[
+                  const Divider(height: 16),
+                  _summaryLine('', 'COD hãng vận chuyển trả (vào tài khoản)', _fmt(r.codCollected)),
+                ],
                 const Divider(height: 18, thickness: 1.4),
-                _summaryLine('', 'TIỀN MẶT TRONG KÉT', _fmt(r.drawerCash), bold: true),
+                _summaryLine('', 'TIỀN MẶT THU TRONG KỲ', _fmt(r.drawerCash), bold: true),
+                _summaryLine('', '(chưa gồm tiền đầu ca)', '', indent: true),
                 _summaryLine('', 'QUỸ VÀO HÔM NAY', _fmt(r.fundInToday), bold: true),
                 if (r.otherIncome > 0)
                   _summaryLine('', 'Thu nhập khác (mất cọc)', _fmt(r.otherIncome)),
@@ -903,6 +919,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                       p.productName,
                       '${_qty(p.qty)} · ${_fmt(p.revenue)}',
                       indent: true,
+                      stacked: true,
                     ),
                 ],
               ],
@@ -941,7 +958,9 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
         _summaryLine('', 'Thu cọc hôm nay', _fmt(r.depositCollected)),
         _summaryLine('', 'Hoàn cọc', _fmt(r.depositRefunded)),
         _summaryLine('', 'Mất cọc', _fmt(r.depositForfeited)),
-        _summaryLine('', 'Tiền mặt két', _fmt(r.drawerCash), bold: true),
+        _summaryLine('', 'Tiền mặt thu trong kỳ (chưa gồm tiền đầu ca)',
+            _fmt(r.drawerCash),
+            bold: true),
         _summaryLine('', 'Quỹ vào hôm nay', _fmt(r.fundInToday), bold: true),
         if (r.closedOffDayOrders.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -1004,16 +1023,45 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
     String value, {
     bool indent = false,
     bool bold = false,
+    bool stacked = false,
   }) {
+    // Tên món dài (vd «Trà sữa truyền thống — Size L») trên phiếu hẹp: tên một dòng riêng, «SL · tiền»
+    // canh phải dòng dưới. Trước đây tên xuống dòng chen giữa số → đọc thành «Size 1 · 38.000 L».
+    if (stacked) {
+      return Padding(
+        padding: EdgeInsets.only(left: indent ? 14 : 0, top: 4, bottom: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr(label),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+            Text(
+              tr(value),
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    // Dòng con thụt vào 14 so với dòng chính. Trước đây dòng chính có ô trống 22 còn dòng con
+    // chỉ lùi 16 → dòng con lại nằm NGOÀI dòng chính, các mục lệch lề nhau.
     return Padding(
-      padding: EdgeInsets.only(left: indent ? 16 : 0, top: 4, bottom: 4),
+      padding: EdgeInsets.only(left: indent ? 14 : 0, top: 4, bottom: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (idx.isNotEmpty)
-            SizedBox(width: 22, child: Text(tr(idx), style: const TextStyle(fontSize: 12)))
-          else if (!indent)
-            const SizedBox(width: 22),
+            SizedBox(width: 22, child: Text(tr(idx), style: const TextStyle(fontSize: 12))),
           Expanded(
             child: Text(
               tr(label),
@@ -1028,6 +1076,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

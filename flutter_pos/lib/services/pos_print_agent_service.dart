@@ -1601,8 +1601,10 @@ class PosPrintAgentService {
 
 
   /// Gia da gom thue: uu tien flag job; khong co thi doc thiet lap ban hang local.
-  Future<bool> _resolveVatIncludedInPrice(bool? fromJob) async {
+  Future<bool> _resolveVatIncludedInPrice(bool? fromJob, {double orderVat = 0}) async {
     if (fromJob != null) return fromJob;
+    // Đơn có VAT > 0: lúc bán đã cộng thuế — in như đơn dù thiết lập đổi sau đó.
+    if (orderVat > 0.5) return false;
     try {
       final s = await PosSellStoreSettings.load();
       return s.taxMode == PosSellTaxMode.includedInPrice;
@@ -1664,7 +1666,7 @@ class PosPrintAgentService {
             mergeSameItems: mergeSameItems && linesOverride == null,
             titleOverride: documentTitle,
             linesOverride: linesOverride,
-            vatIncludedInPrice: await _resolveVatIncludedInPrice(vatIncludedInPrice),
+            vatIncludedInPrice: await _resolveVatIncludedInPrice(vatIncludedInPrice, orderVat: order.vatAmount),
             vietQrImageUrl: vietQrImageUrl,
           );
 

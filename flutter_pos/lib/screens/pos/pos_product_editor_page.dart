@@ -249,7 +249,7 @@ class _VariantAttrRow {
 }
 
 class _PosProductEditorPageState extends State<PosProductEditorPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   static final _inputMoneyFmt = NumberFormat('#,###', 'vi_VN');
@@ -291,6 +291,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   bool _autoOpenToppingPopup = true;
   bool _showComboComponentsOnSell = false;
   bool _comboTrackStock = false;
+  /// Topping: «Quản lý tồn kho». Quán FnB tự làm trân châu / thạch → mặc định tắt (bán không trừ tồn);
+  /// ngành khác (phụ kiện bán kèm) → bật. Sửa topping cũ: theo giá trị đang lưu.
+  bool _toppingTrackStock = true;
   String _commissionMode = 'None';
   bool _commissionPerSession = false;
   /// Gói PT: % hoa hồng cho NV bán gói (PT vẫn nhận theo buổi).
@@ -394,6 +397,12 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   /// Ngành bán của cửa hàng — ẩn ô không hợp ngành (gym: không thời lượng / gói giờ / NVL).
   PosSellProfile _sellProfile = PosSellProfile.retail;
 
+  /// Hàng đang sửa đã dùng trường của ngành khác (đổi ngành sau khi tạo hàng): vẫn hiện để sửa đúng — ngành chỉ
+  /// quyết định form gọn cho hàng MỚI. Trước đây đổi Salon → Gym thì dịch vụ tính giờ / gói giờ cũ không thấy để sửa.
+  bool _hadTimedMode = false;
+  bool _hadTimePackage = false;
+  bool get _isGymForm => _sellProfile == PosSellProfile.gym;
+
   PosProductType get _type => _productType;
   bool get _isGoods => _type == PosProductType.goods;
   bool get _isService => _type == PosProductType.service;
@@ -403,7 +412,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   bool get _tracksStock => _type.tracksInventory;
   // Gym: không định lượng NVL (không có bếp / pha chế).
   bool get _canHaveRecipe =>
-      _sellProfile != PosSellProfile.gym && (_isGoods || _isService || _isToppingType);
+      (!_isGymForm || _recipeLines.isNotEmpty) && (_isGoods || _isService || _isToppingType);
   String get _autoCodeHint => '${_type.codePrefix}00001…';
   bool get _isEditing => widget.product != null;
 
@@ -544,7 +553,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         PosProductEditorSection.serial ||
         PosProductEditorSection.expiry => _isGoods,
         PosProductEditorSection.decimalQty => _decimalQtyApplies,
-        PosProductEditorSection.sizeMadeToOrder => _isGoods && _sellProfile != PosSellProfile.gym,
+        PosProductEditorSection.sizeMadeToOrder => _isGoods && (!_isGymForm || _allowAreaQty),
         PosProductEditorSection.stockLimits || PosProductEditorSection.packageSize => _tracksStock,
         PosProductEditorSection.locationWeight => _tracksStock || _isCombo,
         // Combo không có size / ĐVT quy đổi (API chỉ cho hàng hóa + dịch vụ) — trước form combo
@@ -590,6 +599,10 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _editorPrefsLoaded = true;
       _sellProfile = profile;
       _suggestGymUnit();
+      // Tạo topping mới (không phải sao chép): quán FnB mặc định không quản lý tồn.
+      if (widget.product == null && widget.templateProduct == null && _isToppingType) {
+        _toppingTrackStock = !profile.usesFnbItemTypes;
+      }
       _syncTabController();
     });
   }
@@ -773,11 +786,14 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     // đọc _descCtrl / _saleQuickNotes.
     _descCtrl = TextEditingController(text: tr(p?.description ?? ''));
     _saleQuickNotes = List<String>.from(p?.saleQuickNotes ?? const []);
-    _isTopping = p?.isTopping ?? _isToppingType;
+    // Cờ «hàng tùy chọn thêm» theo loại hàng: máy chủ ép IsTopping=false cho hàng hóa / dịch vụ / combo, nên dữ liệu
+    // cũ isTopping=true trên các loại đó không được ẩn mục «Cho phép tùy chọn thêm» (lưu là xóa cấu hình tùy chọn).
+    _isTopping = _isToppingType;
     _allowToppings = p?.allowToppings ?? false;
     _autoOpenToppingPopup = p?.autoOpenToppingPopup ?? true;
     _showComboComponentsOnSell = p?.showComboComponentsOnSell ?? false;
     _comboTrackStock = p?.comboTrackStock ?? false;
+    _toppingTrackStock = p?.toppingTrackStock ?? true;
     _commissionMode = p?.commissionMode ?? 'None';
     _defaultPrinterId = p?.defaultPrinterId;
     _defaultPrinterName = p?.defaultPrinterName;
@@ -849,6 +865,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       text: tr('${p?.expiryWarningDays ?? 30}'),
     );
     _serviceBillingMode = PosServiceBillingMode.parse(p?.serviceBillingMode);
+    _hadTimedMode = _serviceBillingMode.isTimed;
+    _hadTimePackage = (p?.timePackageMinutes ?? 0) > 0;
     _timeSurchargesJson = p?.timeSurchargesJson;
     _minBillMinutesCtrl = TextEditingController(
       text: tr(p?.minBillMinutes != null ? '${p!.minBillMinutes}' : ''),
@@ -1029,7 +1047,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       if (baseFromUnits != null) {
         _unitCtrl.text = baseFromUnits;
       }
-      _isTopping = data.isTopping;
+      _isTopping = _isToppingType;
       _allowToppings = data.allowToppings;
       if (!_defaultPrinterTouched) {
         _defaultPrinterId = data.defaultPrinterId;
@@ -1038,6 +1056,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _autoOpenToppingPopup = data.autoOpenToppingPopup;
       _showComboComponentsOnSell = data.showComboComponentsOnSell;
       _comboTrackStock = data.comboTrackStock;
+      _toppingTrackStock = data.toppingTrackStock;
       _commissionMode = data.commissionMode;
       _commissionPerSession = data.commissionPerSession;
       _sellerCommissionCtrl.text =
@@ -1064,6 +1083,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           (data.packShelfLifeDays ?? 0) > 0 ? '${data.packShelfLifeDays}' : '';
       _serviceBillingMode =
           PosServiceBillingMode.parse(data.serviceBillingMode);
+      _hadTimedMode = _serviceBillingMode.isTimed;
+      _hadTimePackage = data.timePackageMinutes > 0;
       _timeSurchargesJson = data.timeSurchargesJson;
       _timedSetupEpoch++;
       _minBillMinutesCtrl.text =
@@ -1505,6 +1526,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       'autoOpenToppingPopup': _autoOpenToppingPopup,
       'showComboComponentsOnSell': _isCombo && _showComboComponentsOnSell,
       'comboTrackStock': _isCombo && _comboTrackStock,
+      'toppingTrackStock': !_isToppingType || _toppingTrackStock,
       'commissionMode': _commissionMode,
       'commissionPercent': _parseNum(_commissionPercentCtrl.text),
       'commissionFixed': _parseNum(_commissionFixedCtrl.text),
@@ -1559,6 +1581,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       },
       'isDirectSale': _directSale,
       'isFavorite': widget.product?.isFavorite ?? false,
+      // NVL / dịch vụ / combo / topping cũng có nút «Bán số lẻ» (NVL theo kg, combo theo phần): trước đây chỉ hàng
+      // hóa gửi cờ → lưu xong máy chủ tắt số lẻ.
+      if (!_isGoods) 'allowDecimalQty': _allowDecimalQty && _decimalQtyApplies,
       if (_isGoods) ...{
         'warrantyMonths': int.tryParse(_warrantyMonthsCtrl.text.trim()),
         'requiresSerial': _requiresSerial,
@@ -1987,6 +2012,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _autoOpenToppingPopup = true;
     _showComboComponentsOnSell = false;
     _comboTrackStock = false;
+    _toppingTrackStock = !_sellProfile.usesFnbItemTypes;
     _toppingOptions = [];
     _toppingGroupIds = [];
     _unitCtrl.text = 'Cái';
@@ -2174,7 +2200,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         _priceCtrl.text, _stockCtrl.text, _minStockCtrl.text, _maxStockCtrl.text,
         _weightCtrl.text, _lengthCtrl.text, _widthCtrl.text, _heightCtrl.text,
         _descCtrl.text, _unitCtrl.text, _categoryId, _brandId, _locationId,
-        _supplierId, _imageBase64?.length, _pendingImageName, _directSale,
+        _supplierId, _imageBase64?.length, _pendingImageName, _directSale, _toppingTrackStock,
         _allowDecimalQty, _allowAreaQty, _areaLength, _areaWidth, _areaHeight,
         _requiresSerial, _areaSizesCtrl.text, _units.length, _variantAttrs.length,
         _comboLines.length, _recipeLines.length, _defaultPrinterId,
@@ -2587,10 +2613,10 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
             _buildProductWarrantySection(),
           _kvSection(
             title: 'Tồn kho',
-            subtitle: _showSection(PosProductEditorSection.stockLimits)
+            subtitle: _showSection(PosProductEditorSection.stockLimits) && !_toppingStockOff
                 ? 'Quản lý số lượng tồn kho và định mức tồn.'
                 : null,
-            child: Builder(builder: (context) {
+            child: _toppingStockSwitchWrap(Builder(builder: (context) {
               final narrow = MediaQuery.sizeOf(context).width < 520;
               final stockField = TextField(
                 controller: _stockCtrl,
@@ -2636,7 +2662,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   Expanded(child: maxField),
                 ],
               );
-            }),
+            })),
           ),
           if (_showSection(PosProductEditorSection.locationWeight))
             _kvSection(
@@ -2747,6 +2773,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
               if (v == null || v == _productType) return;
               setState(() {
                 final wasCombo = _isCombo;
+                final wasNoDirectSale = _isMaterial || _isToppingType;
                 _productType = v;
                 if (v != PosProductType.combo) {
                   _comboLines.clear();
@@ -2766,11 +2793,16 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   _directSale = false;
                   _isTopping = true;
                   _allowToppings = false;
+                  // Topping mới: quán FnB mặc định không quản lý tồn; bán lẻ (phụ kiện) có.
+                  if (!_isEditing) _toppingTrackStock = !_sellProfile.usesFnbItemTypes;
                 } else if (v == PosProductType.goods) {
                   _directSale = true;
                   _isTopping = false;
                 } else {
                   _isTopping = false;
+                  // NVL / topping → dịch vụ / combo: bật lại «Bán trực tiếp» như hàng hóa — trước đây giữ «tắt» của
+                  // loại cũ, lưu xong món không hiện ở màn bán hàng mà người dùng không để ý.
+                  if (wasNoDirectSale) _directSale = true;
                 }
               });
             },
@@ -2802,7 +2834,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       PosProductType.topping => (
           PosTheme.toppingColor,
           Icons.icecream_outlined,
-          'Topping quản lý tồn, không hiện lưới bán chính — chọn khi bán món. Có thể khai định lượng NVL.',
+          _toppingTrackStock
+              ? 'Topping quản lý tồn, không hiện lưới bán chính — chọn khi bán món. Có thể khai định lượng NVL.'
+              : 'Topping không quản lý tồn (bán không trừ kho), không hiện lưới bán chính — chọn khi bán món. Có thể khai định lượng NVL.',
         ),
       PosProductType.goods => (
           PosTheme.kiotBlue,
@@ -2979,7 +3013,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Gym: thẻ / gói tập không tính giờ kiểu karaoke — ẩn bước «tính theo thời gian sử dụng».
-                  if (_sellProfile != PosSellProfile.gym)
+                  if (!_isGymForm || _hadTimedMode)
                   PosTimedServiceSetup(
                     key: ValueKey('timed-setup-$_timedSetupEpoch'),
                     mode: _serviceBillingMode,
@@ -3067,7 +3101,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                     ),
                   ),
                   // Gói giờ đếm ngược (karaoke / phòng giờ / spa theo giờ) — gym không dùng.
-                  if (_sellProfile != PosSellProfile.gym) ...[
+                  if (!_isGymForm || _hadTimePackage) ...[
                   const SizedBox(height: 16),
                   _buildTimePackageSection(),
                   ],
@@ -3335,6 +3369,40 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         ),
         const SizedBox(height: 12),
         _buildComboQtyField(),
+      ],
+    );
+  }
+
+  /// Topping đang tắt «Quản lý tồn kho» → ẩn ô tồn / định mức.
+  bool get _toppingStockOff => _isToppingType && !_toppingTrackStock;
+
+  /// Mục «Tồn kho» của topping: công tắc «Quản lý tồn kho» phía trên ô tồn.
+  /// Tắt = bán không trừ / không chặn hết hàng (trân châu, thạch quán tự làm); bật = như phụ kiện bán kèm.
+  Widget _toppingStockSwitchWrap(Widget stockFields) {
+    if (!_isToppingType) return stockFields;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Quản lý tồn kho topping')),
+          subtitle: Text(
+            tr(_toppingTrackStock
+                ? 'Bật — nhập số lượng, bán trừ kho, hết hàng thì không bán tiếp (phụ kiện bán kèm)'
+                : 'Tắt — bán không trừ kho, không báo hết hàng (topping quán tự làm: trân châu, thạch…)'),
+            style: const TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
+          value: _toppingTrackStock,
+          onChanged: (v) => setState(() => _toppingTrackStock = v),
+        ),
+        if (_toppingTrackStock) ...[
+          const SizedBox(height: 8),
+          stockFields,
+        ] else
+          Text(
+            tr('Có khai Định lượng NVL thì khi bán vẫn trừ nguyên vật liệu.'),
+            style: const TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
       ],
     );
   }
@@ -4148,6 +4216,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         'autoOpenToppingPopup': _autoOpenToppingPopup,
         'showComboComponentsOnSell': _isCombo && _showComboComponentsOnSell,
         'comboTrackStock': _isCombo && _comboTrackStock,
+        'toppingTrackStock': !_isToppingType || _toppingTrackStock,
+        if (!_isGoods) 'allowDecimalQty': _allowDecimalQty && _decimalQtyApplies,
         if (_isGoods) ...{
           'requiresSerial': _requiresSerial,
           'allowDecimalQty': _allowDecimalQty || _allowAreaQty,
@@ -5517,23 +5587,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
             style: TextStyle(fontSize: 12, color: SboxColors.slate600),
           ),
           const SizedBox(height: 8),
-          if (!_isMaterial && !_isToppingType)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Đây là hàng tùy chọn thêm')),
-            subtitle: Text(tr('Dùng làm tùy chọn cho món khác (vd: trân châu, thạch)'),
-              style: TextStyle(fontSize: 12),
-            ),
-            value: _isTopping,
-            onChanged: (v) => setState(() {
-              _isTopping = v;
-              if (v) {
-                _allowToppings = false;
-                _toppingOptions = [];
-                _toppingGroupIds = [];
-              }
-            }),
-          ),
+          // Bỏ công tắc «Đây là hàng tùy chọn thêm» trên hàng hóa / dịch vụ / combo: máy chủ luôn lưu false cho các
+          // loại này, bật lên chỉ xóa sạch tùy chọn của món. Món dùng làm tùy chọn → chọn loại «Topping».
           if (!_isTopping && !_isMaterial && !_isToppingType) ...[
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

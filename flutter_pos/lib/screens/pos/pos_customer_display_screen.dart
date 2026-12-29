@@ -89,6 +89,7 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     _promoFingerprint = _fingerprint();
     _linesSig = _sigOf(_sync.state);
     _lastPhase = _sync.state.phase;
+    _armThanks(_sync.state);
     _restartIdleTimer();
     unawaited(_ensurePromoMedia());
     if ((_viewerCode ?? '').length >= 4) unawaited(_pollRemoteLoop());
@@ -178,18 +179,21 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     final phase = s.phase;
     if (phase != _lastPhase) {
       _lastPhase = phase;
-      _thanksTimer?.cancel();
-      _showThanks = false;
-      if (phase == CustomerDisplayPhase.paid) {
-        // «Thanh toán thành công» ~60 % thời gian giữ, phần còn lại «Cảm ơn quý khách».
-        final hold = s.holdSeconds > 0 ? s.holdSeconds : 8;
-        final ms = (hold * 600).clamp(3000, 20000).toInt();
-        _thanksTimer = Timer(Duration(milliseconds: ms), () {
-          if (mounted) setState(() => _showThanks = true);
-        });
-      }
+      _armThanks(s);
     }
     _onSyncMedia();
+  }
+
+  /// «Thanh toán thành công» ~60 % thời gian giữ, phần còn lại «Cảm ơn quý khách».
+  void _armThanks(CustomerDisplayState s) {
+    _thanksTimer?.cancel();
+    _showThanks = false;
+    if (s.phase != CustomerDisplayPhase.paid) return;
+    final hold = s.holdSeconds > 0 ? s.holdSeconds : 8;
+    final ms = (hold * 600).clamp(3000, 20000).toInt();
+    _thanksTimer = Timer(Duration(milliseconds: ms), () {
+      if (mounted) setState(() => _showThanks = true);
+    });
   }
 
   static String _lineKey(CustomerDisplayLine l) => '${l.name}|${l.unitLabel ?? ''}|${l.note ?? ''}';
@@ -1210,7 +1214,7 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
       child: LayoutBuilder(builder: (context, c) {
         // Chừa chỗ: tiêu đề + số tiền + dòng trạng thái (+ thông tin TK nếu đặt dưới QR).
         final sideInfo = c.maxWidth > c.maxHeight * 1.35 && info.isNotEmpty;
-        final reserved = (150 + (split ? 26 : 0) + (sideInfo ? 0 : info.length * 24)) * scale;
+        final reserved = (176 + (split ? 26 : 0) + (sideInfo ? 0 : info.length * 27)) * scale;
         final qr = math
             .min(sideInfo ? c.maxWidth * 0.5 : c.maxWidth * 0.78, c.maxHeight - reserved)
             .clamp(140.0, 640.0)

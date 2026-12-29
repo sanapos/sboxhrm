@@ -76,6 +76,8 @@ class PosSellDraftSyncBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final no = draftOrderNo;
+    // Giỏ trống chưa có đơn nháp → không có gì để đồng bộ (trước đây hiện «Đồng bộ server · — · …»).
+    if (no == null || no.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       height: 32,
       child: Container(
@@ -83,10 +85,8 @@ class PosSellDraftSyncBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         color: SboxColors.brand50,
         child: Text(
-          // Chưa có đơn (chưa chọn bàn/ghế) — bỏ «· — ·» trống.
-          no != null && no.isNotEmpty
-              ? tr('Đồng bộ server · $no · tự lưu khi sửa hàng')
-              : tr('Đồng bộ server · tự lưu khi sửa hàng'),
+          // «Đồng bộ server · TMP01» là chữ kỹ thuật — thu ngân chỉ cần biết đơn đã tự lưu.
+          tr('Đơn $no · tự lưu khi sửa hàng'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 12, height: 1.25, color: SboxColors.brand700),

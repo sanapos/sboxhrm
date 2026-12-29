@@ -29,6 +29,7 @@ import '../../widgets/pos/reports/pos_goods_filter_sheet.dart';
 import '../../widgets/pos/reports/pos_report_widgets.dart';
 import '../pos_reports_screen.dart';
 import 'pos_end_of_day_screen.dart';
+import 'pos_payment_reconcile_report_screen.dart';
 import 'pos_einvoice_report_screen.dart';
 import 'pos_profit_report_screen.dart';
 import 'pos_customer_sales_report_screen.dart';
@@ -67,9 +68,14 @@ class _PosReportsHubScreenState extends State<PosReportsHubScreen> {
   @override
   void initState() {
     super.initState();
-    PosSellSettingsHelper(ApiService()).load().then((r) {
+    final api = ApiService();
+    PosSellSettingsHelper(api).load().then((r) async {
       final p = r.settings?.sellProfile;
       if (mounted && p != null) setState(() => _profile = p);
+      // Cửa hàng đang có dữ liệu gì (lần đầu mở app chưa biết) → biết rồi thì hiện thêm báo cáo tương ứng.
+      if (PosSellSettingsHelper.lastUsage != null) return;
+      await PosSellSettingsHelper.refreshUsage(api);
+      if (mounted) setState(() {});
     }).catchError((_) {});
   }
 
@@ -84,9 +90,13 @@ class _PosReportsHubScreenState extends State<PosReportsHubScreen> {
       PosSellProfile.roomHourly || PosSellProfile.hotel => 'Đặt phòng & cọc',
       _ => 'Đặt bàn & cọc',
     };
+    // Theo ngành HOẶC cửa hàng đang có dữ liệu đó — đổi ngành không làm mất báo cáo của dữ liệu cũ (cọc đang giữ,
+    // đơn COD đang giao, khách đang lưu trú, thẻ còn hạn…).
+    bool has(String key) => PosSellSettingsHelper.usageHas(key);
     // Topping là món kèm đồ uống (F&B) — salon / gym / khách sạn không bán topping.
     final showTopping = profile == null ||
-        !{PosSellProfile.salon, PosSellProfile.gym, PosSellProfile.hotel, PosSellProfile.retail}.contains(profile);
+        !{PosSellProfile.salon, PosSellProfile.gym, PosSellProfile.hotel, PosSellProfile.retail}.contains(profile) ||
+        has('fnbItems');
     final items = <({
       String label,
       String subtitle,
@@ -100,6 +110,7 @@ class _PosReportsHubScreenState extends State<PosReportsHubScreen> {
       (label: 'Báo cáo nhập hàng', subtitle: 'Phiếu nhập', icon: Icons.move_to_inbox_outlined, module: 'PosReportPurchases', screen: const PosPurchaseReportScreen()),
       (label: 'VAT đầu vào', subtitle: 'Bảng kê hóa đơn mua vào', icon: Icons.percent, module: 'PosReportPurchases', screen: const PosInputVatReportScreen()),
       (label: 'Phương thức thanh toán', subtitle: 'PTTT', icon: Icons.payments_outlined, module: 'PosReportPayment', screen: const PosPaymentMethodReportScreen()),
+      (label: 'Đối soát tiền về', subtitle: 'Tingee / loa MoMo · khớp & không khớp', icon: Icons.fact_check_outlined, module: 'PosReportPayment', screen: const PosPaymentReconcileReportScreen()),
       (label: 'Công nợ', subtitle: 'Phải thu / trả', icon: Icons.account_balance_outlined, module: 'PosReportDebt', screen: const PosDebtCombinedReportScreen()),
       (label: 'Hàng sắp hết hạn', subtitle: 'Lô / HSD', icon: Icons.event_busy_outlined, module: 'PosReportExpiry', screen: const PosReportsScreen(initialTab: 2, lockTab: true)),
       (label: 'Lợi nhuận', subtitle: 'Theo hàng / nhóm / kênh / NV', icon: Icons.stacked_line_chart, module: 'PosReportProfit', screen: const PosProfitReportScreen()),
@@ -108,14 +119,14 @@ class _PosReportsHubScreenState extends State<PosReportsHubScreen> {
       (label: 'Doanh thu theo nhân viên', subtitle: 'Thu ngân', icon: Icons.badge_outlined, module: 'PosReportStaffRevenue', screen: const PosStaffRevenueReportScreen()),
       (label: 'Hoa hồng nhân viên', subtitle: 'DV / combo', icon: Icons.handshake_outlined, module: 'PosReportStaffCommission', screen: const PosStaffCommissionReportScreen()),
       // Giao hàng qua hãng chỉ có ở bán lẻ (như C20).
-      if (profile == null || profile == PosSellProfile.retail)
+      if (profile == null || profile == PosSellProfile.retail || has('shipments'))
       (label: 'Vận chuyển', subtitle: 'Hãng / thất bại / hoàn / COD', icon: Icons.local_shipping_outlined, module: 'PosShipping', screen: const PosShippingReportScreen()),
       (label: 'Sổ quỹ', subtitle: 'Thu chi · tồn quỹ', icon: Icons.menu_book_outlined, module: 'PosReportCashbook', screen: const PosCashbookReportScreen()),
       (label: 'Kết quả kinh doanh', subtitle: 'P&L', icon: Icons.account_balance, module: 'PosReportPnl', screen: const PosPnlReportScreen()),
       (label: 'Voucher', subtitle: 'Sử dụng', icon: Icons.confirmation_number_outlined, module: 'PosReportVoucher', screen: const PosVoucherUsageReportScreen()),
       (label: 'Bán theo khách', subtitle: 'Doanh thu / nợ KH', icon: Icons.people_outline, module: 'PosReportRevenue', screen: const PosCustomerSalesReportScreen()),
       // Bán lẻ không có bàn / lịch hẹn — không có gì để đặt.
-      if (profile != PosSellProfile.retail)
+      if (profile != PosSellProfile.retail || has('reservations'))
       (label: bookingLabel, subtitle: 'Lịch đặt, cọc, không đến theo kỳ', icon: Icons.event_seat_outlined, module: 'PosBooking', screen: PosReservationReportScreen(title: bookingLabel, profile: profile)),
       (label: 'Sức khỏe kho', subtitle: 'Cháy / chậm / chết tồn', icon: Icons.inventory_2_outlined, module: 'PosReportStock', screen: const PosStockHealthReportScreen()),
       if (showTopping)
@@ -127,9 +138,13 @@ class _PosReportsHubScreenState extends State<PosReportsHubScreen> {
       (label: 'Mạng cửa hàng', subtitle: 'Mạng có đủ ổn định để order / in qua mạng', icon: Icons.wifi_tethering, module: 'PosPrinters', screen: const PosNetworkReportScreen()),
       (label: 'Bán offline & kiểm soát', subtitle: 'Đơn bán lúc mất mạng · lịch sử cài app · số HĐ offline', icon: Icons.cloud_off_outlined, module: 'PosSalesReport', screen: const PosOfflineSalesScreen()),
       (label: 'Nguy cơ gian lận', subtitle: 'Giảm / hủy sau tạm tính · đá bill · đá món · không in hóa đơn', icon: Icons.policy_outlined, module: 'PosSalesReport', screen: const PosRiskReportScreen()),
-      if (profile == null || profile == PosSellProfile.hotel)
+      if (profile == null || profile == PosSellProfile.hotel || has('stayGuests'))
       (label: 'Sổ khách lưu trú', subtitle: 'Khai báo tạm trú', icon: Icons.hotel_outlined, module: 'PosReportStayGuests', screen: const AnalyticsReportViewer(spec: AnalyticsReportSpec.stayGuests)),
-      if (profile == null || profile == PosSellProfile.salon || profile == PosSellProfile.gym)
+      if (profile == null ||
+          profile == PosSellProfile.salon ||
+          profile == PosSellProfile.gym ||
+          has('sessionBalances') ||
+          has('packProducts'))
       (label: 'Thẻ tập sắp hết hạn', subtitle: profile == PosSellProfile.salon ? 'Gói liệu trình sắp hết hạn — nhắc gia hạn' : 'Gym / spa — nhắc gia hạn', icon: Icons.fitness_center_outlined, module: 'PosReportSessionExpiry', screen: const AnalyticsReportViewer(spec: AnalyticsReportSpec.sessionExpiry)),
     ].where((item) => PermissionNavigation.canAccessModule(
           item.module,

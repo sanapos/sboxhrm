@@ -300,6 +300,23 @@ class _Auth extends AuthProvider {
       allowedModules: const ['PosSell', 'PosProducts', 'PosBooking', 'PosCustomers', 'PosSaleOrders']);
 }
 
+/// Đóng kho offline cuối mỗi test. Kho sống qua các test, các lần ghi nối đuôi nhau: lần ghi cuối mà theo đồng hồ giả của
+/// test này thì test sau chờ mãi → ghi thêm một lần theo đồng hồ thật, đăng xuất ngay để không lượt ghi nào chen vào sau
+/// nó, rồi đợi nó XONG (chờ theo giờ cố định thì máy nặng, ghi tệp chậm là treo ngẫu nhiên).
+Future<void> _closeStore(WidgetTester t) async {
+  final off = PosOfflineService.instance;
+  var done = false;
+  await t.runAsync(() async {
+    unawaited(off.saveCart('-', const {}).whenComplete(() => done = true));
+    unawaited(off.onLogout());
+  });
+  for (var i = 0; i < 400 && !done; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t.pump(const Duration(milliseconds: 120));
+  }
+  expect(done, isTrue, reason: 'lần ghi cuối của kho offline chưa xong');
+}
+
 Future<void> _settle(WidgetTester t, [int n = 14]) async {
   for (var i = 0; i < n; i++) {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
@@ -341,11 +358,13 @@ void main() {
   });
 
   /// Gọi kho offline trong test giao diện: theo đồng hồ giả như app, vừa chờ vừa cho đồng hồ thật chạy (đọc ghi tệp).
-  Future<void> act(WidgetTester t, Future<void> Function() fn) async {
+  /// Ổ đĩa bận có lúc đứng cả chục giây nên giới hạn để rộng; [tick] là bước của đồng hồ giả sau mỗi 25 ms thật.
+  Future<void> act(WidgetTester t, Future<void> Function() fn, {int tick = 120}) async {
     var done = false;
     unawaited(fn().whenComplete(() => done = true));
-    for (var i = 0; i < 240 && !done; i++) {
-      await _settle(t, 1);
+    for (var i = 0; i < 1200 && !done; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await t.pump(Duration(milliseconds: tick));
     }
     expect(done, isTrue, reason: 'kho offline không trả lời');
   }
@@ -404,7 +423,8 @@ void main() {
       restart = () async {
         await t.pumpWidget(const SizedBox());
         await act(t, off.onLogout);
-        await act(t, () => off.init(store));
+        // Kho chờ lượt ghi cũ tối đa 3 giây: đồng hồ giả chạy nhanh hơn thật thì hết giờ sớm, nạp phải bản cũ.
+        await act(t, () => off.init(store), tick: 20);
         await show();
         await _settle(t);
       };
@@ -416,13 +436,10 @@ void main() {
       } finally {
         await t.pumpWidget(const SizedBox());
         await t.runAsync(PosSellCatalogCache.instance.invalidateLast); // bỏ hẹn giờ ghi danh mục xuống máy
-        // Kho sống qua các test, các lần ghi nối đuôi nhau: lần ghi cuối mà theo đồng hồ giả của test này thì test sau
-        // chờ mãi → đồng bộ xong, ngắt mạng cho thôi tự gửi, rồi ghi thêm một lần theo đồng hồ thật.
+        // Đồng bộ xong, ngắt mạng cho thôi tự gửi rồi mới đóng kho.
         await act(t, off.syncAll);
         network(false);
-        await t.runAsync(() async => unawaited(off.saveCart('-', const {})));
-        await _settle(t);
-        await act(t, off.onLogout);
+        await _closeStore(t);
         mon.debugMarkOk(); // tắt nhịp dò mạng
         await t.pump(const Duration(seconds: 12));
       }
@@ -435,14 +452,27 @@ void main() {
   }
 
   /// Chờ tới khi [ok] rồi chạy thêm một chút: máy bận thì ghi tệp lâu, chờ một số nhịp cố định là lúc đạt lúc không.
-  Future<void> until(WidgetTester t, bool Function() ok) async {
-    for (var i = 0; i < 240 && !ok(); i++) {
+  Future<void> until(WidgetTester t, bool Function() ok, [int extra = 6]) async {
+    for (var i = 0; i < 1200 && !ok(); i++) {
       await _settle(t, 1);
     }
-    await _settle(t, 6);
+    await _settle(t, extra);
   }
 
-  bool sent() => off.pendingCarts.value == 0;
+  /// Số giỏ đang giữ trong bộ nhớ, kể cả giỏ đang mở trên màn bán. [PosOfflineService.pendingCarts] thì ghi xong tệp mới đổi:
+  /// ổ đĩa bận là còn số cũ.
+  int kept() {
+    final live = off.isLiveCart;
+    off.isLiveCart = null;
+    try {
+      return ['t1', 't2'].where(off.hasUnsentCart).length;
+    } finally {
+      off.isLiveCart = live;
+    }
+  }
+
+  bool written() => off.pendingCarts.value == kept();
+  bool sent() => off.pendingCarts.value == 0 && kept() == 0;
 
   Finder see(String text) => find.textContaining(text).hitTestable();
   final back = find.byKey(const ValueKey('pos-mobile-back-to-floor')).hitTestable();
@@ -467,6 +497,7 @@ void main() {
   Future<void> leave(WidgetTester t) async {
     await t.tap(back);
     await _settle(t, 6);
+    await until(t, written, 0);
     expect(find.byType(AlertDialog), findsNothing, reason: 'rời bàn lúc mất mạng không phải hỏi: món giữ trên máy');
     expect(back, findsNothing, reason: 'phải về tới sơ đồ');
   }
@@ -626,6 +657,7 @@ void main() {
         await t.tap(find.text('Đã hiểu'));
         await _settle(t, 6);
         await act(t, off.syncAll);
+        await until(t, written, 0);
         expect((box.evaluate().length, off.pendingCarts.value), (0, 0));
       });
     });
@@ -650,6 +682,7 @@ void main() {
       srv.at('t1')!.holder = null;
       await act(t, off.syncAll);
       expect(srv.items(srv.at('t1')), 'Cà phê đen 2, Trà đào 4', reason: 'món của hai máy cùng giữ');
+      await until(t, written, 0);
       expect((off.pendingCarts.value, srv.at('t1')!.holder), (0, null));
     });
   });
@@ -670,6 +703,7 @@ void main() {
       srv.log.clear();
       await act(t, off.syncAll);
       await _settle(t, 30);
+      await until(t, written, 0);
       expect((srv.items(srv.at('t1')), off.pendingCarts.value), ('Cà phê đen 2', 0), reason: srv.log.join(' · '));
       await open(t, 'Bàn 1');
       expect(see('Cà phê đen'), findsWidgets);
@@ -703,6 +737,7 @@ void main() {
     network(false);
     srv.drop = null;
     await _settle(t, 4);
+    await until(t, written, 0);
   }
 
   testWidgets('Mạng chập chờn: có lại chốc lát rồi mất tiếp thì bàn đã rời vẫn vào lại được, đủ món, gửi đúng một lần', (t) async {
@@ -1399,7 +1434,11 @@ void main() {
       expect((since.last.isAfter(since.first), at.difference(since.last)), (true, const Duration(seconds: 5)));
 
       // Bán ở chi nhánh khác rồi quay lại: bản nạp từ máy có thể chưa có phần vừa vá, phải hỏi lại từ mốc của chính nó.
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+      // Ghi xuống máy xong mới đổi: ổ đĩa bận thì lâu hơn hẳn nhịp gom ghi.
+      final prefs = await SharedPreferences.getInstance();
+      for (var i = 0; i < 800 && !prefs.getKeys().any((k) => k.contains(store) && k.endsWith('_at')); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
       await _catalog('$store-khac', [PosProduct.fromJson(_menu['p1']!)]);
       await pull.run('$store-khac');
       await run();
@@ -1641,6 +1680,23 @@ void main() {
         return (p.onHandQty, p.reservedQty);
       }
 
+      /// Đợi danh mục còn [onHand] nằm hẳn trong tệp trên máy: app gom một nhịp mới ghi, ổ đĩa bận còn lâu hơn.
+      Future<void> onDisk(double onHand) async {
+        bool there() {
+          try {
+            return dir.listSync().whereType<File>().where((f) => f.path.contains('pos_sell_catalog_')).any((f) =>
+                ((jsonDecode(f.readAsStringSync()) as Map)['items'] as List).any((p) => (p as Map)['onHandQty'] == onHand));
+          } catch (_) {
+            return false; // đang ghi dở
+          }
+        }
+
+        for (var i = 0; i < 800 && !there(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+
       OfflineSaleRecord sale(int seq, String soldAt) => OfflineSaleRecord(
             offlineNo: 'OFF-00000$seq', seq: seq, createdAt: DateTime(2026, 12, 28, 9, seq), draftOrderId: null, total: 120000,
             stock: PosLocalStock(taken: [tea(4)], freed: [tea(1)]).toJson(),
@@ -1652,7 +1708,7 @@ void main() {
           };
       await service((told) async {
         await has(10, 1);
-        await Future<void>.delayed(const Duration(milliseconds: 900));
+        await onDisk(10);
         // Mạng chập chờn: gửi hỏng vài lần rồi mới tới nơi. Từ đó danh mục chưa hỏi lại lần nào nên phần này chắc chắn chưa trừ.
         Future<void> sentAtLast() async {
           srv.online = false;
@@ -1665,7 +1721,7 @@ void main() {
         await off.addSale(sale(1, 'CN-A'));
         await sentAtLast();
         expect((await now(), off.localStock().isEmpty, taken.length), ((6, 0), true, 1), reason: srv.log.join(' · '));
-        await Future<void>.delayed(const Duration(milliseconds: 900));
+        await onDisk(6);
         await _catalog('$store-khac', [PosProduct.fromJson(_menu['p1']!)]);
         expect(await now(), (6, 0), reason: 'đã ghi xuống máy, app bị tắt cũng không mất');
 

@@ -20,6 +20,7 @@ import '../../widgets/pos/pos_bank_account_form_dialog.dart';
 import '../../widgets/pos/pos_static_qr_card.dart';
 import '../../widgets/pos/tingee_bank_attach_panel.dart';
 import '../../widgets/settings/settings_page.dart';
+import 'pos_payment_reconcile_report_screen.dart';
 import '../../widgets/pos_barcode_scanner.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 import 'package:image/image.dart' as img;
@@ -1315,6 +1316,16 @@ class _PosPaymentGatewaySettingsScreenState
             const Divider(height: 1),
             const SizedBox(height: 14),
             _momoBranchSection(),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const PosPaymentReconcileReportScreen())),
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                label: Text(tr('Xem báo cáo đối soát tiền về (Tingee / loa MoMo)')),
+              ),
+            ),
           ],
         ),
       ),

@@ -56,6 +56,7 @@ class PosSellProductGrid extends StatefulWidget {
     this.cartQtyByProductId = const {},
     this.priceOverrides = const {},
     this.allowNegativeStock = false,
+    this.canSortCatalog = true,
   });
 
   final ApiService api;
@@ -77,6 +78,10 @@ class PosSellProductGrid extends StatefulWidget {
   final int pageSize;
   /// Mobile bán hàng: danh sách dọc kiểu KiotViet (không lưới).
   final bool sellListLayout;
+
+  /// Hiện nút «Sắp xếp menu»: máy chủ chỉ cho quản lý / người sửa được hàng hóa đổi thứ tự món cả cửa hàng.
+  final bool canSortCatalog;
+
   /// Số lượng đã chọn trong giỏ (theo productId) — dùng highlight + sắp xếp.
   final Map<String, double> cartQtyByProductId;
   /// Giá theo bảng giá đang chọn (khóa từ posPriceListItemKey).
@@ -113,6 +118,25 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   bool _loadingMore = false;
   int _loadGen = 0;
   final Map<String, List<PosProductUnitView>> _unitViewsCache = {};
+  /// Dấu phiên bản món lúc lưu [_unitViewsCache] — món đổi giá / ĐVT thì cache cũ bỏ.
+  final Map<String, String> _unitViewsStamp = {};
+
+  List<PosProductUnitView>? _unitViewsCached(PosProduct p) {
+    final cached = _unitViewsCache[p.id];
+    if (cached == null) return null;
+    if (_unitViewsStamp[p.id] != posSellViewsStamp(p)) {
+      _unitViewsCache.remove(p.id);
+      _unitViewsStamp.remove(p.id);
+      _unitViewsFullyLoaded.remove(p.id);
+      return null;
+    }
+    return cached;
+  }
+
+  void _unitViewsPut(PosProduct p, List<PosProductUnitView> views) {
+    _unitViewsCache[p.id] = views;
+    _unitViewsStamp[p.id] = posSellViewsStamp(p);
+  }
   final Map<String, Future<List<PosProductUnitView>>> _unitViewsLoading = {};
   final Set<String> _unitViewsFullyLoaded = {};
   /// ĐVT vừa chọn trên list mobile — tăng SL giữ đúng đơn vị, không về ĐVT mặc định.
@@ -157,7 +181,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       _lastPriceOverrides = widget.priceOverrides;
     }
 
-    final cached = _unitViewsCache[p.id];
+    final cached = _unitViewsCached(p);
     if (cached != null) return cached;
 
     var views = posProductHasEmbeddedSellViews(p)
@@ -165,7 +189,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         : buildPosProductUnitViews(p, const [], extraUnits: const []);
     views = applyPosPriceListToViews(views, p, widget.priceOverrides);
     if (views.length > 1) {
-      _unitViewsCache[p.id] = views;
+      _unitViewsPut(p, views);
       _unitViewsFullyLoaded.add(p.id);
     }
     return views;
@@ -178,7 +202,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       _lastPriceOverrides = widget.priceOverrides;
     }
 
-    final cached = _unitViewsCache[p.id];
+    final cached = _unitViewsCached(p);
     if (cached != null && _unitViewsFullyLoaded.contains(p.id)) {
       return Future.value(cached);
     }
@@ -186,7 +210,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     return _unitViewsLoading.putIfAbsent(p.id, () async {
       var views = await loadPosSellUnitViews(widget.api, p, trustEmbedded: true);
       views = applyPosPriceListToViews(views, p, widget.priceOverrides);
-      _unitViewsCache[p.id] = views;
+      _unitViewsPut(p, views);
       _unitViewsFullyLoaded.add(p.id);
       _unitViewsLoading.remove(p.id);
       return views;
@@ -1355,7 +1379,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         : applyPosPriceListToProductBase(p, widget.priceOverrides);
     final left = _localStock.sellable(p, [v]);
     final qty = resolvePosSellAvailableQty(left.product, left.views.single);
-    final stockHint = p.productType.tracksInventory &&
+    final stockHint = p.tracksStock &&
             qty.isFinite &&
             !qty.isNaN
         ? _qtyFmt.format(qty)
@@ -1506,7 +1530,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         // thoại (trước thẻ ghi «Tồn 2» mà bấm vào thì báo hết vì cả 2 đã có bàn khác gọi).
         final showSellable = view != null &&
             (stock.reservedQty > 0 || !identical(stock, p)) &&
-            p.productType.tracksInventory &&
+            p.tracksStock &&
             !(p.variants ?? const <PosProductVariant>[]).any(variantHasRealAttributes);
         final qty = showSellable
             ? resolvePosSellAvailableQty(stock, view)
@@ -1751,12 +1775,17 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
             ? view.basePrice
             : applyPosPriceListToProductBase(p, widget.priceOverrides))
         : applyPosPriceListToProductBase(p, widget.priceOverrides);
-    final code = view?.displayCode ?? p.productCode;
+    // Mã size sinh tự động («DV00001-size-l») là mã nội bộ — thu ngân chỉ cần mã món; size đã ở chip.
+    final rawCode = view?.displayCode ?? p.productCode;
+    final code = p.productCode.isNotEmpty &&
+            rawCode.toLowerCase().startsWith('${p.productCode.toLowerCase()}-')
+        ? p.productCode
+        : rawCode;
     final unit = view?.label ?? p.baseUnitName;
     final qty = view != null
         ? resolvePosSellAvailableQty(stock, view)
         : stock.onHandQty;
-    final lowStock = p.productType.tracksInventory &&
+    final lowStock = p.tracksStock &&
         qty.isFinite &&
         qty > 0 &&
         p.minStockQty > 0 &&
@@ -1769,7 +1798,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         isPosSellOutOfStock(stock, left.views);
     final multi = views != null && views.length > 1;
     // Số ở đây = tồn − khách đặt: ghi rõ «Còn bán» khi có khách đặt.
-    final sellablePrefix = view != null && (stock.reservedQty > 0 || !identical(stock, p)) && p.productType.tracksInventory
+    final sellablePrefix = view != null && (stock.reservedQty > 0 || !identical(stock, p)) && p.tracksStock
         ? 'Còn bán '
         : '';
     final stockQtyText = !qty.isFinite
@@ -1955,13 +1984,14 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
           ),
           onPressed: () => unawaited(_setLockMode(!_lockMode)),
         ),
-        IconButton(
-          tooltip: tr('Sắp xếp menu'),
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.swap_vert,
-              size: 22, color: PosTheme.textSecondary),
-          onPressed: _openCatalogSort,
-        ),
+        if (widget.canSortCatalog)
+          IconButton(
+            tooltip: tr('Sắp xếp menu'),
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.swap_vert,
+                size: 22, color: PosTheme.textSecondary),
+            onPressed: _openCatalogSort,
+          ),
       ],
     );
   }

@@ -10,6 +10,7 @@ import '../services/api_service.dart';
 import '../services/system_notification_service.dart';
 import '../services/signalr_service.dart';
 import '../utils/notification_display_utils.dart';
+import '../utils/notification_navigation.dart';
 import '../widgets/pos/pos_theme.dart';
 
 import '../theme/sbox_tokens.dart';
@@ -324,6 +325,11 @@ class _PosNotificationsScreenState extends State<PosNotificationsScreen> {
       });
       ScreenRefreshNotifier.refreshNotificationCount();
     }
+    // «Bàn X: món đã xong» / «Gửi thu ngân» / khách QR gọi: về màn bán, mở đúng bàn.
+    final key = normalizeNotificationEntityType(n.relatedEntityType);
+    if (!isPosTableNotification(key)) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    requestOpenPosTableFromNotification(key, n.relatedEntityId);
   }
 
   @override
