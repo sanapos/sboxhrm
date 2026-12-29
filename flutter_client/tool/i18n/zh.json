@@ -2388,6 +2388,7 @@
   "Chuyển bàn, Gộp bàn vào đây, Tách bàn / Tách hóa đơn: chạm giữ bàn trên sơ đồ để mở menu thao tác": "换桌、并桌到此、拆桌 / 拆单：在桌台图上长按桌台打开操作菜单",
   "Chuyển cho *": "转交给 *",
   "Chuyển cấp cao hơn": "升级处理",
+  "Chuyển ghế": "换座位",
   "Chuyển giai đoạn": "切换阶段",
   "Chuyển giao": "交接",
   "Chuyển giao tài sản": "资产移交",
@@ -2403,6 +2404,7 @@
   "Chuyển khoản chưa đủ": "转账金额不足",
   "Chuyển máy in": "切换打印机",
   "Chuyển phiếu bếp sang máy": "将后厨单转到其他设备",
+  "Chuyển phòng": "换房间",
   "Chuyển phòng giữ nguyên folio và giờ nhận phòng": "换房后账单和入住时间保持不变",
   "Chuyển phòng giữ nguyên giờ đã dùng; thanh toán xong phòng về trống": "换房后已用时间保持不变；结账后房间恢复空闲",
   "Chuyển quỹ": "资金划转",
@@ -3201,6 +3203,7 @@
   "Chưa hoàn tác được.": "无法撤销。",
   "Chưa hoàn tất": "未完成",
   "Chưa hoàn tất đăng ký tài khoản": "尚未完成账号注册",
+  "Chưa hoạt động": "尚未启用",
   "Chưa học gì. Thử nói với trợ lý: «nhớ giúp tôi, ts là trà sữa».": "还没有学到内容。试着对助手说：“帮我记住，ts 就是奶茶”。",
   "Chưa hủy món": "尚未退菜",
   "Chưa in bếp": "未打印后厨单",
@@ -3252,7 +3255,7 @@
   "Chưa mở được màn thứ 2": "无法打开第二屏",
   "Chưa mở được đơn": "无法打开订单",
   "Chưa nghe rõ": "没有听清",
-  "Chưa nhấn Đang làm quá số phút này thì tính là trễ.": "未点击“进行中”且超过此分钟数将计为迟到。",
+  "Chưa nhấn Đang làm quá số phút này thì tính là trễ.": "未点击“制作中”且超过此分钟数将计为超时。",
   "Chưa nhận được dữ liệu khuôn mặt. Hãy đăng ký trực tiếp trên máy rồi thử đồng bộ lại.": "未收到人脸数据。请先在设备上直接注册，然后重新同步。",
   "Chưa nhận được giọng nói qua AI": "AI 未收到语音",
   "Chưa nhập": "未输入",
@@ -6994,7 +6997,7 @@
   "Hoàn thành (%)": "完成率 (%)",
   "Hoàn thành (nhanh)": "完成（快速）",
   "Hoàn thành giáo án": "完成教案",
-  "Hoàn thành hủy": "完成取消",
+  "Hoàn thành hủy": "完成报损",
   "Hoàn thành kiểm kho": "完成盘点",
   "Hoàn thành kiểm kê?": "完成盘点？",
   "Hoàn thành luôn": "直接完成",
@@ -7004,8 +7007,8 @@
   "Hoàn thành theo nhân viên": "按员工的完成情况",
   "Hoàn thành theo phòng ban": "各部门完成率",
   "Hoàn thành trung bình": "平均完成率",
-  "Hoàn thành trả": "完成退款",
-  "Hoàn thành trả hàng": "退货完成",
+  "Hoàn thành trả": "完成退货",
+  "Hoàn thành trả hàng": "完成退货",
   "Hoàn thành xuất": "出库完成",
   "Hoàn thành xuất hủy": "完成报损出库",
   "Hoàn thành xuất sắc": "优秀完成",
@@ -11635,6 +11638,7 @@
   "Món hủy — Đồng ý từng dòng": "取消菜品 — 逐行同意",
   "Món không còn trong danh mục": "目录中已不存在的商品",
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "不直接打印到后厨，而是用声音 + 通知让收银员确认（通知后厨）。",
+  "Món làm trễ": "超时",
   "Món lãi nhiều nhất, món đang lỗ": "利润最高的菜品、亏损菜品",
   "Món mới.": "新菜品。",
   "Món nhập từ Excel ghi «KitchenA» / «Bếp A»… sẽ tự in ra máy mang mã đó.": "从 Excel 导入、标注为 «KitchenA» / «后厨 A»… 的菜品会自动在该代码的打印机上打印。",
@@ -17597,7 +17601,9 @@
   "Tách bill thất bại": "拆单失败",
   "Tách bàn": "拆桌",
   "Tách dòng": "拆分行",
+  "Tách ghế": "拆分座位",
   "Tách hóa đơn": "拆分账单",
+  "Tách phòng": "拆分房间",
   "Tách sang bàn…": "拆到其他桌台…",
   "Tách tạm ứng công tác khỏi ứng lương tháng để đối soát quỹ rõ ràng.": "将差旅借支与月度预支工资分开，便于清晰对账。",
   "Tái phạm": "再犯",
@@ -26788,6 +26794,10 @@
    "切换到{0}：{1}"
   ],
   [
+   "Chuyển sang {0}…",
+   "转到{0}…"
+  ],
+  [
    "Chuyển sang «{0}» sẽ áp cấu hình mặc định:\n",
    "切换到«{0}»将应用默认配置：\n"
   ],
@@ -27286,6 +27296,14 @@
   [
    "Chọn món ({0} đã chọn)",
    "选择菜品（已选{0}）"
+  ],
+  [
+   "Chọn món chuyển sang {0} trống",
+   "选择要移到空{0}的菜品"
+  ],
+  [
+   "Chọn món tách {0}",
+   "选择要从{0}拆出的菜品"
   ],
   [
    "Chọn một số nhân viên{0}",
@@ -27998,6 +28016,10 @@
   [
    "Cần xử lý: {0}",
    "待处理：{0}"
+  ],
+  [
+   "Cần {0} đang dùng để gộp vào đây",
+   "需要有正在使用的{0}才能合并到此处"
   ],
   [
    "Cần đủ 5 ảnh khuôn mặt (hiện có {0}). Vui lòng chụp lại.",
@@ -28964,6 +28986,14 @@
    "合并 {0}"
   ],
   [
+   "Gộp {0} nào vào đây?",
+   "要将哪个{0}合并到这里？"
+  ],
+  [
+   "Gộp {0} vào đây",
+   "并入此{0}"
+  ],
+  [
    "Gộp {0} · {1}",
    "应发 {0} · {1}"
   ],
@@ -29908,6 +29938,10 @@
    "新客户（{0}）"
   ],
   [
+   "Khách trả một phần — {0} giữ món còn lại",
+   "顾客部分付款 — 其余菜品保留在{0}"
+  ],
+  [
    "Khách trả {0} đ ({1}), ghi công nợ {2} đ",
    "客户支付 {0} đ ({1})，{2} đ 记入欠款"
   ],
@@ -30028,8 +30062,20 @@
    "没有{0}菜单"
   ],
   [
+   "Không có {0} khác",
+   "没有其他{0}"
+  ],
+  [
    "Không có {0} nào ở đây.\nChọn «Tất cả» hoặc khu khác.",
    "这里没有{0}。\n请选择“全部”或其他区域。"
+  ],
+  [
+   "Không có {0} trống",
+   "没有空{0}"
+  ],
+  [
+   "Không có {0} trống trong nhóm này",
+   "此分组没有空{0}"
   ],
   [
    "Không ghi nợ được cho {0}",
@@ -30298,6 +30344,14 @@
   [
    "Không thực hiện được (mã {0})",
    "无法执行（代码{0}）"
+  ],
+  [
+   "Không trả được {0}",
+   "无法将{0}恢复为空闲"
+  ],
+  [
+   "Không trả được {0} còn món. Mở {1} → xóa món hoặc hủy đơn.",
+   "{0}还有菜品，无法恢复为空闲。打开{1} → 删除菜品或取消订单。"
   ],
   [
    "Không tìm thấy \"{0}\"",
@@ -31140,6 +31194,10 @@
    "错误（{0}）"
   ],
   [
+   "Lỗi chuyển {0}",
+   "更换{0}出错"
+  ],
+  [
    "Lỗi chọn ảnh: {0}",
    "选择照片出错：{0}"
   ],
@@ -31158,6 +31216,10 @@
   [
    "Lỗi gọi máy chủ {0}% · phản hồi {1}\n",
    "服务器调用错误 {0}% · 响应 {1}\n"
+  ],
+  [
+   "Lỗi gộp {0}",
+   "合并{0}出错"
   ],
   [
    "Lỗi import: {0}",
@@ -34436,6 +34498,10 @@
    "资产：{0}"
   ],
   [
+   "Tách sang {0}…",
+   "拆到其他{0}…"
+  ],
+  [
    "Tách {0} phần để thanh toán",
    "拆成 {0} 份结账"
   ],
@@ -34722,6 +34788,10 @@
   [
    "Tất cả {0} dòng khớp tồn hệ thống — tồn kho không đổi.",
    "全部 {0} 行与系统库存一致 — 库存不变。"
+  ],
+  [
+   "Tất cả {0} đang dùng hoặc đang mở phiên",
+   "所有{0}都在使用中或已开台"
   ],
   [
    "Tập gần nhất {0} · {1} buổi / 30 ngày",
@@ -37008,6 +37078,14 @@
    "{0}未通知厨房"
   ],
   [
+   "{0} chưa có phiên / đơn",
+   "该{0}还没有会话/订单"
+  ],
+  [
+   "{0} chưa có phiên mở",
+   "该{0}没有已开的会话"
+  ],
+  [
    "{0} chưa in",
    "{0} 未打印"
   ],
@@ -37086,6 +37164,10 @@
   [
    "{0} câu chưa có bài · {1} bài chờ duyệt · {2} bài đã học",
    "{0} 个问题尚无文章 · {1} 篇文章待批准 · 已学习 {2} 篇文章"
+  ],
+  [
+   "{0} còn {1} món",
+   "{0}还有{1}个菜品"
   ],
   [
    "{0} còn đơn {1} chưa lên máy chủ",
@@ -39390,6 +39472,10 @@
   [
    "{0} đêm",
    "{0} 晚"
+  ],
+  [
+   "{0} đích chưa có phiên mở",
+   "目标{0}没有已开的会话"
   ],
   [
    "{0} đúng giờ",
@@ -41760,6 +41846,10 @@
    "已扣除客户退货 {0}"
   ],
   [
+   "Đã tách {0}",
+   "已拆分{0}"
+  ],
+  [
    "Đã tính lại {0} hàng",
    "已重新计算 {0} 个商品"
   ],
@@ -42525,7 +42615,7 @@
   ],
   [
    "ĐẶT {0}",
-   "设置 {0}"
+   "预订 {0}"
   ],
   [
    "Đặt mật khẩu thất bại (mã {0})",

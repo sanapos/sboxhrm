@@ -432,7 +432,7 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
               onTap: () => Navigator.pop(ctx, 'factor'),
             ),
             ListTile(
-              leading: const Icon(Icons.rounded_corner),
+              leading: const Icon(Icons.exposure_zero_rounded),
               title: Text(tr('Làm tròn nghìn')),
               subtitle: Text(tr('Làm tròn giá đang nhập về hàng nghìn')),
               onTap: () => Navigator.pop(ctx, 'round'),

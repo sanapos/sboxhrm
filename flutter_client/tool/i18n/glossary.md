@@ -55,6 +55,7 @@ Translate as a native product UI would read in each market. Keep these terms con
 | Hóa đơn | Invoice / bill | 영수증 / 계산서 | 伝票 / 請求書 | 账单 / 发票 |
 | Đơn hàng | Order | 주문 | 注文 | 订单 |
 | Bàn (nhà hàng) | Table | 테이블 | テーブル / 席 | 桌台 |
+| Món làm trễ (nút «Trễ» của màn bếp, khác «Đi trễ») | Late | 지연 | 遅延 | 超时 |
 | Phiếu thu / Phiếu chi | Receipt voucher / Payment voucher | 입금 전표 / 출금 전표 | 入金伝票 / 出金伝票 | 收款单 / 付款单 |
 | Thu chi | Income & expense | 수입·지출 | 入出金 | 收支 |
 | Thanh toán | Payment / Pay | 결제 | 支払い / 会計 | 付款 / 结账 |

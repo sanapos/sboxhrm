@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/l10n/app_locale.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import 'package:zkteco_flutter_client/utils/landing_usage_guide.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +29,34 @@ void main() {
       expect(out, isNot(msg), reason: lang);
       expect(out, allOf(contains('2.530.000'), contains('50.600.000')), reason: lang);
       expect(tr('Dùng mức mới'), isNot('Dùng mức mới'), reason: lang);
+    }
+  });
+
+  test('trAs: tiếng Việt giữ chữ ngắn, ngôn ngữ khác dịch theo nghĩa đầy đủ', () async {
+    await trUseLanguage('vi');
+    expect(trAs('Trễ', 'Món làm trễ'), 'Trễ');
+    // «Trễ» của bếp là món làm chậm; «Đi trễ» bên chấm công giữ nghĩa đi làm muộn.
+    for (final (lang, dish, staff) in const [('en', 'Late', 'Late'), ('ko', '지연', '지각'), ('ja', '遅延', '遅刻'), ('zh', '超时', '迟到')]) {
+      await trUseLanguage(lang);
+      expect(trAs('Trễ', 'Món làm trễ'), dish, reason: lang);
+      expect(tr('Đi trễ'), staff, reason: lang);
+    }
+  });
+
+  test('Trang Hướng dẫn gọi nút đúng như nút thật ở mọi ngôn ngữ', () async {
+    final steps = [
+      for (final s in LandingUsageGuide.posSteps)
+        if (s.id == 'pos_stock_docs' || s.id == 'pos_kds') ...s.bullets,
+    ];
+    for (final lang in const ['en', 'ko', 'ja', 'zh']) {
+      await trUseLanguage(lang);
+      for (final (button, shown) in [
+        for (final b in const ['Hoàn thành trả hàng', 'Hoàn thành trả', 'Hoàn thành xuất hủy', 'Hoàn thành hủy']) (b, tr(b)),
+        ('Trễ', trAs('Trễ', 'Món làm trễ')),
+      ]) {
+        final guide = tr(steps.firstWhere((b) => b.contains('«$button»')));
+        expect(guide, matches(RegExp('[«“「]${RegExp.escape(shown)}[»”」]')), reason: '$lang «$button»');
+      }
     }
   });
 

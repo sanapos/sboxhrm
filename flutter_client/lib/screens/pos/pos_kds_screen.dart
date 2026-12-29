@@ -1588,7 +1588,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                             on: _statusFilter == 'cooking',
                             onTap: () => setState(() => _statusFilter =
                                 _statusFilter == 'cooking' ? null : 'cooking')),
-                        _countPill(tr('Trễ'), lateN.toDouble(), _late,
+                        _countPill(_lateLabel, lateN.toDouble(), _late,
                             on: _lateOnly,
                             onTap: () => setState(() => _lateOnly = !_lateOnly)),
                         if (aggs.isNotEmpty && !narrow)
@@ -1913,6 +1913,9 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
+  /// «Trễ» của bếp là món làm chậm, không phải nhân viên đi trễ: bản dịch riêng.
+  String get _lateLabel => trAs('Trễ', 'Món làm trễ');
+
   /// Màu đầu thẻ theo thời gian chờ món chưa làm: xanh < 5 phút, vàng tới ngưỡng trễ, đỏ khi trễ.
   Color _waitStripe(DateTime oldest, {required bool allDone, required bool voided}) {
     if (voided) return _voided;
@@ -2035,7 +2038,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
             _toneChip(withN(tr('Đang làm'), countOf('cooking')), 'cooking', _blue, _blueSoft),
             _toneChip(withN(tr('Làm xong'), countOf('ready')), 'ready', _green, _greenSoft),
             _filterChip(
-              lateN > 0 ? '${tr('Trễ')} ($lateN)' : tr('Trễ'),
+              lateN > 0 ? '$_lateLabel ($lateN)' : _lateLabel,
               _lateOnly,
               () => setState(() => _lateOnly = !_lateOnly),
               accent: _late,
@@ -4156,7 +4159,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     final text = tickets == 0 || avg == null
         ? tr('Hôm nay chưa có vé ra món')
         : '${tr('TB hôm nay')}: ${NumberFormat('#,##0.#', 'vi_VN').format(avg)} ${tr('phút')} · '
-            '${tr('trễ')}: $late/$tickets ${tr('vé')} (≥ $lateMin ${tr('phút')})';
+            '${trAs('trễ', 'Món làm trễ')}: $late/$tickets ${tr('vé')} (≥ $lateMin ${tr('phút')})';
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 2),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),

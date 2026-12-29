@@ -13,6 +13,7 @@ import '../../utils/pos_payment_gateway_listener.dart';
 import '../../utils/pos_sell_store_settings.dart';
 import '../../utils/pos_transfer_priority.dart';
 import '../../utils/pos_vietqr_helper.dart';
+import '../../utils/tingee_supported_banks.dart';
 import '../../widgets/pos/pos_transfer_priority_dialog.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
@@ -1613,8 +1614,8 @@ class _PosPaymentGatewaySettingsScreenState
     final stk = (link?['accountNumber'] ?? _receiveAccount?.accountNumber ?? '')
         .toString()
         .trim();
-    final bank = (link?['bankBin'] ?? _receiveAccount?.bankShortName ?? 'VCB')
-        .toString();
+    final bank = tingeeBankName(
+        (link?['bankBin'] ?? _receiveAccount?.bankShortName ?? 'VCB').toString());
     if (va.isEmpty) {
       return _noteCard(
         icon: Icons.link_off,

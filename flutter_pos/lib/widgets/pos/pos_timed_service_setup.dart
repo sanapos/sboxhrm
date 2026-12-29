@@ -413,7 +413,7 @@ class _PosTimedServiceSetupState extends State<PosTimedServiceSetup> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.sentiment_satisfied_alt, size: 16, color: SboxColors.successText),
+              const Icon(Icons.sentiment_satisfied_alt_outlined, size: 16, color: SboxColors.successText),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(

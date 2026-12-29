@@ -4707,7 +4707,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
   static String _payrollGroupOf(String key) {
     const info = {'stt', 'name', 'code', 'department', 'salaryType'};
     const att = {'standardDays', 'workDays', 'totalHours', 'otTotalHours', 'travelHours', 'standardHours',
-      'lateCount', 'lateMinutes', 'earlyCount', 'earlyMinutes', 'absentDays', 'paidLeaveDays'};
+      'lateCount', 'lateMinutes', 'earlyCount', 'earlyMinutes', 'absentDays', 'paidLeaveDays', 'paidDaysCredit'};
     const ded = {'penalty', 'latePenalty', 'bhxh', 'bhyt', 'bhtn', 'unionFee', 'totalInsurance', 'pit', 'advance',
       'totalDeduction'};
     if (info.contains(key)) return 'Nhân viên';

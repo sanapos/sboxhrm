@@ -1321,6 +1321,7 @@
   "Chuyển / tách / gộp bàn: trên sơ đồ lúc bán hàng, bấm nút «⋯» ở góc ô bàn đang dùng (đúng quyền)": "Move / split / merge tables: on the table plan while selling, tap the “⋯” button in the corner of a table in use (permission required)",
   "Chuyển bàn, Gộp bàn vào đây, Tách bàn / Tách hóa đơn: bấm «⋯» trên ô bàn để mở menu thao tác": "Switch tables, Add table here, Separate the table / Split bill: tap “⋯” on the table tile to open the action menu",
   "Chuyển bàn, Gộp bàn vào đây, Tách bàn / Tách hóa đơn: chạm giữ bàn trên sơ đồ để mở menu thao tác": "Move table, Merge tables here, Split table / bill: press and hold a table on the map to open the action menu",
+  "Chuyển ghế": "Change chair",
   "Chuyển giai đoạn": "Change stage",
   "Chuyển hàng từ chi nhánh dư sang chi nhánh thiếu — tổng tồn cửa hàng không đổi.": "Move goods from a surplus branch to a short branch — total store stock is unchanged.",
   "Chuyển hàng về chi nhánh này": "Transfer goods to this branch",
@@ -1332,6 +1333,7 @@
   "Chuyển khoản chưa đủ": "Transfer is short",
   "Chuyển máy in": "Switch printer",
   "Chuyển phiếu bếp sang máy": "Move kitchen tickets to another device",
+  "Chuyển phòng": "Change room",
   "Chuyển phòng giữ nguyên folio và giờ nhận phòng": "Moving rooms keeps the folio and check-in time",
   "Chuyển phòng giữ nguyên giờ đã dùng; thanh toán xong phòng về trống": "Moving rooms keeps the time already used; after payment the room becomes vacant",
   "Chuyển sang": "Move to",
@@ -1747,6 +1749,7 @@
   "Chưa gửi được lệnh khởi động lại — bấm «Khởi động lại» để máy nhận múi giờ mới.": "Could not send the restart command — tap «Restart» so the device picks up the new time zone.",
   "Chưa hoàn tác được.": "Couldn't undo.",
   "Chưa hoàn tất đăng ký tài khoản": "Account sign-up not completed",
+  "Chưa hoạt động": "Not active yet",
   "Chưa học gì. Thử nói với trợ lý: «nhớ giúp tôi, ts là trà sữa».": "Nothing learned yet. Try telling the assistant: “remember, ts means milk tea”.",
   "Chưa hủy món": "No items cancelled",
   "Chưa in bếp": "Not printed to kitchen",
@@ -3852,7 +3855,7 @@
   "Hoàn qua": "Refund via",
   "Hoàn thành (%)": "Completion (%)",
   "Hoàn thành giáo án": "Complete lesson plan",
-  "Hoàn thành hủy": "Cancellation completed",
+  "Hoàn thành hủy": "Complete write-off",
   "Hoàn thành kiểm kho": "Complete stock count",
   "Hoàn thành luôn": "Complete now",
   "Hoàn thành theo nhân viên": "Completion by employee",
@@ -6172,6 +6175,7 @@
   "Món hủy — Đồng ý từng dòng": "Cancelled items — approve line by line",
   "Món không còn trong danh mục": "Item no longer in the catalog",
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "Not printed directly to the kitchen — sound + notification lets the cashier confirm (Kitchen notify).",
+  "Món làm trễ": "Late",
   "Món lãi nhiều nhất, món đang lỗ": "Most profitable items, items at a loss",
   "Món nhập từ Excel ghi «KitchenA» / «Bếp A»… sẽ tự in ra máy mang mã đó.": "Items imported from Excel marked «KitchenA» / «Kitchen A»… print automatically on the printer with that code.",
   "Món này vừa được cập nhật từ máy khác — kiểm tra lại giỏ rồi thao tác lại.": "This item was just updated from another device — check the cart and try again.",
@@ -9260,7 +9264,9 @@
   "Tài sản đã hết bảo hành": "Assets out of warranty",
   "Tài sản — tổng hợp": "Assets — summary",
   "Tác giả": "Author",
+  "Tách ghế": "Split chair",
   "Tách hóa đơn": "Split bill",
+  "Tách phòng": "Split room",
   "Tái phạm trong tháng": "Repeat offense this month",
   "Tên *": "Name *",
   "Tên A → Z": "Name A → Z",
@@ -12351,7 +12357,7 @@
   "Đẩy vai 4×10": "Shoulder press 4×10",
   "Đẩy vân tay / khuôn mặt của NV này": "Push this employee's fingerprint / face",
   "Đậm": "Bold",
-  "ĐẶT": "BOOK",
+  "ĐẶT": "BOOKED",
   "Đặng Ngọc Hân": "Đặng Ngọc Hân",
   "Đặt IP tĩnh": "Set static IP",
   "Đặt IP tĩnh (chống nhảy IP)": "Set static IP (prevents IP changes)",
@@ -14624,6 +14630,10 @@
    "Switch to {0}: {1}"
   ],
   [
+   "Chuyển sang {0}…",
+   "Move to {0}…"
+  ],
+  [
    "Chuyển sang «{0}» sẽ áp cấu hình mặc định:\n",
    "Switching to “{0}” will apply the default configuration:\n"
   ],
@@ -15122,6 +15132,14 @@
   [
    "Chọn món ({0} đã chọn)",
    "Select items ({0} selected)"
+  ],
+  [
+   "Chọn món chuyển sang {0} trống",
+   "Choose items to move to an empty {0}"
+  ],
+  [
+   "Chọn món tách {0}",
+   "Choose items to split from this {0}"
   ],
   [
    "Chọn một số nhân viên{0}",
@@ -15834,6 +15852,10 @@
   [
    "Cần xử lý: {0}",
    "Needs action: {0}"
+  ],
+  [
+   "Cần {0} đang dùng để gộp vào đây",
+   "Need another {0} in use to merge here"
   ],
   [
    "Cần đủ 5 ảnh khuôn mặt (hiện có {0}). Vui lòng chụp lại.",
@@ -16800,6 +16822,14 @@
    "Merge {0}"
   ],
   [
+   "Gộp {0} nào vào đây?",
+   "Which {0} should be merged here?"
+  ],
+  [
+   "Gộp {0} vào đây",
+   "Merge a {0} here"
+  ],
+  [
    "Gộp {0} · {1}",
    "Gross {0} · {1}"
   ],
@@ -17744,6 +17774,10 @@
    "New customers ({0})"
   ],
   [
+   "Khách trả một phần — {0} giữ món còn lại",
+   "Guest pays part — the {0} keeps the remaining items"
+  ],
+  [
    "Khách trả {0} đ ({1}), ghi công nợ {2} đ",
    "Customer pays {0} đ ({1}), {2} đ recorded as debt"
   ],
@@ -17864,8 +17898,20 @@
    "No {0} menu"
   ],
   [
+   "Không có {0} khác",
+   "No other {0}"
+  ],
+  [
    "Không có {0} nào ở đây.\nChọn «Tất cả» hoặc khu khác.",
    "No {0} here.\nChoose «All» or another area."
+  ],
+  [
+   "Không có {0} trống",
+   "No {0} available"
+  ],
+  [
+   "Không có {0} trống trong nhóm này",
+   "No {0} available in this group"
   ],
   [
    "Không ghi nợ được cho {0}",
@@ -18134,6 +18180,14 @@
   [
    "Không thực hiện được (mã {0})",
    "Could not complete (code {0})"
+  ],
+  [
+   "Không trả được {0}",
+   "Could not free the {0}"
+  ],
+  [
+   "Không trả được {0} còn món. Mở {1} → xóa món hoặc hủy đơn.",
+   "Cannot free a {0} that still has items. Open the {1} → remove the items or cancel the order."
   ],
   [
    "Không tìm thấy \"{0}\"",
@@ -18976,6 +19030,10 @@
    "Error ({0})"
   ],
   [
+   "Lỗi chuyển {0}",
+   "Could not change {0}"
+  ],
+  [
    "Lỗi chọn ảnh: {0}",
    "Photo selection error: {0}"
   ],
@@ -18994,6 +19052,10 @@
   [
    "Lỗi gọi máy chủ {0}% · phản hồi {1}\n",
    "Server call errors {0}% · response {1}\n"
+  ],
+  [
+   "Lỗi gộp {0}",
+   "Could not merge {0}"
   ],
   [
    "Lỗi import: {0}",
@@ -22272,6 +22334,10 @@
    "Asset: {0}"
   ],
   [
+   "Tách sang {0}…",
+   "Split to another {0}…"
+  ],
+  [
    "Tách {0} phần để thanh toán",
    "Split into {0} parts to pay"
   ],
@@ -22558,6 +22624,10 @@
   [
    "Tất cả {0} dòng khớp tồn hệ thống — tồn kho không đổi.",
    "All {0} lines match system stock — stock unchanged."
+  ],
+  [
+   "Tất cả {0} đang dùng hoặc đang mở phiên",
+   "Every {0} is in use or has an open session"
   ],
   [
    "Tập gần nhất {0} · {1} buổi / 30 ngày",
@@ -24844,6 +24914,14 @@
    "{0} not sent to kitchen"
   ],
   [
+   "{0} chưa có phiên / đơn",
+   "{0} has no session / order yet"
+  ],
+  [
+   "{0} chưa có phiên mở",
+   "{0} has no open session"
+  ],
+  [
    "{0} chưa in",
    "{0} not printed"
   ],
@@ -24922,6 +25000,10 @@
   [
    "{0} câu chưa có bài · {1} bài chờ duyệt · {2} bài đã học",
    "{0} questions without an article · {1} articles awaiting approval · {2} articles learned"
+  ],
+  [
+   "{0} còn {1} món",
+   "{0} has {1} items left"
   ],
   [
    "{0} còn đơn {1} chưa lên máy chủ",
@@ -27226,6 +27308,10 @@
   [
    "{0} đêm",
    "{0} nights"
+  ],
+  [
+   "{0} đích chưa có phiên mở",
+   "{0} to merge into has no open session"
   ],
   [
    "{0} đúng giờ",
@@ -29596,6 +29682,10 @@
    "{0} customer returns deducted"
   ],
   [
+   "Đã tách {0}",
+   "The {0} was split"
+  ],
+  [
    "Đã tính lại {0} hàng",
    "Recalculated {0} products"
   ],
@@ -30361,7 +30451,7 @@
   ],
   [
    "ĐẶT {0}",
-   "SET {0}"
+   "BOOKED {0}"
   ],
   [
    "Đặt mật khẩu thất bại (mã {0})",
