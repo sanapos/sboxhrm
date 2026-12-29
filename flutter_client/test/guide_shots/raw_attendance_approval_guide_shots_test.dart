@@ -68,7 +68,6 @@ MockClient get _api => guideApi({
 
 void main() {
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
-    final mobile = size.width < 600;
     testWidgets('raw-attendance-2$suffix: duyệt chấm công', (t) async {
       await guideShot(
         t,
