@@ -183,9 +183,25 @@ public class PosKdsController(
                 .Select(b => (object)new { id = b.Id, name = b.Name, isHeadquarter = b.IsHeadquarter })
                 .ToList();
         }
+
+        // Tài khoản bếp không xem được sơ đồ lẫn thiết lập ngành: gửi kèm để màn bếp gọi đúng «bàn», «phòng», «ghế».
+        var sellProfile = await db.PosStoreSellSettings.AsNoTracking()
+            .Where(s => s.StoreId == storeId && s.Deleted == null)
+            .Select(s => (PosSellProfile?)s.SellProfile)
+            .FirstOrDefaultAsync();
+        var places = (await db.PosServiceResources.AsNoTracking()
+                .Where(r => r.StoreId == storeId && r.Deleted == null)
+                .OrderBy(r => r.SortOrder).ThenBy(r => r.Code)
+                .Select(r => new { r.Name, AreaName = r.Area != null ? r.Area.Name : null, r.ResourceKind, r.BranchId })
+                .ToListAsync())
+            .Where(r => BranchInScope(ctx, r.BranchId))
+            .Select(r => new { name = r.Name, areaName = r.AreaName, resourceKind = r.ResourceKind.ToString() })
+            .ToList();
         return Ok(AppResponse<object>.Success(new
         {
             stations,
+            sellProfile = sellProfile?.ToString(),
+            places,
             usesBranches = ctx?.StoreUsesBranches == true,
             branches,
             currentBranchId = ctx?.FilterBranchId ?? ctx?.CurrentBranchId,

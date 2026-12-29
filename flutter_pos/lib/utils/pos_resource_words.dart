@@ -28,7 +28,7 @@ String posResourceNoun(PosSellProfile profile, {String? name, PosResourceKind? k
 final RegExp _billiards = RegExp(r'(?<!\p{L})(bi[ -]?a|bida|billiards?)(?!\p{L})', unicode: true);
 
 /// «P.101», «P.VIP», «P101» viết tắt chữ phòng: spa thêm phòng hay để nguyên loại «Ghế». «P1» thì không chắc (bàn pool số 1).
-final RegExp _shortRoom = RegExp(r'^p(\. ?\S|[ -]?\d{3})');
+final RegExp _shortRoom = RegExp(r'^p(?:\. ?(?=\S)|[ -]?(?=\d{3}))', caseSensitive: false);
 
 /// Chữ gọi chung mọi ô của quán: các ô cùng một chữ thì theo chữ đó, lẫn lộn thì theo ngành.
 String posStoreResourceNoun(PosSellProfile profile, Iterable<PosServiceResourceDto> resources) {
@@ -114,6 +114,17 @@ String posPlaceWithNoun(String place) => [
       if (!posNamesItself(place.split(' · ').last)) posPlaceNoun(place),
       if (place.trim().isNotEmpty) place.trim(),
     ].join(' ');
+
+/// Ô [place] để loa màn bếp đọc: «bàn 05», «phòng 101», còn «Phòng VIP 1» thì để nguyên.
+String posSpokenPlace(String place) {
+  final name = place.trim().split(' · ').last;
+  final bare = name.replaceFirst(RegExp(r'^(?:bàn|ban)\s*(?=\S)', caseSensitive: false), '');
+  if (bare != name) return 'bàn $bare';
+  if (posNamesItself(name)) return name;
+  final noun = posPlaceNoun(place);
+  // «P.101» đã viết tắt chữ phòng: bỏ chữ P để loa không đọc «phòng P một trăm lẻ một».
+  return '$noun ${noun == 'phòng' ? name.replaceFirst(_shortRoom, '') : name}';
+}
 
 /// [posResourceText] theo [posLastProfile]. [place] là chỗ đang nói tới, vd «Tầng 1 · Bàn bi-a 2».
 String posStoreText(String vietnamese, {String? place, List<String?> keep = const []}) =>

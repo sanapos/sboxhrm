@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../models/pos_sell_industry.dart';
 import '../../models/pos_store_printer.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
@@ -21,6 +22,8 @@ import '../../utils/pos_kds_press.dart';
 import '../../utils/pos_kitchen_direct_connect.dart';
 import '../../utils/pos_print_orchestrator.dart';
 import '../../utils/pos_qr_order_voice.dart';
+import '../../utils/pos_resource_words.dart';
+import '../../utils/pos_sell_settings_helper.dart';
 import '../../utils/pos_browser_fullscreen.dart';
 import '../../utils/play_system_ui.dart';
 import '../../utils/system_ui_inset_mode.dart';
@@ -50,6 +53,7 @@ const kKdsBranchPrefKey = 'pos_kds_branch_id';
 /// Quán dùng bước Ra món (trạm bấm Làm xong → màn Ra món bấm «Đã mang ra»).
 const kKdsExpoStepKey = 'pos_kds_expo_step';
 const _kKdsCacheKey = 'pos_kds_ticket_cache_v1';
+const _kKdsPlacesKey = 'pos_kds_places_v1';
 const _kKdsPendingKey = 'pos_kds_pending_ops_v1';
 
 String? _kdsNonEmpty(String? s) {
@@ -335,7 +339,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     }
     await PosKdsAlert.playBell();
     await Future<void>.delayed(Duration(milliseconds: 380));
-    await PosQrOrderVoiceAlert.instance.speak('Loa bếp hoạt động. Bàn 1, hai phần bún chả');
+    await PosQrOrderVoiceAlert.instance.speak('Loa bếp hoạt động. ${posPlaceNoun(null)} 1, hai phần bún chả');
     if (!mounted) return;
     final vi = st?['viAvailable'];
     NotificationOverlayManager().show(
@@ -369,6 +373,10 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     ApiService.kdsBranchId = _branchId;
     _expoStep = prefs.getBool(kKdsExpoStepKey) ?? false;
     if (_expoStep && prefs.getString('pos_kds_view') == 'expo') _view = _KdsView.expo;
+    try {
+      // Máy bếp mở lên lúc mất mạng: gọi tên ô như lần trước.
+      if (PosSellSettingsHelper.lastProfile == null) _usePlaces(jsonDecode(prefs.getString(_kKdsPlacesKey) ?? '{}'));
+    } catch (_) {}
     try {
       final deviceId = await PosPrintOrchestrator.stableDeviceId();
       _kdsPrinters = await PosKitchenDirectConnect.reachableKitchenPrinters(
@@ -685,14 +693,6 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     return _qtyFmt.format(q);
   }
 
-  /// Bỏ tiền tố trùng «Bàn/Ban» để không đọc «bàn bàn 05».
-  String _speakTableCore(String raw) {
-    var t = raw.trim();
-    t = t.replaceFirst(RegExp(r'^(bàn|ban)\s*', caseSensitive: false), '');
-    t = t.trim();
-    return t.isEmpty ? raw.trim() : t;
-  }
-
   /// Bỏ tiền tố trùng «Khu / Khu vực».
   String _speakAreaCore(String raw) {
     var t = raw.trim();
@@ -702,11 +702,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     return t.isEmpty ? raw.trim() : t;
   }
 
+  /// Đơn mang về không có bàn nên đọc là «đơn».
   String _tablePlaceSpeak(_KdsTicket t) {
-    final table = _speakTableCore(t.shortTable);
+    final place = (t.tableName ?? '').trim().isEmpty ? 'đơn ${t.orderNo ?? ''}'.trim() : posSpokenPlace(t.title);
     final area = (t.areaName ?? '').trim();
-    if (area.isEmpty) return 'bàn $table';
-    return 'bàn $table - Khu ${_speakAreaCore(area)}';
+    return area.isEmpty ? place : '$place - Khu ${_speakAreaCore(area)}';
   }
 
   /// Sau SL món: «thêm topping A số lượng 1, B số lượng 1. Khách hàng báo: …».
@@ -796,7 +796,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       }
     }
     if (extraTables > 0) {
-      chunks.add('còn $extraTables bàn khác');
+      chunks.add('còn $extraTables ${posPlaceNoun(null)} khác');
     } else if (extraItems > 0) {
       chunks.add('còn $extraItems món khác');
     }
@@ -890,8 +890,9 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       for (final h in prep) {
         tables.add(h.ticket.shortTable);
       }
+      final noun = posPlaceNoun(null);
       unawaited(PosQrOrderVoiceAlert.instance.speak(
-        'Có ${prep.length} món cần chế biến trên ${tables.length} bàn',
+        'Có ${prep.length} món cần chế biến ${noun == 'bàn' ? 'trên' : 'cho'} ${tables.length} $noun',
       ));
       return;
     }
@@ -1573,7 +1574,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                           Padding(
                             padding: const EdgeInsets.only(left: 4, right: 8),
                             child: _statIcon(Icons.table_restaurant_outlined,
-                                '$_activeTicketCount ${tr('bàn')} · ${aggs.length} ${tr('loại')}'),
+                                '$_activeTicketCount ${posStoreText('bàn')} · ${aggs.length} ${tr('loại')}'),
                           ),
                       ],
                     ),
@@ -1834,8 +1835,10 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                               if (table.isNotEmpty) table else (o['orderNo'] ?? '').toString(),
                               if (area.isNotEmpty) area,
                               if (customer.isNotEmpty) customer,
-                              _orderTypeLabel(_inferOrderType(
-                                      o['orderType']?.toString(), o['channel']?.toString(), table.isNotEmpty))
+                              _orderTypeLabel(
+                                      _inferOrderType(
+                                          o['orderType']?.toString(), o['channel']?.toString(), table.isNotEmpty),
+                                      area.isEmpty ? table : '$area · $table')
                                   .$1,
                             ].join(' · ');
                             final prep = (o['prepSeconds'] as num?)?.toInt();
@@ -1958,7 +1961,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           tab(tr('Gộp món'), _KdsView.dish),
-          tab(tr('Theo bàn'), _KdsView.table),
+          tab(posStoreText('Theo bàn'), _KdsView.table),
           if (_expoStep) tab(tr('Ra món'), _KdsView.expo),
         ],
       ),
@@ -2005,7 +2008,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
               accent: _late,
             ),
             _filterChip(
-              noDishN > 0 ? '${tr('Bàn chưa làm món nào')} ($noDishN)' : tr('Bàn chưa làm món nào'),
+              '${posStoreText('Bàn chưa làm món nào')}${noDishN > 0 ? ' ($noDishN)' : ''}',
               _noDishTables,
               () => setState(() {
                 _noDishTables = !_noDishTables;
@@ -2430,11 +2433,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         : _visibleTickets.isEmpty;
     if (scopedEmpty) {
       final msg = _lateOnly && _noDishTables
-          ? tr('Không có bàn chưa làm món nào bị trễ')
+          ? posStoreText('Không có bàn chưa làm món nào bị trễ')
           : _lateOnly
               ? tr('Không có món trễ')
               : _noDishTables
-                  ? tr('Không có bàn chưa làm món nào')
+                  ? posStoreText('Không có bàn chưa làm món nào')
                   : tr('Không có món khớp bộ lọc');
       return Center(
         child: Text(msg, style: TextStyle(color: _muted, fontSize: 16)),
@@ -2721,7 +2724,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         .take(2)
         .join(' · ');
     final sub = tables.length > 1
-        ? '${tables.length} ${tr('bàn')}'
+        ? '${tables.length} ${posStoreText('bàn')}'
         : '${_qtyFmt.format(a.qty)} ${tr('phần')}';
     // Combo gộp nhiều bàn: cộng món con (5 combo → «5 Trà sữa · 5 Nem rán») — bếp làm theo món con.
     final parts = <String, double>{};
@@ -3071,7 +3074,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                           color: _muted, fontWeight: FontWeight.w700)),
                 ],
                 SizedBox(height: 12),
-                Text(tr('Theo bàn'),
+                Text(posStoreText('Theo bàn'),
                     style: TextStyle(
                         color: _muted, fontWeight: FontWeight.w700)),
                 SizedBox(height: 6),
@@ -3290,7 +3293,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                     ),
                   ),
                 _speakIconBtn(
-                  tooltip: tr('Đọc bàn này'),
+                  tooltip: posStoreText('Đọc bàn này', place: t.title),
                   onTap: () => _speakTicket(t),
                 ),
               ],
@@ -3513,12 +3516,25 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     return tr('Chi nhánh đã chọn');
   }
 
+  /// Tài khoản bếp không xem được sơ đồ nên máy chủ gửi kèm ngành và loại ô: có thì mới gọi đúng «phòng», «ghế».
+  /// Máy chủ cũ không gửi thì giữ như đang có.
+  bool _usePlaces(Object? data) {
+    if (data is! Map || data['sellProfile'] == null || data['places'] is! List) return false;
+    PosSellSettingsHelper.lastProfile = PosSellProfile.parse('${data['sellProfile']}');
+    posKnownResources = [
+      for (final e in data['places'] as List)
+        if (e is Map) PosServiceResourceDto.fromJson(Map<String, dynamic>.from(e)),
+    ];
+    return true;
+  }
+
   /// Danh sách trạm (máy in bếp) + chi nhánh. Trạm / chi nhánh đã lưu không còn → về «Tất cả» / theo phiên.
   Future<void> _loadStations() async {
     final res = await _api.getPosKdsStations();
     if (!mounted || res['isSuccess'] != true) return;
     final data = res['data'];
     if (data is! Map) return;
+    final hasPlaces = _usePlaces(data);
     final rawStations = data['stations'] ?? data['Stations'];
     final rawBranches = data['branches'] ?? data['Branches'];
     final stations = <_KdsStation>[
@@ -3553,6 +3569,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       await prefs.setString(kKdsStationPrefKey, _stationId ?? '');
       await prefs.setString(kKdsBranchPrefKey, _branchId ?? '');
       _resetBoard();
+    }
+    if (hasPlaces) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          _kKdsPlacesKey, jsonEncode({'sellProfile': data['sellProfile'], 'places': data['places']}));
     }
   }
 
@@ -4076,8 +4097,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
 
   // ───────────────────────── Loại đơn · thời gian chế biến ─────────────────────────
 
-  (String, Color) _orderTypeLabel(String type) => switch (type) {
-        'dine_in' => (tr('Tại bàn'), _muted),
+  (String, Color) _orderTypeLabel(String type, String place) => switch (type) {
+        'dine_in' => (posStoreText('Tại bàn', place: place), _muted),
         'delivery' => (tr('Giao hàng'), _late),
         'qr' => (tr('QR'), _blue),
         'online' => (tr('Online'), _green),
@@ -4085,7 +4106,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       };
 
   Widget _orderTypeBadge(_KdsTicket t) {
-    final (label, color) = _orderTypeLabel(t.orderType);
+    final (label, color) = _orderTypeLabel(t.orderType, t.title);
     return Container(
       margin: const EdgeInsets.only(left: 6),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

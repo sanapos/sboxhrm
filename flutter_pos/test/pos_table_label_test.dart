@@ -127,6 +127,26 @@ void main() {
     said('phòng');
   });
 
+  test('Loa màn bếp: không đọc lặp chữ gọi ô, «P.101» đọc là phòng 101', () {
+    void said(PosSellProfile profile, Map<String, String> names) {
+      PosSellSettingsHelper.lastProfile = profile;
+      for (final MapEntry(:key, :value) in names.entries) {
+        expect(posSpokenPlace(key), value, reason: '${profile.name} · $key');
+      }
+    }
+
+    // Quán ăn đọc như trước, trừ ô tên «Phòng VIP 1» từng đọc thành «bàn Phòng VIP 1».
+    said(PosSellProfile.restaurant, {
+      '05': 'bàn 05', 'Bàn 05': 'bàn 05', 'Ban 05': 'bàn 05', 'Tầng 1 · Bàn 5': 'bàn 5', 'P.101': 'bàn P.101',
+      'Phòng VIP 1': 'Phòng VIP 1',
+    });
+    said(hourly, {
+      'P.101': 'phòng 101', 'P101': 'phòng 101', 'Tầng 1 · P. VIP': 'phòng VIP', 'VIP 1': 'phòng VIP 1', 'P1': 'phòng P1',
+      'Phòng VIP 1': 'Phòng VIP 1', 'Bàn bi-a 2': 'bàn bi-a 2', 'Bida 3': 'bàn Bida 3',
+    });
+    said(PosSellProfile.salon, {'3': 'ghế 3', 'Ghế 3': 'Ghế 3', 'Giường 2': 'Giường 2', 'P.2': 'phòng 2'});
+  });
+
   group('Ghi chú lưu vào đơn bán lúc mất mạng', () {
     String closed(String table) => offlineBodyWithoutDraft({'lines': [], 'serviceResourceName': table})['note'] as String;
     String taken(String table) => PosOfflineService.conflictDraftBody({'lines': []}, table)['note'] as String;
