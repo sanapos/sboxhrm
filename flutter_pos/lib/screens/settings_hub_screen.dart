@@ -13,8 +13,6 @@ import '../services/api_service.dart';
 import '../services/settings_hub_sidebar_prefs.dart';
 import '../utils/permission_navigation.dart';
 import '../utils/pos_lite_mode.dart';
-import '../utils/pos_local_printers_store.dart';
-import '../utils/pos_print_orchestrator.dart';
 import '../utils/pos_sell_settings_helper.dart';
 import '../utils/settings_hub_catalog.dart';
 import '../utils/settings_hub_features.dart';
@@ -53,6 +51,8 @@ import 'pos/sell_setup/staff_sale_setup_screen.dart';
 import 'pos/sell_setup/stock_scale_setup_screen.dart';
 import 'pos/sell_setup/table_rules_setup_screen.dart';
 import 'pos/sell_setup/tax_fees_setup_screen.dart';
+import 'pos/setup_wizard/pos_setup_printers.dart';
+import 'pos/setup_wizard/pos_setup_wizard_screen.dart';
 import 'pos_products_screen.dart';
 import '../widgets/pos/pos_hub_scope.dart';
 import 'pos/pos_shipping_settings_screen.dart';
@@ -349,26 +349,16 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   /// Nhãn ô «Máy in» tính ngay trên thiết bị: máy chủ không biết đang mở ở máy nào nên trước cộng
   /// máy nội bộ của MỌI thiết bị (C20 chỉ cắm 1 máy USB mà ghi «4 máy in»). Giờ = máy cài trên chính
   /// máy này + máy đang chia sẻ dùng chung (cloud); máy nội bộ của thiết bị khác không tính.
+  /// Cửa hàng bán hàng mà chưa có máy in: «chưa cấu hình» (nằm trong «Việc cần làm»).
   Future<void> _loadPrinterHealth() async {
-    try {
-      final local = (await PosLocalPrintersStore.instance.loadAll()).where((p) => p.enabled).length;
-      final orch = PosPrintOrchestrator.instance;
-      await orch.refreshConfig(force: true);
-      final shared = orch.printers.where((p) => !p.isDeviceLocal).length;
-      final parts = [
-        if (local > 0) tr('$local máy in trên máy này'),
-        if (shared > 0) tr('$shared máy in đang chia sẻ'),
-      ];
-      if (!mounted) return;
-      setState(() => _health = {
-            ..._health,
-            'cloudPrinter': {
-              'key': 'cloudPrinter',
-              'status': parts.isEmpty ? 'info' : 'ok',
-              'text': parts.isEmpty ? tr('Chưa có máy in') : parts.join(' · '),
-            },
-          });
-    } catch (_) {}
+    final summary = await loadPosSetupPrinterSummary();
+    if (!mounted) return;
+    final item = posPrinterHealthItem(
+      summary,
+      posChecks: _health.containsKey('products') && _isPermitted(16),
+      kitchenNeeded: PosSellSettingsHelper.lastProfile?.usesKitchenNotify ?? false,
+    );
+    setState(() => _health = {..._health, 'cloudPrinter': item});
   }
 
   Future<void> _loadRecent() async {
@@ -551,6 +541,8 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         return const PosLoyaltySettingsScreen();
       case 34:
         return const PosCancelReturnSettingsScreen();
+      case 37:
+        return const PosSetupWizardScreen(embedded: true);
       case 38:
         return const SellScreenSetupScreen();
       case 39:
@@ -1108,6 +1100,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     final all = _checklistItems(items).where((i) => _healthOf(i) != null).toList();
     final tracked = all.where((i) => _healthOf(i)!['status'] != 'tip').toList();
     final tips = all.where((i) => _healthOf(i)!['status'] == 'tip').toList();
+    final wizard = items.any((i) => i.code == 'setupWizard');
     if (tracked.isEmpty && tips.isEmpty) return null;
     final pending = tracked.where((i) => ['todo', 'warn'].contains(_healthOf(i)!['status'])).toList()
       ..sort((a, b) => (_healthOf(a)!['status'] == 'warn' ? 0 : 1).compareTo(_healthOf(b)!['status'] == 'warn' ? 0 : 1));
@@ -1154,6 +1147,17 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
           ),
         ),
         for (final i in pending.take(6)) row(i),
+        if (wizard && pending.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _requestOpen(37),
+              icon: const Icon(Icons.rocket_launch_outlined, size: 18),
+              label: Text(tr('Làm theo trình «Bắt đầu bán hàng»')),
+            ),
+          ),
+        ],
         if (tips.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(tr('Gợi ý (không bắt buộc)'),

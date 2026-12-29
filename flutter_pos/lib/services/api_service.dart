@@ -17949,6 +17949,18 @@ class ApiService {
     }
   }
 
+  /// Trình «Bắt đầu bán hàng»: số món, bàn / phòng, tài khoản NV, TK nhận tiền, ngành, có nên tự mở không.
+  Future<Map<String, dynamic>> getSettingsSetupStatus() async {
+    try {
+      final r = await _retryOnUnauthorized(() => http
+          .get(Uri.parse('$baseUrl/api/settings-health/setup'), headers: _headers)
+          .timeout(const Duration(seconds: 20)));
+      return _handleResponse(r);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   /// Tổng quan: việc chờ xử lý (HRM + POS) trong một lần gọi.
   Future<Map<String, dynamic>> getOverviewTodos() async {
     try {
