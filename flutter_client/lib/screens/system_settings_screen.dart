@@ -142,6 +142,8 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
   PosSellStoreSettings? _feesBase;
   String _savedFees = '';
   bool _showFees = false;
+  /// Phí đang bật riêng trên máy này, máy chủ chưa có → coi là chưa lưu để bấm Lưu được.
+  bool _feesDeviceOnly = false;
 
   bool get _canEditFees {
     try {
@@ -226,7 +228,8 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
       _feesError = fresh.error;
       _feesBase = store;
       _fees.loadFrom(store);
-      _savedFees = _fees.feeSnapshot;
+      _feesDeviceOnly = fresh.feesOnThisDeviceOnly && _canEditFees;
+      _savedFees = _feesDeviceOnly ? '' : _fees.feeSnapshot;
     }
     final values = <String, String?>{};
     for (var i = 0; i < _keys.length; i++) {
@@ -268,6 +271,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
         return;
       }
       _feesBase = next;
+      _feesDeviceOnly = false;
       _savedFees = _fees.feeSnapshot;
     }
     final changed = _p.toSettings().entries.where((e) => _saved.toSettings()[e.key] != e.value).toList();
@@ -315,6 +319,8 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
         _fillControllers();
         final base = _feesBase;
         if (base != null) _fees.loadFrom(base);
+        _feesDeviceOnly = false;
+        _savedFees = _fees.feeSnapshot;
       }),
       onResetDefaults: edit && !posOnly
           ? () => _set(() {
@@ -341,7 +347,10 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
           ]),
         if (_showFees)
           PosSellFeesSection(
-              draft: _fees, edit: _canEditFees && _feesError == null, onChanged: () => setState(() {})),
+              draft: _fees,
+              edit: _canEditFees && _feesError == null,
+              deviceOnly: _feesDeviceOnly,
+              onChanged: () => setState(() {})),
         // Dữ liệu mẫu (trước nằm ở «Cài đặt» cá nhân) — thao tác trên dữ liệu cả cửa hàng.
         if (edit) const SampleDataSection(),
       ],

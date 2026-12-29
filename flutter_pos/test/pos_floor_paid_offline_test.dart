@@ -158,6 +158,30 @@ class _Auth extends AuthProvider {
       allowedModules: const ['PosSell', 'PosProducts', 'PosBooking', 'PosCustomers', 'PosSaleOrders']);
 }
 
+/// Chờ tới khi [ok]: máy đang nặng thì ghi tệp, gửi đơn lâu hơn hẳn số nhịp cố định của [_settle].
+Future<void> _until(WidgetTester t, bool Function() ok) async {
+  for (var i = 0; i < 400 && !ok(); i++) {
+    await _settle(t, 1);
+  }
+}
+
+/// Đóng kho offline cuối mỗi test. Kho sống qua các test, các lần ghi nối đuôi nhau: lần ghi cuối mà theo đồng hồ giả của
+/// test này thì test sau chờ mãi → ghi thêm một lần theo đồng hồ thật, đăng xuất ngay để không lượt ghi nào chen vào sau
+/// nó, rồi đợi nó XONG (chờ theo giờ cố định thì máy nặng, ghi tệp chậm là treo ngẫu nhiên).
+Future<void> _closeStore(WidgetTester t) async {
+  final off = PosOfflineService.instance;
+  var done = false;
+  await t.runAsync(() async {
+    unawaited(off.saveCart('-', const {}).whenComplete(() => done = true));
+    unawaited(off.onLogout());
+  });
+  for (var i = 0; i < 400 && !done; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t.pump(const Duration(milliseconds: 120));
+  }
+  expect(done, isTrue, reason: 'lần ghi cuối của kho offline chưa xong');
+}
+
 Future<void> _settle(WidgetTester t, [int n = 14]) async {
   for (var i = 0; i < n; i++) {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
@@ -277,11 +301,11 @@ void main() {
       } finally {
         await t.pumpWidget(const SizedBox());
         await t.runAsync(PosSellCatalogCache.instance.invalidateLast); // bỏ hẹn giờ ghi danh mục xuống máy
-        // Kho sống qua các test, các lần ghi nối đuôi nhau: lần ghi cuối mà theo đồng hồ giả của test này thì test sau
-        // chờ mãi → ghi thêm một lần theo đồng hồ thật.
-        await t.runAsync(() async => unawaited(off.saveCart('-', const {})));
-        await _settle(t);
-        await act(t, off.onLogout);
+        // Đồng bộ xong, ngắt mạng cho thôi tự gửi rồi mới đóng kho.
+        await act(t, off.syncAll);
+        network(false);
+        await _closeStore(t);
+        mon.debugMarkOk(); // tắt nhịp dò mạng
         await t.pump(const Duration(seconds: 12));
       }
     }, () => srv.client);
@@ -339,7 +363,10 @@ void main() {
       await _settle(t);
       expect(opened, isEmpty);
       expect(srv.log, isNot(contains('mở bàn')));
-      expect([for (final n in NotificationOverlayManager().notifications) n.title], ['Chưa mở được Bàn 1']);
+      List<String> titles() => [for (final n in NotificationOverlayManager().notifications) n.title];
+      await _until(t, () => titles().contains('Chưa mở được Bàn 1'));
+      expect(titles(), ['Chưa mở được Bàn 1']);
+      expect([...opened, ...srv.log.where((e) => e == 'mở bàn')], isEmpty);
     });
   });
 
@@ -456,10 +483,8 @@ void main() {
 
       srv.log.clear();
       network(true);
-      for (var i = 0; i < 240 && off.offlineTable('t1') != null; i++) {
-        await _settle(t, 1); // máy bận thì ghi tệp lâu
-      }
-      await _settle(t, 40);
+      await _until(t, () => off.offlineTable('t1') == null && srv.log.any((e) => e.startsWith('lưu')));
+      await _settle(t, 10);
       expect(srv.log.where((e) => !e.startsWith('khóa')).take(3), ['thu ot1', 'mở bàn', 'lưu ot2 1 món']);
       expect(srv.log, isNot(contains('tạo hóa đơn tách')));
       expect((off.pendingSales.value, off.offlineTable('t1')), (0, null));

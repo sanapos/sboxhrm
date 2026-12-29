@@ -193,6 +193,73 @@ class PosPrintLayoutEditor extends StatelessWidget {
   }
 }
 
+/// Khối danh sách hàng: đánh số thứ tự món, kẻ bảng, khoảng cách giữa các món.
+class PosPrintItemTableEditor extends StatelessWidget {
+  const PosPrintItemTableEditor({
+    super.key,
+    required this.block,
+    required this.paperSize,
+    required this.documentType,
+    required this.onChanged,
+    required this.readOnly,
+  });
+
+  final PosPrintBlock block;
+  final String paperSize;
+  final String? documentType;
+  final ValueChanged<PosPrintBlock> onChanged;
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final table = PosPrintTemplateCompiler.itemTableStyle(
+      block,
+      documentType: documentType,
+      paperSize: paperSize,
+    );
+    final mm = '${(table.gap / posPrintDotsPerMm(paperSize)).toStringAsFixed(1)} mm';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(tr('Đánh số thứ tự món')),
+        value: table.numbers,
+        onChanged: readOnly ? null : (v) => onChanged(block.copyWith(itemNumbers: v)),
+      ),
+      const SizedBox(height: 4),
+      Text(tr('Đường kẻ giữa các món'), style: const TextStyle(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 6),
+      SegmentedButton<PosPrintItemRule>(
+        showSelectedIcon: false,
+        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        segments: [
+          ButtonSegment(value: PosPrintItemRule.none, label: Text(tr('Không kẻ'))),
+          ButtonSegment(value: PosPrintItemRule.line, label: Text(tr('Kẻ ngang'))),
+          ButtonSegment(value: PosPrintItemRule.grid, label: Text(tr('Kẻ bảng'))),
+        ],
+        selected: {table.rule},
+        onSelectionChanged: readOnly ? null : (v) => onChanged(block.copyWith(itemRule: v.first)),
+      ),
+      const SizedBox(height: 4),
+      Row(children: [
+        const Icon(Icons.format_line_spacing, size: 18, color: SboxColors.slate600),
+        const SizedBox(width: 6),
+        Flexible(child: Text(tr('Giãn cách giữa các món'), style: const TextStyle(fontSize: 13))),
+        Expanded(
+          child: Slider(
+            value: table.gap.clamp(0, kPosPrintMaxItemGap),
+            max: kPosPrintMaxItemGap,
+            divisions: (kPosPrintMaxItemGap / 2).round(),
+            label: mm,
+            onChanged: readOnly ? null : (v) => onChanged(block.copyWith(itemGap: v.roundToDouble())),
+          ),
+        ),
+        SizedBox(width: 54, child: Text(mm, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12))),
+      ]),
+      const Divider(height: 20),
+    ]);
+  }
+}
+
 /// Khối ảnh / logo: chọn ảnh, kiểu xử lý (logo nét / ảnh chụp), độ rộng, căn trái/giữa/phải.
 class PosPrintImageBlockEditor extends StatefulWidget {
   const PosPrintImageBlockEditor({

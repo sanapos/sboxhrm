@@ -371,7 +371,8 @@ public static class PermissionPresetCatalog
     {
         if (!preset.TryGetValue(module, out var f)) return N;
         if (allowedModules != null && allowedModules.Count > 0 && !FeatureModuleCatalog.IsSelfService(module)
-            && !allowedModules.Contains(module) && !IsSubModuleAllowed(module, allowedModules))
+            && !allowedModules.Contains(module) && !IsSubModuleAllowed(module, allowedModules)
+            && !module.Equals("Dashboard", StringComparison.OrdinalIgnoreCase))
             return N;
         return f;
     }
@@ -392,17 +393,29 @@ public static class PermissionPresetCatalog
             : N;
     }
 
-    /// <summary>Quyền con không chọn theo gói — đi theo chức năng cha.</summary>
-    static bool IsSubModuleAllowed(string module, ISet<string> allowed) => module switch
+    /// <summary>
+    /// Quyền con (In tạm tính, Giảm giá khi bán…) không chọn được trong gói — đi theo chức năng cha. Chỗ nào lọc quyền theo
+    /// gói cũng phải hỏi hàm này: trang Phân quyền từng bỏ mất các dòng đó, chủ quán không tìm ra chỗ cho in tạm tính.
+    /// </summary>
+    public static bool IsSubModuleAllowed(string module, ISet<string> allowed) => module switch
     {
         "PosSellPriceEdit" or "PosSellDiscount" or "PosSellCancelPaid" or "PosSellVoidSent" or "PosSellPrintBill"
             => allowed.Contains("PosSell"),
         "PosViewCost" => allowed.Contains("PosProducts"),
         "PosDebtAdjust" => allowed.Contains("PosCustomers") || allowed.Contains("PosPurchaseReceipts"),
         "PosGymTrainer" => allowed.Contains("PosGymCheckIn"),
-        "ActivityLog" or "Dashboard" => true,
+        "ActivityLog" => true,
         _ => false,
     };
+
+    /// <summary>Danh sách chức năng của gói kèm quyền con đi theo. Rỗng giữ nguyên rỗng — app hiểu là chưa tải được gói.</summary>
+    public static List<string> WithSubModules(IReadOnlyCollection<string> modules)
+    {
+        if (modules.Count == 0) return [];
+        var set = modules.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. modules, .. FeatureModuleCatalog.All
+            .Where(m => !set.Contains(m.Code) && IsSubModuleAllowed(m.Code, set)).Select(m => m.Code)];
+    }
 
     /// <summary>Nhận diện gói từ danh sách chức năng được phép của cửa hàng.</summary>
     public static PermissionPresetPackage Detect(IEnumerable<string>? allowedModules)

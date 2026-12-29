@@ -544,6 +544,9 @@ public class PosQrTableOrderController(
                 order.Total = linesBefore <= 0 && order.Total <= 0
                     ? Math.Max(0, subTotal - order.Discount)
                     : Math.Max(0, order.Total + delta);
+                // Phụ thu của cửa hàng tính trên cả món khách vừa gọi — trước đây chỉ có khi thu ngân nhập tay.
+                PosOrderSurchargeHelper.Seed(order, settings.ExtraJson);
+                PosOrderSurchargeHelper.Rescale(order);
                 order.ResourceSessionId = session.Id;
                         order.ServiceResourceId = resource!.Id;
                 order.LockVersion += 1;
@@ -723,7 +726,7 @@ public class PosQrTableOrderController(
         PosSaleOrder? order = null;
         if (session?.SaleOrderId is Guid oid)
         {
-            order = await db.PosSaleOrders.AsNoTracking()
+            order = await db.PosSaleOrders.AsNoTracking().Include(o => o.Lines)
                 .FirstOrDefaultAsync(o => o.Id == oid && o.Deleted == null
                     && o.Status == PosSaleOrderStatus.Draft);
         }
@@ -731,7 +734,9 @@ public class PosQrTableOrderController(
             return BadRequest(AppResponse<object>.Fail("Chưa có đơn để xác nhận thanh toán"));
 
         var tableName = TableLabel(resource);
-        var msg = $"{tableName} xác nhận đã thanh toán QR {order.Total:0}đ — kiểm tra giao dịch";
+        // Đúng số khách thấy trên hóa đơn (gồm thuế, phụ thu, trừ cọc). Trước đây báo tiền món → thu ngân dò sai số tiền.
+        var due = (await PosDraftPayableHelper.ComputeAsync(db, store.Id, order)).Due;
+        var msg = $"{tableName} xác nhận đã thanh toán QR {due:0}đ — kiểm tra giao dịch";
         PosFloorRealtimeHelper.Notify(hub, store.Id, "qrPaidConfirm",
             orderId: order.Id, resourceId: resource.Id, sessionId: session?.Id,
             tableName: tableName, message: msg, branchId: resource.BranchId ?? order.BranchId);
@@ -740,7 +745,7 @@ public class PosQrTableOrderController(
         {
             ok = true,
             orderNo = order.OrderNo,
-            total = order.Total,
+            total = due,
             message = "Đã báo thu ngân kiểm tra giao dịch QR",
         }));
     }
@@ -2002,6 +2007,8 @@ public class PosQrTableOrderController(
                     BranchId = settings.OnlineBranchId,
                     CustomerName = name,
                     DeliveryFee = shipFee,
+                    // Khách đã xem tổng tiền lúc đặt → máy bán không tự cộng thêm phụ thu (thu ngân vẫn nhập tay được).
+                    SurchargePercent = 0,
                     IsDelivery = true,
                     DeliveryAddress = address,
                     DeliveryProvince = province,

@@ -300,6 +300,23 @@ class _Auth extends AuthProvider {
       allowedModules: const ['PosSell', 'PosProducts', 'PosBooking', 'PosCustomers', 'PosSaleOrders']);
 }
 
+/// Đóng kho offline cuối mỗi test. Kho sống qua các test, các lần ghi nối đuôi nhau: lần ghi cuối mà theo đồng hồ giả của
+/// test này thì test sau chờ mãi → ghi thêm một lần theo đồng hồ thật, đăng xuất ngay để không lượt ghi nào chen vào sau
+/// nó, rồi đợi nó XONG (chờ theo giờ cố định thì máy nặng, ghi tệp chậm là treo ngẫu nhiên).
+Future<void> _closeStore(WidgetTester t) async {
+  final off = PosOfflineService.instance;
+  var done = false;
+  await t.runAsync(() async {
+    unawaited(off.saveCart('-', const {}).whenComplete(() => done = true));
+    unawaited(off.onLogout());
+  });
+  for (var i = 0; i < 400 && !done; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t.pump(const Duration(milliseconds: 120));
+  }
+  expect(done, isTrue, reason: 'lần ghi cuối của kho offline chưa xong');
+}
+
 Future<void> _settle(WidgetTester t, [int n = 14]) async {
   for (var i = 0; i < n; i++) {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
@@ -416,13 +433,10 @@ void main() {
       } finally {
         await t.pumpWidget(const SizedBox());
         await t.runAsync(PosSellCatalogCache.instance.invalidateLast); // bỏ hẹn giờ ghi danh mục xuống máy
-        // Kho sống qua các test, các lần ghi nối đuôi nhau: lần ghi cuối mà theo đồng hồ giả của test này thì test sau
-        // chờ mãi → đồng bộ xong, ngắt mạng cho thôi tự gửi, rồi ghi thêm một lần theo đồng hồ thật.
+        // Đồng bộ xong, ngắt mạng cho thôi tự gửi rồi mới đóng kho.
         await act(t, off.syncAll);
         network(false);
-        await t.runAsync(() async => unawaited(off.saveCart('-', const {})));
-        await _settle(t);
-        await act(t, off.onLogout);
+        await _closeStore(t);
         mon.debugMarkOk(); // tắt nhịp dò mạng
         await t.pump(const Duration(seconds: 12));
       }

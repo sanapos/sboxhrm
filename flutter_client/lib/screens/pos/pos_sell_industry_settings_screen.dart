@@ -677,9 +677,14 @@ class _PosSellIndustrySettingsScreenState
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Cho phép tạm tính')),
-            subtitle: Text(tr(s.sellProfile.usesFloorPlan
-                ? 'Hiện nút Tạm tính lúc thanh toán — đánh dấu ${s.sellProfile.resourceNoun} và in hóa đơn tạm'
-                : 'Hiện nút Tạm tính lúc thanh toán — in chưa thu tiền')),
+            subtitle: Text([
+              tr(s.sellProfile.usesFloorPlan
+                  ? 'Hiện nút Tạm tính lúc thanh toán — đánh dấu ${s.sellProfile.resourceNoun} và in hóa đơn tạm'
+                  : 'Hiện nút Tạm tính lúc thanh toán — in chưa thu tiền'),
+              // Công tắc này là của cả cửa hàng; ai được in thì theo vai trò — chủ quán hay tìm chỗ đó ở đây.
+              if (s.allowProvisionalBill)
+                tr('Chọn ai được in: trang «Phân quyền», dòng «In tạm tính» của từng vai trò.'),
+            ].join('\n')),
             value: s.allowProvisionalBill,
             onChanged: _saving
                 ? null

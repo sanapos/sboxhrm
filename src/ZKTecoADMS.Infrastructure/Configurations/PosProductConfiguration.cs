@@ -304,6 +304,7 @@ public class PosSaleOrderConfiguration : IEntityTypeConfiguration<PosSaleOrder>
         builder.Property(x => x.Total).HasPrecision(18, 2);
         builder.Property(x => x.VatAmount).HasPrecision(18, 2);
         builder.Property(x => x.SurchargeAmount).HasPrecision(18, 2);
+        builder.Property(x => x.SurchargePercent).HasPrecision(9, 4);
         builder.Property(x => x.DeliveryFee).HasPrecision(18, 2);
         builder.Property(x => x.PaidAmount).HasPrecision(18, 2);
         builder.Property(x => x.PaymentMethod).HasMaxLength(50);

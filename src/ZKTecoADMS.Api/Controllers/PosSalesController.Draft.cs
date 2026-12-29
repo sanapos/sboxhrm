@@ -166,6 +166,7 @@ public partial class PosSalesController
             order.Discount = dto.Discount;
             order.Total = 0;
             order.PaidAmount = 0;
+            PosOrderSurchargeHelper.ClearForEmptyCart(order);
             // Giỏ trống → bỏ voucher / điểm / khuyến mãi đã gắn. Trước đây giữ lại: khách gọi thêm qua QR rồi chốt bằng
             // tiền về / «Hoàn thành nhanh» thì voucher vẫn bị trừ lượt, điểm vẫn bị trừ dù khách trả đủ giá.
             order.VoucherId = null;
@@ -253,7 +254,8 @@ public partial class PosSalesController
             OfflineNo: offlineNo, OfflineAt: dto.OfflineAt, OfflineDeviceKey: dto.OfflineDeviceKey,
             CollectOldDebt: dto.CollectOldDebt,
             OrderVatExempt: dto.OrderVatExempt, OrderVatRate: dto.OrderVatRate,
-            OfflineSellerUserId: dto.OfflineSellerUserId, OfflineBranchId: dto.OfflineBranchId);
+            OfflineSellerUserId: dto.OfflineSellerUserId, OfflineBranchId: dto.OfflineBranchId,
+            SurchargePercent: dto.SurchargePercent);
 
         // Thanh toán: RepeatableRead + retry serialization/unique (giống CreateSale) —
         // tránh 500 «lỗi hệ thống» khi autosave/máy khác tranh chấp tồn hoặc mã HD/phiếu thu.
@@ -1734,6 +1736,7 @@ public partial class PosSalesController
         }
         if (changed)
         {
+            PosOrderSurchargeHelper.Rescale(order);
             order.UpdatedAt = now;
             order.UpdatedBy = CurrentUserEmail;
         }
@@ -2860,7 +2863,10 @@ public partial class PosSalesController
         }
         if (dto.OrderVatExempt.HasValue) order.OrderVatExempt = dto.OrderVatExempt.Value;
         if (dto.OrderVatRate.HasValue) order.OrderVatRate = Math.Clamp(dto.OrderVatRate.Value, 0, 100);
-        order.SurchargeAmount = Math.Round(Math.Max(0, dto.SurchargeAmount), 0, MidpointRounding.AwayFromZero);
+        PosOrderSurchargeHelper.ApplyFromClient(order, dto.SurchargeAmount, dto.SurchargePercent);
+        // Đơn tạm: máy chủ có thể vừa gộp món máy khác gọi thêm → phí theo % tính trên đủ món. Lúc thu tiền giữ đúng số
+        // khách đã trả.
+        if (!complete && dto.SurchargePercent is > 0) PosOrderSurchargeHelper.Rescale(order);
         order.DeliveryFee = Math.Round(Math.Max(0, dto.DeliveryFee), 0, MidpointRounding.AwayFromZero);
         order.PointsEarned = complete && dto.CustomerId.HasValue
             ? PosCustomerFinanceHelper.CalcPointsEarn(

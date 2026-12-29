@@ -6,6 +6,7 @@ import '../../models/pos_print_template_v2.dart';
 import '../../utils/pos_print_template_compiler.dart';
 import '../../utils/pos_print_template_renderer.dart';
 import '../../utils/pos_sell_store_settings.dart';
+import '../../utils/pos_thermal_bitmap.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
@@ -533,23 +534,52 @@ class _PreviewLine extends StatelessWidget {
             ? TextAlign.right
             : TextAlign.left;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: SizedBox(
-        width: double.infinity,
-        child: Text(
-          tr(line.text),
-          textAlign: align,
-          style: TextStyle(
-            fontSize: _previewFontSize(line.fontSize, scale, isLabel: isLabel),
-            fontWeight: line.bold ? FontWeight.w700 : FontWeight.w400,
-            height: 1.15,
-            color: Colors.black,
-          ),
-        ),
-      ),
+    final style = TextStyle(
+      fontSize: _previewFontSize(line.fontSize, scale, isLabel: isLabel),
+      fontWeight: line.bold ? FontWeight.w700 : FontWeight.w400,
+      height: 1.15,
+      color: Colors.black,
+    );
+    return _itemBox(
+      line.cell,
+      scale,
+      style,
+      SizedBox(width: double.infinity, child: Text(tr(line.text), textAlign: align, style: style)),
     );
   }
+}
+
+/// Một dòng của bảng món: cột số thứ tự, khoảng giãn và nét kẻ. [cell] null = dòng thường.
+Widget _itemBox(PosReceiptItemCell? cell, double scale, TextStyle style, Widget child) {
+  if (cell == null) {
+    return Padding(padding: const EdgeInsets.symmetric(vertical: 1), child: child);
+  }
+  const line = BorderSide(color: SboxColors.slate400, width: .8);
+  return Container(
+    padding: EdgeInsets.fromLTRB(
+      cell.grid ? 3 : 0,
+      1 + cell.padTop * scale,
+      cell.grid ? 3 : 0,
+      1 + cell.padBottom * scale,
+    ),
+    decoration: BoxDecoration(
+      border: Border(
+        top: cell.top ? line : BorderSide.none,
+        bottom: cell.bottom ? line : BorderSide.none,
+        left: cell.grid ? line : BorderSide.none,
+        right: cell.grid ? line : BorderSide.none,
+      ),
+    ),
+    child: cell.noChars <= 0
+        ? child
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: cell.noChars * (style.fontSize ?? 12) * .55, child: Text(cell.no ?? '', style: style)),
+              Expanded(child: child),
+            ],
+          ),
+  );
 }
 
 class _PreviewSaleRow extends StatelessWidget {
@@ -572,15 +602,14 @@ class _PreviewSaleRow extends StatelessWidget {
       color: Colors.black,
     );
     if (row.nameOnly) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 1),
-        child: Text(tr(row.name), style: style),
-      );
+      return _itemBox(row.cell, scale, style, Text(tr(row.name), style: style));
     }
     if (row.showQty && !row.showPrice && !row.showTotal) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 1),
-        child: Row(
+      return _itemBox(
+        row.cell,
+        scale,
+        style,
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(flex: 3, child: Text(tr(row.name), style: style)),
@@ -593,9 +622,11 @@ class _PreviewSaleRow extends StatelessWidget {
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Row(
+    return _itemBox(
+      row.cell,
+      scale,
+      style,
+      Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(flex: 6, child: Text(tr(row.name), style: style)),

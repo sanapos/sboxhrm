@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Application.Authorization;
 using ZKTecoADMS.Application.Commands.Settings;
 using ZKTecoADMS.Application.Queries.Settings;
 using ZKTecoADMS.Application.Constants;
@@ -598,7 +599,8 @@ public class SettingsController(IMediator mediator, ZKTecoDbContext dbContext) :
         }
 
         var modules = await StorePackageHelper.ResolveAllowedModulesAsync(dbContext, storeId.Value);
-        return Ok(AppResponse<List<string>>.Success(modules));
+        // Kèm quyền con: app lọc trang Phân quyền theo danh sách này, thiếu là không hiện dòng «In tạm tính», «Giảm giá»…
+        return Ok(AppResponse<List<string>>.Success(PermissionPresetCatalog.WithSubModules(modules)));
     }
 }
 

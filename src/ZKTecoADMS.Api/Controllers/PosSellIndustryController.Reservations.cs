@@ -1166,6 +1166,7 @@ public partial class PosSellIndustryController
             // Salon timed: đã có SP dịch vụ từ lịch — không auto-add SP giờ.
             if (!booking.IsTimedSlot)
                 await TryAutoAddHourlyLineAsync(storeId, resource, order, now);
+            PosOrderSurchargeHelper.Seed(order, (await LoadSellSettingsAsync(storeId))?.ExtraJson);
 
             booking.Status = PosResourceReservationStatus.Seated;
             booking.SeatedSessionId = session.Id;

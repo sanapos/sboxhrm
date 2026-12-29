@@ -1847,6 +1847,7 @@ public partial class PosSellIndustryController(
             order.ResourceSessionId = session.Id;
             order.UpdatedAt = now;
             await TryAutoAddHourlyLineAsync(storeId, resource, order, now);
+            PosOrderSurchargeHelper.Seed(order, (await LoadSellSettingsAsync(storeId))?.ExtraJson);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
 

@@ -75,6 +75,8 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
   String _logoB64 = '';
   Uint8List? _logoBytes;
   String _savedSnapshot = '';
+  /// Phí đang bật riêng trên máy này, máy chủ chưa có → coi là chưa lưu để bấm Lưu được.
+  bool _feesDeviceOnly = false;
 
   bool get _canEdit {
     if (widget.canEditOverride != null) return widget.canEditOverride!;
@@ -241,6 +243,17 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       _quotePatternCtrl.text = _numbering.quote.pattern;
       _contractPatternCtrl.text = _numbering.contract.pattern;
       _loading = false;
+      _feesDeviceOnly = fresh.feesOnThisDeviceOnly && _showFees && _canEdit;
+      _savedSnapshot = _feesDeviceOnly ? '' : _snapshot;
+    });
+  }
+
+  Future<void> _discard() async {
+    await _load();
+    if (!mounted || !_feesDeviceOnly) return;
+    // Phụ thu còn riêng trên máy này thì trang vẫn báo «chưa lưu» sau khi nạp lại — đã bấm bỏ thì thôi nhắc.
+    setState(() {
+      _feesDeviceOnly = false;
       _savedSnapshot = _snapshot;
     });
   }
@@ -284,6 +297,7 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       return;
     }
     _sellBase = next;
+    _feesDeviceOnly = false;
     final numbering = PosDocNumbering(
       quote: PosDocNumberRule(manual: _quoteManual, pattern: _quotePatternCtrl.text.trim()),
       contract: PosDocNumberRule(manual: _contractManual, pattern: _contractPatternCtrl.text.trim()),
@@ -364,7 +378,7 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       dirty: _dirty,
       saving: _saving,
       onSave: _save,
-      onDiscard: _load,
+      onDiscard: _discard,
       children: [
         if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Cần quyền sửa «Trung tâm thiết lập».', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
         if (_profileError != null) _profileErrorBox(),
@@ -401,7 +415,8 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
           ],
         ),
         if (_showVat) PosSellVatSection(draft: _fees, edit: edit, onChanged: _rebuild),
-        if (_showFees) PosSellFeesSection(draft: _fees, edit: edit, onChanged: _rebuild),
+        if (_showFees)
+          PosSellFeesSection(draft: _fees, edit: edit, deviceOnly: _feesDeviceOnly, onChanged: _rebuild),
         // Chỗ mới của 2 nhóm đã chuyển — người quen tìm ở đây bấm sang thẳng.
         if (!_showVat || !_showFees)
           SettingsSection(

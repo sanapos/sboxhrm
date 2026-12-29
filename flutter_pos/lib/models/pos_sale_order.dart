@@ -224,6 +224,8 @@ class PosSaleOrder {
   final double total;
   final double vatAmount;
   final double surchargeAmount;
+  /// Phụ thu theo %: null = chưa ai đặt phí cho đơn, 0 = số tiền cố định, lớn hơn 0 = % tiền hàng.
+  final double? surchargePercent;
   final double deliveryFee;
   final double paidAmount;
   final double balanceDue;
@@ -264,6 +266,9 @@ class PosSaleOrder {
   }
   final String? soldByEmployeeId;
   final String? salesChannel;
+
+  /// Đơn khách tự đặt qua trang web của quán (giao hàng), không phải gọi món tại bàn.
+  bool get isQrOnline => (salesChannel ?? '').trim().toLowerCase() == 'qr online';
   final String? priceListId;
   final String? priceListName;
   final String? voucherCode;
@@ -324,6 +329,7 @@ class PosSaleOrder {
     this.total = 0,
     this.vatAmount = 0,
     this.surchargeAmount = 0,
+    this.surchargePercent,
     this.deliveryFee = 0,
     this.paidAmount = 0,
     this.balanceDue = 0,
@@ -447,6 +453,7 @@ class PosSaleOrder {
         total: total,
         vatAmount: vatAmount,
         surchargeAmount: surchargeAmount,
+        surchargePercent: surchargePercent,
         deliveryFee: deliveryFee,
         paidAmount: paidAmount,
         balanceDue: balanceDue,
@@ -616,6 +623,7 @@ class PosSaleOrder {
       total: total,
       vatAmount: vat,
       surchargeAmount: surcharge,
+      surchargePercent: ((json['surchargePercent'] ?? json['SurchargePercent']) as num?)?.toDouble(),
       deliveryFee: ship,
       paidAmount: paid,
       balanceDue: hasBalance ? balance : payable - paid,

@@ -32,6 +32,9 @@ public class PosSaleOrder : AuditableEntity<Guid>, IBranchScoped
     public decimal? OrderVatRate { get; set; }
     /// <summary>Phụ thu (tiền hoặc % trên màn thanh toán — chỉ khi cửa hàng bật).</summary>
     public decimal SurchargeAmount { get; set; }
+    /// <summary>Phụ thu tính theo % tiền hàng (sau giảm giá đơn). null = chưa ai đặt phí cho đơn, máy bán tự điền mức của
+    /// cửa hàng; 0 = số tiền cố định, kể cả thu ngân đã xóa phí. Trước đây chỉ nhớ số tiền: 5% mở lại thành số cứng.</summary>
+    public decimal? SurchargePercent { get; set; }
     /// <summary>Phí giao hàng (số tiền — chỉ khi cửa hàng bật).</summary>
     public decimal DeliveryFee { get; set; }
     /// <summary>Số tiền khách phải trả = hàng + VAT + phụ thu + phí GH.</summary>

@@ -134,18 +134,6 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
     final perms = <Map<String, dynamic>>[
       for (final e in src.whereType<Map>()) Map<String, dynamic>.from(e),
     ];
-    for (final m in _posModules) {
-      if (perms.any((p) => '${p['module'] ?? p['Module']}' == m.code)) continue;
-      perms.add({
-        'module': m.code,
-        'canView': false,
-        'canCreate': false,
-        'canEdit': false,
-        'canDelete': false,
-        'canExport': false,
-        'canApprove': false,
-      });
-    }
     setState(() {
       _permissions = perms;
       _loading = false;
@@ -282,25 +270,10 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
 
   bool _view(String code) => _flag(code, 'canView');
 
-  Map<String, dynamic> _ensurePerm(String code) {
-    var p = _perm(code);
-    if (p != null) return p;
-    p = {
-      'module': code,
-      'canView': false,
-      'canCreate': false,
-      'canEdit': false,
-      'canDelete': false,
-      'canExport': false,
-      'canApprove': false,
-    };
-    _permissions.add(p);
-    return p;
-  }
-
   void _setFlag(String code, String action, bool on) {
+    final p = _perm(code);
+    if (p == null) return;
     setState(() {
-      final p = _ensurePerm(code);
       void write(String key, bool v) {
         p[key] = v;
         p[key[0].toUpperCase() + key.substring(1)] = v;
@@ -379,6 +352,9 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
   Widget build(BuildContext context) {
     final groups = <String, List<({String code, String label, String group})>>{};
     for (final m in _posModules) {
+      // Máy chủ không gửi dòng này = ngoài gói dịch vụ. Trước đây tự thêm dòng trống rồi lưu luôn cả nó: vai trò mất
+      // quyền thật máy chủ đang giữ, tick lại cũng không ăn.
+      if (_perm(m.code) == null) continue;
       groups.putIfAbsent(m.group, () => []).add(m);
     }
     return ColoredBox(

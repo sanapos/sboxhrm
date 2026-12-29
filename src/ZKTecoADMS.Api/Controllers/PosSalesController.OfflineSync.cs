@@ -58,6 +58,7 @@ public partial class PosSalesController
             SalesChannel = string.IsNullOrWhiteSpace(order.SalesChannel) ? "Bán thường" : order.SalesChannel,
             PriceListId = order.PriceListId,
             PriceListName = order.PriceListName,
+            SurchargePercent = order.SurchargePercent,
             Note = $"Máy khác gọi thêm lúc mất mạng — tách từ {order.OrderNo}, chưa thu",
             LockVersion = 1,
             IsActive = true,

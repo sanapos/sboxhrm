@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sbox_pos/utils/pos_sell_store_settings.dart';
 
@@ -57,7 +59,14 @@ void main() {
       void listener() => notified++;
       PosSellStoreSettings.saved.addListener(listener);
       addTearDown(() => PosSellStoreSettings.saved.removeListener(listener));
-      await const PosSellStoreSettings(showPaymentQrOverlay: false).save();
+      final server = MockClient((rq) async => http.Response(
+          jsonEncode({
+            'isSuccess': true,
+            'data': {'sellProfile': 'Retail', 'extraJson': rq.method == 'GET' ? null : jsonDecode(rq.body)['extraJson']},
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'}));
+      expect(await http.runWithClient(() => const PosSellStoreSettings(showPaymentQrOverlay: false).save(), () => server), isNull);
       expect(notified, 1);
       expect(PosSellStoreSettings.saved.value!.showPaymentQrOverlay, isFalse);
       final prefs = await SharedPreferences.getInstance();

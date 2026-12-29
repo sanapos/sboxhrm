@@ -268,7 +268,9 @@ public partial class PosSalesController(
         Guid? OfflineSellerUserId = null,
         /// <summary>Đơn / giỏ giữ lúc mất mạng: chi nhánh máy đang chọn lúc bán (xem UseOfflineBranchAsync). Để chuỗi —
         /// giá trị lạ từ máy bán không được làm hỏng cả đơn đã thu tiền.</summary>
-        string? OfflineBranchId = null);
+        string? OfflineBranchId = null,
+        /// <summary>Phụ thu theo % (xem PosSaleOrder.SurchargePercent). null = app cũ, hoặc chưa ai đặt phí cho đơn.</summary>
+        decimal? SurchargePercent = null);
 
     public record EInvoiceBuyerDto(
         string? Name = null,
@@ -334,7 +336,9 @@ public partial class PosSalesController(
         Guid? OfflineSellerUserId = null,
         /// <summary>Đơn / giỏ giữ lúc mất mạng: chi nhánh máy đang chọn lúc bán (xem UseOfflineBranchAsync). Để chuỗi —
         /// giá trị lạ từ máy bán không được làm hỏng cả đơn đã thu tiền.</summary>
-        string? OfflineBranchId = null);
+        string? OfflineBranchId = null,
+        /// <summary>Phụ thu theo % (xem PosSaleOrder.SurchargePercent). null = app cũ, hoặc chưa ai đặt phí cho đơn.</summary>
+        decimal? SurchargePercent = null);
 
     public record SaleOrderDto(
         Guid Id,
@@ -444,6 +448,9 @@ public partial class PosSalesController(
         /// <summary>Lựa chọn thuế của đơn (màn bán máy khác mở lại đơn giữ «Không VAT» / thuế suất riêng).</summary>
         public bool OrderVatExempt { get; init; }
         public decimal? OrderVatRate { get; init; }
+
+        /// <summary>Phụ thu theo %: null = chưa ai đặt phí, 0 = số tiền cố định, lớn hơn 0 = % tiền hàng.</summary>
+        public decimal? SurchargePercent { get; init; }
 
         /// <summary>Phiên của bàn đang mở (chỉ chi tiết đơn tạm có bàn). Máy mở lại bàn từ hóa đơn (rời màn bán rồi quay lại,
         /// bấm thông báo) không qua sơ đồ bàn: thiếu phần này thì phiếu bếp mất số khách, tiền giờ không trừ lúc tạm dừng.</summary>
@@ -1588,7 +1595,8 @@ public partial class PosSalesController(
                     OfflineAt: dto.OfflineAt, OfflineDeviceKey: dto.OfflineDeviceKey,
                     CollectOldDebt: dto.CollectOldDebt,
                     OrderVatExempt: dto.OrderVatExempt, OrderVatRate: dto.OrderVatRate,
-                    OfflineSellerUserId: dto.OfflineSellerUserId, OfflineBranchId: dto.OfflineBranchId));
+                    OfflineSellerUserId: dto.OfflineSellerUserId, OfflineBranchId: dto.OfflineBranchId,
+                    SurchargePercent: dto.SurchargePercent));
             }
             // Thanh toán online hết giờ chờ (máy chủ đã ghi, máy không nhận phản hồi) → máy chuyển sang thu offline cùng mã
             // yêu cầu và in hóa đơn số OFF-…. Gắn số đó vào đơn đã có: trước đây số offline bị bỏ, báo cáo kiểm soát báo
@@ -4129,6 +4137,7 @@ public partial class PosSalesController(
             PrintNote = order.PrintNote,
             OrderVatExempt = order.OrderVatExempt,
             OrderVatRate = order.OrderVatRate,
+            SurchargePercent = order.SurchargePercent,
         };
     }
 

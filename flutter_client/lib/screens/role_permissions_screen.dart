@@ -522,17 +522,18 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
       'canExport',
       'canApprove',
     },
-    // Quyền con bán hàng — tick riêng (trước đây đi theo «Duyệt» của Bán hàng).
-    'PosSellPriceEdit': {'canView', 'canEdit'},
-    'PosSellDiscount': {'canView', 'canEdit'},
-    'PosSellCancelPaid': {'canView', 'canApprove'},
+    // Quyền con bán hàng — tick riêng (trước đây đi theo «Duyệt» của Bán hàng). Mỗi dòng chỉ hiện đúng ô có tác dụng:
+    // ô «Xem» không ai kiểm, chủ quán bỏ nhầm ô đó thì nhân viên vẫn làm được.
+    'PosSellPriceEdit': {'canEdit'},
+    'PosSellDiscount': {'canEdit'},
+    'PosSellCancelPaid': {'canApprove'},
     // Hủy món đã gửi bếp: không tick → order / thu ngân cần quản lý nhập mật khẩu duyệt.
-    'PosSellVoidSent': {'canView', 'canApprove'},
+    'PosSellVoidSent': {'canApprove'},
     // In tạm tính: không tick → tài khoản chỉ gọi món / báo bếp, không in phiếu tạm tính cho khách.
-    'PosSellPrintBill': {'canView', 'canApprove'},
+    'PosSellPrintBill': {'canApprove'},
     'PosViewCost': {'canView'},
     // Điều chỉnh công nợ & hạn mức: Sửa = nhập nợ đầu kỳ / sửa nợ / đặt hạn mức.
-    'PosDebtAdjust': {'canView', 'canEdit'},
+    'PosDebtAdjust': {'canEdit'},
     // Check-in gym: Thêm = check-in / mở cửa / thêm hội viên lên máy; Sửa = bảo lưu, khung giờ, gỡ hội viên.
     'PosGymCheckIn': {'canView', 'canCreate', 'canEdit', 'canExport'},
     // PT: Xem = khách mình phụ trách + lịch; Thêm = đặt lịch, đo thể trạng, đánh giá, phác đồ; Sửa = đổi lịch, gửi link.
@@ -600,6 +601,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     'PosWarranty': {'canView'},
     'PosCustomerDisplay': {'canView', 'canCreate', 'canEdit'},
     'Settings': {'canView', 'canEdit'},
+    'ActivityLog': {'canView', 'canExport'},
   };
 
   /// Trả về true nếu module hỗ trợ quyền này
@@ -608,6 +610,14 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     final caps = _moduleCapabilities[module];
     if (caps == null) return true; // module lạ → hiện tất cả
     return caps.contains(permType);
+  }
+
+  /// Dòng đang có quyền — tính theo «Xem», riêng quyền con không có ô «Xem» thì theo ô của chính nó.
+  static bool _isGranted(dynamic p) {
+    final module = p['module'] as String?;
+    return _moduleSupports(module, 'canView')
+        ? p['canView'] == true
+        : _permissionFlags.any((f) => _moduleSupports(module, f) && p[f] == true);
   }
 
   static List<Map<String, dynamic>> _getAllModules() =>
@@ -663,6 +673,25 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     );
   }
 
+  /// Dòng máy chủ không gửi về, app tự thêm để hiện cho đủ — máy chủ có thể đang giữ quyền thật của dòng đó.
+  final Set<String> _filledIn = {};
+
+  /// Bảng gửi lên khi lưu: bỏ dòng tự thêm mà chưa ai tick, gửi lên là ghi đè thành «không có quyền».
+  List<Map<String, dynamic>> _permissionsToSave() => _allPermissions()
+      .where((p) =>
+          !_filledIn.contains(p['module']) ||
+          _permissionFlags.any((f) => p[f] == true))
+      .toList();
+
+  static const _permissionFlags = [
+    'canView',
+    'canCreate',
+    'canEdit',
+    'canDelete',
+    'canExport',
+    'canApprove',
+  ];
+
   /// Gộp module mới từ API catalog; đồng bộ quyền Dashboard legacy → từng widget.
   void _normalizeLoadedPermissions() {
     if (_selectedRolePermissions == null) return;
@@ -670,6 +699,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
         _ensureUiModules(_modules.isNotEmpty ? _modules : _getAllModules());
     final permissions = List<Map<String, dynamic>>.from(
         _selectedRolePermissions!['permissions'] ?? []);
+    _filledIn.clear();
 
     for (final m in catalog) {
       final mod = m['module'] as String?;
@@ -677,6 +707,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
         continue;
       }
       if (permissions.any((p) => p['module'] == mod)) continue;
+      _filledIn.add(mod);
       permissions.add({
         'permissionId': m['id'],
         'module': mod,
@@ -759,7 +790,11 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
 
     setState(() => _isSaving = true);
     try {
-      final res = await _apiService.saveRolePermissions(_selectedRolePermissions!);
+      final rows = _permissionsToSave();
+      final res = await _apiService.saveRolePermissions({
+        ..._selectedRolePermissions!,
+        'permissions': rows,
+      });
       if (res['isSuccess'] != true) {
         // Vd: không được sửa quyền vai trò ngang / cao hơn mình.
         appNotification.showError(
@@ -768,6 +803,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
         );
         return;
       }
+      _filledIn.removeAll(rows.map((p) => p['module'])); // từ đây bỏ tick cũng phải gửi lên
       appNotification.showSuccess(
         title: 'Thành công',
         message: 'Đã lưu phân quyền cho ${_selectedRolePermissions!['roleDisplayName']}',
@@ -966,14 +1002,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     final globalIndex = _permissionIndex(modKey ?? '');
     if (globalIndex < 0) return const SizedBox.shrink();
 
-    final supportedDesktop = [
-      'canView',
-      'canCreate',
-      'canEdit',
-      'canDelete',
-      'canExport',
-      'canApprove',
-    ].where((p) => _moduleSupports(modKey, p));
+    final supportedDesktop =
+        _permissionFlags.where((p) => _moduleSupports(modKey, p));
     final allChecked = supportedDesktop.isNotEmpty &&
         supportedDesktop.every((p) => perm[p] == true);
 
@@ -1008,18 +1038,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               ],
             ),
           ),
-          _buildPermissionCheckbox(globalIndex, 'canView', perm['canView'] ?? false,
-              supported: _moduleSupports(modKey, 'canView')),
-          _buildPermissionCheckbox(globalIndex, 'canCreate', perm['canCreate'] ?? false,
-              supported: _moduleSupports(modKey, 'canCreate')),
-          _buildPermissionCheckbox(globalIndex, 'canEdit', perm['canEdit'] ?? false,
-              supported: _moduleSupports(modKey, 'canEdit')),
-          _buildPermissionCheckbox(globalIndex, 'canDelete', perm['canDelete'] ?? false,
-              supported: _moduleSupports(modKey, 'canDelete')),
-          _buildPermissionCheckbox(globalIndex, 'canExport', perm['canExport'] ?? false,
-              supported: _moduleSupports(modKey, 'canExport')),
-          _buildPermissionCheckbox(globalIndex, 'canApprove', perm['canApprove'] ?? false,
-              supported: _moduleSupports(modKey, 'canApprove')),
+          for (final f in _permissionFlags)
+            _buildPermissionCheckbox(globalIndex, f, perm[f] ?? false, modKey),
           SizedBox(
             width: 90,
             child: Center(
@@ -1073,7 +1093,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     final color = g?.color ?? SboxColors.slate400;
     final icon = g?.icon ?? Icons.folder_outlined;
     final enabledCount =
-        items.where((p) => p['canView'] == true).length;
+        items.where(_isGranted).length;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -2009,7 +2029,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
   Widget _buildMobileRoleTile(Map<String, dynamic> role) {
     final permissions = role['permissions'] as List?;
     final moduleCount = permissions != null
-        ? permissions.where((p) => p['canView'] == true).length
+        ? permissions.where(_isGranted).length
         : (role['permissionCount'] ?? 0);
     final roleName = role['roleName'] as String? ?? '';
     final defaultRoles = [
@@ -2046,7 +2066,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
   Widget _buildRoleItem(Map<String, dynamic> role, bool isSelected) {
     final permissions = role['permissions'] as List?;
     final permCount = permissions != null
-        ? permissions.where((p) => p['canView'] == true).length
+        ? permissions.where(_isGranted).length
         : (role['permissionCount'] ?? 0);
     final defaultRoles = [
       'Admin',
@@ -2074,48 +2094,52 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
           color: isSelected ? HrmPageChrome.primaryNavy : Colors.transparent,
         ),
       ),
-      child: ListTile(
-        onTap: () => _selectRole(role['roleName']),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: SboxColors.isBoss ? SboxColors.iconBox : _getRoleColor(role['roleName']).withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
+      // Nền tô ở Container che mất gợn chạm của ListTile nếu không có Material ngay trên nó.
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          onTap: () => _selectRole(role['roleName']),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: SboxColors.isBoss ? SboxColors.iconBox : _getRoleColor(role['roleName']).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              _getRoleIcon(role['roleName']),
+              color: SboxColors.isBoss ? SboxColors.iconOnBox : _getRoleColor(role['roleName']),
+              size: 20,
+            ),
           ),
-          child: Icon(
-            _getRoleIcon(role['roleName']),
-            color: SboxColors.isBoss ? SboxColors.iconOnBox : _getRoleColor(role['roleName']),
-            size: 20,
+          title: Text(
+            tr(role['roleDisplayName'] ?? role['roleName']),
+            style: TextStyle(
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              color:
+                  isSelected ? HrmPageChrome.primaryNavy : SboxColors.slate900,
+            ),
           ),
-        ),
-        title: Text(
-          tr(role['roleDisplayName'] ?? role['roleName']),
-          style: TextStyle(
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color:
-                isSelected ? HrmPageChrome.primaryNavy : SboxColors.slate900,
+          subtitle: Text(tr('$permCount module được cấp quyền'),
+            style: const TextStyle(fontSize: 12, color: SboxColors.slate500),
           ),
-        ),
-        subtitle: Text(tr('$permCount module được cấp quyền'),
-          style: const TextStyle(fontSize: 12, color: SboxColors.slate500),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isSelected)
-              const Icon(Icons.check_circle,
-                  color: HrmPageChrome.primaryNavy, size: 20),
-            if (canDelete)
-              IconButton(
-                onPressed: () => _deleteRole(role['roleName']),
-                icon: const Icon(Icons.delete_outline, size: 18),
-                color: SboxColors.danger,
-                tooltip: tr('Xóa chức danh'),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              ),
-          ],
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isSelected)
+                const Icon(Icons.check_circle,
+                    color: HrmPageChrome.primaryNavy, size: 20),
+              if (canDelete)
+                IconButton(
+                  onPressed: () => _deleteRole(role['roleName']),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  color: SboxColors.danger,
+                  tooltip: tr('Xóa chức danh'),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -2299,23 +2323,36 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     );
   }
 
-  Widget _buildPermissionCheckbox(int index, String permissionType, bool value,
-      {bool supported = true}) {
+  Widget _buildPermissionCheckbox(
+      int index, String permissionType, bool value, String? module) {
     final canEdit = _perm.canEdit('Role');
+    // Đầu cột ghi chung «Thêm», «Duyệt»; ở bán hàng ô mang nghĩa riêng (Thanh toán, Được in…) nên ghi ngay dưới ô.
+    final label = _posActionLabel(module, permissionType);
     return SizedBox(
       width: 100,
-      child: Center(
-        child: supported
-            ? Checkbox(
-                value: value,
-                onChanged: canEdit
-                    ? (_) => _togglePermission(index, permissionType)
-                    : null,
-                activeColor: _getPermissionColor(permissionType),
-              )
-            : Text(tr('—'),
-                style: TextStyle(fontSize: 18, color: SboxColors.slate300)),
-      ),
+      child: _moduleSupports(module, permissionType)
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Checkbox(
+                  value: value,
+                  onChanged: canEdit
+                      ? (_) => _togglePermission(index, permissionType)
+                      : null,
+                  activeColor: _getPermissionColor(permissionType),
+                ),
+                if (label != _posActionLabel(null, permissionType))
+                  Text(tr(label),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 11, color: SboxColors.slate500)),
+              ],
+            )
+          : Center(
+              child: Text(tr('—'),
+                  style: TextStyle(fontSize: 18, color: SboxColors.slate300)),
+            ),
     );
   }
 
@@ -2487,7 +2524,10 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
 
   /// Nhãn quyền POS: Order / Thanh toán / Trả hàng thay vì Thêm / Duyệt chung.
   static String _posActionLabel(Object? module, String action) {
-    if (module == 'PosSellVoidSent' && action == 'canApprove') return 'Được hủy';
+    if ((module == 'PosSellVoidSent' || module == 'PosSellCancelPaid') &&
+        action == 'canApprove') {
+      return 'Được hủy';
+    }
     if (module == 'PosSellPrintBill' && action == 'canApprove') return 'Được in';
     if (module == 'PosSell') {
       switch (action) {

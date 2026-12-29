@@ -72,6 +72,8 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
   String _logoB64 = '';
   Uint8List? _logoBytes;
   String _savedSnapshot = '';
+  /// Phí đang bật riêng trên máy này, máy chủ chưa có → coi là chưa lưu để bấm Lưu được.
+  bool _feesDeviceOnly = false;
 
   bool get _canEdit {
     if (widget.canEditOverride != null) return widget.canEditOverride!;
@@ -229,6 +231,17 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       _termsCtrl.text = t('defaultTerms');
       _warrantyCtrl.text = t('warrantyPolicy');
       _loading = false;
+      _feesDeviceOnly = fresh.feesOnThisDeviceOnly && _canEdit;
+      _savedSnapshot = _feesDeviceOnly ? '' : _snapshot;
+    });
+  }
+
+  Future<void> _discard() async {
+    await _load();
+    if (!mounted || !_feesDeviceOnly) return;
+    // Phụ thu còn riêng trên máy này thì trang vẫn báo «chưa lưu» sau khi nạp lại — đã bấm bỏ thì thôi nhắc.
+    setState(() {
+      _feesDeviceOnly = false;
       _savedSnapshot = _snapshot;
     });
   }
@@ -273,6 +286,7 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       return;
     }
     _sellBase = next;
+    _feesDeviceOnly = false;
     if (_profileError != null) {
       // Thông tin công ty chưa tải được: không gửi (gửi là ghi rỗng đè dữ liệu thật trên máy chủ).
       setState(() {
@@ -339,7 +353,7 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       dirty: _dirty,
       saving: _saving,
       onSave: _save,
-      onDiscard: _load,
+      onDiscard: _discard,
       children: [
         if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Cần quyền sửa «Trung tâm thiết lập».', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
         if (_profileError != null) _profileErrorBox(),
@@ -405,6 +419,12 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
           subtitle: 'Bật thì ô nhập hiện trên màn thanh toán, có số gợi ý tự điền',
           icon: Icons.add_card_outlined,
           children: [
+            if (_feesDeviceOnly)
+              const SettingsNote(
+                'Phụ thu / phí giao hàng mới bật riêng trên máy này nên tài khoản và máy khác chưa thấy. Bấm «Lưu» để cả cửa hàng cùng dùng.',
+                icon: Icons.sync_problem_outlined,
+                tone: SboxTone.warning,
+              ),
             SettingsTile(
               divider: false,
               label: 'Phụ thu',

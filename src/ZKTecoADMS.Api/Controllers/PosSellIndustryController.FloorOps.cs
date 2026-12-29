@@ -503,6 +503,7 @@ public partial class PosSellIndustryController
             SoldByEmployeeId = sourceOrder.SoldByEmployeeId,
             OrderVatExempt = sourceOrder.OrderVatExempt,
             OrderVatRate = sourceOrder.OrderVatRate,
+            SurchargePercent = sourceOrder.SurchargePercent,
             PriceListId = sourceOrder.PriceListId,
             PriceListName = sourceOrder.PriceListName,
             IsActive = true,
@@ -681,6 +682,7 @@ public partial class PosSellIndustryController
             SoldByEmployeeId = sourceOrder.SoldByEmployeeId,
             OrderVatExempt = sourceOrder.OrderVatExempt,
             OrderVatRate = sourceOrder.OrderVatRate,
+            SurchargePercent = sourceOrder.SurchargePercent,
             PriceListId = sourceOrder.PriceListId,
             PriceListName = sourceOrder.PriceListName,
             Note = string.IsNullOrWhiteSpace(sourceOrder.Note)
@@ -951,6 +953,12 @@ public partial class PosSellIndustryController
         {
             targetOrder.PointsRedeemed = sourceOrder.PointsRedeemed;
             targetOrder.PointsDiscount = sourceOrder.PointsDiscount;
+        }
+        // Bàn đích chưa ai đặt phụ thu mà bàn nguồn có → mang sang (như khách / voucher ở trên).
+        if (targetOrder.SurchargePercent == null && targetOrder.SurchargeAmount <= 0)
+        {
+            targetOrder.SurchargePercent = sourceOrder.SurchargePercent;
+            targetOrder.SurchargeAmount = sourceOrder.SurchargeAmount;
         }
         sourceOrder.VoucherId = null;
         sourceOrder.VoucherCode = null;
@@ -1832,13 +1840,16 @@ public partial class PosSellIndustryController
         {
             var k = order.Total / oldBase;
             order.VatAmount = Math.Round(Math.Max(0, order.VatAmount) * k, 0, MidpointRounding.AwayFromZero);
-            order.SurchargeAmount = Math.Round(Math.Max(0, order.SurchargeAmount) * k, 0, MidpointRounding.AwayFromZero);
+            // Phí là số tiền cố định mỗi đơn: tách thì chia theo phần hàng, gộp thêm bàn thì không nhân lên.
+            var feeRatio = order.SurchargePercent == 0 ? Math.Min(1m, k) : k;
+            order.SurchargeAmount = Math.Round(Math.Max(0, order.SurchargeAmount) * feeRatio, 0, MidpointRounding.AwayFromZero);
         }
         else if (order.Total <= 0)
         {
             order.VatAmount = 0;
             order.SurchargeAmount = 0;
         }
+        PosOrderSurchargeHelper.Rescale(order);
         order.UpdatedAt = DateTime.UtcNow;
     }
 
