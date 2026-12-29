@@ -237,7 +237,7 @@ public static partial class AiAssistantHelpCorpus
             "Khách chưa gọi gì hoặc bỏ về: trả bàn về trống để xóa đơn tạm — bàn đã có món hay có tiền thì luôn cần mật khẩu chủ cửa hàng / quản lý.",
             [
                 "Trong bàn: Menu ≡ › «Trả về bàn trống» (chọn bàn hiện tại hoặc «Tất cả (n)»)",
-                "Trên sơ đồ: bấm menu «⋯» ở góc ô bàn › «Trả về bàn trống»",
+                "Trên sơ đồ: bấm menu «⋯» ở góc ô bàn › «Trả về bàn trống» (karaoke, khách sạn ghi «Trả về phòng trống», salon ghi «Trả về ghế trống»)",
                 "Nhập mật khẩu ở hộp «Xác nhận chủ cửa hàng»; bàn chưa có món, chưa có tiền thì không hỏi (riêng app trên máy Android 6 vẫn hỏi)",
                 "Món đã báo bếp bị bỏ được ghi vào «Phiếu hủy bếp» / «Lịch sử hủy / trả»",
             ],

@@ -51,4 +51,46 @@ public class AiAssistantFloorMenuTests
     [InlineData("giữ bàn cho khách", "pos_booking")]
     public void Khong_keo_nham_cau_cua_bai_khac(string q, string stepId) =>
         Assert.Equal(stepId, AiAssistantHelpCorpus.Search(q, topK: 4)[0].StepId);
+
+    // Karaoke, khách sạn ghi «Chuyển phòng», salon ghi «Chuyển ghế» trên menu «⋯». Trước đây bài chỉ có chữ «bàn» nên «chuyển
+    // phòng cho khách» trả bài màn hình phụ, «chuyển phòng khách sạn» trả bài giới thiệu ngành (không có chỗ bấm).
+    [Theory]
+    [InlineData("cách chuyển phòng cho khách", "«Chuyển phòng»")]
+    [InlineData("chuyển phòng cho khách", "«Chuyển phòng»")]
+    [InlineData("chuyển phòng khách sạn", "«Chuyển phòng»")]
+    [InlineData("khách muốn đổi phòng karaoke", "«Chuyển phòng»")]
+    [InlineData("nút chuyển ghế ở đâu", "«Chuyển ghế»")]
+    [InlineData("cách đổi ghế cho khách ở salon", "«Chuyển ghế»")]
+    [InlineData("gộp hai phòng karaoke", "«Gộp phòng vào đây»")]
+    [InlineData("tách ghế", "«Tách ghế»")]
+    public void Phong_va_ghe_duoc_chi_dung_ten_nut(string q, string button)
+    {
+        var top = AiAssistantHelpCorpus.Search(q, topK: 4)[0];
+        Assert.Equal("pos_table_transfer_merge_split", top.StepId);
+        Assert.Contains(top.Bullets, b => b.Contains(button));
+    }
+
+    [Theory]
+    [InlineData("trả về phòng trống", "«Trả về phòng trống»")]
+    [InlineData("trả ghế về trống", "«Trả về ghế trống»")]
+    public void Tra_phong_ghe_ve_trong(string q, string button)
+    {
+        var top = AiAssistantHelpCorpus.Search(q, topK: 4)[0];
+        Assert.Equal("pos_clear_table", top.StepId);
+        Assert.Contains(top.Bullets, b => b.Contains(button));
+    }
+
+    // «Phòng» còn là phòng ban, phòng để đặt / nhận / trả: từ khóa «chuyển phòng», «gộp phòng» không được kéo các câu đó đi.
+    [Theory]
+    [InlineData("chuyển nhân viên sang phòng khác", "hr_career_history")]
+    [InlineData("chuyển phòng cho nhân viên", "hr_career_history")]
+    [InlineData("gộp phòng ban", "org_structure")]
+    [InlineData("tách phòng ban", "org_structure")]
+    [InlineData("đặt phòng khách sạn", "pos_booking")]
+    [InlineData("nhận phòng khách sạn", "ind_hotel")]
+    [InlineData("trả phòng khách sạn", "ind_hotel")]
+    [InlineData("giá phòng karaoke", "ind_room_hourly")]
+    [InlineData("thêm ghế salon", "ind_salon")]
+    public void Cau_khac_ve_phong_ghe_van_dung_bai(string q, string stepId) =>
+        Assert.Equal(stepId, AiAssistantHelpCorpus.Search(q, topK: 4)[0].StepId);
 }
