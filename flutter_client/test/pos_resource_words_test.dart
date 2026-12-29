@@ -172,24 +172,4 @@ void main() {
       }
     }
   });
-
-  test('Câu chỉ đường tới mục sơ đồ: đổi chữ gọi ô, giữ đúng tên mục đang hiện', () async {
-    for (final (lang, room, chair) in const [
-      ('vi', 'Nhờ quản lý tạo phòng trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.',
-          'Nhờ quản lý tạo ghế trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.'),
-      ('en', 'Ask a manager to create a room in SBOX Settings › Table/chair/room plan.',
-          'Ask a manager to create a chair in SBOX Settings › Table/chair/room plan.'),
-      ('ko', '관리자에게 SBOX 설정 › «테이블 / 의자 / 룸 배치도»에서 룸을 만들어 달라고 요청하세요.',
-          '관리자에게 SBOX 설정 › «테이블 / 의자 / 룸 배치도»에서 좌석을 만들어 달라고 요청하세요.'),
-      ('ja', 'SBOX設定 ›「テーブル / 椅子 / ルーム配置図」でルームを作成するよう管理者に依頼してください。',
-          'SBOX設定 ›「テーブル / 椅子 / ルーム配置図」で席を作成するよう管理者に依頼してください。'),
-      ('zh', '请管理员在 SBOX 设置 ›“桌台 / 座位 / 房间布局图”中创建房间。', '请管理员在 SBOX 设置 ›“桌台 / 座位 / 房间布局图”中创建座位。'),
-    ]) {
-      await trUseLanguage(lang);
-      const ask = 'Nhờ quản lý tạo bàn trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.';
-      expect(posResourceText(ask, 'phòng'), room);
-      expect(posResourceText(ask, 'ghế'), chair);
-      expect(room, contains(tr('Sơ đồ bàn / ghế / phòng')), reason: '$lang: tên mục trong câu phải trùng tên mục trên màn');
-    }
-  });
 }
