@@ -15,6 +15,7 @@ String posResourceNoun(PosSellProfile profile, {String? name, PosResourceKind? k
     if (n == w || n.startsWith('$w ')) return w;
   }
   if (_billiards.hasMatch(n)) return 'bàn';
+  if (_shortRoom.hasMatch(n)) return 'phòng';
   return switch (kind) {
     PosResourceKind.room => 'phòng',
     PosResourceKind.chair => 'ghế',
@@ -25,6 +26,9 @@ String posResourceNoun(PosSellProfile profile, {String? name, PosResourceKind? k
 }
 
 final RegExp _billiards = RegExp(r'(?<!\p{L})(bi[ -]?a|bida|billiards?)(?!\p{L})', unicode: true);
+
+/// «P.101», «P.VIP», «P101» viết tắt chữ phòng: spa thêm phòng hay để nguyên loại «Ghế». «P1» thì không chắc (bàn pool số 1).
+final RegExp _shortRoom = RegExp(r'^p(\. ?\S|[ -]?\d{3})');
 
 /// Chữ gọi chung mọi ô của quán: các ô cùng một chữ thì theo chữ đó, lẫn lộn thì theo ngành.
 String posStoreResourceNoun(PosSellProfile profile, Iterable<PosServiceResourceDto> resources) {

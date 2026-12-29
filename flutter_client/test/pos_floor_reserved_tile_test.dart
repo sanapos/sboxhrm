@@ -248,6 +248,7 @@ void main() {
         await shot(t, 'phong-dem-gio-$w');
         readable(t, 'P.101', 'ĐẶT 21:00');
         readable(t, 'P.102', 'ĐẶT 22:30');
+        expect(find.textContaining('2/2 phòng'), findsOneWidget);
         expect(find.descendant(of: tile('P.102'), matching: find.text('Hết giờ')), findsOneWidget);
       });
     });

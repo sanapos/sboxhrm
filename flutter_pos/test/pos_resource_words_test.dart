@@ -25,13 +25,19 @@ void main() {
     for (final n in ['Bida 2', 'Bi a 2', 'Billiards 2', 'Lỗ - bi-a 4']) {
       expect(noun(hourly, n, PosResourceKind.room), 'bàn', reason: n);
     }
-    expect(noun(hourly, 'P.101', PosResourceKind.room), 'phòng');
-    expect(noun(hourly, 'P.101', PosResourceKind.table), 'bàn');
-    expect(noun(hourly, 'P.101'), 'phòng');
+    for (final (n, kind, want) in [
+      ('Số 5', PosResourceKind.room, 'phòng'), ('Số 5', PosResourceKind.table, 'bàn'), ('Số 5', null, 'phòng'),
+      ('P.101', PosResourceKind.table, 'phòng'), ('P101', PosResourceKind.table, 'phòng'), ('P. VIP', PosResourceKind.table, 'phòng'),
+      ('P1', PosResourceKind.table, 'bàn'), ('Pool 101', PosResourceKind.table, 'bàn'),
+    ]) {
+      expect(noun(hourly, n, kind), want, reason: '$n · $kind');
+    }
     expect(noun(hourly, 'Bành Trướng'), 'phòng', reason: '«bàn» phải là cả chữ');
     expect(noun(PosSellProfile.hotel, '101', PosResourceKind.table), 'phòng', reason: 'máy chủ mặc định loại Bàn');
     expect(noun(PosSellProfile.salon, 'Chị Hoa', PosResourceKind.table), 'ghế');
     expect(noun(PosSellProfile.salon, 'Phòng gội'), 'phòng');
+    expect(noun(PosSellProfile.salon, 'P.VIP 2', PosResourceKind.chair), 'phòng', reason: 'spa thêm phòng, loại để nguyên Ghế');
+    expect(noun(PosSellProfile.salon, 'Phương', PosResourceKind.chair), 'ghế');
     expect(noun(PosSellProfile.restaurant, 'Phòng VIP', PosResourceKind.room), 'bàn', reason: 'nhà hàng giữ như cũ');
     expect(noun(PosSellProfile.retail, 'Phòng 1'), 'bàn');
   });
