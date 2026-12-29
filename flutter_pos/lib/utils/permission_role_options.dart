@@ -19,6 +19,7 @@ class PermissionRoleOptions {
     PermissionRoleOption(name: 'Manager', displayName: 'Quản lý'),
     PermissionRoleOption(name: 'Cashier', displayName: 'Thu ngân'),
     PermissionRoleOption(name: 'Waiter', displayName: 'Order'),
+    PermissionRoleOption(name: 'Kitchen', displayName: 'Bếp / Bar'),
     PermissionRoleOption(name: 'Employee', displayName: 'Nhân viên'),
     PermissionRoleOption(name: 'User', displayName: 'Người dùng'),
   ];

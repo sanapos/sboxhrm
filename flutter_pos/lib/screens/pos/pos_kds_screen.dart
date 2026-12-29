@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/pos_store_printer.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/signalr_service.dart';
@@ -21,6 +22,7 @@ import '../../utils/pos_kds_press.dart';
 import '../../utils/pos_kitchen_direct_connect.dart';
 import '../../utils/pos_print_orchestrator.dart';
 import '../../utils/pos_qr_order_voice.dart';
+import '../../utils/store_role_helper.dart';
 import '../../utils/pos_browser_fullscreen.dart';
 import '../../utils/play_system_ui.dart';
 import '../../utils/system_ui_inset_mode.dart';
@@ -1666,6 +1668,10 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
+  /// Màn bếp là cả app: SBOX KDS, hoặc tài khoản vai Bếp / Bar mở app SBOX POS (xem `main.dart`).
+  bool get _kitchenOnly =>
+      kSboxKdsApp || StoreRoleHelper.isKitchenRole(context.read<AuthProvider>().userRole);
+
   Widget _headerMenu({required bool narrow}) {
     return PopupMenuButton<String>(
       tooltip: tr('Thêm'),
@@ -1747,8 +1753,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           const PopupMenuDivider(),
           // App SBOX KDS: bỏ «Thiết lập SBOX» (bản Android 7 đã ẩn) — máy bếp không cấu hình cửa hàng.
           if (!kSboxKdsApp) item('pos_settings', Icons.tune, tr('Thiết lập SBOX')),
-          // App SBOX KDS không có hub «Nhiều hơn» → đăng xuất ở đây.
-          if (kSboxKdsApp) item('logout', Icons.logout, tr('Đăng xuất')),
+          // Không có hub «Nhiều hơn» → đăng xuất ở đây.
+          if (_kitchenOnly) item('logout', Icons.logout, tr('Đăng xuất')),
         ];
       },
     );

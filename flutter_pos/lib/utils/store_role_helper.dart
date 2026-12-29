@@ -60,6 +60,9 @@ class StoreRoleHelper {
     return false;
   }
 
+  /// Tài khoản vai Bếp / Bar (`Kitchen`): chỉ màn bếp — app POS mở thẳng màn bếp.
+  static bool isKitchenRole(String? role) => _norm(role) == 'kitchen';
+
   /// Gói/module nghiêng POS (không có HRM lõi) — dùng khi role không rõ.
   static bool isPosHeavyModules(Iterable<String>? modules) {
     final mods =

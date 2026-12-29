@@ -14722,6 +14722,7 @@ class ApiService {
       final uri = Uri.parse('$baseUrl/api/pos/products/$productId/image');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
 
       final ext = fileName.toLowerCase().split('.').last;
       final mimeTypes = {
@@ -15125,6 +15126,23 @@ class ApiService {
     }
   }
 
+  /// Đổi nhóm hàng cho nhiều hàng. [categoryId] null = bỏ khỏi nhóm.
+  Future<Map<String, dynamic>> bulkChangePosProductCategory(
+      List<String> productIds, String? categoryId) async {
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/api/pos/products/bulk-category'),
+            headers: _headers,
+            body: jsonEncode({'productIds': productIds, 'categoryId': categoryId}),
+          )
+          .timeout(const Duration(seconds: 60));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> deletePosProductCategory(String id) async {
     try {
       final response = await http
@@ -15300,6 +15318,7 @@ class ApiService {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       request.files.add(http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
       final streamed = await request.send().timeout(const Duration(seconds: 180));
@@ -15319,6 +15338,7 @@ class ApiService {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       for (final img in images) {
         // Ảnh đã nén lại thành JPEG khi chọn — khai báo rõ để máy chủ không phải đoán theo tên file.
@@ -15356,6 +15376,7 @@ class ApiService {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       request.files.add(http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
       final streamed = await request.send().timeout(const Duration(seconds: 180));
@@ -18146,12 +18167,13 @@ class ApiService {
     }
   }
 
-  Future<Map<String, dynamic>> completePosPurchaseReceipt(String id) async {
+  Future<Map<String, dynamic>> completePosPurchaseReceipt(String id, {String? paymentMethod}) async {
     try {
       final response = await PosLedgerRetry.send(
         'POST',
         Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/complete'),
         headers: _headers,
+        body: jsonEncode({if (paymentMethod != null) 'paymentMethod': paymentMethod}),
         timeout: const Duration(seconds: 60),
       );
       return _handleResponse(response);
@@ -20333,6 +20355,7 @@ class ApiService {
     try {
       final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'));
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       request.fields.addAll(fields);
       request.files.add(http.MultipartFile.fromBytes('file', bytes,
           filename: fileName,
@@ -20457,6 +20480,7 @@ class ApiService {
       final uri = Uri.parse('$baseUrl/api/pos/print-templates/import-file');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       request.fields['documentType'] = documentType;
       if (name != null && name.trim().isNotEmpty) {
         request.fields['name'] = name.trim();
@@ -21037,6 +21061,7 @@ class ApiService {
         final authHeaders = _headers;
         if (authHeaders.containsKey('Authorization')) {
           request.headers['Authorization'] = authHeaders['Authorization']!;
+          _withBranchHeader(request.headers);
         }
         request.files.add(
             http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
@@ -21652,6 +21677,33 @@ class ApiService {
     }
   }
 
+  /// Cửa hàng đang có dữ liệu của chức năng nào (menu / báo cáo / bộ lọc hiện theo dữ liệu thật).
+  Future<Map<String, dynamic>> getPosFeatureUsage() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/sell-settings/feature-usage'), headers: _headers)
+          .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Chức năng đang có dữ liệu sẽ bị ảnh hưởng khi đổi sang ngành [to] (máy chủ tự giữ mục `kept`).
+  Future<Map<String, dynamic>> getPosProfileChangeImpact(String to) async {
+    try {
+      final response = await http
+          .get(
+              Uri.parse('$baseUrl/api/pos/sell-settings/profile-change-impact')
+                  .replace(queryParameters: {'to': to}),
+              headers: _headers)
+          .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   /// Đẩy state màn phụ lên server (máy khác mở link ?v=).
   Future<Map<String, dynamic>> putPosCustomerDisplayState({
     required String stateJson,
@@ -22159,14 +22211,39 @@ class ApiService {
   Future<Map<String, dynamic>> listPosTransferPaymentIntents({
     String? status,
     int limit = 50,
+    DateTime? from,
+    DateTime? to,
   }) async {
     try {
       final q = <String, String>{'limit': '$limit'};
       if (status != null && status.isNotEmpty) q['status'] = status;
+      // Gửi UTC (CreatedAt lưu UTC; Npgsql timestamptz đòi Kind=Utc).
+      if (from != null) q['from'] = from.toUtc().toIso8601String();
+      if (to != null) q['to'] = to.toUtc().toIso8601String();
       final uri = Uri.parse('$baseUrl/api/pos/payment-gateway/transfer-intents')
           .replace(queryParameters: q);
       final response =
           await _http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Báo cáo đối soát: đánh dấu khoản tiền về «Đã xử lý» (kèm ghi chú) — [reviewed] false = bỏ đánh dấu.
+  Future<Map<String, dynamic>> setPosTransferIntentReviewed(
+    String id, {
+    required bool reviewed,
+    String? note,
+  }) async {
+    try {
+      final uri = Uri.parse(
+          '$baseUrl/api/pos/payment-gateway/transfer-intents/$id/review');
+      final response = await (reviewed
+              ? _http.post(uri,
+                  headers: _headers, body: jsonEncode({'note': note}))
+              : _http.delete(uri, headers: _headers))
+          .timeout(const Duration(seconds: 20));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -23842,6 +23919,7 @@ class ApiService {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       request.files.add(http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
       final streamed = await request.send().timeout(const Duration(seconds: 200));

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../models/pos_product.dart';
 import '../../services/api_service.dart';
+import '../../services/branch_session.dart';
 import '../../utils/file_saver.dart' as file_saver;
 import '../notification_overlay.dart';
 import 'pos_mobile_widgets.dart';
@@ -23,6 +24,7 @@ class PosStockCardTable extends StatelessWidget {
     this.onExport,
     this.qtyAfterLabel,
     this.useBranchQty = false,
+    this.leading,
     this.footnote,
   });
 
@@ -38,13 +40,16 @@ class PosStockCardTable extends StatelessWidget {
   /// Cột tồn lấy tồn chi nhánh ([PosStockTransaction.branchQtyAfter]) thay vì tồn toàn cửa hàng.
   final bool useBranchQty;
 
+  /// Ô bên trái thanh công cụ (vd bộ chọn chi nhánh).
+  final Widget? leading;
+
   /// Dòng ghi chú dưới thanh công cụ.
   final String? footnote;
 
   double _after(PosStockTransaction t) =>
       useBranchQty ? (t.branchQtyAfter ?? t.qtyAfter) : t.qtyAfter;
 
-  bool get _hasToolbar => onExport != null || footnote != null;
+  bool get _hasToolbar => onExport != null || leading != null || footnote != null;
 
   Widget _toolbar(EdgeInsets padding) {
     return Padding(
@@ -52,15 +57,18 @@ class PosStockCardTable extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (onExport != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: onExport,
-                icon: const Icon(Icons.download, size: 18),
-                label: Text(tr('Xuất file')),
-              ),
-            ),
+          Row(
+            children: [
+              if (leading != null) Flexible(child: leading!),
+              const Spacer(),
+              if (onExport != null)
+                TextButton.icon(
+                  onPressed: onExport,
+                  icon: const Icon(Icons.download, size: 18),
+                  label: Text(tr('Xuất file')),
+                ),
+            ],
+          ),
           if (footnote != null)
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 4),
@@ -128,7 +136,7 @@ class PosStockCardTable extends StatelessWidget {
           style: TextStyle(fontSize: 13, color: PosTheme.textSecondary),
         ),
       );
-      if (footnote == null) return empty;
+      if (leading == null && footnote == null) return empty;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -177,6 +185,8 @@ class PosStockCardTable extends StatelessWidget {
                   SizedBox(
                       width: 96,
                       child: Text(qtyAfterLabel ?? tr('Tồn cuối'), style: headerStyle, textAlign: TextAlign.right)),
+                  // Cột «Tồn cuối» căn phải sát cột «Đối tác» căn trái → chữ dính nhau («6Khách lẻ»).
+                  const SizedBox(width: 16),
                   SizedBox(width: 100, child: Text(tr('Đối tác'), style: headerStyle)),
                 ],
               ),
@@ -323,6 +333,7 @@ class PosStockCardTable extends StatelessWidget {
               style: const TextStyle(fontSize: 12),
             ),
           ),
+          const SizedBox(width: 16),
           SizedBox(
             width: 100,
             child: Text(
@@ -338,9 +349,8 @@ class PosStockCardTable extends StatelessWidget {
   }
 }
 
-/// Thẻ kho tự tải của một hàng (hoặc biến thể). SBOX POS Android 6 chưa có bộ chọn chi nhánh (BranchSession rút gọn)
-/// nên không lọc chi nhánh; cửa hàng có chi nhánh thì cột tồn ghi rõ là tồn toàn cửa hàng (hoặc tồn chi nhánh khi
-/// tài khoản chỉ được xem một chi nhánh và máy chủ tính được).
+/// Thẻ kho tự tải của một hàng (hoặc biến thể): cửa hàng có chi nhánh thì có bộ chọn chi nhánh riêng cho thẻ kho
+/// (mặc định = chi nhánh đang xem), cột tồn ghi rõ là tồn chi nhánh hay tồn toàn cửa hàng.
 class PosStockCardView extends StatefulWidget {
   const PosStockCardView({
     super.key,
@@ -372,6 +382,9 @@ class _PosStockCardViewState extends State<PosStockCardView> {
   bool _loading = true;
   bool _exporting = false;
   List<PosStockTransaction> _items = const [];
+
+  /// Chi nhánh lọc: [BranchSession.allId] hoặc mã chi nhánh; null = cửa hàng chưa dùng chi nhánh.
+  String? _branch;
   String? _qtyLabel;
   bool _useBranchQty = false;
   String? _note;
@@ -379,6 +392,10 @@ class _PosStockCardViewState extends State<PosStockCardView> {
   @override
   void initState() {
     super.initState();
+    final s = BranchSession.instance;
+    if (s.usesBranches) {
+      _branch = s.isAll ? BranchSession.allId : (s.currentId ?? BranchSession.allId);
+    }
     _load();
   }
 
@@ -388,12 +405,16 @@ class _PosStockCardViewState extends State<PosStockCardView> {
     if (oldWidget.productId != widget.productId || oldWidget.variantId != widget.variantId) _load();
   }
 
+  String? get _branchParam =>
+      _branch == null ? null : (_branch == BranchSession.allId ? 'all' : _branch);
+
   Future<void> _load() async {
     setState(() => _loading = true);
     final res = await _api.getPosStockTransactions(
       productId: widget.productId,
       variantId: widget.variantId,
       pageSize: widget.pageSize,
+      branchId: _branchParam,
     );
     if (!mounted) return;
     final d = res['isSuccess'] == true && res['data'] is Map ? res['data'] as Map : const {};
@@ -427,6 +448,7 @@ class _PosStockCardViewState extends State<PosStockCardView> {
       final res = await _api.exportPosStockTransactionsExcel(
         productId: widget.productId,
         variantId: widget.variantId,
+        branchId: _branchParam,
       );
       if (res['isSuccess'] == true) {
         final bytes = Uint8List.fromList(List<int>.from(res['data']));
@@ -447,6 +469,57 @@ class _PosStockCardViewState extends State<PosStockCardView> {
     }
   }
 
+  Widget? _picker() {
+    final s = BranchSession.instance;
+    if (!s.showSwitcher || _branch == null) return null;
+    final label = s.nameOf(_branch);
+    return PopupMenuButton<String>(
+      tooltip: tr('Lọc thẻ kho theo chi nhánh'),
+      position: PopupMenuPosition.under,
+      onSelected: (id) {
+        if (id == _branch) return;
+        setState(() => _branch = id);
+        _load();
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem<String>(
+          value: BranchSession.allId,
+          child: Text(tr('Tất cả chi nhánh'),
+              style: TextStyle(
+                  fontWeight: _branch == BranchSession.allId ? FontWeight.w700 : FontWeight.w500)),
+        ),
+        const PopupMenuDivider(height: 8),
+        for (final b in s.branches)
+          PopupMenuItem<String>(
+            value: b.id,
+            child: Text(b.isHeadquarter ? '${tr(b.name)} · ${tr('Trụ sở')}' : tr(b.name),
+                style: TextStyle(fontWeight: _branch == b.id ? FontWeight.w700 : FontWeight.w500)),
+          ),
+      ],
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: SboxColors.brand50,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: SboxColors.brand200),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(_branch == BranchSession.allId ? Icons.account_tree_rounded : Icons.storefront_rounded,
+              size: 16, color: SboxColors.brand700),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(tr(label),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: SboxColors.brand700)),
+          ),
+          const Icon(Icons.expand_more_rounded, size: 16, color: SboxColors.brand700),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -460,6 +533,7 @@ class _PosStockCardViewState extends State<PosStockCardView> {
       onExport: widget.exportFileName == null || _exporting ? null : _export,
       qtyAfterLabel: _qtyLabel,
       useBranchQty: _useBranchQty,
+      leading: _picker(),
       footnote: _note,
     );
   }

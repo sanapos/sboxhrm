@@ -136,7 +136,7 @@ class _EodThermalLayout {
       ],
       _rule(chars),
       '>> TRẢ / HỦY',
-      _lr('Trả hàng (đã trừ DT)', _money(r.refundTotal), chars),
+      _lr('Trả hàng trong ngày', _money(r.refundTotal), chars),
       _lr('Hủy đơn', '${r.canceledCount}', chars),
       if (r.canceledTotal > 0) _lr('GT hủy', _money(r.canceledTotal), chars),
       _rule(chars),
@@ -172,7 +172,8 @@ class _EodThermalLayout {
       if (r.otherCashIn > 0) _lr('Thu tiền mặt khác', _money(r.otherCashIn), chars),
       if (r.otherCashOut > 0) _lr('Chi tiền mặt khác', '-${_money(r.otherCashOut)}', chars),
       _rule(chars),
-      _lr('TIỀN MẶT KÉT', _money(r.drawerCash), chars),
+      _lr('TIỀN MẶT THU TRONG KỲ', _money(r.drawerCash), chars),
+      '(chưa gồm tiền đầu ca)',
       _lr('QUỸ VÀO HÔM NAY', _money(r.fundInToday), chars),
     ]);
 
@@ -244,7 +245,7 @@ class _EodThermalLayout {
           .toList();
 
   List<({String left, String right, bool bold})> refundRows() => [
-        (left: 'Trả hàng (đã trừ DT)', right: _money(report.refundTotal), bold: false),
+        (left: 'Trả hàng trong ngày', right: _money(report.refundTotal), bold: false),
         (left: 'Hủy đơn', right: '${report.canceledCount}', bold: false),
         if (report.canceledTotal > 0)
           (left: 'GT hủy', right: _money(report.canceledTotal), bold: false),
@@ -281,7 +282,8 @@ class _EodThermalLayout {
     if (report.otherCashOut > 0) {
       rows.add((left: 'Chi tiền mặt khác', right: '-${_money(report.otherCashOut)}', bold: false));
     }
-    rows.add((left: 'TIỀN MẶT KÉT', right: _money(report.drawerCash), bold: true));
+    rows.add((left: 'TIỀN MẶT THU TRONG KỲ', right: _money(report.drawerCash), bold: true));
+    rows.add((left: '(chưa gồm tiền đầu ca)', right: '', bold: false));
     rows.add((left: 'QUỸ VÀO HÔM NAY', right: _money(report.fundInToday), bold: true));
     return rows;
   }
@@ -308,6 +310,11 @@ List<String> buildPosEndOfDayThermalLines(
 }) =>
     _EodThermalLayout(report, chars: chars, showProductDetail: showProductDetail, shifts: shifts)
         .buildLines();
+
+/// Dòng thanh toán / cọc / két cho bản in Sunmi native và PDF — cho test.
+@visibleForTesting
+List<({String left, String right, bool bold})> buildPosEndOfDayPaymentRows(PosEndOfDayReport report) =>
+    _EodThermalLayout(report, chars: 32, showProductDetail: false).paymentRows();
 
 String _buildBillHtml(
   PosEndOfDayReport r, {
@@ -363,7 +370,7 @@ String _buildBillHtml(
   }
   rows
     ..write(section('TRẢ / HỦY'))
-    ..write(row('Trả hàng (đã trừ DT)', _money(r.refundTotal)))
+    ..write(row('Trả hàng trong ngày', _money(r.refundTotal)))
     ..write(row('Hóa đơn hủy', '${r.canceledCount}'))
     ..write(section('THANH TOÁN BÁN HÀNG'))
     ..write(row('Tiền mặt HĐ', _money(r.cashTotal), sub: true))
@@ -384,14 +391,27 @@ String _buildBillHtml(
   rows
     ..write(row('Hoàn cọc', _money(r.depositRefunded), sub: true))
     ..write(row('Mất cọc', _money(r.depositForfeited), sub: true))
-    ..write(row('Đang giữ', _money(r.depositHeld), sub: true))
-    ..write(r.debtCollected > 0 || r.refundPaid > 0
-        ? '${section('THU NỢ / HOÀN TRẢ')}${row('Khách trả nợ', _money(r.debtCollected), sub: true)}'
-            '${row('Hoàn tiền trả hàng', r.refundPaid > 0 ? '-${_money(r.refundPaid)}' : '0', sub: true)}'
-        : '')
+    ..write(row('Đang giữ', _money(r.depositHeld), sub: true));
+  if (r.debtCollected > 0 || r.refundPaid > 0) {
+    rows
+      ..write(section('THU NỢ / HOÀN TRẢ'))
+      ..write(row('Khách trả nợ', _money(r.debtCollected), sub: true));
+    if ((r.debtCollectedCash - r.debtCollected).abs() >= 0.5) {
+      rows.write(row('· tiền mặt', _money(r.debtCollectedCash), sub: true));
+    }
+    rows.write(row('Hoàn tiền trả hàng', r.refundPaid > 0 ? '-${_money(r.refundPaid)}' : '0', sub: true));
+    if ((r.refundPaidCash - r.refundPaid).abs() >= 0.5) {
+      rows.write(row('· tiền mặt', r.refundPaidCash > 0 ? '-${_money(r.refundPaidCash)}' : '0', sub: true));
+    }
+  }
+  if (r.codCollected > 0) {
+    rows.write(row('COD hãng vận chuyển trả (vào TK)', _money(r.codCollected), sub: true));
+  }
+  rows
     ..write(r.otherCashIn > 0 ? row('Thu tiền mặt khác', _money(r.otherCashIn), sub: true) : '')
     ..write(r.otherCashOut > 0 ? row('Chi tiền mặt khác', '-${_money(r.otherCashOut)}', sub: true) : '')
-    ..write(row('TIỀN MẶT KÉT', _money(r.drawerCash), bold: true))
+    ..write(row('TIỀN MẶT THU TRONG KỲ', _money(r.drawerCash), bold: true))
+    ..write(row('(chưa gồm tiền đầu ca)', '', sub: true))
     ..write(row('QUỸ VÀO HÔM NAY', _money(r.fundInToday), bold: true));
 
   for (final e in buildPosEodShiftRows(r, shifts)) {
@@ -453,11 +473,15 @@ String _buildA4(PosEndOfDayReport r,
     ${r.deliveryFeeTotal > 0 ? '<tr><td>Phí giao hàng</td><td class="r">${_money(r.deliveryFeeTotal)}</td></tr>' : ''}
     <tr><td>Doanh thu ròng</td><td class="r">${_money(r.netSales)}</td></tr>
     ${r.closedOffDayOrders.isNotEmpty ? '<tr><td>Chốt ngày khác</td><td class="r">${r.closedOffDayCount}</td></tr>' : ''}
-    <tr><td>Trả hàng (đã trừ DT)</td><td class="r">${_money(r.refundTotal)}</td></tr>
+    <tr><td>Trả hàng trong ngày</td><td class="r">${_money(r.refundTotal)}</td></tr>
     <tr><td>Hóa đơn hủy</td><td class="r">${r.canceledCount} (${_money(r.canceledTotal)})</td></tr>
     <tr><td>Tiền mặt</td><td class="r">${_money(r.cashTotal)}</td></tr>
     <tr><td>Ghi nợ</td><td class="r">${_money(r.debtTotal)}</td></tr>
     <tr><td><b>Thực thu</b></td><td class="r"><b>${_money(r.actualReceived)}</b></td></tr>
+    ${r.debtCollected > 0 || r.refundPaid > 0 ? '<tr><td>Khách trả nợ</td><td class="r">${_money(r.debtCollected)}</td></tr><tr><td>Hoàn tiền trả hàng</td><td class="r">${r.refundPaid > 0 ? '-' : ''}${_money(r.refundPaid)}</td></tr>' : ''}
+    ${r.codCollected > 0 ? '<tr><td>COD hãng vận chuyển trả (vào TK)</td><td class="r">${_money(r.codCollected)}</td></tr>' : ''}
+    <tr><td><b>Tiền mặt thu trong kỳ</b> (chưa gồm tiền đầu ca)</td><td class="r"><b>${_money(r.drawerCash)}</b></td></tr>
+    <tr><td><b>Quỹ vào hôm nay</b></td><td class="r"><b>${_money(r.fundInToday)}</b></td></tr>
     <tr><td>Giảm giá dòng hàng</td><td class="r">${_money(r.lineDiscountTotal)}</td></tr>
   ''';
 
@@ -718,9 +742,8 @@ Future<Uint8List> buildPosEndOfDayPdfBytes(
             ...layout.refundRows().map((e) => pair(e.left, e.right, bold: e.bold)),
             pw.Divider(thickness: 0.4),
             section('THANH TOÁN / CỌC'),
+            // «Tiền mặt thu trong kỳ» đã nằm trong paymentRows — trước đây in lặp thêm một dòng «TIỀN MẶT KÉT».
             ...layout.paymentRows().map((e) => pair(e.left, e.right, bold: e.bold)),
-            pw.Divider(thickness: 0.8),
-            pair('TIỀN MẶT KÉT', _money(r.drawerCash), bold: true),
             pw.Divider(thickness: 0.8),
             if (shiftRows.isNotEmpty) ...[
               ...shiftWidgets(),

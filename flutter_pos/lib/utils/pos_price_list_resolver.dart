@@ -27,6 +27,7 @@ double? resolvePosPriceListPrice(
   required String productId,
   String? variantId,
   String? unitId,
+  bool unitOnlyVariant = false,
 }) {
   if (variantId != null &&
       variantId.isNotEmpty &&
@@ -43,7 +44,11 @@ double? resolvePosPriceListPrice(
   if (unitId != null && unitId.isNotEmpty) {
     final k = posPriceListItemKey(productId: productId, unitId: unitId);
     if (overrides.containsKey(k)) return overrides[k];
+    // ĐVT lớn (Thùng / Lốc) không có dòng giá riêng: dùng giá ĐVT của danh mục, không lấy giá 1 đơn vị cơ bản
+    // (khớp máy chủ PosPriceListResolver).
+    return null;
   }
+  if (unitOnlyVariant) return null;
   return overrides[productId];
 }
 
@@ -91,11 +96,17 @@ List<PosProductUnitView> applyPosPriceListToViews(
   if (overrides.isEmpty) return views;
   return views
       .map((v) {
+        final variant = v.variantId == null
+            ? null
+            : (product.variants ?? const <PosProductVariant>[])
+                .where((x) => x.id == v.variantId)
+                .firstOrNull;
         final price = resolvePosPriceListPrice(
           overrides,
           productId: product.id,
           variantId: v.variantId,
           unitId: v.unitId,
+          unitOnlyVariant: variant != null && variantIsBaseUnitOnly(variant),
         );
         if (price == null) return v;
         return PosProductUnitView(

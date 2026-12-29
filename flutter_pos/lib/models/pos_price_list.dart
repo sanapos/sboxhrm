@@ -59,23 +59,18 @@ class PosPriceList {
   }
 }
 
-/// Chọn bảng giá mặc định khi bán theo ngày hóa đơn.
+/// Chọn bảng giá mặc định khi bán theo ngày hóa đơn — khớp PosPriceListResolver.PickDefault: chỉ bảng đánh dấu
+/// mặc định còn hiệu lực ngày đó (thứ tự nhỏ trước); không có → null = giá niêm yết. Trước đây lấy bảng bất kỳ (bảng
+/// không hạn / bảng đầu danh sách): cửa hàng chỉ có «Giá sỉ» bán mọi đơn lẻ theo giá sỉ; bảng đầu hết hạn thì máy chủ
+/// từ chối thanh toán «Bảng giá … không áp dụng ngày này».
 PosPriceList? pickDefaultPosPriceList(
   List<PosPriceList> lists, {
   DateTime? at,
 }) {
-  if (lists.isEmpty) return null;
   final day = at ?? DateTime.now();
-  for (final l in lists) {
-    if (l.isDefault && l.isApplicableOn(day)) return l;
-  }
-  for (final l in lists) {
-    if (l.validFrom == null && l.validTo == null) return l;
-  }
-  for (final l in lists) {
-    if (l.isApplicableOn(day)) return l;
-  }
-  return lists.first;
+  final candidates = lists.where((l) => l.isDefault && l.isApplicableOn(day)).toList()
+    ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  return candidates.isEmpty ? null : candidates.first;
 }
 
 class PosPriceListItem {

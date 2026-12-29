@@ -147,6 +147,10 @@ class NavigationNotifier {
   static final ValueNotifier<String?> pendingOpenQrOnlineDraftId =
       ValueNotifier<String?>(null);
 
+  /// Bấm thông báo «món đã xong» / «Gửi thu ngân» / khách QR gọi: mở đúng đơn bàn (id đơn tạm) ở màn bán.
+  static final ValueNotifier<String?> pendingOpenTableOrderId =
+      ValueNotifier<String?>(null);
+
   /// Kèm [pendingOpenQrOnlineDraftId]: vào thẳng bước thanh toán.
   static final ValueNotifier<bool> pendingOpenQrOnlinePay =
       ValueNotifier<bool>(false);

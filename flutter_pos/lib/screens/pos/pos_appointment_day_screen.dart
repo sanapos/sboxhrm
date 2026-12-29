@@ -728,6 +728,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
     final amount = picked.amount;
     final res = await _api.collectPosResourceReservationDeposit(b.id, {
       'amount': amount,
+      'expectedPaid': b.depositPaid,
       ...picked.pay.toCollectBody(),
     });
     if (!mounted) return;

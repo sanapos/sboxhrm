@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,27 @@ class PosSellSettingsHelper {
   /// Ngành lần tải / lưu gần nhất — cho màn tĩnh (hub báo cáo…) lọc mục theo ngành không cần gọi API.
   static PosSellProfile? lastProfile;
 
+  /// Cửa hàng đang có dữ liệu của chức năng nào — màn tĩnh (hub báo cáo, lọc loại hàng) hiện mục theo dữ liệu thật
+  /// chứ không chỉ theo tên ngành: cafe đổi sang bán lẻ vẫn còn báo cáo NVL; khách sạn đổi ngành vẫn có sổ lưu trú.
+  /// null = chưa tải (hiện theo ngành như cũ).
+  static Map<String, bool>? lastUsage;
+
+  /// Có dữ liệu chức năng [key] (fnbItems, timedProducts, dayProducts, packProducts, sessionBalances, shipments,
+  /// reservations, stayGuests).
+  static bool usageHas(String key) => lastUsage?[key] == true;
+
+  /// Tải [lastUsage] (lỗi / máy chủ cũ thì giữ nguyên).
+  static Future<void> refreshUsage(ApiService api) async {
+    try {
+      final res = await api.getPosFeatureUsage();
+      if (res['isSuccess'] == true && res['data'] is Map) {
+        lastUsage = {
+          for (final e in (res['data'] as Map).entries) e.key.toString(): e.value == true,
+        };
+      }
+    } catch (_) {}
+  }
+
   Future<({PosStoreSellSettingsDto? settings, String? error})> load() async {
     final res = await _api.getPosSellSettings();
     if (res['isSuccess'] == true && res['data'] is Map) {
@@ -31,6 +53,7 @@ class PosSellSettingsHelper {
       );
       lastProfile = s.sellProfile;
       _base = s;
+      unawaited(refreshUsage(_api));
       return (settings: s, error: null);
     }
     return (

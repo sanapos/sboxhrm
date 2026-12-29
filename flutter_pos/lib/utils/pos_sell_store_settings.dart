@@ -186,8 +186,12 @@ class PosSellStoreSettings {
   static String? _peekedExtraJson;
   static DateTime? _peekedAt;
 
+  /// Lần đọc gần nhất lấy được thiết lập từ máy chủ (kể cả ExtraJson rỗng).
+  static bool _peekedFromServer = false;
+
   static void invalidateServerCache() {
     _peekedExtraJson = null;
+    _peekedFromServer = false;
     _peekedAt = null;
   }
 
@@ -224,6 +228,7 @@ class PosSellStoreSettings {
       try {
         final loaded = await PosSellSettingsHelper(ApiService()).load();
         _peekedExtraJson = loaded.settings?.extraJson;
+        _peekedFromServer = loaded.settings != null;
         _peekedAt = DateTime.now();
       } catch (_) {}
       return _peekedExtraJson;
@@ -244,7 +249,9 @@ class PosSellStoreSettings {
     var address = prefs.getString(_kAddress) ?? '';
     var phone = prefs.getString(_kPhone) ?? '';
 
+    final callerGaveServerJson = extraJson != null;
     extraJson ??= peekServer ? await _peekSellExtraJson() : null;
+    final fromServer = callerGaveServerJson || (peekServer && _peekedFromServer);
     final parsed = parseReceiptStoreFields(extraJson);
     if (parsed != null) {
       // Máy chủ có trường nào thì lấy đúng trường đó, kể cả rỗng (chủ cửa hàng xóa địa chỉ / SĐT in bill);
@@ -263,8 +270,12 @@ class PosSellStoreSettings {
       storeName: name.trim(),
       address: address.trim(),
       phone: phone.trim(),
-      taxMode: serverTax?.$1 ?? PosSellTaxMode.fromKey(prefs.getString(_kTaxMode)),
-      defaultVatRate: serverTax?.$2 ?? vatRaw ?? 8,
+      // Máy chủ chưa có mục thuế → máy chủ tính «giá đã gồm thuế» (QrOrderTaxHelper). Trước đây máy lấy chế độ
+      // lưu riêng trên máy (vd «thuế trên tổng 8%») → thu khách 540.000đ, đơn ghi 500.000đ, VAT 0.
+      // Chỉ dùng bản trên máy khi không đọc được máy chủ (mất mạng).
+      taxMode: serverTax?.$1 ??
+          (fromServer ? PosSellTaxMode.includedInPrice : PosSellTaxMode.fromKey(prefs.getString(_kTaxMode))),
+      defaultVatRate: serverTax?.$2 ?? (fromServer ? 8 : vatRaw ?? 8),
       vietQrBankAccountId: vietQr?.bankAccountId ?? prefs.getString(_kVietQrBankId),
       showVietQrAtPayment:
           vietQr?.showAtPayment ?? prefs.getBool(_kShowVietQr) ?? true,
@@ -304,6 +315,7 @@ class PosSellStoreSettings {
       if (loaded.settings != null) {
         extra = loaded.settings!.extraJson ?? '';
         _peekedExtraJson = loaded.settings!.extraJson;
+        _peekedFromServer = true;
         _peekedAt = DateTime.now();
       } else {
         error = loaded.error ?? 'Không tải được thiết lập';
@@ -572,6 +584,7 @@ class PosSellStoreSettings {
       );
       if (res.settings == null) return res.error ?? 'Không lưu được';
       _peekedExtraJson = res.settings!.extraJson;
+      _peekedFromServer = true;
       _peekedAt = DateTime.now();
       return null;
     } catch (_) {

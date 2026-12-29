@@ -124,10 +124,14 @@ class PosSaleOrderListScreen extends StatefulWidget {
 }
 
 class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
-  /// Tem vận đơn chỉ cho ngành có giao hàng (bán lẻ / F&B) — salon, gym, phòng giờ ẩn.
+  /// Tem vận đơn cho ngành có giao hàng (bán lẻ / F&B), hoặc cửa hàng vẫn đang có đơn giao (đổi ngành sau khi
+  /// đã gửi vận đơn — trước đây mất nút in tem / tra vận đơn).
   bool get _showShipping {
     final p = PosSellSettingsHelper.lastProfile;
-    return p == null || p == PosSellProfile.retail || p == PosSellProfile.restaurant;
+    return p == null ||
+        p == PosSellProfile.retail ||
+        p == PosSellProfile.restaurant ||
+        PosSellSettingsHelper.usageHas('shipments');
   }
 
   final _api = ApiService();
@@ -1170,6 +1174,13 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       NotificationOverlayManager().showError(
           title: 'Lỗi', message: res['message']?.toString() ?? 'Không sao chép được');
     }
+  }
+
+  /// «Bàn 1 · Bán cho người tiêu dùng» — đơn F&B kèm tên bàn để biết hóa đơn của bàn nào.
+  String _customerWithTable(PosSaleOrder o) {
+    final customer = tr(o.customerName ?? 'Khách lẻ');
+    final table = (o.serviceResourceName ?? '').trim();
+    return table.isEmpty ? customer : '$table · $customer';
   }
 
   double _balance(PosSaleOrder o) =>
@@ -2372,7 +2383,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                   ],
                   Expanded(
                     child: Text(
-                      tr(o.customerName ?? 'Khách lẻ'),
+                      _customerWithTable(o),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -2496,7 +2507,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
             'Thời gian',
             dt != null ? _dateFmt.format(dt.toLocal()) : '—',
           ),
-          PosMobileField('Khách', o.customerName ?? 'Khách lẻ'),
+          PosMobileField('Khách', _customerWithTable(o)),
           PosMobileField('Tổng', '${_moneyFmt.format(o.payableTotal)} đ'),
           if (o.hasReturns)
             PosMobileField('Đã trả', '${_moneyFmt.format(o.returnedAmount)} đ'),
@@ -2566,7 +2577,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                     ),
                   if (_visibleColumns.contains(_ListColumn.customer))
                     _cell(_ListColumn.customer, Text(
-                        tr(o.customerName ?? 'Khách lẻ'),
+                        _customerWithTable(o),
                         style: posSaleOrderCancelledTextStyle(
                               o.status,
                               base: const TextStyle(fontSize: 12),

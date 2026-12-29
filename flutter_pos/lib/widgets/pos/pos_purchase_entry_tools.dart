@@ -379,7 +379,7 @@ Future<List<PosDocLineResolved>> posPickPurchaseDocLines(
   final lines = await showPosDocLineImportSheet(
     context,
     purpose: isReturn ? 'purchase-return' : 'purchase',
-    branchId: null,
+    branchId: ApiService.currentBranchId,
     supplierId: supplierId,
     title: isReturn ? tr('Trả hàng nhập từ Excel / Dán') : tr('Nhập hàng từ Excel / Dán'),
   );

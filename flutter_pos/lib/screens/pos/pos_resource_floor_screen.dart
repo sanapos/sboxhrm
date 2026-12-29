@@ -33,6 +33,7 @@ import '../../utils/pos_floor_realtime.dart';
 import '../../utils/pos_kitchen_print.dart';
 import '../../utils/pos_pending_print_store.dart';
 import '../../utils/pos_sell_print_settings.dart';
+import '../../utils/pos_sell_settings_helper.dart';
 import '../../utils/pos_table_label.dart';
 import '../../utils/safe_navigator.dart';
 import '../../widgets/notification_overlay.dart';
@@ -225,16 +226,19 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   final Map<String, String> _kitchenSendKeys = {};
   /// Cửa hàng bật tính tiền giờ (salon tính giờ theo ghế cũng cần tạm dừng / chốt giờ).
   bool _hourlyBillingOn = false;
+  /// Bàn / phòng tính giờ: ngành bi-a / karaoke, hoặc ngành khác (salon, cafe có bàn bi-a…) đã bật tính giờ.
+  /// Trước chỉ bi-a / salon — quán F&B bật tính giờ mất tạm dừng / chốt giờ, trả bàn đang chạy giờ không hỏi mật khẩu.
   bool get _isHourly =>
-      _sellProfile == PosSellProfile.roomHourly ||
-      (_sellProfile == PosSellProfile.salon && _hourlyBillingOn);
-  bool get _isSalon => _sellProfile == PosSellProfile.salon;
+      _sellProfile == PosSellProfile.roomHourly || (!_isHotel && _hourlyBillingOn);
   bool get _isHotel => _sellProfile == PosSellProfile.hotel;
   bool get _usesAppointmentCalendar => _sellProfile.usesTimedBooking;
   String get _bookingChipLabel => 'Đặt lịch';
-  bool get _warnMissingTimed =>
+  /// Bàn đang chờ mà chưa có dịch vụ tính giờ: karaoke / salon mọi bàn; quán ăn / cafe đã bật tính giờ chỉ bàn có
+  /// dịch vụ giờ mặc định (bàn bi-a) — trước đây bàn bi-a trong quán cafe không được nhắc.
+  bool _warnMissingTimed(PosServiceResourceDto r) =>
       _sellProfile == PosSellProfile.roomHourly ||
-      _sellProfile == PosSellProfile.salon;
+      _sellProfile == PosSellProfile.salon ||
+      (_isHourly && (r.defaultServiceProductId ?? '').isNotEmpty);
 
   /// Bàn máy này đang **sửa** (có khóa), không tính bàn tạm rời.
   List<PosServiceResourceDto> get _tablesHeldByMe => _resources
@@ -1181,6 +1185,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         'startedAt': r.sessionStartedAt?.toUtc().toIso8601String(),
         'guestCount': r.guestCount,
         'accumulatedPauseMinutes': r.accumulatedPauseMinutes,
+        'pauseLog': r.pauseLog,
         'pausedAt': r.pausedAt?.toUtc().toIso8601String(),
         'isPaused': r.isPaused,
         'defaultHourlyRate': r.defaultHourlyRate,
@@ -1670,6 +1675,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     final amount = picked.amount;
     final res = await _api.collectPosResourceReservationDeposit(rid, {
       'amount': amount,
+      'expectedPaid': r.reservationDepositPaid,
       ...picked.pay.toCollectBody(),
     });
     if (!mounted) return;
@@ -2631,7 +2637,11 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       title: Text(tr('Số khách')),
                       onTap: () => Navigator.pop(ctx, 'guests'),
                     ),
-                    if (_isHotel && (r.openSessionId ?? '').isNotEmpty)
+                    // Khách sạn, hoặc cửa hàng đã có khách lưu trú / phòng theo ngày (đổi ngành vẫn khai báo tạm trú).
+                    if ((_isHotel ||
+                            PosSellSettingsHelper.usageHas('stayGuests') ||
+                            PosSellSettingsHelper.usageHas('dayProducts')) &&
+                        (r.openSessionId ?? '').isNotEmpty)
                       ListTile(
                         leading: const Icon(Icons.badge_outlined),
                         title: Text(tr('Khách lưu trú (tạm trú)')),
@@ -5158,7 +5168,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
     if (_isWaitingTable(r)) {
       final guests = r.guestCount > 0 ? '${r.guestCount}' : '–';
-      final missingTimed = _warnMissingTimed;
+      final missingTimed = _warnMissingTimed(r);
       return Row(
         children: [
           Expanded(
@@ -6275,7 +6285,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             const SizedBox(height: 1),
             _tileMiniRow(
               icon: Icons.soup_kitchen_outlined,
-              text: tr('${r.pendingKitchenCount} bếp'),
+              // «2 bếp» khó hiểu (2 bếp? 2 món đang nấu?) — số này là dòng chưa gửi bếp.
+              text: tr('${r.pendingKitchenCount} chưa báo bếp'),
               color: SboxColors.warningText,
               iconSize: 12,
               fontSize: 10,

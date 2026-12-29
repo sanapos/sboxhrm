@@ -158,11 +158,43 @@ class _Auth extends AuthProvider {
       allowedModules: const ['PosSell', 'PosProducts', 'PosBooking', 'PosCustomers', 'PosSaleOrders']);
 }
 
+/// Chờ tới khi [ok]: máy đang nặng thì ghi tệp, gửi đơn lâu hơn hẳn số nhịp cố định của [_settle].
+Future<void> _until(WidgetTester t, bool Function() ok) async {
+  for (var i = 0; i < 400 && !ok(); i++) {
+    await _settle(t, 1);
+  }
+}
+
+/// Đóng kho offline cuối mỗi test. Kho sống qua các test, các lần ghi nối đuôi nhau: lần ghi cuối mà theo đồng hồ giả của
+/// test này thì test sau chờ mãi → ghi thêm một lần theo đồng hồ thật, đăng xuất ngay để không lượt ghi nào chen vào sau
+/// nó, rồi đợi nó XONG (chờ theo giờ cố định thì máy nặng, ghi tệp chậm là treo ngẫu nhiên).
+Future<void> _closeStore(WidgetTester t) async {
+  final off = PosOfflineService.instance;
+  var done = false;
+  await t.runAsync(() async {
+    unawaited(off.saveCart('-', const {}).whenComplete(() => done = true));
+    unawaited(off.onLogout());
+  });
+  for (var i = 0; i < 400 && !done; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t.pump(const Duration(milliseconds: 120));
+  }
+  expect(done, isTrue, reason: 'lần ghi cuối của kho offline chưa xong');
+}
+
 Future<void> _settle(WidgetTester t, [int n = 14]) async {
   for (var i = 0; i < n; i++) {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
     await t.pump(const Duration(milliseconds: 120));
   }
+}
+
+/// Chờ [text] hiện ra và bấm được rồi mới bấm.
+Future<void> _tapText(WidgetTester t, String text) async {
+  final target = find.text(text).hitTestable();
+  await _until(t, () => target.evaluate().isNotEmpty);
+  await t.tap(target.first);
+  await _settle(t);
 }
 
 void main() {
@@ -221,8 +253,8 @@ void main() {
   Future<void> act(WidgetTester t, Future<void> Function() fn) async {
     var done = false;
     unawaited(fn().whenComplete(() => done = true));
-    for (var i = 0; i < 240 && !done; i++) {
-      await _settle(t, 1);
+    for (var i = 0; i < 1200 && !done; i++) {
+      await _settle(t, 1); // ổ đĩa bận có lúc đứng cả chục giây
     }
     expect(done, isTrue, reason: 'kho offline không trả lời');
   }
@@ -277,11 +309,11 @@ void main() {
       } finally {
         await t.pumpWidget(const SizedBox());
         await t.runAsync(PosSellCatalogCache.instance.invalidateLast); // bỏ hẹn giờ ghi danh mục xuống máy
-        // Kho sống qua các test, các lần ghi nối đuôi nhau: lần ghi cuối mà theo đồng hồ giả của test này thì test sau
-        // chờ mãi → ghi thêm một lần theo đồng hồ thật.
-        await t.runAsync(() async => unawaited(off.saveCart('-', const {})));
-        await _settle(t);
-        await act(t, off.onLogout);
+        // Đồng bộ xong, ngắt mạng cho thôi tự gửi rồi mới đóng kho.
+        await act(t, off.syncAll);
+        network(false);
+        await _closeStore(t);
+        mon.debugMarkOk(); // tắt nhịp dò mạng
         await t.pump(const Duration(seconds: 12));
       }
     }, () => srv.client);
@@ -322,7 +354,8 @@ void main() {
       network(true);
       await t.pump();
       await t.tap(tile.first);
-      await _settle(t, 40);
+      await _until(t, () => opened.isNotEmpty);
+      await _settle(t, 4);
       expect(srv.log.take(2), ['thu ot1', 'mở bàn'], reason: 'mở bàn trước thì máy chủ đưa lại đơn đã thu');
       expect([for (final o in opened) o['saleOrderId']], ['ot2']);
       expect(off.pendingSales.value, 0);
@@ -339,7 +372,10 @@ void main() {
       await _settle(t);
       expect(opened, isEmpty);
       expect(srv.log, isNot(contains('mở bàn')));
-      expect([for (final n in NotificationOverlayManager().notifications) n.title], ['Chưa mở được Bàn 1']);
+      List<String> titles() => [for (final n in NotificationOverlayManager().notifications) n.title];
+      await _until(t, () => titles().contains('Chưa mở được Bàn 1'));
+      expect(titles(), ['Chưa mở được Bàn 1']);
+      expect([...opened, ...srv.log.where((e) => e == 'mở bàn')], isEmpty);
     });
   });
 
@@ -443,23 +479,18 @@ void main() {
       await shot(t, 'soban-3-dien-thoai');
 
       await t.tap(tile.first);
-      await _settle(t);
+      await _until(t, () => find.text('Chọn món').hitTestable().evaluate().isNotEmpty);
       await shot(t, 'soban-4-mo-lai');
       expect(off.offlineTable('t1'), isNotNull);
-      await t.tap(find.text('Chọn món').hitTestable().first);
-      await _settle(t);
-      await t.tap(find.text('Cà phê đen').hitTestable().first);
-      await _settle(t);
-      await t.tap(find.text('Thêm vào bàn').hitTestable().first);
-      await _settle(t);
+      await _tapText(t, 'Chọn món');
+      await _tapText(t, 'Cà phê đen');
+      await _tapText(t, 'Thêm vào bàn');
       await shot(t, 'soban-5-them-mon');
 
       srv.log.clear();
       network(true);
-      for (var i = 0; i < 240 && off.offlineTable('t1') != null; i++) {
-        await _settle(t, 1); // máy bận thì ghi tệp lâu
-      }
-      await _settle(t, 40);
+      await _until(t, () => off.offlineTable('t1') == null && srv.log.any((e) => e.startsWith('lưu')));
+      await _settle(t, 10);
       expect(srv.log.where((e) => !e.startsWith('khóa')).take(3), ['thu ot1', 'mở bàn', 'lưu ot2 1 món']);
       expect(srv.log, isNot(contains('tạo hóa đơn tách')));
       expect((off.pendingSales.value, off.offlineTable('t1')), (0, null));
@@ -476,7 +507,8 @@ void main() {
       srv.log.clear();
       for (final open in [NavigationNotifier.pendingOpenQrOnlineDraftId]) {
         open.value = 'ot1';
-        await _settle(t);
+        await _until(t, () => find.text('Hóa đơn này đã thu tiền').evaluate().isNotEmpty);
+        await _settle(t, 4);
         expect(find.text('Hóa đơn này đã thu tiền'), findsOneWidget);
         await t.tap(find.text('Đóng'));
         await _settle(t, 4);

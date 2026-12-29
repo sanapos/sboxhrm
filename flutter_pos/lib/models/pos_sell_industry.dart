@@ -665,86 +665,122 @@ class PosStoreSellSettingsDto {
     };
   }
 
+  /// ExtraJson.manualFlags — tùy chọn theo ngành cửa hàng đã tự chỉnh (máy chủ ghi khi lưu thường).
+  Set<String> get manualFlags {
+    final raw = extraJson;
+    if (raw == null || raw.trim().isEmpty) return const {};
+    try {
+      final root = jsonDecode(raw);
+      final list = root is Map ? root['manualFlags'] : null;
+      if (list is List) return {for (final e in list) if (e is String && e.isNotEmpty) e};
+    } catch (_) {}
+    return const {};
+  }
+
+  /// Tùy chọn mà ngành đặt sẵn (bool = 0/1) — PHẢI giống `PosSellProfileDefaults.Preferences` trên máy chủ.
+  /// Ngành không đặt khóa nào thì đổi ngành không đụng khóa đó.
+  static Map<String, int> profilePreferenceDefaults(PosSellProfile p) => switch (p) {
+        PosSellProfile.retail => const {'allowProvisionalBill': 1, 'enableMultiDeviceDraftLock': 0, 'promptGuestCountOnOpen': 0},
+        PosSellProfile.salon => const {
+            'allowProvisionalBill': 1,
+            'enableMultiDeviceDraftLock': 1,
+            'promptGuestCountOnOpen': 0,
+            'enableStaffCommission': 1,
+          },
+        PosSellProfile.roomHourly => const {'allowProvisionalBill': 1, 'enableMultiDeviceDraftLock': 1, 'promptGuestCountOnOpen': 0},
+        // F&B: tạm tính, khóa đơn nhiều máy, hỏi số khách (báo bếp: nút «Theo ngành» = Báo chế biến).
+        PosSellProfile.restaurant => const {'allowProvisionalBill': 1, 'enableMultiDeviceDraftLock': 1, 'promptGuestCountOnOpen': 1},
+        PosSellProfile.gym => const {'allowProvisionalBill': 0, 'enableMultiDeviceDraftLock': 0, 'promptGuestCountOnOpen': 0},
+        PosSellProfile.hotel => const {
+            'allowProvisionalBill': 1,
+            'enableMultiDeviceDraftLock': 1,
+            'promptGuestCountOnOpen': 1,
+            'reportDayStartHour': 12,
+          },
+      };
+
+  /// Giá trị khi ngành không nói gì (cửa hàng mới tạo) — giống `Baseline` máy chủ.
+  static const _prefBaseline = {
+    'allowProvisionalBill': 1,
+    'enableMultiDeviceDraftLock': 0,
+    'promptGuestCountOnOpen': 0,
+    'enableStaffCommission': 0,
+    'reportDayStartHour': 0,
+  };
+
+  Map<String, int> get _prefValues => {
+        'allowProvisionalBill': allowProvisionalBill ? 1 : 0,
+        'enableMultiDeviceDraftLock': enableMultiDeviceDraftLock ? 1 : 0,
+        'promptGuestCountOnOpen': promptGuestCountOnOpen ? 1 : 0,
+        'enableStaffCommission': enableStaffCommission ? 1 : 0,
+        'reportDayStartHour': reportDayStartHour,
+      };
+
+  /// Cửa hàng đã tự chỉnh tùy chọn [key]: có trong [manualFlags], hoặc (cửa hàng cũ chưa có danh sách) giá trị
+  /// đang dùng khác mặc định của ngành hiện tại.
+  bool isPreferenceManual(String key) {
+    if (manualFlags.contains(key)) return true;
+    final now = _prefValues[key];
+    if (now == null) return false;
+    final expected = profilePreferenceDefaults(sellProfile)[key] ?? _prefBaseline[key];
+    return now != expected;
+  }
+
   /// Mặc định theo ngành — PHẢI giống PosSellProfileDefaults.Apply trên máy chủ: app gửi kèm các cờ này khi đổi
   /// ngành nên giá trị ở đây mới là giá trị được lưu (UI phản hồi ngay khi đổi ngành).
+  /// Cấu trúc (sơ đồ, bàn / phòng, tính giờ, gói buổi) luôn theo ngành mới; tùy chọn (tạm tính, khóa đơn nhiều máy,
+  /// hỏi số khách, hoa hồng, giờ chốt ngày) chỉ đổi khi cửa hàng chưa tự chỉnh ([isPreferenceManual]).
   PosStoreSellSettingsDto withProfileDefaults(PosSellProfile profile) {
-    switch (profile) {
-      case PosSellProfile.retail:
-        return copyWith(
-          sellProfile: profile,
+    final prefs = <String, int>{};
+    profilePreferenceDefaults(profile).forEach((key, value) {
+      if (!isPreferenceManual(key)) prefs[key] = value;
+    });
+    bool? flag(String key) => prefs.containsKey(key) ? prefs[key] != 0 : null;
+    final structured = switch (profile) {
+      PosSellProfile.retail => copyWith(
           enableResources: false,
           enableHourlyBilling: false,
           enableSessionPacks: false,
           requireResourceOnSale: false,
           showFloorPlan: false,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: false,
-          promptGuestCountOnOpen: false,
-        );
-      case PosSellProfile.salon:
-        return copyWith(
-          sellProfile: profile,
+        ),
+      PosSellProfile.salon => copyWith(
           enableResources: true,
           enableHourlyBilling: true,
           enableSessionPacks: true,
           requireResourceOnSale: false,
           showFloorPlan: true,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: true,
-          promptGuestCountOnOpen: false,
-          enableStaffCommission: true,
-        );
-      case PosSellProfile.roomHourly:
-        return copyWith(
-          sellProfile: profile,
+        ),
+      PosSellProfile.roomHourly || PosSellProfile.hotel => copyWith(
           enableResources: true,
           enableHourlyBilling: true,
           enableSessionPacks: false,
           requireResourceOnSale: true,
           showFloorPlan: true,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: true,
-          promptGuestCountOnOpen: false,
-        );
-      case PosSellProfile.restaurant:
-        return copyWith(
-          sellProfile: profile,
+        ),
+      PosSellProfile.restaurant => copyWith(
           enableResources: true,
           enableHourlyBilling: false,
           enableSessionPacks: false,
           requireResourceOnSale: false,
           showFloorPlan: true,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: true,
-          // Cùng PosSellProfileDefaults (máy chủ): nhà hàng hỏi số khách khi mở bàn.
-          promptGuestCountOnOpen: true,
-        );
-      case PosSellProfile.gym:
-        return copyWith(
-          sellProfile: profile,
+        ),
+      PosSellProfile.gym => copyWith(
           enableResources: false,
           enableHourlyBilling: false,
           enableSessionPacks: true,
           requireResourceOnSale: false,
           showFloorPlan: false,
-          allowProvisionalBill: false,
-          enableMultiDeviceDraftLock: false,
-          promptGuestCountOnOpen: false,
-        );
-      case PosSellProfile.hotel:
-        return copyWith(
-          sellProfile: profile,
-          enableResources: true,
-          enableHourlyBilling: true,
-          enableSessionPacks: false,
-          requireResourceOnSale: true,
-          showFloorPlan: true,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: true,
-          promptGuestCountOnOpen: true,
-          reportDayStartHour: 12,
-        );
-    }
+        ),
+    };
+    return structured.copyWith(
+      sellProfile: profile,
+      allowProvisionalBill: flag('allowProvisionalBill'),
+      enableMultiDeviceDraftLock: flag('enableMultiDeviceDraftLock'),
+      promptGuestCountOnOpen: flag('promptGuestCountOnOpen'),
+      enableStaffCommission: flag('enableStaffCommission'),
+      reportDayStartHour: prefs['reportDayStartHour'],
+    );
   }
 
   PosStoreSellSettingsDto copyWith({
@@ -906,6 +942,7 @@ class PosServiceResourceDto {
     this.timerName,
     this.timerAlertBeforeMinutes = 5,
     this.billingLockedAt,
+    this.pauseLog,
   });
 
   final String id;
@@ -965,6 +1002,9 @@ class PosServiceResourceDto {
   final int timerAlertBeforeMinutes;
   /// Đã chốt tiền giờ lúc (UTC) — đồng hồ dừng, tiền giờ không tăng.
   final DateTime? billingLockedAt;
+
+  /// Nhật ký tạm dừng phiên («giâyBắtĐầu-giâyKếtThúc;…») — trừ đúng phần dừng của từng dòng giờ.
+  final String? pauseLog;
   bool get isBillingLocked => billingLockedAt != null;
 
   bool get hasActiveLock => tableSessionOpen;
@@ -1078,6 +1118,7 @@ class PosServiceResourceDto {
         timerName: timerName,
         timerAlertBeforeMinutes: timerAlertBeforeMinutes,
         billingLockedAt: billingLockedAt,
+        pauseLog: pauseLog,
       );
 
   /// Bàn mở trên máy này lúc mất mạng (máy chủ chưa biết) — sơ đồ hiện «đang dùng».
@@ -1138,6 +1179,7 @@ class PosServiceResourceDto {
         timerName: timerName,
         timerAlertBeforeMinutes: timerAlertBeforeMinutes,
         billingLockedAt: billingLockedAt,
+        pauseLog: pauseLog,
       );
 
   PosServiceResourceDto copyWith({
@@ -1201,6 +1243,7 @@ class PosServiceResourceDto {
         timerName: timerName,
         timerAlertBeforeMinutes: timerAlertBeforeMinutes,
         billingLockedAt: billingLockedAt,
+        pauseLog: pauseLog,
       );
 
   String get elapsedLabel {
@@ -1208,6 +1251,12 @@ class PosServiceResourceDto {
     if (mins <= 0) return '';
     final h = mins ~/ 60;
     final m = mins % 60;
+    // Bàn mở quá 1 ngày (quên đóng): «13 ngày 13h» thay vì «325h12p» khó đọc.
+    if (h >= 24) {
+      final d = h ~/ 24;
+      final rh = h % 24;
+      return rh > 0 ? '$d ngày ${rh}h' : '$d ngày';
+    }
     // Có «p» ở cuối như «45p»: «22h10» trước đây đọc như giờ đồng hồ 22:10 thay vì đã ngồi 22 tiếng 10 phút.
     if (h > 0) return '${h}h${m.toString().padLeft(2, '0')}p';
     return '${m}p';
@@ -1335,6 +1384,7 @@ class PosServiceResourceDto {
       timerName: (json['timerName'] ?? json['TimerName'])?.toString(),
       timerAlertBeforeMinutes: i(json['timerAlertBeforeMinutes'] ?? json['TimerAlertBeforeMinutes'], 5),
       billingLockedAt: dt(json['billingLockedAt'] ?? json['BillingLockedAt']),
+      pauseLog: (json['pauseLog'] ?? json['PauseLog'])?.toString(),
     );
   }
 }
@@ -1851,6 +1901,26 @@ class PosHotelStayPolicy {
     return h * 60 + m;
   }
 
+  /// Có mục «hotel» trong ExtraJson (cửa hàng đã tự lưu quy tắc nhận / trả phòng).
+  static bool hasSection(String? extraJson) {
+    if (extraJson == null || extraJson.trim().isEmpty) return false;
+    try {
+      final root = jsonDecode(extraJson);
+      return root is Map && (root['hotel'] ?? root['Hotel']) is Map;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Quy tắc áp cho cửa hàng — khớp HotelStayPolicy.ForStore bên máy chủ: ngành Khách sạn hoặc đã lưu mục
+  /// «hotel» → tính theo đêm; ngành khác tính theo khối 24 giờ. Trước đây app tính theo đêm cho mọi ngành
+  /// (karaoke / nhà nghỉ thuê theo ngày 08:00–20:00 hiện 1,5 ngày) trong khi máy chủ tính 1 ngày → tiền trên
+  /// màn bán lệch hóa đơn.
+  static PosHotelStayPolicy forStore(bool isHotelStore, String? extraJson) {
+    if (isHotelStore || hasSection(extraJson)) return parse(extraJson);
+    return parse(extraJson).copyWith(nightMode: false);
+  }
+
   static PosHotelStayPolicy parse(String? extraJson) {
     const d = PosHotelStayPolicy();
     if (extraJson == null || extraJson.trim().isEmpty) return d;
@@ -1991,10 +2061,38 @@ class PosServiceBillingCalc {
     var pause = Duration(
         minutes: accumulatedPauseMinutes < 0 ? 0 : accumulatedPauseMinutes);
     if (pausedAt != null) {
-      final p = _asUtc(pausedAt);
+      var p = _asUtc(pausedAt);
+      // Như máy chủ: dòng bắt đầu sau lúc bàn dừng chỉ trừ phần dừng từ lúc dòng bắt đầu.
+      if (p.isBefore(start)) p = start;
       if (p.isBefore(end)) pause += end.difference(p);
     }
     return _ceilingMinutes(end.difference(start) - pause);
+  }
+
+  /// Phút tạm dừng cả bàn rơi vào [lineStart, lineEnd] — khớp PosServiceBillingMath.SessionPauseOverlapMinutes.
+  /// null = không có / không khớp nhật ký (phiên cũ, gộp bàn) → dùng tổng phút dừng như trước.
+  static int? sessionPauseOverlapMinutes(
+      String? log, int accumulatedPauseMinutes, DateTime lineStart, DateTime lineEnd) {
+    if (accumulatedPauseMinutes <= 0) return 0;
+    if (log == null || log.isEmpty) return null;
+    final ls = _asUtc(lineStart);
+    final le = _asUtc(lineEnd);
+    var logged = 0;
+    var overlap = Duration.zero;
+    for (final part in log.split(';')) {
+      final dash = part.indexOf('-');
+      final a = dash <= 0 ? null : int.tryParse(part.substring(0, dash));
+      final b = dash <= 0 ? null : int.tryParse(part.substring(dash + 1));
+      if (a == null || b == null) return null;
+      final s = DateTime.fromMillisecondsSinceEpoch(a * 1000, isUtc: true);
+      final e = DateTime.fromMillisecondsSinceEpoch(b * 1000, isUtc: true);
+      logged += e.difference(s).inMinutes;
+      final os = s.isAfter(ls) ? s : ls;
+      final oe = e.isBefore(le) ? e : le;
+      if (oe.isAfter(os)) overlap += oe.difference(os);
+    }
+    if ((logged - accumulatedPauseMinutes).abs() > 1) return null;
+    return overlap.inMinutes;
   }
 
   static String formatDurationLabel(int minutes) {
