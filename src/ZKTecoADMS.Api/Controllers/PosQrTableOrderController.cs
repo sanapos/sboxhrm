@@ -469,6 +469,8 @@ public class PosQrTableOrderController(
                         // Chỉ gộp khi cùng giá máy chủ: thu ngân đã sửa giá / tặng dòng cũ (giá 0) thì món khách gọi thêm
                         // qua QR trước đây cũng ăn giá đó (gọi thêm 2 bia tính 0đ) — tách dòng mới theo giá đúng.
                         && l.UnitPrice == item.UnitPrice
+                        // Dòng đang giảm theo % cũng vậy: gộp vào là món khách tự gọi thêm được giảm luôn.
+                        && l.DiscountPercent == null
                         // Dòng đã báo bếp thì khách gọi thêm là lượt mới (phiên order mới) — không cộng dồn vào phiên cũ.
                         && l.KitchenSentQty <= 0);
                     if (existing != null)
@@ -544,6 +546,7 @@ public class PosQrTableOrderController(
                 order.Total = linesBefore <= 0 && order.Total <= 0
                     ? Math.Max(0, subTotal - order.Discount)
                     : Math.Max(0, order.Total + delta);
+                PosOrderDiscountHelper.Rescale(order, subTotal);
                 // Phụ thu của cửa hàng tính trên cả món khách vừa gọi — trước đây chỉ có khi thu ngân nhập tay.
                 PosOrderSurchargeHelper.Seed(order, settings.ExtraJson);
                 PosOrderSurchargeHelper.Rescale(order);

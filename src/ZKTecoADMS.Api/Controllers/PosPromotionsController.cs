@@ -444,6 +444,8 @@ public class PosPromotionsController(ZKTecoDbContext dbContext) : AuthenticatedC
             return (obj.ToJsonString(Plain), valid.Sum(v => v["amount"]!.GetValue<decimal>()));
         }
         var slim = new JsonObject { ["applied"] = new JsonArray(valid.Select(v => (JsonNode)v).ToArray()) };
+        // Giữ phần giảm hóa đơn: thiếu nó thì mở lại đơn không tách được khuyến mãi khỏi giảm giá tay.
+        if (root is JsonObject whole && whole["bill"] is JsonValue bill && bill.TryGetValue<decimal>(out var off)) slim["bill"] = off;
         return (slim.ToJsonString(Plain), valid.Sum(v => v["amount"]!.GetValue<decimal>()));
     }
 

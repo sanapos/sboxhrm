@@ -503,6 +503,7 @@ public partial class PosSellIndustryController
             SoldByEmployeeId = sourceOrder.SoldByEmployeeId,
             OrderVatExempt = sourceOrder.OrderVatExempt,
             OrderVatRate = sourceOrder.OrderVatRate,
+            DiscountPercent = sourceOrder.DiscountPercent,
             SurchargePercent = sourceOrder.SurchargePercent,
             PriceListId = sourceOrder.PriceListId,
             PriceListName = sourceOrder.PriceListName,
@@ -682,6 +683,7 @@ public partial class PosSellIndustryController
             SoldByEmployeeId = sourceOrder.SoldByEmployeeId,
             OrderVatExempt = sourceOrder.OrderVatExempt,
             OrderVatRate = sourceOrder.OrderVatRate,
+            DiscountPercent = sourceOrder.DiscountPercent,
             SurchargePercent = sourceOrder.SurchargePercent,
             PriceListId = sourceOrder.PriceListId,
             PriceListName = sourceOrder.PriceListName,
@@ -798,6 +800,7 @@ public partial class PosSellIndustryController
             Qty = qty,
             UnitPrice = src.UnitPrice,
             DiscountAmount = discount,
+            DiscountPercent = src.DiscountPercent,
             LineTotal = lineTotal,
             LineNote = src.LineNote,
             DurationMinutes = src.DurationMinutes,
@@ -933,8 +936,7 @@ public partial class PosSellIndustryController
         targetOrder.LockVersion = Math.Max(1, targetOrder.LockVersion) + 1;
         targetOrder.UpdatedAt = now;
         // Giảm giá cả đơn + tiền cọc đặt bàn của bàn nguồn đi theo sang (trước đây mất: đơn nguồn đã hủy).
-        targetOrder.Discount += sourceOrder.Discount;
-        sourceOrder.Discount = 0;
+        PosOrderDiscountHelper.Merge(targetOrder, sourceOrder, targetWasEmpty: targetOrder.SubTotal <= 0);
         // Khách / voucher / đổi điểm của bàn nguồn: trước đây bị bỏ (đơn nguồn hủy, tính lại về 0) → khách bị thu thiếu
         // giảm giá đã áp. Bàn đích chưa có thì mang sang; đã có (khác) thì giữ của bàn đích.
         if (targetOrder.CustomerId == null && sourceOrder.CustomerId != null)
@@ -1818,7 +1820,7 @@ public partial class PosSellIndustryController
         var oldBase = order.Total;
         var net = lines.Sum(l => l.LineTotal);
         order.SubTotal = net + lines.Sum(l => Math.Max(0, l.DiscountAmount));
-        order.Discount = Math.Min(Math.Max(0, order.Discount), net);
+        order.Discount = Math.Min(Math.Max(0, PosOrderDiscountHelper.On(order, net)), net);
         var merchandise = net - order.Discount;
         order.VoucherDiscount = Math.Min(Math.Max(0, order.VoucherDiscount), merchandise);
         if (order.VoucherDiscount <= 0) { order.VoucherId = null; order.VoucherCode = null; order.VoucherDiscount = 0; }

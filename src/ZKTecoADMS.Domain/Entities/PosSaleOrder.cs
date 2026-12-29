@@ -22,6 +22,9 @@ public class PosSaleOrder : AuditableEntity<Guid>, IBranchScoped
 
     public decimal SubTotal { get; set; }
     public decimal Discount { get; set; }
+    /// <summary>Giảm giá đơn đặt theo % tiền hàng (sau giảm giá từng dòng); null = số tiền cố định hoặc không giảm. Số tiền
+    /// vẫn ở Discount. Trước đây chỉ nhớ số tiền: đặt 10% rồi rời bàn, vào lại thành số cứng.</summary>
+    public decimal? DiscountPercent { get; set; }
     public decimal Total { get; set; }
     /// <summary>Tiền VAT của đơn (tính theo cấu hình POS lúc tạo/hoàn tất).</summary>
     public decimal VatAmount { get; set; }

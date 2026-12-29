@@ -58,6 +58,7 @@ public partial class PosSalesController
             SalesChannel = string.IsNullOrWhiteSpace(order.SalesChannel) ? "Bán thường" : order.SalesChannel,
             PriceListId = order.PriceListId,
             PriceListName = order.PriceListName,
+            DiscountPercent = order.DiscountPercent,
             SurchargePercent = order.SurchargePercent,
             Note = $"Máy khác gọi thêm lúc mất mạng — tách từ {order.OrderNo}, chưa thu",
             LockVersion = 1,
@@ -71,10 +72,16 @@ public partial class PosSalesController
         foreach (var (key, want) in extras)
         {
             var left = want;
-            // Lấy từ dòng mới nhất (dòng máy khác vừa thêm) trước.
+            // Số lượng món này ở một mức giảm % (dòng app cũ không gửi % thì không tính vào mức nào).
+            decimal At(List<SaleLineDto> list, decimal? percent) => list
+                .Where(l => l.DiscountPercent == (percent ?? 0)
+                    && OfflineLineKey(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId) == key)
+                .Sum(l => l.Qty);
+            // Lấy từ dòng ở mức giảm mà máy khác gọi thêm, rồi tới dòng mới nhất (dòng máy khác vừa thêm).
             foreach (var row in rows
                          .Where(r => OfflineLineKey(r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.UnitId) == key)
-                         .OrderByDescending(r => r.CreatedAt))
+                         .OrderByDescending(r => At(merged, r.DiscountPercent) > At(client, r.DiscountPercent))
+                         .ThenByDescending(r => r.CreatedAt))
             {
                 if (left <= 0) break;
                 var take = Math.Min(left, row.Qty);

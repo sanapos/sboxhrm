@@ -79,6 +79,7 @@ import '../utils/pos_floor_realtime.dart';
 import '../utils/pos_browser_fullscreen.dart';
 import '../utils/system_ui_inset_mode.dart';
 import '../utils/play_system_ui.dart';
+import '../utils/pos_order_discount.dart';
 import '../utils/pos_order_surcharge.dart';
 import '../utils/pos_sell_store_settings.dart';
 import '../utils/pos_loyalty_rates.dart';
@@ -572,13 +573,13 @@ class _SellCartLine {
   String? promoLabel;
 
   /// Chiết khấu tay của thu ngân.
-  double get manualDiscountAmount {
-    if (discountInput <= 0) return 0;
-    if (discountIsPercent) {
-      return (lineGross * discountInput / 100).roundToDouble().clamp(0, lineGross);
-    }
-    return discountInput.clamp(0, lineGross);
-  }
+  double get manualDiscountAmount =>
+      PosOrderDiscount.amountOf(isPercent: discountIsPercent, input: discountInput, goods: lineGross)
+          .clamp(0, lineGross)
+          .toDouble();
+
+  /// Mức giảm % gửi kèm khi lưu đơn: 0 = số tiền cố định.
+  double get discountPercent => discountIsPercent ? discountInput : 0;
 
   double get discountAmount =>
       (manualDiscountAmount + promoDiscount).clamp(0, lineGross).toDouble();
@@ -964,11 +965,13 @@ class _SellInvoiceTab {
   }
 
   void applyDiscount(double baseAfterLineDiscount) {
-    final manual = discountIsPercent
-        ? (baseAfterLineDiscount * discountInput / 100).roundToDouble()
-        : discountInput;
+    final manual = PosOrderDiscount.amountOf(
+        isPercent: discountIsPercent, input: discountInput, goods: baseAfterLineDiscount);
     discount = (manual + promoBillDiscount).clamp(0, baseAfterLineDiscount).toDouble();
   }
+
+  /// Mức giảm gửi kèm khi lưu đơn: 0 = số tiền cố định.
+  double get discountPercent => discountIsPercent ? discountInput : 0;
 
   /// Phí phải thu — % tính trên tiền hàng sau giảm giá đơn, trước voucher và điểm. Giỏ trống thì chưa có gì để tính: bàn
   /// vừa mở không được hiện sẵn 10.000 đ.
@@ -7481,20 +7484,6 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
-  /// Chiết khấu dòng lưu trên server gồm cả khuyến mãi → tách lấy phần giảm tay (khuyến mãi tự tính lại).
-  /// Nhiều dòng cùng khóa: trừ dần phần khuyến mãi còn lại.
-  double _manualPartOfSavedDiscount(Map<String, dynamic>? saved, String productId,
-      String? variantId, String? unitId, double saved_) {
-    final lines = saved?['lines'];
-    if (lines is! Map) return saved_;
-    final key = '$productId|${variantId ?? ''}|${unitId ?? ''}';
-    final left = (lines[key] as num?)?.toDouble() ?? 0;
-    if (left <= 0) return saved_;
-    final take = left < saved_ ? left : saved_;
-    lines[key] = left - take;
-    return saved_ - take;
-  }
-
   double get _afterLineDiscount => (_subTotal - _lineDiscountTotal).clamp(0, double.infinity);
 
   void _recalcTotals({bool publishDisplay = true}) {
@@ -10177,6 +10166,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         'orderNo': '',
         'status': 'Draft',
         'discount': tab.discount,
+        'discountPercent': tab.discountPercent,
         'surchargeAmount': tab.surchargeDue,
         'surchargePercent': tab.surchargePercentToSave,
         'deliveryFee': tab.deliveryFeeDue,
@@ -10198,6 +10188,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               'qty': l.qty,
               'unitPrice': l.unitPrice,
               'discountAmount': l.discountAmount,
+              'discountPercent': l.discountPercent,
               'lineTotal': l.lineTotal,
               'lineNote': l.lineNote,
               'kitchenSentQty': l.kitchenSentQty,
@@ -11171,6 +11162,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             // (vẫn thấy «đã báo») lưu lại không đánh dấu lại.
             'kitchenSentQty': raw['kitchenSentQty'] ?? raw['KitchenSentQty'] ?? 0,
             'kitchenSentContent': raw['kitchenSentContent'] ?? raw['KitchenSentContent'],
+            'discountPercent': raw['discountPercent'] ?? raw['DiscountPercent'] ?? 0,
           },
     ];
   }
@@ -11199,6 +11191,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           'qty': l.qty,
           'kitchenSentQty': l.kitchenSentQty,
           if (l.kitchenSentContent != null) 'kitchenSentContent': l.kitchenSentContent,
+          'discountPercent': l.discountPercent ?? 0,
         },
     ];
   }
@@ -11383,6 +11376,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (_tableAttachStale(attachEpoch)) return false;
     final promoSaved = _parsePromoSaved(order.promotionsJson);
     final cartLines = <_SellCartLine>[];
+    final savedDiscounts = <({String key, double gross, double amount, double percent})>[];
     final orphanNames = <String>[];
     for (final line in order.lines) {
       if (line.productId.isEmpty) continue;
@@ -11428,9 +11422,6 @@ class _PosSellScreenState extends State<_PosSellBody>
         unitViews: views,
         qty: line.qty,
         lineNote: line.lineNote,
-        discountInput: _manualPartOfSavedDiscount(promoSaved, line.productId,
-            line.variantId, view.unitId, line.discountAmount),
-        discountIsPercent: false,
         vatRate: p.vatExempt ? 0 : p.vatRate,
         vatExempt: p.vatExempt,
       );
@@ -11479,6 +11470,18 @@ class _PosSellScreenState extends State<_PosSellBody>
         ..addAll(split.selected);
       cartLine.noteCtrl.text = split.extra;
       cartLines.add(cartLine);
+      savedDiscounts.add((
+        key: cartLine.promoSaveKey,
+        gross: line.lineTotal + line.discountAmount,
+        amount: line.discountAmount,
+        percent: line.discountPercent ?? 0,
+      ));
+    }
+    final savedPromos = promoSaved?['lines'];
+    for (final (i, d) in PosOrderDiscount.readLines(savedDiscounts, savedPromos is Map ? savedPromos : null).indexed) {
+      cartLines[i]
+        ..discountIsPercent = d.isPercent
+        ..discountInput = d.input;
     }
     // Trước đây số tem đã in chỉ nằm trong bộ nhớ dòng giỏ → mở lại bàn / dựng lại giỏ về 0, thanh toán in
     // lại toàn bộ tem.
@@ -11583,14 +11586,17 @@ class _PosSellScreenState extends State<_PosSellBody>
       } else if (order.lockedByDisplayName != null) {
         tab.lockedByLabel = order.lockBadgeLabel;
       }
-      final billPromo = (promoSaved?['bill'] as num?)?.toDouble() ?? 0;
-      final manualBill = (order.discount - billPromo).clamp(0.0, double.infinity).toDouble();
+      final discount = PosOrderDiscount.read(
+        amount: order.discount,
+        percent: order.discountPercent,
+        promotion: (promoSaved?['bill'] as num?)?.toDouble() ?? 0,
+      );
       tab.discount = order.discount;
-      tab.discountInput = manualBill;
-      tab.discountIsPercent = false;
-      tab._discountCtrl.text = manualBill == manualBill.roundToDouble()
-          ? manualBill.toStringAsFixed(0)
-          : manualBill.toStringAsFixed(2);
+      tab.discountInput = discount.input;
+      tab.discountIsPercent = discount.isPercent;
+      tab._discountCtrl.text = discount.isPercent
+          ? _percentText(discount.input)
+          : PosSellStoreSettings.formatAmount(discount.input);
       final surcharge = _surchargeOf(order);
       tab.surchargeSettled = surcharge.settled;
       tab.setSurcharge(isPercent: surcharge.isPercent, input: surcharge.input);
@@ -11735,13 +11741,14 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   /// Dấu sửa của một dòng (SL / giá / giảm / ghi chú / topping / ĐVT) — so trước / sau khi nạp đơn từ máy chủ.
   String _lineEditSig(_SellCartLine l) =>
-      '${l.qty}|${l.unitPrice}|${l.discountInput}|${l.lineNote ?? ''}|${l.toppings.length}|${l.activeViewKey}';
+      '${l.qty}|${l.unitPrice}|${l.discountIsPercent}|${l.discountInput}|${l.lineNote ?? ''}|${l.toppings.length}|'
+      '${l.activeViewKey}';
 
   String _cartSyncFingerprint(_SellInvoiceTab tab) {
     final parts = <String>[
       'note=${tab.note ?? ''}',
-      'disc=${tab.discount.toStringAsFixed(2)}',
       if (tab.cart.isNotEmpty) ...[
+        'disc=${PosOrderDiscount.mark(percent: tab.discountPercent, amount: tab.discount)}',
         'fee=${PosOrderSurcharge.mark(isPercent: tab.surchargeIsPercent, input: tab.surchargeInput, settled: tab.surchargeSettled)}',
         'ship=${tab.deliveryFee.toStringAsFixed(0)}',
       ],
@@ -11753,7 +11760,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         c.unitLabel,
         c.qty.toStringAsFixed(4),
         c.unitPrice.toStringAsFixed(2),
-        c.discountAmount.toStringAsFixed(2),
+        PosOrderDiscount.mark(percent: c.discountPercent, amount: c.discountAmount),
         c.lineNote ?? '',
         c.kitchenSentQty.toStringAsFixed(4),
         c.toppings.map((t) => '${t.id}:${t.price}x${t.safeQty}').join(','),
@@ -11766,8 +11773,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     final fee = _surchargeOf(order);
     final parts = <String>[
       'note=${order.note ?? ''}',
-      'disc=${order.discount.toStringAsFixed(2)}',
       if (order.lines.isNotEmpty) ...[
+        'disc=${PosOrderDiscount.mark(percent: order.discountPercent ?? 0, amount: order.discount)}',
         'fee=${PosOrderSurcharge.mark(isPercent: fee.isPercent, input: fee.input, settled: fee.settled || order.isQrOnline)}',
         'ship=${order.deliveryFee.toStringAsFixed(0)}',
       ],
@@ -11779,7 +11786,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         l.unitName ?? '',
         l.qty.toStringAsFixed(4),
         l.unitPrice.toStringAsFixed(2),
-        l.discountAmount.toStringAsFixed(2),
+        PosOrderDiscount.mark(percent: l.discountPercent ?? 0, amount: l.discountAmount),
         l.lineNote ?? '',
         l.kitchenSentQty.toStringAsFixed(4),
         l.toppings.map((t) => '${t.id}:${t.price}x${t.qty}').join(','),
@@ -14198,6 +14205,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           'qty': c.qty,
           'unitPrice': c.unitPrice,
           'discountAmount': c.discountAmount,
+          'discountPercent': c.discountPercent,
           'lineNote': c.lineNote,
           if (kitchenOnPay && c.kitchenHasPending) ...{
             'kitchenSentQty': c.qty,
@@ -14263,6 +14271,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         return line;
       }).toList(),
       'discount': tab.discount,
+      'discountPercent': tab.discountPercent,
       'promotionsJson': _promotionsJsonFor(tab),
       'surchargeAmount': tab.surchargeDue,
       if (tab.surchargePercentToSave != null) 'surchargePercent': tab.surchargePercentToSave,
