@@ -381,6 +381,23 @@ void main() {
       }, size: _v2s, auth: FakeAuth(modules: _modules));
     });
 
+    testWidgets('tài khoản không được thêm hàng vẫn thấy công tắc mà bước bán thử chỉ tới', (t) async {
+      final shop = _Shop(products: 1, resources: 1)
+        ..permissions = [
+          {'module': 'PosSell', 'canView': true, 'canCreate': true},
+          {'module': 'SettingsHub', 'canView': true, 'canEdit': true},
+        ];
+      await withPosScreen(t, shop.server, const PosSetupWizardScreen(), () async {
+        await _tap(t, find.text('Thực đơn'));
+        expect(find.textContaining('Tài khoản chưa có quyền thêm hàng hóa'), findsOneWidget);
+        expect(_btn('Thêm'), findsNothing);
+        await _tap(t, find.byType(Switch));
+        expect(shop.sellWhenOut, isTrue);
+        await _tap(t, find.text('Bán thử một đơn'));
+        expect(find.textContaining('Cửa hàng đang chặn bán khi hết hàng'), findsNothing);
+      }, size: _v2s, auth: FakeAuth(role: 'Manager', modules: _modules));
+    });
+
     testWidgets('mở lại: nhớ bước đã làm, còn đúng việc để sau; làm nốt thì báo sẵn sàng', (t) async {
       final shop = _Shop(products: 5, resources: 4);
       final done = PosSetupWizardPrefs(done: {'industry', 'printers', 'staff', 'trySale'}, skipped: {'payment'}, dismissed: true);
