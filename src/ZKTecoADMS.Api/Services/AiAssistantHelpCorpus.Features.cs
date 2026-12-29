@@ -237,7 +237,7 @@ public static partial class AiAssistantHelpCorpus
             "Khách chưa gọi gì hoặc bỏ về: trả bàn về trống để xóa đơn tạm — bàn đã có món hay có tiền thì luôn cần mật khẩu chủ cửa hàng / quản lý.",
             [
                 "Trong bàn: Menu ≡ › «Trả về bàn trống» (chọn bàn hiện tại hoặc «Tất cả (n)»)",
-                "Trên sơ đồ: bấm menu «⋯» ở góc ô bàn › «Trả về bàn trống»",
+                "Trên sơ đồ: bấm menu «⋯» ở góc ô bàn › «Trả về bàn trống» (karaoke, khách sạn ghi «Trả về phòng trống», salon ghi «Trả về ghế trống»)",
                 "Nhập mật khẩu ở hộp «Xác nhận chủ cửa hàng»; bàn chưa có món, chưa có tiền thì không hỏi (riêng app trên máy Android 6 vẫn hỏi)",
                 "Món đã báo bếp bị bỏ được ghi vào «Phiếu hủy bếp» / «Lịch sử hủy / trả»",
             ],
@@ -249,11 +249,11 @@ public static partial class AiAssistantHelpCorpus
             [
                 "Bật: Thiết lập SBOX › «Màn hình bán hàng» › «Khóa đơn tạm đa máy»",
                 "Máy khác mở cùng bàn / hóa đơn thấy chip cam có ổ khóa, chỉ xem được",
-                "Máy đang giữ bấm «Thoát bàn» hoặc quay về sơ đồ để nhả khóa; máy khác muốn sửa thì «Nhận bàn»",
+                "Máy đang giữ bấm «Thoát bàn» hoặc quay về sơ đồ để nhả khóa; sau đó máy khác chạm lại vào bàn trên sơ đồ là sửa được",
                 "Tắt: nhiều máy cùng sửa một đơn tạm, dễ ghi đè món của nhau",
             ],
             "",
-            "khóa đơn tạm đa máy bàn đang mở trên máy khác hai máy cùng sửa một bàn 2 máy pos xung đột đơn nhận bàn thoát bàn bị khóa bàn ổ khóa cam",
+            "khóa đơn tạm đa máy bàn đang mở trên máy khác hai máy cùng sửa một bàn 2 máy pos xung đột đơn lấy quyền thoát bàn bị khóa bàn ổ khóa cam",
             ["nav_pos_sell"], [], "sbox"),
         new(ServerMode, "pos_shortcuts_fullscreen", "Phím tắt màn bán hàng (F1–F9), toàn màn hình, tìm chức năng nhanh",
             "Bản web / app Windows: F1 bảng phím tắt, F2 hóa đơn mới, F3 tìm hàng, F4 tìm khách, F7 lấy khối lượng từ cân, F9 thanh toán, Esc quay lại; app POS Android chỉ có F3 / F4.",
