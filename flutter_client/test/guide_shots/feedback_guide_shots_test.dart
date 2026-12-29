@@ -37,8 +37,8 @@ final _inbox = [
 
 final _api = guideApi({
   '/api/feedback/managers': [
-    {'employeeId': 'e1', 'name': 'Nguyễn Văn Hùng', 'position': 'Chủ cửa hàng'},
-    {'employeeId': 'e8', 'name': 'Hồ Ngọc Ánh', 'position': 'Kế toán viên'},
+    {'id': 'e1', 'name': 'Nguyễn Văn Hùng', 'position': 'Chủ cửa hàng'},
+    {'id': 'e8', 'name': 'Hồ Ngọc Ánh', 'position': 'Kế toán viên'},
   ],
   '/api/feedback/my': [
     _fb('m1', 'PH-0027', 'Suggestion', 'Ca làm / chấm công', 'Đổi giờ ca chiều sang 14:30', 'Resolved', 1,

@@ -84,7 +84,7 @@ class _MyRequestsState extends State<_MyRequests> {
   DateTime? _dt(dynamic v) => v == null ? null : DateTime.tryParse(v.toString());
   String _d(dynamic v) {
     final d = _dt(v);
-    return d == null ? '' : '${ShiftUi.weekdays[d.weekday - 1]} ${ShiftUi.dmy(d)}';
+    return d == null ? '' : '${trWeekday(d.weekday)} ${ShiftUi.dmy(d)}';
   }
 
   /// Enum có thể về dạng số (bản cũ) hoặc tên.
@@ -183,7 +183,7 @@ class _MyRequestsState extends State<_MyRequests> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Huỷ yêu cầu?')),
-        content: Text(tr('${i.kindLabel ?? ShiftUi.requestKinds[i.kind]!.$1}: ${i.title} · ${i.when}')),
+        content: Text('${tr(i.kindLabel ?? ShiftUi.requestKinds[i.kind]!.$1)}: ${tr(i.title)} · ${i.when}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Không'))),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Huỷ yêu cầu'))),

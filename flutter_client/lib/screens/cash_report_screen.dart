@@ -1114,7 +1114,7 @@ class _CashReportScreenState extends State<CashReportScreen> {
           dense: true,
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-          title: Text(tr(catName),
+          title: Text(trLabel(catName),
               style: const TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w600)),
           subtitle: Text(
@@ -1246,7 +1246,7 @@ class _CashReportScreenState extends State<CashReportScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tr(catName),
+                              Text(trLabel(catName),
                                   style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,

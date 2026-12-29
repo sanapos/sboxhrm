@@ -187,9 +187,9 @@ class _PagesSubTabState extends State<_PagesSubTab> {
 
   void _openEditor(Map<String, dynamic> pt, Map<String, dynamic>? page) {
     final titleCtrl = TextEditingController(
-        text: tr(page?['title'] as String? ?? pt['label'] as String));
+        text: page?['title'] as String? ?? pt['label'] as String);
     final contentCtrl =
-        TextEditingController(text: tr(page?['content'] as String? ?? ''));
+        TextEditingController(text: page?['content'] as String? ?? '');
 
     showDialog(
       context: context,
@@ -254,7 +254,7 @@ class _PageEditorDialogState extends State<_PageEditorDialog> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(tr('${tr('Lỗi: ')}${res['message']}')),
+            content: Text(tr('Lỗi: ${res['message']}')),
             backgroundColor: Colors.red),
       );
     }
@@ -552,7 +552,7 @@ class _BugReportsSubTabState extends State<_BugReportsSubTab> {
         Row(children: [
           Icon(Icons.person_outline, size: 12, color: SboxColors.slate500),
           const SizedBox(width: 3),
-          Text(tr(r['userName'] as String? ?? 'Ẩn danh'),
+          Text(trName(r['userName'] as String? ?? 'Ẩn danh'),
               style: TextStyle(fontSize: 11, color: SboxColors.slate500)),
           if (r['storeName'] != null) ...[
             const SizedBox(width: 6),

@@ -301,7 +301,7 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
                           for (final r in _roleOptions)
                             DropdownMenuItem(
                               value: r.name,
-                              child: Text(tr(r.displayName)),
+                              child: Text(trLabel(r.displayName)),
                             ),
                         ],
                         onChanged: (v) {

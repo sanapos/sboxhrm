@@ -19,6 +19,7 @@ VN = re.compile(
     r"ÁÀẢÃẠẮẰẲẴẶẤẦẨẪẬÉÈẺẼẸẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌỐỒỔỖỘỚỜỞỠỢÚÙỦŨỤỨỪỬỮỰÝỲỶỸỴ]")
 DONG = re.compile(r"(?<![^\W\d_])[đĐ](?![^\W\d_])|VNĐ|₫")
 HOLE = re.compile(r"\{\d+\}")
+FIELD = re.compile(r"\{[A-Za-z]\w*(?::\w+)?\}")  # {Ma_Hang}, {YYYY}: typed by the user as is
 
 
 def edge_ws(s: str) -> tuple[str, str]:
@@ -54,6 +55,12 @@ def main() -> None:
                 continue
             if sorted(HOLE.findall(v)) != holes:
                 print(f"PLACEHOLDERS id {key} [{lang}]: {v!r} vs {it['vi']!r}")
+                problems += 1
+            if sorted(FIELD.findall(v)) != sorted(FIELD.findall(it["vi"])):
+                print(f"FIELDS id {key} [{lang}]: {v!r} vs {it['vi']!r}")
+                problems += 1
+            if v.count("\n") != it["vi"].count("\n"):
+                print(f"LINE BREAKS id {key} [{lang}]: {v!r} vs {it['vi']!r}")
                 problems += 1
             if (VN.search(DONG.sub("", v)) and not tr.get("keep_vn")
                     and not VN.search(DONG.sub("", it.get("en", "x")))):

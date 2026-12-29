@@ -603,7 +603,7 @@ class _StoreInfoCardState extends State<_StoreInfoCard> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        tr(widget.storeName),
+                        trLabel(widget.storeName),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 20,

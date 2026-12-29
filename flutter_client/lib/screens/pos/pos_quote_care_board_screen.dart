@@ -810,10 +810,10 @@ class _PosQuoteCareStaffScreenState extends State<PosQuoteCareStaffScreen> {
         child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
           SegmentedButton<int>(
             showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: 7, label: Text('7 ngày')),
-              ButtonSegment(value: 30, label: Text('30 ngày')),
-              ButtonSegment(value: 90, label: Text('90 ngày')),
+            segments: [
+              ButtonSegment(value: 7, label: Text(tr('7 ngày'))),
+              ButtonSegment(value: 30, label: Text(tr('30 ngày'))),
+              ButtonSegment(value: 90, label: Text(tr('90 ngày'))),
             ],
             selected: {_days},
             onSelectionChanged: (v) {

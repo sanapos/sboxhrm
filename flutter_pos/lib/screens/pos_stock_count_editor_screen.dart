@@ -60,7 +60,7 @@ class _CountLine {
   })  : savedCounted = countedQty != null ? _formatQty(countedQty) : '',
         serverCounted = countedQty,
         countedCtrl = TextEditingController(
-          text: tr(countedQty != null ? _formatQty(countedQty) : ''),
+          text: countedQty != null ? _formatQty(countedQty) : '',
         ) {
     // Chỉ dòng chưa có số trên máy chủ mới cần mốc «lúc đếm» (lần đếm đầu chốt tồn sổ).
     if (savedCounted.isEmpty) {
@@ -648,9 +648,9 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
           }
           if (matches.isNotEmpty && matches.last is Map) {
             final m = matches.last as Map;
-            _scanStatus = tr('+${_fmtQty(((m['added'] ?? m['Added']) as num? ?? 0).toDouble())} '
+            _scanStatus = '+${_fmtQty(((m['added'] ?? m['Added']) as num? ?? 0).toDouble())} '
                 '${m['productName'] ?? m['ProductName'] ?? ''} → '
-                '${_fmtQty(((m['countedQty'] ?? m['CountedQty']) as num? ?? 0).toDouble())}');
+                '${_fmtQty(((m['countedQty'] ?? m['CountedQty']) as num? ?? 0).toDouble())}';
             _scanStatusError = false;
           } else if (unknown.isNotEmpty) {
             _scanStatus = tr('Mã «${item.code}» không khớp hàng nào');
@@ -691,7 +691,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     final v = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr(line.productName)),
+        title: Text(trLabel(line.productName)),
         content: TextField(
           controller: ctrl,
           autofocus: true,
@@ -1038,11 +1038,11 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
                                   style: const TextStyle(fontSize: 13, color: _blue)),
                               2),
                           dataCell(
-                              Text(tr(l.productName),
+                              Text(trLabel(l.productName),
                                   style: const TextStyle(
                                       fontSize: 13, fontWeight: FontWeight.w500)),
                               4),
-                          dataCell(Text(tr(l.unitName), style: const TextStyle(fontSize: 13)), 1),
+                          dataCell(Text(trLabel(l.unitName), style: const TextStyle(fontSize: 13)), 1),
                           if (!_systemHidden)
                             dataCell(
                                 Text(tr(_fmtQty(l.systemQty)),

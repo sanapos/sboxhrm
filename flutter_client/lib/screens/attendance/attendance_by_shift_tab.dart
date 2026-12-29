@@ -890,7 +890,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                tr('${record.employeeName} · ${DateFormat('dd/MM/yyyy').format(record.date)}'),
+                '${record.employeeName} · ${DateFormat('dd/MM/yyyy').format(record.date)}',
                 style: const TextStyle(
                     fontWeight: FontWeight.w600, fontSize: 13),
               ),
@@ -1324,7 +1324,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
           employeeName: name,
           employeeCode: hrCode,
           date: f.day,
-          dayOfWeek: _getDayOfWeekVN(f.day.weekday),
+          dayOfWeek: _dailyWeekdayLabel(f.day),
           punchTimes: const [],
           displayPunchTimes: const [],
           lateMinutes: 0,
@@ -1407,7 +1407,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       employeeName: empName,
       employeeCode: empCode,
       date: date,
-      dayOfWeek: _getDayOfWeekVN(date.weekday),
+      dayOfWeek: _dailyWeekdayLabel(date),
       punchTimes: const [],
       displayPunchTimes: const [],
       lateMinutes: 0,
@@ -1419,27 +1419,6 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       statusColor: SboxColors.danger,
       workCount: 0,
     );
-  }
-
-  String _getDayOfWeekVN(int weekday) {
-    switch (weekday) {
-      case DateTime.monday:
-        return 'T2';
-      case DateTime.tuesday:
-        return 'T3';
-      case DateTime.wednesday:
-        return 'T4';
-      case DateTime.thursday:
-        return 'T5';
-      case DateTime.friday:
-        return 'T6';
-      case DateTime.saturday:
-        return 'T7';
-      case DateTime.sunday:
-        return 'CN';
-      default:
-        return '-';
-    }
   }
 
   @override
@@ -2122,7 +2101,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(tr(emp.name),
+                                        Text(trName(emp.name),
                                             style: const TextStyle(
                                                 fontSize: 13,
                                                 fontWeight: FontWeight.w500)),
@@ -2180,7 +2159,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     TimeOfDay selectedTime = initialTime ?? TimeOfDay.now();
     final int punchIndex = record.punchTimes.length + 1;
     final reasonController =
-        TextEditingController(text: tr(initialReason ?? ''));
+        TextEditingController(text: initialReason ?? '');
     final canFine = Provider.of<PermissionProvider>(context, listen: false)
         .canCreate('PenaltyTickets');
 
@@ -2212,7 +2191,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                             style:
                                 const TextStyle(fontWeight: FontWeight.bold)),
                         Text(tr('Mã NV: ${record.employeeCode}')),
-                        Text(tr('${tr('Ngày: ')}${DateFormat('dd/MM/yyyy').format(selectedDate)}')),
+                        Text(tr('Ngày: ${DateFormat('dd/MM/yyyy').format(selectedDate)}')),
                         if (shiftContextLabel != null &&
                             shiftContextLabel.isNotEmpty)
                           Text(tr('Ca: $shiftContextLabel'),
@@ -2552,7 +2531,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     return [
       for (final name in labels)
         (r != null && (r.hoursByShiftName[name] ?? 0) > 0)
-            ? _formatHoursMinutes(r.hoursByShiftName[name]!)
+            ? trDuration(_formatHoursMinutes(r.hoursByShiftName[name]!))
             : '—',
     ];
   }
@@ -2621,7 +2600,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         (widget.employeesList?.isNotEmpty ?? false);
     final label = hours <= 0
         ? (canManageTravel ? '+' : '—')
-        : _formatHoursMinutes(hours);
+        : trDuration(_formatHoursMinutes(hours));
     final color = hours <= 0
         ? (canManageTravel ? HrmPageChrome.primaryNavy : SboxColors.slate400)
         : HrmPageChrome.chipLight;
@@ -2836,7 +2815,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                 title: 'Nhân viên tăng ca',
                 people: ot,
                 line: (a) => '${a.otCount} lượt',
-                trailing: (a) => _formatHoursMinutes(a.otMinutes / 60),
+                trailing: (a) => trDuration(_formatHoursMinutes(a.otMinutes / 60)),
               )),
       _buildModernStatCard('Người có vắng · ${sum(absent, (a) => a.absentDays.length)} ngày', '${absent.length}',
           Icons.event_busy_outlined, SboxColors.danger,
@@ -2959,7 +2938,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
 
   void _showRecordDetail(_DailyShiftRecord record) {
     final dateStr = DateFormat('dd/MM/yyyy').format(record.date);
-    final dayOfWeek = _getDayOfWeekVN(record.date.weekday);
+    final dayOfWeek = trWeekday(record.date.weekday);
 
     showAppSheet(
       context: context,
@@ -2996,7 +2975,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                       color: record.statusColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(14)),
                   child: Center(
-                      child: Text(tr(dayOfWeek.substring(0, 2)),
+                      child: Text(dayOfWeek,
                           style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -3007,7 +2986,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      Text(tr(record.employeeName),
+                      Text(trName(record.employeeName),
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 16)),
                       Text(tr('${record.employeeCode} · $dayOfWeek $dateStr'),
@@ -3154,21 +3133,21 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
               Row(children: [
                 Expanded(
                     child: _detailSummaryCard(
-                        'Đi trễ', '${record.lateMinutes}P', Colors.orange)),
+                        'Đi trễ', trDuration('${record.lateMinutes}P'), Colors.orange)),
                 const SizedBox(width: 8),
                 Expanded(
                     child: _detailSummaryCard(
-                        'Về sớm', '${record.earlyMinutes}P', Colors.red)),
+                        'Về sớm', trDuration('${record.earlyMinutes}P'), Colors.red)),
               ]),
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(
                     child: _detailSummaryCard('Tăng ca',
-                        '${record.overtimeMinutes}P', Colors.purple)),
+                        trDuration('${record.overtimeMinutes}P'), Colors.purple)),
                 const SizedBox(width: 8),
                 Expanded(
                     child: _detailSummaryCard('Tổng giờ',
-                        _formatHoursMinutes(record.workHours), SboxColors.okSwatch)),
+                        trDuration(_formatHoursMinutes(record.workHours)), SboxColors.okSwatch)),
               ]),
               const SizedBox(height: 8),
               Row(children: [
@@ -3228,7 +3207,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
   }
 
   Widget _buildShiftDeckItem(_DailyShiftRecord record) {
-    final dayOfWeek = _getDayOfWeekVN(record.date.weekday);
+    final dayOfWeek = trWeekday(record.date.weekday);
     final dateStr = DateFormat('dd/MM/yyyy').format(record.date);
     // Status dài (vd "Đi trễ • Thiếu ra Ca chiều", "Thiếu ra ca lúc 13:15")
     // sẽ xuống dòng riêng bên dưới để không chèn ép tên + chevron.
@@ -3252,7 +3231,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                 color: record.statusColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10)),
             child: Center(
-                child: Text(tr(dayOfWeek.substring(0, 2)),
+                child: Text(dayOfWeek,
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -3262,7 +3241,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(record.employeeName),
+              Text(trName(record.employeeName),
                   style: const TextStyle(
                       fontWeight: FontWeight.w600, fontSize: 14),
                   maxLines: 1,
@@ -3376,7 +3355,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                             style:
                                 const TextStyle(fontWeight: FontWeight.bold)),
                         Text(tr('Mã NV: ${record.employeeCode}')),
-                        Text(tr('${tr('Ngày: ')}${DateFormat('dd/MM/yyyy').format(record.date)}')),
+                        Text(tr('Ngày: ${DateFormat('dd/MM/yyyy').format(record.date)}')),
                         Text(tr('Lần chấm: ${punchIndex + 1} (${isIn ? "Vào" : "Ra"})')),
                         const SizedBox(height: 4),
                         Row(
@@ -4754,6 +4733,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     }
   }
 
+  /// Trong tệp Excel, luôn tiếng Việt; trên màn hình dùng [trWeekday].
   String _dailyWeekdayLabel(DateTime d) =>
       const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][d.weekday - 1];
 
@@ -6136,17 +6116,17 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
           style: TextStyle(fontSize: 11, color: SboxColors.slate400))));
     }
     cells.addAll([
-      _shiftTableCell(Text(tr(totals.lateMinutes > 0 ? '${totals.lateMinutes}P' : '—'),
+      _shiftTableCell(Text(trDuration(totals.lateMinutes > 0 ? '${totals.lateMinutes}P' : '—'),
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-      _shiftTableCell(Text(tr(totals.earlyMinutes > 0 ? '${totals.earlyMinutes}P' : '—'),
+      _shiftTableCell(Text(trDuration(totals.earlyMinutes > 0 ? '${totals.earlyMinutes}P' : '—'),
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-      _shiftTableCell(Text(tr(totals.overtimeMinutes > 0 ? '${totals.overtimeMinutes}P' : '—'),
+      _shiftTableCell(Text(trDuration(totals.overtimeMinutes > 0 ? '${totals.overtimeMinutes}P' : '—'),
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
       _shiftTableCell(Text(
-          tr(totals.workHours > 0 ? _formatHoursMinutes(totals.workHours) : '—'),
+          trDuration(totals.workHours > 0 ? _formatHoursMinutes(totals.workHours) : '—'),
           textAlign: TextAlign.center,
           style: TextStyle(
               fontSize: 12,
@@ -6220,7 +6200,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         _shiftTableCell(
           InkWell(
             onTap: () => _showRecordDetail(r),
-            child: Text(tr(r.employeeName),
+            child: Text(trName(r.employeeName),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                     fontSize: 12, fontWeight: FontWeight.w500)),
@@ -6231,7 +6211,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         _shiftTableCell(Text(tr(deptOf(r.employeeId, r.employeeCode)),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 12, color: SboxColors.slate600))),
-        _shiftTableCell(Text(tr(r.dayOfWeek),
+        _shiftTableCell(Text(trWeekday(r.date.weekday),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
         _shiftTableCell(Text(tr(DateFormat('dd/MM/yyyy').format(r.date)),
@@ -6244,14 +6224,14 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         cells.add(_shiftTableCell(_buildShiftPunchCell(r, i)));
       }
       cells.addAll([
-        _shiftTableCell(Text(tr(r.lateMinutes > 0 ? '${r.lateMinutes}P' : '—'),
+        _shiftTableCell(Text(trDuration(r.lateMinutes > 0 ? '${r.lateMinutes}P' : '—'),
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))),
-        _shiftTableCell(Text(tr(r.earlyMinutes > 0 ? '${r.earlyMinutes}P' : '—'),
+        _shiftTableCell(Text(trDuration(r.earlyMinutes > 0 ? '${r.earlyMinutes}P' : '—'),
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))),
-        _shiftTableCell(Text(tr(r.overtimeMinutes > 0 ? '${r.overtimeMinutes}P' : '—'),
+        _shiftTableCell(Text(trDuration(r.overtimeMinutes > 0 ? '${r.overtimeMinutes}P' : '—'),
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))),
         _shiftTableCell(Text(
-            tr(r.workHours > 0 ? _formatHoursMinutes(r.workHours) : '—'),
+            trDuration(r.workHours > 0 ? _formatHoursMinutes(r.workHours) : '—'),
             textAlign: TextAlign.center,
             style: TextStyle(
                 fontSize: 12,
@@ -6594,7 +6574,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
   }
 
   String _verticalShiftMinutesLabel(int minutes) =>
-      minutes > 0 ? '${minutes}p' : '—';
+      minutes > 0 ? trDuration('${minutes}p') : '—';
 
   String _verticalShiftWorkCountLabel(double workCount) {
     if (workCount <= 0) return '—';
@@ -6703,7 +6683,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
           date.day == today.day;
       return MobileAttendanceShiftVerticalRow(
         day: attendanceVerticalDateShort(date),
-        weekday: attendanceVerticalWeekdayShort(date),
+        weekday: trWeekday(date.weekday),
         attendance: record == null || record.punchTimes.isEmpty
             ? _verticalShiftAbsenceCell(
                 date: date,
@@ -6720,11 +6700,11 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
             ? _verticalShiftWorkCountLabel(record.workCount)
             : '—',
         totalHours: record != null && record.workHours > 0
-            ? _formatHoursMinutes(record.workHours)
+            ? trDuration(_formatHoursMinutes(record.workHours))
             : '—',
         travelHours: record != null
             ? (_travelHoursForShiftRecord(record) > 0
-                ? _formatHoursMinutes(_travelHoursForShiftRecord(record))
+                ? trDuration(_formatHoursMinutes(_travelHoursForShiftRecord(record)))
                 : (widget.allowCorrection ? '+' : '—'))
             : '—',
         late: record != null
@@ -6781,16 +6761,16 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
             shiftHours: [
               for (final name in shiftLabels)
                 (shiftTotals[name] ?? 0) > 0
-                    ? _formatHoursMinutes(shiftTotals[name]!)
+                    ? trDuration(_formatHoursMinutes(shiftTotals[name]!))
                     : '—',
             ],
             totalWork:
                 totalWork > 0 ? _verticalShiftWorkCountLabel(totalWork) : '—',
             totalHours: totalHours > 0
-                ? _formatHoursMinutes(totalHours)
+                ? trDuration(_formatHoursMinutes(totalHours))
                 : '—',
             travelHours: totalTravel > 0
-                ? _formatHoursMinutes(totalTravel)
+                ? trDuration(_formatHoursMinutes(totalTravel))
                 : '—',
             late: _verticalShiftMinutesLabel(lateMinutes),
             early: _verticalShiftMinutesLabel(earlyMinutes),
@@ -6822,7 +6802,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(empName), overflow: TextOverflow.ellipsis),
+                Text(trName(empName), overflow: TextOverflow.ellipsis),
                 Text(tr('Mã $empCode'),
                   style: const TextStyle(
                       fontSize: 12, fontWeight: FontWeight.w400),
@@ -7441,7 +7421,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                 style: const TextStyle(fontSize: 12, color: HrmPageChrome.chipMid, fontWeight: FontWeight.w600)),
           ),
         Row(children: [
-          metric('Giờ làm', a.hours > 0 ? _formatHoursMinutes(a.hours) : '—', HrmPageChrome.chipMid),
+          metric('Giờ làm', a.hours > 0 ? trDuration(_formatHoursMinutes(a.hours)) : '—', HrmPageChrome.chipMid),
           const SizedBox(width: 6),
           a.hourly
               ? metric('Buổi làm', '${a.presentDays}', SboxColors.success)
@@ -7560,7 +7540,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
-      child: Text(tr(name),
+      child: Text(trName(name),
           style: TextStyle(
               color: color, fontWeight: FontWeight.w600, fontSize: 11)),
     );
@@ -7574,7 +7554,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        tr('${minutes}P'),
+        trDuration('${minutes}P'),
         style:
             TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 11),
       ),
@@ -7592,7 +7572,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        tr('${h}h${m > 0 ? '${m}p' : ''}'),
+        trDuration('${h}h${m > 0 ? '${m}p' : ''}'),
         style: const TextStyle(
             color: SboxColors.okSwatch, fontWeight: FontWeight.w600, fontSize: 11),
       ),

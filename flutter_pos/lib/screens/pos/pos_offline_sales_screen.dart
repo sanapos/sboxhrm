@@ -154,11 +154,9 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
                               ? const Color(0xFFD32F2F)
                               : const Color(0xFFE6A100),
                     ),
-                    title: Text(tr('${r.offlineNo} · ${_money.format(r.total)} đ${r.tableLabel == null ? '' : ' · ${r.tableLabel}'}')),
-                    subtitle: Text('${tr(
-                      '${_dt.format(r.createdAt.toLocal())}${r.cashier == null ? '' : ' · ${r.cashier}'} · '
-                      '${r.status == 'synced' ? 'đã gửi → ${r.serverOrderNo ?? ''}' : r.status == 'error' ? 'LỖI: ${r.error}' : 'chờ gửi'}',
-                    )}${r.status == 'pending' && r.error != null ? '\n${tr(r.error!)}' : ''}'),
+                    title: Text('${r.offlineNo} · ${_money.format(r.total)} đ${r.tableLabel == null ? '' : ' · ${r.tableLabel}'}'),
+                    subtitle: Text('${'${_dt.format(r.createdAt.toLocal())}${r.cashier == null ? '' : ' · ${r.cashier}'} · '
+              '${tr(r.status == 'synced' ? 'đã gửi → ${r.serverOrderNo ?? ''}' : r.status == 'error' ? 'LỖI: ${r.error}' : 'chờ gửi')}'}${r.status == 'pending' && r.error != null ? '\n${tr(r.error!)}' : ''}'),
                   ),
               ]),
               _auditSection(),
@@ -201,7 +199,7 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
                 x['level'] == 'high' ? Icons.gpp_maybe : Icons.info_outline,
                 color: x['level'] == 'high' ? const Color(0xFFD32F2F) : SboxColors.slate500,
               ),
-              title: Text(tr('${x['device'] ?? ''}: ${x['text'] ?? ''}')),
+              title: Text('${x['device'] ?? ''}: ${tr('${x['text'] ?? ''}')}'),
               subtitle: x['range'] == null ? null : Text(tr(x['range'].toString())),
             ),
         ]),
@@ -234,7 +232,7 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
                 (b['suspicious'] as List? ?? []).isEmpty ? Icons.confirmation_number_outlined : Icons.gpp_bad,
                 color: (b['suspicious'] as List? ?? []).isEmpty ? SboxColors.slate500 : const Color(0xFFD32F2F),
               ),
-              title: Text(tr('${b['from']} – ${b['to']} · ${b['deviceName'] ?? b['deviceKey']}')),
+              title: Text('${b['from']} – ${b['to']} · ${b['deviceName'] ?? b['deviceKey']}'),
               subtitle: Text(tr(
                 'Đã dùng ${b['used']}${b['lastUsed'] == null ? '' : ' (tới ${b['lastUsed']})'}'
                 '${(b['gaps'] as List? ?? []).isEmpty ? '' : ' · nhảy cóc: ${(b['gaps'] as List).join(', ')}'}'

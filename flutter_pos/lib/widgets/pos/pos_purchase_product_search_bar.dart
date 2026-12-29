@@ -685,12 +685,12 @@ class _SuggestionTile extends StatelessWidget {
                       ),
                       children: [
                         TextSpan(
-                          text: tr(p.name),
+                          text: trLabel(p.name),
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         if (suggestion.unitLabel.isNotEmpty)
                           TextSpan(
-                            text: tr(' · ${suggestion.unitLabel}'),
+                            text: ' · ${trLabel(suggestion.unitLabel)}',
                             style: const TextStyle(
                               color: _blue,
                               fontWeight: FontWeight.w500,
@@ -749,7 +749,7 @@ class _SuggestionTile extends StatelessWidget {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    hintText: 'SL',
+                    hintText: tr('SL'),
                   ),
                   onChanged: (raw) {
                     final v = double.tryParse(

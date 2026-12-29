@@ -1474,6 +1474,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     return sorted;
   }
 
+  /// Trong tệp Excel, luôn tiếng Việt; trên màn hình dùng [trWeekday].
   String _getDayOfWeekVN(int weekday) {
     switch (weekday) {
       case 1:
@@ -4080,7 +4081,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(tr(emp.name),
+                                        Text(trName(emp.name),
                                             style: const TextStyle(
                                                 fontSize: 13,
                                                 fontWeight: FontWeight.w500)),
@@ -4277,7 +4278,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
           date.day == today.day;
       return MobileAttendanceVerticalRow(
         day: attendanceVerticalDateShort(date),
-        weekday: attendanceVerticalWeekdayShort(date),
+        weekday: trWeekday(date.weekday),
         attendance: summary == null || summary.totalPunches == 0
             ? _verticalSummaryAbsenceCell(
                 date: date,
@@ -4386,7 +4387,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(empName), overflow: TextOverflow.ellipsis),
+                Text(trName(empName), overflow: TextOverflow.ellipsis),
                 Text(tr('Mã $empCode'),
                   style: const TextStyle(
                       fontSize: 12, fontWeight: FontWeight.w400),
@@ -5194,7 +5195,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                     leading: IconButton(
                         icon: const Icon(Icons.close),
                         onPressed: () => Navigator.pop(ctx)),
-                    title: Text(tr(live.employeeName),
+                    title: Text(trName(live.employeeName),
                         overflow: TextOverflow.ellipsis),
                   ),
                   body: SingleChildScrollView(
@@ -5222,7 +5223,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(tr(live.employeeName),
+                                  Text(trName(live.employeeName),
                                       style: const TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold)),
@@ -5249,7 +5250,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                                   size: 16, color: SboxColors.slate600),
                               const SizedBox(width: 8),
                               Text(
-                                tr('${_getDayOfWeekVN(live.date.weekday)}, ${DateFormat('dd/MM/yyyy').format(live.date)}'),
+                                tr('${trWeekday(live.date.weekday, long: true)}, ${DateFormat('dd/MM/yyyy').format(live.date)}'),
                                 style: const TextStyle(
                                     fontSize: 13, fontWeight: FontWeight.w500),
                               ),
@@ -5313,7 +5314,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(tr(live.employeeName),
+                                Text(trName(live.employeeName),
                                     style: const TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.bold)),
@@ -5347,7 +5348,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                               size: 16, color: SboxColors.slate600),
                           const SizedBox(width: 8),
                           Text(
-                            tr('${_getDayOfWeekVN(live.date.weekday)}, ${DateFormat('dd/MM/yyyy').format(live.date)}'),
+                            tr('${trWeekday(live.date.weekday, long: true)}, ${DateFormat('dd/MM/yyyy').format(live.date)}'),
                             style: const TextStyle(
                                 fontSize: 13, fontWeight: FontWeight.w500),
                           ),
@@ -5525,7 +5526,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
       }
 
       // Regular data row
-      final dayOfWeek = _getDayOfWeekVN(summary.date.weekday);
+      final dayOfWeek = trWeekday(summary.date.weekday, long: true);
       final stt = daySttMap[summary.employeeId]?[_dailySummaryRowKey(summary)] ??
           1;
       final cells = <Widget>[
@@ -5539,7 +5540,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
             onTap: () =>
                 _showRowDetailDialog(summary, maxPunches, maxShifts),
             child: Text(
-              tr(summary.employeeName),
+              trName(summary.employeeName),
               textAlign: TextAlign.center,
               style:
                   const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
@@ -5568,7 +5569,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
-              tr(dayOfWeek),
+              dayOfWeek,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: _getDayColor(summary.date.weekday),
@@ -6219,7 +6220,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                             style:
                                 const TextStyle(fontWeight: FontWeight.bold)),
                         Text(tr('Mã NV: ${live.employeeCode}')),
-                        Text(tr('${tr('Ngày: ')}${DateFormat('dd/MM/yyyy').format(selectedDate)}')),
+                        Text(tr('Ngày: ${DateFormat('dd/MM/yyyy').format(selectedDate)}')),
                         Text(tr('Lần chấm: $punchIndex (${isIn ? "Vào" : "Ra"})')),
                       ],
                     ),
@@ -6554,7 +6555,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                             style:
                                 const TextStyle(fontWeight: FontWeight.bold)),
                         Text(tr('Mã NV: ${live.employeeCode}')),
-                        Text(tr('${tr('Ngày: ')}${DateFormat('dd/MM/yyyy').format(live.date)}')),
+                        Text(tr('Ngày: ${DateFormat('dd/MM/yyyy').format(live.date)}')),
                         Text(tr('Lần chấm: $punchIndex (${isIn ? "Vào" : "Ra"})')),
                         const SizedBox(height: 4),
                         Row(

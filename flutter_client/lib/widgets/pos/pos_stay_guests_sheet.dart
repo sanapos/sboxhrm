@@ -134,7 +134,7 @@ class _StayGuestsSheetState extends State<_StayGuestsSheet> {
                             color: g['isPrimary'] == true ? Colors.amber.shade700 : null),
                         title: Text('${g['fullName']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text([
-                          '${g['idType'] ?? 'CCCD'}: ${g['idNumber'] ?? '—'}',
+                          '${tr('${g['idType'] ?? 'CCCD'}')}: ${g['idNumber'] ?? '—'}',
                           if (DateTime.tryParse('${g['dateOfBirth']}') case final d?) _dateFmt.format(d),
                           if ((g['nationality'] ?? '').toString().isNotEmpty) '${g['nationality']}',
                           if ((g['phone'] ?? '').toString().isNotEmpty) '${g['phone']}',
@@ -244,7 +244,7 @@ class _GuestDialogState extends State<_GuestDialog> {
                     decoration: _deco('Giới tính'),
                     items: [
                       for (final t in const ['Nam', 'Nữ', 'Khác'])
-                        DropdownMenuItem(value: t, child: Text(tr(t))),
+                        DropdownMenuItem(value: t, child: Text(trGender(t))),
                     ],
                     onChanged: (v) => setState(() => _gender = v),
                   ),

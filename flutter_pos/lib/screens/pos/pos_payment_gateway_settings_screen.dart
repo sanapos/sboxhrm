@@ -1678,7 +1678,7 @@ class _PosPaymentGatewaySettingsScreenState
                     value: a.id,
                     child: Text(
                       a.isDefault
-                          ? tr('${a.bankShortName ?? a.bankName} · ${a.accountNumber} (Mặc định)')
+                          ? '${a.bankShortName ?? a.bankName} · ${a.accountNumber} (${tr('Mặc định')})'
                           : '${a.bankShortName ?? a.bankName} · ${a.accountNumber}',
                       overflow: TextOverflow.ellipsis,
                     ),

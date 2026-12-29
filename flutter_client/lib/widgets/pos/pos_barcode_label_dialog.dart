@@ -118,9 +118,9 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
   @override
   void initState() {
     super.initState();
-    _copiesCtrl = TextEditingController(text: tr('1'));
+    _copiesCtrl = TextEditingController(text: '1');
     _lanHostCtrl = TextEditingController();
-    _lanPortCtrl = TextEditingController(text: tr('9100'));
+    _lanPortCtrl = TextEditingController(text: '9100');
     _selectedTemplate = posBarcodeLabelTemplateById(_labelPrinter.templateId) ??
         defaultBarcodeLabelTemplate;
     // Tem thông số: mặc định in dòng / trường thông số.
@@ -399,9 +399,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
         if (ok) {
           NotificationOverlayManager().showSuccess(
             title: 'Đã gửi in tem',
-            message: tr(
-              '$_countText → ${labelLocal.name}',
-            ),
+            message: '${tr(_countText)} → ${labelLocal.name}',
           );
         } else {
           NotificationOverlayManager().showError(
@@ -439,7 +437,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
         if (cloudOk) {
           NotificationOverlayManager().showSuccess(
             title: 'Đã gửi in tem',
-            message: tr('$_countText (cloud)'),
+            message: '${tr(_countText)} (cloud)',
           );
           return;
         }
@@ -694,7 +692,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
             items: [for (final x in _designs) x.id],
             label: (id) {
               final x = _designs.firstWhere((d) => d.id == id);
-              return '${x.name} · ${x.d.sizeLabel}${x.isDefault ? ' ★' : ''}';
+              return '${trLabel(x.name)} · ${tr(x.d.sizeLabel)}${x.isDefault ? ' ★' : ''}';
             },
             onChanged: (v) => _selectDesign(v ?? ''),
           ),
@@ -780,7 +778,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
             label: Text(tr('Sửa mẫu')),
           ),
         ]),
-        Text(tr('${p.name}${widget.products.length > 1 ? ' (và ${widget.products.length - 1} hàng khác)' : ''}'),
+        Text('${p.name}${widget.products.length > 1 ? tr(' (và ${widget.products.length - 1} hàng khác)') : ''}',
             style: const TextStyle(fontSize: 11.5, color: PosTheme.textSecondary)),
         const SizedBox(height: 12),
         FutureBuilder(
@@ -981,8 +979,8 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
             ),
             ..._btDevices.map(
               (d) => ListTile(
-                title: Text(tr(d['name'] ?? 'Máy in')),
-                subtitle: Text(tr(d['address'] ?? '')),
+                title: Text(trLabel(d['name'] ?? 'Máy in')),
+                subtitle: Text(trLabel(d['address'] ?? '')),
                 onTap: () {
                   setState(() {
                     _labelPrinter = _labelPrinter.copyWith(

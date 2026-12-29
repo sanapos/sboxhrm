@@ -149,7 +149,7 @@ class _Line {
 class _WhMobilePurchaseReceiptEditorState extends State<WhMobilePurchaseReceiptEditor> {
   final _api = ApiService();
   final _noteCtrl = TextEditingController();
-  final _paidCtrl = TextEditingController(text: tr('0'));
+  final _paidCtrl = TextEditingController(text: '0');
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
 
   bool _loading = true;
@@ -889,7 +889,7 @@ class _WhMobilePurchaseReceiptEditorState extends State<WhMobilePurchaseReceiptE
                               items: _suppliers
                                   .map((s) => DropdownMenuItem(
                                         value: s.id,
-                                        child: Text(tr(s.name)),
+                                        child: Text(trLabel(s.name)),
                                       ))
                                   .toList(),
                               onChanged: _readOnly ? null : _onSupplierChanged,

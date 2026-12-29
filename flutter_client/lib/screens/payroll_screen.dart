@@ -208,7 +208,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                 style: const TextStyle(fontSize: 13))),
                         ..._branches.map((b) => DropdownMenuItem<String?>(
                             value: b['id']?.toString(),
-                            child: Text(tr(b['name']?.toString() ?? ''),
+                            child: Text(trLabel(b['name']?.toString() ?? ''),
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 13)))),
                       ],

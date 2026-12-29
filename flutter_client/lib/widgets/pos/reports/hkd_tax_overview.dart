@@ -268,10 +268,10 @@ class HkdThresholdBar extends StatelessWidget {
             child: Text.rich(
               TextSpan(children: [
                 TextSpan(text: '${tr('Đã bán')} ', style: const TextStyle(color: SboxColors.slate600)),
-                TextSpan(text: hkdMoneyShort(ytd), style: TextStyle(fontWeight: FontWeight.w800, color: _zone(ytd))),
+                TextSpan(text: tr(hkdMoneyShort(ytd)), style: TextStyle(fontWeight: FontWeight.w800, color: _zone(ytd))),
                 if (est != null && est > ytd) ...[
                   TextSpan(text: '  ·  ${tr('dự kiến cả năm')} ', style: const TextStyle(color: SboxColors.slate600)),
-                  TextSpan(text: hkdMoneyShort(est), style: TextStyle(fontWeight: FontWeight.w800, color: _zone(est))),
+                  TextSpan(text: tr(hkdMoneyShort(est)), style: TextStyle(fontWeight: FontWeight.w800, color: _zone(est))),
                 ],
               ]),
               style: const TextStyle(fontSize: 12.5),
@@ -325,7 +325,7 @@ class HkdMonthlyChart extends StatelessWidget {
                 barTouchData: BarTouchData(
                   touchTooltipData: BarTouchTooltipData(
                     getTooltipItem: (g, _, rod, i) => BarTooltipItem(
-                      'T${g.x + 1} · ${i == 0 ? tr('tất cả') : tr('đã xuất HĐ')}\n${hkdMoneyShort(rod.toY)}',
+                      '${trMonth(g.x + 1)} · ${i == 0 ? tr('tất cả') : tr('đã xuất HĐ')}\n${tr(hkdMoneyShort(rod.toY))}',
                       const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -337,14 +337,14 @@ class HkdMonthlyChart extends StatelessWidget {
                       reservedSize: 52,
                       getTitlesWidget: (v, meta) => v == meta.max
                           ? const SizedBox.shrink()
-                          : Text(hkdMoneyShort(v), style: const TextStyle(fontSize: 9, color: SboxColors.slate500)),
+                          : Text(tr(hkdMoneyShort(v)), style: const TextStyle(fontSize: 9, color: SboxColors.slate500)),
                     ),
                   ),
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
                       reservedSize: 18,
-                      getTitlesWidget: (v, _) => Text('T${v.toInt() + 1}',
+                      getTitlesWidget: (v, _) => Text(trMonth(v.toInt() + 1),
                           style: const TextStyle(fontSize: 10, color: SboxColors.slate500)),
                     ),
                   ),

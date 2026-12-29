@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../models/pos_sell_industry.dart';
 import '../../services/api_service.dart';
 import '../../utils/pos_kiot_time_range.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/reports/pos_report_widgets.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
@@ -122,7 +123,7 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
                   runSpacing: 6,
                   children: [
                     FilterChip(
-                      label: Text(tr(_noun.isEmpty ? 'Theo ngày đến' : 'Theo ngày dùng $_noun')),
+                      label: Text(_noun.isEmpty ? tr('Theo ngày đến') : posResourceText('Theo ngày dùng bàn', _noun)),
                       selected: _dateBasis == 'usage',
                       onSelected: (_) {
                         setState(() => _dateBasis = 'usage');
@@ -181,7 +182,7 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
                         valueFormat: (v) => '${SboxFmt.number(v)} lịch',
                         slices: [
                           SboxSlice('Đã đặt', _n(_data?['bookedCount']).toDouble()),
-                          SboxSlice(_noun.isEmpty ? 'Khách đã đến' : 'Đã nhận $_noun', _n(_data?['seatedCount']).toDouble(), color: SboxColors.success),
+                          SboxSlice(_noun.isEmpty ? 'Khách đã đến' : tr('Đã nhận $_noun'), _n(_data?['seatedCount']).toDouble(), color: SboxColors.success),
                           SboxSlice('Hủy', _n(_data?['cancelledCount']).toDouble(), color: SboxColors.slate400),
                           SboxSlice('Không đến', _n(_data?['noShowCount']).toDouble(), color: SboxColors.danger),
                         ],
@@ -233,7 +234,7 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
           children: [
             Expanded(
               child: Text(
-                tr('${r['resourceName'] ?? r['resourceCode'] ?? _nounCap} · ${r['customerName'] ?? ''}'),
+                '${r['resourceName'] ?? r['resourceCode'] ?? tr(_nounCap)} · ${trName('${r['customerName'] ?? ''}')}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),

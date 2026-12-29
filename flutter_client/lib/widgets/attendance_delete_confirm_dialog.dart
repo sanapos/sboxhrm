@@ -47,7 +47,7 @@ Future<String?> showAttendanceDeleteConfirmDialog({
                   Text(tr('Nhân viên: $employeeName'),
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   Text(tr('Mã: $employeeCode')),
-                  Text(tr('${tr('Ngày: ')}${DateFormat('dd/MM/yyyy').format(date)}')),
+                  Text(tr('Ngày: ${DateFormat('dd/MM/yyyy').format(date)}')),
                   Text(
                     tr('Lần chấm: $punchIndex (${isIn ? 'Vào' : 'Ra'}) — '
                     '${DateFormat('HH:mm').format(punchTime)}'),

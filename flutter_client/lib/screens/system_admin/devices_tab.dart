@@ -417,7 +417,7 @@ class DevicesTabState extends State<DevicesTab> {
                   ..._agents.map((a) => DropdownMenuItem(
                         value: a['id']?.toString(),
                         child: Text(
-                          tr('${a['name'] ?? a['code'] ?? 'Đại lý'} (${a['code'] ?? ''})'),
+                          '${trLabel('${a['name'] ?? a['code'] ?? 'Đại lý'}')} (${a['code'] ?? ''})',
                           style: const TextStyle(fontSize: 13),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -451,7 +451,7 @@ class DevicesTabState extends State<DevicesTab> {
                 child: Text(tr('Tất cả cửa hàng'), style: TextStyle(fontSize: 13))),
             ..._storesSource.map((s) => DropdownMenuItem(
                   value: s['id']?.toString(),
-                  child: Text(tr(s['name'] ?? 'N/A'),
+                  child: Text(trLabel(s['name'] ?? 'N/A'),
                       style: const TextStyle(fontSize: 13)),
                 )),
           ],
@@ -546,7 +546,7 @@ class DevicesTabState extends State<DevicesTab> {
               color: isUnclaimed ? AdminHelpers.warning : AdminHelpers.info,
               size: 20),
         ),
-        title: Text(tr(storeName),
+        title: Text(trLabel(storeName),
             style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Row(children: [
           AdminHelpers.statusChip(
@@ -597,7 +597,7 @@ class DevicesTabState extends State<DevicesTab> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(displayName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trLabel(displayName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(tr([serialNumber, if (device['ipAddress'] != null) device['ipAddress']].where((s) => s.toString().isNotEmpty).join(' \u00b7 ')),
                 style: const TextStyle(color: SboxColors.slate500, fontSize: 12, fontFamily: 'monospace'), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -647,7 +647,7 @@ class DevicesTabState extends State<DevicesTab> {
                 : null,
           ),
         ),
-        title: Text(tr(displayName),
+        title: Text(trLabel(displayName),
             style: const TextStyle(
                 fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Row(children: [
@@ -878,7 +878,7 @@ class DevicesTabState extends State<DevicesTab> {
                                   ? AdminHelpers.primary
                                   : SboxColors.slate500,
                               size: 20),
-                          title: Text(tr(store['name'] ?? 'N/A'),
+                          title: Text(trLabel(store['name'] ?? 'N/A'),
                               style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: isSelected

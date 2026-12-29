@@ -350,7 +350,7 @@ class _PosVouchersScreenState extends State<PosVouchersScreen> {
               SboxColumn(label: 'Đơn tối thiểu', numeric: true, minWidth: 120, hideOnMobile: true,
                   text: (v) => v.minOrderAmount > 0 ? SboxFmt.money(v.minOrderAmount) : '—'),
               SboxColumn(label: 'Hiệu lực', minWidth: 190, hideOnMobile: true,
-                  text: (v) => v.validFrom == null && v.validTo == null ? 'Không giới hạn' : '${day(v.validFrom)} – ${day(v.validTo)}'),
+                  text: (v) => v.validFrom == null && v.validTo == null ? tr('Không giới hạn') : '${day(v.validFrom)} – ${day(v.validTo)}'),
               SboxColumn(label: 'Đã dùng', numeric: true, minWidth: 90,
                   text: (v) => '${v.usedCount}${v.maxUses != null ? '/${v.maxUses}' : ''}', sortValue: (v) => v.usedCount),
               SboxColumn(

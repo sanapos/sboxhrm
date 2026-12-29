@@ -243,7 +243,7 @@ class _PosHkdBooksScreenState extends State<PosHkdBooksScreen> {
           name,
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         );
-        appNotification.showSuccess(title: 'Đã xuất', message: tr('Đã tải $name'));
+        appNotification.showSuccess(title: trAs('Đã xuất', 'Đã xuất file'), message: tr('Đã tải $name'));
       } else {
         appNotification.showError(
           title: 'Xuất thất bại',
@@ -251,7 +251,7 @@ class _PosHkdBooksScreenState extends State<PosHkdBooksScreen> {
         );
       }
     } catch (e) {
-      appNotification.showError(title: 'Lỗi xuất', message: '$e');
+      appNotification.showError(title: trAs('Lỗi xuất', 'Lỗi xuất file'), message: '$e');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

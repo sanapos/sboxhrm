@@ -181,7 +181,7 @@ class _StoresV2ViewState extends State<StoresV2View> {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Wrap(spacing: 6, children: [
             for (final d in const [7, 30, 90, 180, 365])
-              ActionChip(label: Text('$d ngày'), onPressed: () => ctrl.text = '$d'),
+              ActionChip(label: Text(tr('$d ngày')), onPressed: () => ctrl.text = '$d'),
           ]),
           const SizedBox(height: 12),
           TextField(controller: ctrl, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -211,7 +211,7 @@ class _StoresV2ViewState extends State<StoresV2View> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${p['name']} · ${saProductLineLabel('${p['productLine']}')}', style: SboxType.bodyStrong()),
-                    Text('${lim(p['maxBranches'], 'chi nhánh')} · ${lim(p['maxUsers'], 'tài khoản')} · ${lim(p['maxDevices'], 'máy chấm công')}',
+                    Text(tr('${lim(p['maxBranches'], 'chi nhánh')} · ${lim(p['maxUsers'], 'tài khoản')} · ${lim(p['maxDevices'], 'máy chấm công')}'),
                         style: SboxType.smallStyle()),
                   ]),
                 ),
@@ -364,7 +364,7 @@ class _StoresV2ViewState extends State<StoresV2View> {
               padding: const EdgeInsets.symmetric(horizontal: SboxSpace.md, vertical: SboxSpace.sm),
               decoration: BoxDecoration(color: SboxColors.brand50, borderRadius: SboxRadius.mdAll, border: Border.all(color: SboxColors.brand100)),
               child: Wrap(spacing: SboxSpace.sm, runSpacing: SboxSpace.sm, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text('Đã chọn ${_selected.length}', style: SboxType.bodyStrong(SboxColors.brand800)),
+                Text(tr('Đã chọn ${_selected.length}'), style: SboxType.bodyStrong(SboxColors.brand800)),
                 SboxButton(label: 'Gia hạn', icon: Icons.update, size: SboxButtonSize.sm, onPressed: () => _bulk('extend')),
                 SboxButton.secondary(label: 'Đổi gói', icon: Icons.swap_horiz, size: SboxButtonSize.sm, onPressed: () => _bulk('assign-package')),
                 SboxButton.secondary(label: 'Mở khóa', icon: Icons.lock_open, size: SboxButtonSize.sm, onPressed: () => _bulk('unlock')),
@@ -386,7 +386,7 @@ class _StoresV2ViewState extends State<StoresV2View> {
           ),
           const SizedBox(height: SboxSpace.sm),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            Text('$_total cửa hàng · trang $_page/$pages', style: SboxType.captionStyle()),
+            Text(tr('$_total cửa hàng · trang $_page/$pages'), style: SboxType.captionStyle()),
             IconButton(onPressed: _page > 1 ? () { setState(() => _page--); _load(); } : null, icon: const Icon(Icons.chevron_left)),
             IconButton(onPressed: _page < pages ? () { setState(() => _page++); _load(); } : null, icon: const Icon(Icons.chevron_right)),
           ]),
@@ -440,7 +440,7 @@ class _StoresV2ViewState extends State<StoresV2View> {
               tone: SboxTone.neutral),
       ]),
       if (s['isLocked'] == true && s['lockReason'] != null)
-        Padding(padding: const EdgeInsets.only(top: 4), child: Text('Khóa: ${s['lockReason']}', style: SboxType.captionStyle(SboxColors.dangerText))),
+        Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr('Khóa: ${s['lockReason']}'), style: SboxType.captionStyle(SboxColors.dangerText))),
     ]);
     // Điện thoại: nút gọn để các thao tác nằm gọn trên một dòng.
     // 8 nút: bề ngang 32 để vẫn vừa một dòng trên máy 360dp.
@@ -528,7 +528,7 @@ class _StoresV2ViewState extends State<StoresV2View> {
           width: 560,
           child: SingleChildScrollView(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text('Đã gia hạn ${store['renewalCount'] ?? 0}/${d['maxRenewals'] ?? 3} lần · hạn ${saDate(store['expiryDate'])}', style: SboxType.bodyStrong()),
+              Text(tr('Đã gia hạn ${store['renewalCount'] ?? 0}/${d['maxRenewals'] ?? 3} lần · hạn ${saDate(store['expiryDate'])}'), style: SboxType.bodyStrong()),
               const SizedBox(height: 12),
               Text(tr('Key đã kích hoạt'), style: SboxType.captionStyle()),
               if (keys.isEmpty) Text(tr('Chưa kích hoạt key nào'), style: SboxType.smallStyle()),
@@ -538,8 +538,8 @@ class _StoresV2ViewState extends State<StoresV2View> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.vpn_key_outlined, size: 18),
                   title: Text('${k['key']}', style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
-                  subtitle: Text('${saDate(k['activatedAt'])} · +${k['durationDays']} ngày · ${k['packageName'] ?? k['licenseType']}'
-                      '${k['agentName'] != null ? ' · đại lý ${k['agentName']}' : ''}'),
+                  subtitle: Text(tr('${saDate(k['activatedAt'])} · +${k['durationDays']} ngày · ${k['packageName'] ?? k['licenseType']}'
+                      '${k['agentName'] != null ? ' · đại lý ${k['agentName']}' : ''}')),
                 ),
               const SizedBox(height: 8),
               Text(tr('Nhật ký'), style: SboxType.captionStyle()),
@@ -599,7 +599,7 @@ class _StoreModulesDialogState extends State<StoreModulesDialog> {
         width: 620,
         height: MediaQuery.sizeOf(context).height * 0.7,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Gói: ${widget.data['packageName'] ?? '—'} · cấp thêm ${extra.length} · chặn ${blocked.length}', style: SboxType.smallStyle()),
+          Text(tr('Gói: ${widget.data['packageName'] ?? '—'} · cấp thêm ${extra.length} · chặn ${blocked.length}'), style: SboxType.smallStyle()),
           const SizedBox(height: 8),
           TextField(decoration: saInput('Tìm chức năng').copyWith(prefixIcon: const Icon(Icons.search, size: 18)), onChanged: (v) => setState(() => _q = v)),
           const SizedBox(height: 8),
@@ -611,7 +611,7 @@ class _StoreModulesDialogState extends State<StoreModulesDialog> {
                   value: _on(m.code),
                   onChanged: (v) => _set(m.code, v ?? false),
                   controlAffinity: ListTileControlAffinity.leading,
-                  title: Text(tr(m.name)),
+                  title: Text(trLabel(m.name)),
                   subtitle: Text(m.category, style: SboxType.captionStyle()),
                   secondary: extra.contains(m.code)
                       ? const SboxStatusChip(label: 'Cấp thêm', tone: SboxTone.success)

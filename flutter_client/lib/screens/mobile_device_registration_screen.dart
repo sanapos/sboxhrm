@@ -379,7 +379,7 @@ class _MobileDeviceRegistrationScreenState
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  tr(name),
+                                  trLabel(name),
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -1388,7 +1388,7 @@ class _MobileDeviceRegistrationScreenState
               ),
             ),
             const SizedBox(height: 12),
-            Text(tr('${tr('Thiết bị "')}${_registeredDeviceName ?? ''}" đã được đăng ký.\n'
+            Text(tr('Thiết bị "${_registeredDeviceName ?? ''}" đã được đăng ký.\n'
               'Vui lòng chờ quản lý duyệt yêu cầu.'),
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -1462,7 +1462,7 @@ class _MobileDeviceRegistrationScreenState
               ),
             ),
             const SizedBox(height: 12),
-            Text(tr('${tr('Thiết bị "')}${_registeredDeviceName ?? ''}" đã được duyệt.\n'
+            Text(tr('Thiết bị "${_registeredDeviceName ?? ''}" đã được duyệt.\n'
               'Bạn có thể sử dụng chấm công mobile.'),
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -1802,7 +1802,7 @@ class _MobileDeviceRegistrationScreenState
               ),
             ),
             const SizedBox(height: 12),
-            Text(tr('${tr('Yêu cầu đổi sang "')}${_registeredDeviceName ?? 'thiết bị mới'}" đang chờ quản lý duyệt.'),
+            Text(tr('Yêu cầu đổi sang "${_registeredDeviceName ?? 'thiết bị mới'}" đang chờ quản lý duyệt.'),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: SboxColors.slate500,

@@ -104,10 +104,11 @@ class PosOfflineBanner extends StatelessWidget {
           bg = const Color(0xFFE65100);
           icon = Icons.lock_clock_outlined;
         } else if (pending > 0 || carts > 0) {
-          text = 'Có mạng lại — đang gửi'
-              '${pending > 0 ? ' $pending đơn offline' : ''}'
-              '${carts > 0 ? '${pending > 0 ? ',' : ''} $carts giỏ hàng chưa lưu' : ''}'
-              ' lên máy chủ…';
+          text = pending > 0 && carts > 0
+              ? 'Có mạng lại — đang gửi $pending đơn offline, $carts giỏ hàng chưa lưu lên máy chủ…'
+              : pending > 0
+                  ? 'Có mạng lại — đang gửi $pending đơn offline lên máy chủ…'
+                  : 'Có mạng lại — đang gửi $carts giỏ hàng chưa lưu lên máy chủ…';
           bg = (SboxColors.posApp ? SboxColors.brand600 : Color(0xFF1565C0));
           icon = Icons.cloud_upload_outlined;
         }

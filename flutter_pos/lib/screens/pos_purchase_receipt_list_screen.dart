@@ -1059,7 +1059,7 @@ class _PosPurchaseReceiptListScreenState
                   ),
                   Expanded(
                     flex: 3,
-                    child: Text(tr(r.supplierName ?? '—'),
+                    child: Text(trName(r.supplierName ?? '—'),
                         style: const TextStyle(fontSize: 13),
                         overflow: TextOverflow.ellipsis),
                   ),
@@ -1272,7 +1272,7 @@ class _PosPurchaseReceiptListScreenState
                         : '${l.vatRate.toStringAsFixed(0)}%';
                 return DataRow(cells: [
                   DataCell(Text(tr(l.productCode), style: const TextStyle(fontSize: 12))),
-                  DataCell(Text(tr(l.productName), style: const TextStyle(fontSize: 12))),
+                  DataCell(Text(trLabel(l.productName), style: const TextStyle(fontSize: 12))),
                   DataCell(Text(tr(l.qty.toStringAsFixed(0)), style: const TextStyle(fontSize: 12))),
                   DataCell(Text(tr('${_moneyFmt.format(l.costPrice)} đ'), style: const TextStyle(fontSize: 12))),
                   DataCell(Text(tr(vatLabel), style: const TextStyle(fontSize: 12))),

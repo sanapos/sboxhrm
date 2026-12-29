@@ -261,7 +261,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
               ),
               title: Text(h['name']?.toString() ?? ''),
               subtitle: Text([h['position'], h['department']]
-                  .where((x) => (x?.toString() ?? '').isNotEmpty)
+                  .map((x) => trLabel(x?.toString() ?? ''))
+                  .where((x) => x.isNotEmpty)
                   .join(' · ')),
               trailing: h['id']?.toString() == _f?['assigneeEmployeeId']?.toString()
                   ? const Icon(Icons.check_rounded, color: SboxColors.success)

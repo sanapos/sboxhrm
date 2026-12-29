@@ -574,7 +574,7 @@ class _PreviewSaleRow extends StatelessWidget {
     if (row.nameOnly) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 1),
-        child: Text(tr(row.name), style: style),
+        child: Text(trLabel(row.name), style: style),
       );
     }
     if (row.showQty && !row.showPrice && !row.showTotal) {
@@ -583,7 +583,7 @@ class _PreviewSaleRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(flex: 3, child: Text(tr(row.name), style: style)),
+            Expanded(flex: 3, child: Text(trLabel(row.name), style: style)),
             const SizedBox(width: 6),
             Expanded(
               flex: 1,
@@ -598,7 +598,7 @@ class _PreviewSaleRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 6, child: Text(tr(row.name), style: style)),
+          Expanded(flex: 6, child: Text(trLabel(row.name), style: style)),
           if (row.showQty)
             SizedBox(
               width: 36,

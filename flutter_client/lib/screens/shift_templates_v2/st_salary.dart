@@ -146,7 +146,7 @@ class _ShiftSalaryLevelsPanelState extends State<ShiftSalaryLevelsPanel> {
             contentPadding: const EdgeInsets.only(left: 12, right: 4),
             leading: Icon(ShiftRateType.parse(l['rateType']?.toString()).icon, color: SboxColors.brand600),
             title: Row(children: [
-              Flexible(child: Text(tr('${l['levelName']}'), style: const TextStyle(fontWeight: FontWeight.w700))),
+              Flexible(child: Text(trLabel('${l['levelName']}'), style: const TextStyle(fontWeight: FontWeight.w700))),
               if (l['isActive'] == false) ...[
                 const SizedBox(width: 6),
                 const SboxStatusChip(label: 'Tắt'),
@@ -382,7 +382,7 @@ class _LevelSheetState extends State<_LevelSheet> {
                           dense: true,
                           value: _selected.contains(e.id),
                           onChanged: (v) => setState(() => v == true ? _selected.add(e.id) : _selected.remove(e.id)),
-                          title: Text(tr(e.name)),
+                          title: Text(trLabel(e.name)),
                           subtitle: Text(tr([e.code, e.dept].whereType<String>().where((x) => x.isNotEmpty).join(' · '))),
                         );
                       },

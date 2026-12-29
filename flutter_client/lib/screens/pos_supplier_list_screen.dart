@@ -528,7 +528,7 @@ class _PosSupplierListScreenState extends State<PosSupplierListScreen> {
     final info = [
       s.supplierCode,
       if ((s.phone ?? '').isNotEmpty) s.phone!,
-      if (!s.isActive) 'Ngừng hoạt động',
+      if (!s.isActive) tr('Ngừng hoạt động'),
     ].join(' · ');
     return ColoredBox(
       color: Colors.white,

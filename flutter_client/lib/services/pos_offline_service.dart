@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/app_tr.dart';
 
 import '../utils/local_secret.dart';
 import '../utils/pos_device_identity.dart';
@@ -1068,11 +1069,11 @@ class PosOfflineService {
         .whereType<Map>()
         .map((l) {
           final q = (l['qty'] as num?) ?? 0;
-          return '${l['productName'] ?? 'Món'} x${q == q.roundToDouble() ? q.toInt() : q}';
+          return '${l['productName'] ?? tr('Món')} x${q == q.roundToDouble() ? q.toInt() : q}';
         })
         .join(', ');
     final err = (e['error'] ?? '').toString().trim();
-    return '${table.isEmpty ? '' : '$table: '}$items${err.isEmpty ? '' : ' — $err'}';
+    return '${table.isEmpty ? '' : '$table: '}$items${err.isEmpty ? '' : ' — ${tr(err)}'}';
   }
 
   /// Thu ngân đã báo bếp / quản lý xử lý xong phiếu hủy bị từ chối → bỏ khỏi máy.

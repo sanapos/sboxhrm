@@ -66,6 +66,12 @@ bool hrFinResult(BuildContext context, Map<String, dynamic> r, String okMessage)
 
 String hrFinMonthLabel(DateTime m) => 'Tháng ${m.month.toString().padLeft(2, '0')}/${m.year}';
 
+/// «Ứng lương — Sửa xe»: what follows the dash is the reason as typed, so only the start is translated.
+String hrFinTitle(String title) {
+  final dash = title.indexOf(' — ');
+  return dash < 0 ? tr(title) : '${tr(title.substring(0, dash))}${title.substring(dash)}';
+}
+
 String hrFinDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
@@ -306,12 +312,12 @@ class HrFinItemTile extends StatelessWidget {
         if (showEmployee)
           Text(item.employeeName.isEmpty ? '—' : item.employeeName,
               style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis),
-        Text(item.title, style: showEmployee ? SboxType.smallStyle(SboxColors.text) : SboxType.bodyStrong(),
+        Text(hrFinTitle(item.title), style: showEmployee ? SboxType.smallStyle(SboxColors.text) : SboxType.bodyStrong(),
             maxLines: 2, overflow: TextOverflow.ellipsis),
         if (item.subtitle != null && item.subtitle!.isNotEmpty)
-          Text(item.subtitle!, style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(tr(item.subtitle!), style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 2),
-        Text(meta, style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(tr(meta), style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
         // Điện thoại: chip dưới thông tin — để cột phải thì «Đã duyệt · chờ chi» ép cột trái còn «Trừ lương kỳ 10/2…».
         if (mobile) Padding(padding: const EdgeInsets.only(top: 4), child: SboxStatusChip(label: statusLabel, tone: statusTone, dot: true)),
         if (item.isDisputeOpen && item.disputeReason != null)

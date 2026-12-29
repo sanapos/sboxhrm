@@ -1070,7 +1070,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
     final rows = <ReportBreakdownRow>[
       for (final c in cells)
         ReportBreakdownRow(
-          label: DateFormat('EEEE dd/MM/yyyy', 'vi').format(c.day),
+          label: trDate('EEEE dd/MM/yyyy', c.day),
           value: late ? ((c.cell['lateMinutes'] as num?) ?? 0) : 1,
           valueText: late ? '${c.cell['lateMinutes']} phút' : 'Vắng',
           caption: (c.cell['shiftNames'] as List?)?.join(', '),
@@ -1897,7 +1897,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         maxChildSize: 0.95,
         builder: (_, ctrl) => Column(children: [
           ListTile(
-            title: Text(tr(name), style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text(trName(name), style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(tr('Chi tiết từng ngày công trong kỳ')),
           ),
           const Divider(height: 1),
@@ -1910,7 +1910,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                     separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (_, i) => ListTile(
                       dense: true,
-                      leading: Text(DateFormat('dd/MM\nEEE', 'vi_VN').format(lines[i].$1),
+                      leading: Text(trDate('dd/MM\nEEE', lines[i].$1),
                           textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
                       title: Text(tr(lines[i].$2), style: const TextStyle(fontSize: 13)),
                     ),
@@ -2019,7 +2019,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       onTap: () => showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(tr('${who ?? ''}${day == null ? '' : ' · ${DateFormat('dd/MM/yyyy').format(day)}'}')),
+          title: Text('${who ?? ''}${day == null ? '' : ' · ${DateFormat('dd/MM/yyyy').format(day)}'}'),
           content: SingleChildScrollView(child: Text(tip, style: const TextStyle(height: 1.5))),
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đóng')))],
         ),

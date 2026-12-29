@@ -822,20 +822,20 @@ class _PosQuoteDetailScreenState extends State<PosQuoteDetailScreen> {
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr(q.lines[i].productName),
+                  Text(trLabel(q.lines[i].productName),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
                   Text(
-                    tr('${NumberFormat('#,##0.###', 'vi_VN').format(q.lines[i].qty)}'
+                    '${NumberFormat('#,##0.###', 'vi_VN').format(q.lines[i].qty)}'
                         '${(q.lines[i].unitName ?? '').isEmpty ? '' : ' ${q.lines[i].unitName}'}'
                         ' × ${_money.format(q.lines[i].unitPrice)}'
-                        '${q.lines[i].discountAmount > 0 ? ' · CK ${_money.format(q.lines[i].discountAmount)}' : ''}'),
+                        '${q.lines[i].discountAmount > 0 ? tr(' · CK ${_money.format(q.lines[i].discountAmount)}') : ''}',
                     style: const TextStyle(fontSize: 12, color: SboxColors.slate500),
                   ),
                   if ((q.lines[i].lineNote ?? '').trim().isNotEmpty)
-                    Text(tr('↳ ${q.lines[i].lineNote!.trim()}'),
+                    Text('↳ ${q.lines[i].lineNote!.trim()}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 11, color: PosTheme.kiotBlue)),

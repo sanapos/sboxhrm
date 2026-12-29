@@ -1013,7 +1013,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
         return ReportEmployeeSummaryCard(
           name: name,
           meta: dept.isNotEmpty ? dept : null,
-          primaryValue: '${_daysText(days)} nghỉ',
+          primaryValue: '${SboxFmt.decimal(days)} ngày nghỉ',
           secondaryValue: _requests('$requests'),
           accentColor: _theme,
           onTap: () => setState(() {

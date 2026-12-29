@@ -150,7 +150,7 @@ class _CameraFaceCaptureState extends State<CameraFaceCapture> {
                 children: [
                   const Icon(Icons.person, color: Colors.white70, size: 18),
                   const SizedBox(width: 8),
-                  Text(tr(widget.employeeName!),
+                  Text(trName(widget.employeeName!),
                       style: const TextStyle(
                           color: Colors.white, fontWeight: FontWeight.w600)),
                 ],

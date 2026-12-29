@@ -337,7 +337,7 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
           PopupMenuItem(
             value: b.id,
             child: Row(children: [
-              Expanded(child: Text(tr('${b.name}${b.hq ? ' (trụ sở)' : ''}'))),
+              Expanded(child: Text('${b.name}${b.hq ? tr(' (trụ sở)') : ''}')),
               if (b.id == _branchId) const Icon(Icons.check, size: 18, color: PosTheme.kiotBlue),
             ]),
           ),
@@ -356,7 +356,7 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 180),
             child: Text(
-              tr(name ?? 'Mọi chi nhánh'),
+              trLabel(name ?? 'Mọi chi nhánh'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontWeight: FontWeight.w600, color: on ? PosTheme.kiotBlue : PosTheme.textPrimary),
@@ -430,7 +430,7 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
               const SizedBox(height: 4),
               Row(children: [
                 Flexible(
-                  child: Text(tr(t['fromBranchName']?.toString() ?? ''),
+                  child: Text(trLabel(t['fromBranchName']?.toString() ?? ''),
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 ),
@@ -439,7 +439,7 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
                   child: Icon(Icons.arrow_forward_rounded, size: 16, color: PosTheme.kiotBlue),
                 ),
                 Flexible(
-                  child: Text(tr(t['toBranchName']?.toString() ?? ''),
+                  child: Text(trLabel(t['toBranchName']?.toString() ?? ''),
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 ),
@@ -733,7 +733,7 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(l['productName']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(trLabel(l['productName']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600)),
               Text(
                 tr('${l['sku'] ?? ''} · gửi ${_qty(l['qty'])} ${l['unit'] ?? ''}'),
                 style: const TextStyle(fontSize: 12.5, color: PosTheme.textSecondary),
@@ -836,7 +836,7 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
                   _statusChip(status, _t['statusLabel']?.toString() ?? ''),
                 ]),
                 const SizedBox(height: 2),
-                Text(tr('${_t['fromBranchName']} → ${_t['toBranchName']}'),
+                Text('${_t['fromBranchName']} → ${_t['toBranchName']}',
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
               ],
             ),
@@ -850,8 +850,8 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
                     for (final e in events)
                       if (e.$2 != null)
                         Text(
-                          tr('${e.$1}: ${_dt.format(parseApiUtcDateTime(e.$2)!)}'
-                              '${e.$3 != null ? ' · ${e.$3}' : ''}'),
+                          '${tr(e.$1)}: ${_dt.format(parseApiUtcDateTime(e.$2)!)}'
+                              '${e.$3 != null ? ' · ${e.$3}' : ''}',
                           style: const TextStyle(fontSize: 13, color: PosTheme.textSecondary),
                         ),
                     if ((_t['note'] ?? '').toString().isNotEmpty)
@@ -896,7 +896,7 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
                           child: Row(children: [
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(tr(l['productName']?.toString() ?? ''),
+                                Text(trLabel(l['productName']?.toString() ?? ''),
                                     style: const TextStyle(fontWeight: FontWeight.w600)),
                                 Text(
                                   tr('${l['sku'] ?? ''} · gửi ${_qty(l['qty'])} ${l['unit'] ?? ''}'
@@ -1282,7 +1282,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tr(v['name']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(trLabel(v['name']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600)),
                     if ((v['skuCode'] ?? '').toString().isNotEmpty)
                       Text(v['skuCode'].toString(),
                           style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
@@ -1431,7 +1431,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
       decoration: InputDecoration(labelText: tr(label), isDense: true, border: const OutlineInputBorder()),
       items: [
         for (final b in widget.ctx.branches)
-          DropdownMenuItem(value: b.id, child: Text(tr('${b.name}${b.hq ? ' (trụ sở)' : ''}'))),
+          DropdownMenuItem(value: b.id, child: Text('${b.name}${b.hq ? tr(' (trụ sở)') : ''}')),
       ],
       onChanged: onChanged,
     );
@@ -1501,7 +1501,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
                               child: Row(children: [
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Text(tr(l.name), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                    Text(trLabel(l.name), style: const TextStyle(fontWeight: FontWeight.w600)),
                                     Text(tr('${l.code} · kho đi còn ${_qty(l.available)} ${l.unit.name}'),
                                         style: TextStyle(
                                             fontSize: 12.5,
@@ -1538,7 +1538,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
                                     underline: const SizedBox.shrink(),
                                     items: [
                                       for (var i = 0; i < l.units.length; i++)
-                                        DropdownMenuItem(value: i, child: Text(tr(l.units[i].name))),
+                                        DropdownMenuItem(value: i, child: Text(trLabel(l.units[i].name))),
                                     ],
                                     onChanged: (i) => setState(() => l.unitIndex = i ?? 0),
                                   ),
@@ -1593,7 +1593,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
                         ListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          title: Text(tr(it['name']?.toString() ?? ''),
+                          title: Text(trLabel(it['name']?.toString() ?? ''),
                               style: const TextStyle(fontWeight: FontWeight.w600)),
                           subtitle: Text(tr('${it['productCode'] ?? ''} · còn ${_qty(it['qty'])} ${it['unit'] ?? ''}')),
                           trailing: const Icon(Icons.add_circle_rounded, color: PosTheme.kiotBlue),

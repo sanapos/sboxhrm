@@ -562,7 +562,7 @@ class _MobileAttendanceApprovalScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(record.employeeName),
+                  Text(trName(record.employeeName),
                       style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -644,7 +644,7 @@ class _MobileAttendanceApprovalScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(record.employeeName),
+                  Text(trName(record.employeeName),
                       style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -1060,11 +1060,7 @@ class _MobileAttendanceApprovalScreenState
     }).toList();
   }
 
-  String _dayLabel(DateTime d) {
-    const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-    final weekday = d.weekday; // 1=Mon … 7=Sun
-    return '${days[weekday - 1]}\n${DateFormat('dd/MM').format(d)}';
-  }
+  String _dayLabel(DateTime d) => '${trWeekday(d.weekday)}\n${DateFormat('dd/MM').format(d)}';
 
   Widget _buildSummaryTab() {
     final days = _summaryDays;
@@ -1474,7 +1470,7 @@ class _MobileAttendanceApprovalScreenState
                                   dense: true,
                                   leading: const Icon(Icons.person_outline,
                                       size: 18),
-                                  title: Text(tr(name),
+                                  title: Text(trName(name),
                                       style: const TextStyle(fontSize: 13)),
                                   onTap: () => onSelected(name),
                                 );
@@ -1617,7 +1613,7 @@ class _MobileAttendanceApprovalScreenState
                             value: null, child: Text(tr('Tất cả chi nhánh'))),
                         ..._branches.map((b) => DropdownMenuItem(
                               value: b['id']?.toString(),
-                              child: Text(tr(b['name']?.toString() ?? '')),
+                              child: Text(trLabel(b['name']?.toString() ?? '')),
                             )),
                       ],
                       onChanged: (v) => setState(() {

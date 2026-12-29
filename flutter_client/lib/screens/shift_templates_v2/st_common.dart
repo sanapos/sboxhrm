@@ -148,6 +148,9 @@ enum ShiftKind {
   final IconData icon;
   final SboxTone tone;
 
+  /// [label] as shown: alone, «Hành chính» is the department in the packs.
+  String get shown => this == office ? trAs(label, 'Ca hành chính') : tr(label);
+
   static ShiftKind parse(String? type, [String? description]) {
     final st = (type ?? '').toLowerCase();
     if (st.contains('tăng ca') || st.contains('overtime') || st == 'tangca') return ShiftKind.overtime;
@@ -170,6 +173,8 @@ class ShiftPreset {
   final (int, int)? lunch;
   final int breakMin;
   final ShiftKind type;
+
+  String get shown => name == ShiftKind.office.label ? ShiftKind.office.shown : tr(name);
 
   static const all = <ShiftPreset>[
     ShiftPreset('Hành chính', 'HC', 8 * 60, 17 * 60, lunch: (12 * 60, 13 * 60)),
@@ -404,7 +409,7 @@ class ShiftRuleTimeline extends StatelessWidget {
         row(Icons.restaurant_rounded, SboxColors.violet, '${StTime.hm(s.lunchStart!)}–${StTime.hm(s.lunchEnd!)}', 'Nghỉ giữa ca',
             'Không tính công ${StTime.duration(s.effectiveBreak)}.')
       else if (s.breakMinutes > 0)
-        row(Icons.restaurant_rounded, SboxColors.violet, '${s.breakMinutes}p', 'Nghỉ linh hoạt',
+        row(Icons.restaurant_rounded, SboxColors.violet, trDuration('${s.breakMinutes}p'), 'Nghỉ linh hoạt',
             'Trừ ${s.breakMinutes} phút nghỉ khi tính công.'),
       if (!isOt)
         row(Icons.warning_amber_rounded, SboxColors.danger, StTime.hm(s.end - s.maxEarlyLeave), 'Giới hạn về sớm',

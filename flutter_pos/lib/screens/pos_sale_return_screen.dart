@@ -153,7 +153,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       _lines.clear();
       for (final l in order.lines) {
         if (l.returnedQty >= l.qty) continue;
-        _lines.add(_ReturnLine(line: l, qtyCtrl: TextEditingController(text: tr('0'))));
+        _lines.add(_ReturnLine(line: l, qtyCtrl: TextEditingController(text: '0')));
       }
       await _loadProductMeta(order);
       await _loadReturnHistory(id);
@@ -255,7 +255,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       for (final l in updated.lines) {
         if (l.returnedQty >= l.qty) continue;
         _lines.add(
-            _ReturnLine(line: l, qtyCtrl: TextEditingController(text: tr('0'))));
+            _ReturnLine(line: l, qtyCtrl: TextEditingController(text: '0')));
       }
       await _loadReturnHistory(order.id);
       setState(() => _order = updated);
@@ -429,9 +429,9 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
         title: 'Trả hàng thành công',
         message: refund != null
             ? [
-                if (debtOffset > 0) 'Trừ nợ ${_moneyFmt.format(debtOffset)}',
+                if (debtOffset > 0) tr('Trừ nợ ${_moneyFmt.format(debtOffset)}'),
                 if (cashRefund > 0 || debtOffset <= 0)
-                  'Hoàn ${_moneyFmt.format(cashRefund)} · $_refundPaymentMethod',
+                  tr('Hoàn ${_moneyFmt.format(cashRefund)} · $_refundPaymentMethod'),
               ].join(' · ')
             : 'Đã ghi nhận trả hàng · ${order.orderNo}',
       );
@@ -590,7 +590,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(tr('${tr('Khách: ')}${o.customerName ?? 'Khách lẻ'}')),
+          Text(tr('Khách: ${o.customerName ?? 'Khách lẻ'}')),
           if (o.sellerLabel != null)
             Text(tr('NV: ${o.sellerLabel}'),
                 style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
@@ -799,7 +799,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(l.productName),
+                    Text(trLabel(l.productName),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -909,7 +909,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
                       const Icon(Icons.search, size: 18, color: PosTheme.textSecondary),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(tr('${tr('Trả hàng / ')}${o.orderNo} — ${o.sellerLabel ?? ''}'),
+                        child: Text(tr('Trả hàng / ${o.orderNo} — ${o.sellerLabel ?? ''}'),
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
@@ -1009,7 +1009,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(l.productName),
+                  Text(trLabel(l.productName),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
@@ -1021,7 +1021,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
             ),
             SizedBox(
               width: 56,
-              child: Text(tr(l.unitName ?? 'cái'), style: const TextStyle(fontSize: 12)),
+              child: Text(trLabel(l.unitName ?? 'cái'), style: const TextStyle(fontSize: 12)),
             ),
             // Nút −/+ 40dp như màn trả hàng điện thoại (trước icon 16dp, vùng chạm 28dp).
             SizedBox(
@@ -1074,7 +1074,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
             Text(tr(_dateFmt.format((o.saleDate ?? o.createdAt)!.toLocal())),
                 style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
           const SizedBox(height: 8),
-          Text(tr('${tr('Khách: ')}${o.customerName ?? 'Khách lẻ'}'), style: const TextStyle(fontSize: 13)),
+          Text(tr('Khách: ${o.customerName ?? 'Khách lẻ'}'), style: const TextStyle(fontSize: 13)),
           const Divider(height: 24),
           _sumRow('Tổng HĐ', _moneyFmt.format(o.payableTotal)),
           if (o.returnedAmount > 0)

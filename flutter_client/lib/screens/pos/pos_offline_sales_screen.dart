@@ -399,7 +399,7 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
           for (final d in devices) ...[
             Row(children: [
               Expanded(
-                child: Text(tr('${d['deviceName'] ?? d['deviceKey']}'),
+                child: Text(trLabel('${d['deviceName'] ?? d['deviceKey']}'),
                     style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
               PosHealthChip(
@@ -483,7 +483,7 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
             runSpacing: 2,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(tr('${b['deviceName'] ?? b['deviceKey']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(trLabel('${b['deviceName'] ?? b['deviceKey']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
               Text('${b['from']} – ${b['to']}', style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
               PosHealthChip(status: status, text: suspicious.isEmpty ? 'Khớp' : 'Bất thường'),
               if (b['installReplaced'] == true)
@@ -677,11 +677,9 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
                       ? PosHealth.red
                       : PosHealth.yellow,
             ),
-            title: Text(tr('${r.offlineNo} · ${_money.format(r.total)} đ${r.tableLabel == null ? '' : ' · ${r.tableLabel}'}')),
-            subtitle: Text('${tr(
-              '${_dt.format(r.createdAt.toLocal())}${r.cashier == null ? '' : ' · ${r.cashier}'} · '
-              '${r.status == 'synced' ? 'đã gửi > ${r.serverOrderNo ?? ''}' : r.status == 'error' ? 'LỖI: ${r.error}' : 'chờ gửi'}',
-            )}${r.status == 'pending' && r.error != null ? '\n${tr(r.error!)}' : ''}'),
+            title: Text('${r.offlineNo} · ${_money.format(r.total)} đ${r.tableLabel == null ? '' : ' · ${r.tableLabel}'}'),
+            subtitle: Text('${'${_dt.format(r.createdAt.toLocal())}${r.cashier == null ? '' : ' · ${r.cashier}'} · '
+              '${tr(r.status == 'synced' ? 'đã gửi > ${r.serverOrderNo ?? ''}' : r.status == 'error' ? 'LỖI: ${r.error}' : 'chờ gửi')}'}${r.status == 'pending' && r.error != null ? '\n${tr(r.error!)}' : ''}'),
           ),
       ],
     );

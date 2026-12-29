@@ -516,7 +516,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
             .map((p) => DropdownMenuItem(
                   value: p['id']?.toString(),
                   child: Text(
-                    tr(p['name'] ?? ''),
+                    trLabel(p['name'] ?? ''),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ))
@@ -733,7 +733,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                   child: Text(tr('Tất cả'), style: TextStyle(fontSize: 13))),
               ..._branches.map((b) => DropdownMenuItem(
                   value: b['id']?.toString(),
-                  child: Text(tr(b['name']?.toString() ?? ''),
+                  child: Text(trLabel(b['name']?.toString() ?? ''),
                       style: const TextStyle(fontSize: 13),
                       overflow: TextOverflow.ellipsis))),
             ],
@@ -775,7 +775,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 child: Text(tr('Tất cả'), style: TextStyle(fontSize: 13))),
             ..._employeeFilterSource.map((t) => DropdownMenuItem(
                   value: t['employeeId']?.toString(),
-                  child: Text(tr(t['employeeName']?.toString() ?? ''),
+                  child: Text(trName(t['employeeName']?.toString() ?? ''),
                       style: const TextStyle(fontSize: 13),
                       overflow: TextOverflow.ellipsis),
                 )),
@@ -1481,7 +1481,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                           children: [
                             Row(children: [
                               Expanded(
-                                  child: Text(tr(name),
+                                  child: Text(trName(name),
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                           fontSize: 13,
@@ -1546,7 +1546,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                     child: Row(children: [
                       SizedBox(
                           width: 140,
-                          child: Text(tr(name),
+                          child: Text(trName(name),
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                   fontSize: 13, fontWeight: FontWeight.w500))),
@@ -1734,10 +1734,10 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                           child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tr(t['employeeName'] ?? ''),
+                          Text(trName(t['employeeName'] ?? ''),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w600, fontSize: 14)),
-                          Text(tr(t['department'] ?? ''),
+                          Text(trLabel(t['department'] ?? ''),
                               style: TextStyle(
                                   fontSize: 12, color: SboxColors.slate500)),
                         ],
@@ -1795,7 +1795,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Tooltip(
-        message: tooltip,
+        message: tr(tooltip),
         child: Material(
           color: color.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(10),
@@ -1873,8 +1873,8 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.calendar_today, size: 18),
-                title: Text(tr('${tr('Ngày: ')}${DateFormat('dd/MM/yyyy').format(DateTime.now())}')),
-                subtitle: Text(tr('${tr('Giờ: ')}${DateFormat('HH:mm').format(DateTime.now().add(const Duration(hours: 1)))}')),
+                title: Text(tr('Ngày: ${DateFormat('dd/MM/yyyy').format(DateTime.now())}')),
+                subtitle: Text(tr('Giờ: ${DateFormat('HH:mm').format(DateTime.now().add(const Duration(hours: 1)))}')),
               ),
             ],
           ]),
@@ -2348,7 +2348,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(
-                    child: Text(tr(name),
+                    child: Text(trLabel(name),
                         style: const TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 14),
                         maxLines: 1,
@@ -2469,7 +2469,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                                 letterSpacing: 0.5)),
                       ),
                     Expanded(
-                        child: Text(tr(p['name'] ?? ''),
+                        child: Text(trLabel(p['name'] ?? ''),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 16))),
                   ]),
@@ -2640,9 +2640,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
   void _showPeriodDialog() {
     final nameCtrl = TextEditingController();
     final yearCtrl =
-        TextEditingController(text: tr(DateTime.now().year.toString()));
+        TextEditingController(text: DateTime.now().year.toString());
     final monthCtrl =
-        TextEditingController(text: tr(DateTime.now().month.toString()));
+        TextEditingController(text: DateTime.now().month.toString());
     DateTime startDate = DateTime(DateTime.now().year, DateTime.now().month, 1);
     DateTime endDate =
         DateTime(DateTime.now().year, DateTime.now().month + 1, 0);
@@ -2717,7 +2717,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                     child: ListTile(
                   dense: true,
                   title:
-                      Text(tr('${tr('Từ: ')}${DateFormat('dd/MM/yyyy').format(startDate)}')),
+                      Text(tr('Từ: ${DateFormat('dd/MM/yyyy').format(startDate)}')),
                   trailing: const Icon(Icons.calendar_today, size: 18),
                   onTap: () async {
                     final d = await showDatePicker(
@@ -2732,7 +2732,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                     child: ListTile(
                   dense: true,
                   title:
-                      Text(tr('${tr('Đến: ')}${DateFormat('dd/MM/yyyy').format(endDate)}')),
+                      Text(tr('Đến: ${DateFormat('dd/MM/yyyy').format(endDate)}')),
                   trailing: const Icon(Icons.calendar_today, size: 18),
                   onTap: () async {
                     final d = await showDatePicker(
@@ -3011,7 +3011,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                               child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tr(t['employeeName'] ?? ''),
+                              Text(trName(t['employeeName'] ?? ''),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14)),
@@ -3042,10 +3042,10 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                                           fontSize: 10,
                                           fontWeight: FontWeight.w600)),
                                 ),
-                                Text(tr(t['department'] ?? ''),
+                                Text(trLabel(t['department'] ?? ''),
                                     style: TextStyle(
                                         color: SboxColors.slate500, fontSize: 12)),
-                                Text(tr('${tr('Lương HT: ')}${_cur.format(t['completionSalary'] ?? 0)}'),
+                                Text(tr('Lương HT: ${_cur.format(t['completionSalary'] ?? 0)}'),
                                     style: TextStyle(
                                         color: SboxColors.slate400, fontSize: 11)),
                               ]),
@@ -3660,7 +3660,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                               ? selectedEmpIds.add(id)
                               : selectedEmpIds.remove(id)),
                           title: Text(
-                              tr('${e['lastName'] ?? ''} ${e['firstName'] ?? ''} (${e['employeeCode'] ?? ''})'),
+                              '${e['lastName'] ?? ''} ${e['firstName'] ?? ''} (${e['employeeCode'] ?? ''})',
                               style: const TextStyle(fontSize: 13)),
                           dense: true,
                           controlAffinity: ListTileControlAffinity.leading,
@@ -3784,12 +3784,12 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
 
   void _showEditTargetDialog(Map<String, dynamic> t) {
     final targetCtrl =
-        TextEditingController(text: tr(formatNumber(t['targetValue'])));
+        TextEditingController(text: formatNumber(t['targetValue']));
     final actualCtrl =
-        TextEditingController(text: tr(formatNumber(t['actualValue'])));
+        TextEditingController(text: formatNumber(t['actualValue']));
     final salaryCtrl =
-        TextEditingController(text: tr(formatNumber(t['completionSalary'])));
-    final notesCtrl = TextEditingController(text: tr(t['notes'] ?? ''));
+        TextEditingController(text: formatNumber(t['completionSalary']));
+    final notesCtrl = TextEditingController(text: t['notes'] ?? '');
     final tiers = _parseTiers(t['bonusTiersJson']?.toString());
     final penaltyTiers = _parsePenaltyTiers(t['penaltyTiersJson']?.toString());
     int penaltyRateType = penaltyTiers.isNotEmpty
@@ -3913,7 +3913,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     final controllers = <String, TextEditingController>{};
     for (final t in _targets) {
       controllers[t['id'].toString()] =
-          TextEditingController(text: tr(formatNumber(t['actualValue'])));
+          TextEditingController(text: formatNumber(t['actualValue']));
     }
     final isMobile = Responsive.isMobile(context);
 
@@ -3954,11 +3954,11 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                        Text(tr(t['employeeName'] ?? ''),
+                        Text(trName(t['employeeName'] ?? ''),
                             style: const TextStyle(
                                 fontSize: 13, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 4),
-                        Text(tr('${tr('Mục tiêu: ')}${_cur.format(t['targetValue'] ?? 0)}'),
+                        Text(tr('Mục tiêu: ${_cur.format(t['targetValue'] ?? 0)}'),
                             style: TextStyle(
                                 fontSize: 11, color: SboxColors.slate600)),
                         const SizedBox(height: 4),
@@ -3977,10 +3977,10 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 : Row(children: [
                     Expanded(
                         flex: 2,
-                        child: Text(tr(t['employeeName'] ?? ''),
+                        child: Text(trName(t['employeeName'] ?? ''),
                             style: const TextStyle(fontSize: 13))),
                     Expanded(
-                        child: Text(tr('${tr('Mục tiêu: ')}${_cur.format(t['targetValue'] ?? 0)}'),
+                        child: Text(tr('Mục tiêu: ${_cur.format(t['targetValue'] ?? 0)}'),
                             style: TextStyle(
                                 fontSize: 11, color: SboxColors.slate600))),
                     Expanded(
@@ -4230,7 +4230,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                           ((s['totalKpiScore'] ?? 0) as num).toDouble();
                       return DataRow(cells: [
                         DataCell(Text(tr(s['employeeCode']?.toString() ?? ''))),
-                        DataCell(Text(tr(s['employeeName']?.toString() ?? ''))),
+                        DataCell(Text(trName(s['employeeName']?.toString() ?? ''))),
                         DataCell(Text(tr('${score.toStringAsFixed(1)}%'))),
                         DataCell(Text(tr(_cur.format(s['baseSalary'] ?? 0)))),
                         DataCell(Text(tr(_cur.format(s['kpiBonusAmount'] ?? 0)))),
@@ -4279,7 +4279,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           children: [
             Row(children: [
               Expanded(
-                  child: Text(tr(s['employeeName']?.toString() ?? ''),
+                  child: Text(trName(s['employeeName']?.toString() ?? ''),
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 14))),
               Container(
@@ -4510,7 +4510,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                                       DataCell(Center(
                                           child: SizedBox(
                                         width: 130,
-                                        child: Text(tr(t['employeeName'] ?? ''),
+                                        child: Text(trName(t['employeeName'] ?? ''),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.w600),
                                             overflow: TextOverflow.ellipsis,
@@ -4896,7 +4896,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(
-                    child: Text(tr(t['employeeName'] ?? ''),
+                    child: Text(trName(t['employeeName'] ?? ''),
                         style: const TextStyle(
                             fontWeight: FontWeight.w700, fontSize: 14))),
                 Container(
@@ -5678,7 +5678,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                   color: configured ? _green : SboxColors.slate300),
               const SizedBox(width: 8),
               Expanded(
-                  child: Text(tr(t['employeeName'] ?? ''),
+                  child: Text(trName(t['employeeName'] ?? ''),
                       style: const TextStyle(fontSize: 13))),
             ])),
         Expanded(
@@ -5778,9 +5778,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
 
   void _showEditGSheetConnectionDialog(Map<String, dynamic> period) {
     final urlCtrl = TextEditingController(
-        text: tr(_buildGSheetUrl(period['googleSpreadsheetId'])));
+        text: _buildGSheetUrl(period['googleSpreadsheetId']));
     final sheetNameCtrl =
-        TextEditingController(text: tr(period['googleSheetName'] ?? ''));
+        TextEditingController(text: period['googleSheetName'] ?? '');
     bool testing = false;
     Map<String, dynamic>? testResult;
     List<String> availableSheets = [];
@@ -6007,7 +6007,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                             testResult!['rawError'] != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
-                            child: Text(tr('${tr('Chi tiết: ')}${testResult!['rawError']}'),
+                            child: Text(tr('Chi tiết: ${testResult!['rawError']}'),
                               style: TextStyle(
                                   color: SboxColors.slate600, fontSize: 10),
                               maxLines: 3,
@@ -6247,7 +6247,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 items: otherPeriods
                     .map((p) => DropdownMenuItem(
                           value: p['id']?.toString(),
-                          child: Text(tr(p['name'] ?? ''),
+                          child: Text(trLabel(p['name'] ?? ''),
                               style: const TextStyle(fontSize: 13)),
                         ))
                     .toList(),
@@ -6329,7 +6329,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     for (final t in _targets) {
       final empId = t['employeeId']?.toString() ?? '';
       controllers[empId] =
-          TextEditingController(text: tr(t['googleCellPosition'] ?? ''));
+          TextEditingController(text: t['googleCellPosition'] ?? '');
     }
     final isMobile = Responsive.isMobile(context);
 
@@ -6390,7 +6390,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                            Text(tr(t['employeeName'] ?? ''),
+                            Text(trName(t['employeeName'] ?? ''),
                                 style: const TextStyle(
                                     fontSize: 13, fontWeight: FontWeight.w500)),
                             const SizedBox(height: 4),
@@ -6416,7 +6416,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                     : Row(children: [
                         Expanded(
                             flex: 3,
-                            child: Text(tr(t['employeeName'] ?? ''),
+                            child: Text(trName(t['employeeName'] ?? ''),
                                 style: const TextStyle(fontSize: 13))),
                         Expanded(
                             flex: 1,
@@ -6502,13 +6502,13 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
 
   void _showEditSingleCellDialog(Map<String, dynamic> target) {
     final cellCtrl =
-        TextEditingController(text: tr(target['googleCellPosition'] ?? ''));
+        TextEditingController(text: target['googleCellPosition'] ?? '');
 
     showDialog(
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Text(tr('${tr('Vị trí ô: ')}${target['employeeName'] ?? ''}'),
+        title: Text(tr('Vị trí ô: ${target['employeeName'] ?? ''}'),
             style: const TextStyle(fontSize: 16)),
         content: SizedBox(
           width: 300,

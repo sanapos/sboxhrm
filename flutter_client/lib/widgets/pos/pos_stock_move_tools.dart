@@ -1009,7 +1009,7 @@ class _IssueTemplatesBodyState extends State<_IssueTemplatesBody> {
                             contentPadding: const EdgeInsets.only(left: 16, right: 4),
                             title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                             subtitle: Text(
-                              tr('${t.lines.length} mặt hàng${(t.categoryName ?? '').isNotEmpty ? ' · ${t.categoryName}' : ''}') +
+                              '${tr('${t.lines.length} mặt hàng')}${(t.categoryName ?? '').isNotEmpty ? ' · ${t.categoryName}' : ''}' +
                                   (names.isEmpty ? '' : '\n$names${t.lines.length > 3 ? '…' : ''}'),
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,

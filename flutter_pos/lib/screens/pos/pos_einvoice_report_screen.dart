@@ -866,7 +866,7 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
               const SizedBox(height: 8),
               for (final p in byProvider)
                 Text(
-                  '${p['providerName']}: ${_num(p['count']).toInt()} HĐ · ${_moneyFmt.format(_num(p['amount']))}',
+                  tr('${p['providerName']}: ${_num(p['count']).toInt()} HĐ · ${_moneyFmt.format(_num(p['amount']))}'),
                   style: const TextStyle(fontSize: 12),
                 ),
             ],
@@ -961,9 +961,9 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
                     const SizedBox(height: 4),
                     Text(
                       [
-                        if ((row.invoiceNo ?? '').isNotEmpty) 'HĐ ${row.invoiceNo}',
-                        if (row.isReplacement) 'Thay thế ${row.originalNo ?? ''}',
-                        if (row.emailSent) 'Đã gửi mail',
+                        if ((row.invoiceNo ?? '').isNotEmpty) tr('HĐ ${row.invoiceNo}'),
+                        if (row.isReplacement) tr('Thay thế ${row.originalNo ?? ''}'),
+                        if (row.emailSent) tr('Đã gửi mail'),
                         if ((row.provider ?? '').isNotEmpty) posEInvoiceProviderName(row.provider),
                       ].where((e) => e.trim().isNotEmpty).join(' · '),
                       style: TextStyle(
@@ -971,7 +971,7 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${row.customerName ?? row.buyerName ?? 'Khách lẻ'} · ${_moneyFmt.format(_grandOf(row))}${dt == null ? '' : ' · ${_dateFmt.format(dt.toLocal())}'}',
+                      '${trName(row.customerName ?? row.buyerName ?? 'Khách lẻ')} · ${_moneyFmt.format(_grandOf(row))}${dt == null ? '' : ' · ${_dateFmt.format(dt.toLocal())}'}',
                       style: TextStyle(
                           fontSize: 12, color: SboxColors.slate600),
                     ),
@@ -979,7 +979,7 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          row.error!,
+                          tr(row.error!),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

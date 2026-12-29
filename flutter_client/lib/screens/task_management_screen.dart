@@ -1382,7 +1382,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
             },
           ),
           ..._branches.map((b) => ListTile(
-                title: Text(tr(b['name']?.toString() ?? '')),
+                title: Text(trLabel(b['name']?.toString() ?? '')),
                 leading: const Icon(Icons.account_tree_outlined),
                 selected: _filterBranchId == b['id']?.toString(),
                 onTap: () {
@@ -1395,7 +1395,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
       child: Chip(
         avatar: Icon(Icons.account_tree_outlined,
             size: 16, color: selected ? Colors.white : SboxColors.slate500),
-        label: Text(tr(branchName),
+        label: Text(trLabel(branchName),
             style: TextStyle(
                 fontSize: 12,
                 color: selected ? Colors.white : SboxColors.slate500)),
@@ -1427,7 +1427,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                         ? _employees.where((e) => BranchFilterHelper.inBranch(e.branchId, _filterBranchId))
                         : _employees.cast<Employee>())
                     .map((e) => ListTile(
-                          title: Text(tr(e.fullName)),
+                          title: Text(trName(e.fullName)),
                           subtitle: Text(tr(e.employeeCode)),
                           leading: CircleAvatar(
                               backgroundColor: HrmPageChrome.primaryNavy,
@@ -1558,7 +1558,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                   Row(
                     children: [
                       Expanded(
-                        child: Text(tr(t.title),
+                        child: Text(trLabel(t.title),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,
@@ -1625,7 +1625,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                             size: 13, color: SboxColors.slate500),
                         const SizedBox(width: 3),
                         Flexible(
-                          child: Text(tr(t.assigneeName!),
+                          child: Text(trName(t.assigneeName!),
                               style: const TextStyle(
                                   color: SboxColors.slate500, fontSize: 11),
                               maxLines: 1,
@@ -1724,7 +1724,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                             fontSize: 12,
                             color: HrmPageChrome.primaryNavy,
                             fontWeight: FontWeight.w600)),
-                    Text(tr(t.title),
+                    Text(trLabel(t.title),
                         style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w600),
                         maxLines: 1,
@@ -1983,14 +1983,14 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                 ],
               ),
               const SizedBox(height: 6),
-              Text(tr(t.title),
+              Text(trLabel(t.title),
                   style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 14,
                       color: SboxColors.slate900)),
               if (t.description != null && t.description!.isNotEmpty) ...[
                 const SizedBox(height: 3),
-                Text(tr(t.description!),
+                Text(trLabel(t.description!),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -2024,11 +2024,11 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                     CircleAvatar(
                         radius: 10,
                         backgroundColor: HrmPageChrome.primaryNavy,
-                        child: Text(tr(t.assigneeName![0]),
+                        child: Text(trLabel(t.assigneeName![0]),
                             style: const TextStyle(
                                 fontSize: 9, color: Colors.white))),
                     const SizedBox(width: 4),
-                    Text(tr(t.assigneeName!),
+                    Text(trName(t.assigneeName!),
                         style: const TextStyle(
                             color: SboxColors.slate500, fontSize: 11)),
                     const SizedBox(width: 12),
@@ -2295,7 +2295,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
               _priorityBadge(t.priority),
             ]),
             const SizedBox(height: 4),
-            Text(tr(t.title),
+            Text(trLabel(t.title),
                 style:
                     const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 maxLines: 2,
@@ -2317,7 +2317,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                 CircleAvatar(
                     radius: 10,
                     backgroundColor: HrmPageChrome.primaryNavy,
-                    child: Text(tr(t.assigneeName![0]),
+                    child: Text(trLabel(t.assigneeName![0]),
                         style:
                             const TextStyle(fontSize: 9, color: Colors.white))),
               const Spacer(),
@@ -2534,7 +2534,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                             CircleAvatar(
                                 radius: 18,
                                 backgroundColor: HrmPageChrome.primaryNavy,
-                                child: Text(tr(a.employeeName?[0] ?? '?'),
+                                child: Text(trName(a.employeeName?[0] ?? '?'),
                                     style: const TextStyle(
                                         color: Colors.white,
                                         fontWeight: FontWeight.w600))),
@@ -2544,7 +2544,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                  Text(tr(a.employeeName ?? 'Unknown'),
+                                  Text(trName(a.employeeName ?? 'Unknown'),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w600,
                                           color: SboxColors.slate900)),
@@ -2800,7 +2800,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(tr(t.title),
+                        Text(trLabel(t.title),
                             style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -2814,13 +2814,13 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                                 radius: 11,
                                 backgroundColor:
                                     Colors.white.withValues(alpha: 0.2),
-                                child: Text(tr(t.assigneeName![0]),
+                                child: Text(trLabel(t.assigneeName![0]),
                                     style: const TextStyle(
                                         fontSize: 9,
                                         color: Colors.white,
                                         fontWeight: FontWeight.w600))),
                             const SizedBox(width: 6),
-                            Text(tr(t.assigneeName!),
+                            Text(trName(t.assigneeName!),
                                 style: const TextStyle(
                                     color: Colors.white70, fontSize: 12)),
                             const SizedBox(width: 12),
@@ -3059,7 +3059,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                 if (t.description != null && t.description!.isNotEmpty) ...[
                   _detailLabel('Mô tả'),
                   const SizedBox(height: 4),
-                  Text(tr(t.description!),
+                  Text(trLabel(t.description!),
                       style: const TextStyle(
                           color: SboxColors.slate500, fontSize: 13)),
                   const SizedBox(height: 12),
@@ -3126,7 +3126,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                               color: st.status == WorkTaskStatus.completed
                                   ? SboxColors.success
                                   : SboxColors.slate400),
-                          title: Text(tr(st.title),
+                          title: Text(trLabel(st.title),
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
@@ -3140,7 +3140,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                           trailing:
                               Row(mainAxisSize: MainAxisSize.min, children: [
                             if (st.assigneeName != null)
-                              Text(tr(st.assigneeName!),
+                              Text(trName(st.assigneeName!),
                                   style: const TextStyle(
                                       fontSize: 10, color: SboxColors.slate400)),
                             const SizedBox(width: 4),
@@ -3280,7 +3280,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                     Row(children: [
                       Expanded(
                         child: Text(
-                          tr(e.evaluatorName ?? 'Người đánh giá'),
+                          trName(e.evaluatorName ?? 'Người đánh giá'),
                           style: const TextStyle(
                               fontWeight: FontWeight.w600, fontSize: 13),
                         ),
@@ -3425,12 +3425,12 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
           ),
           const SizedBox(height: 6),
           Text(
-            tr('${c.userName ?? 'Hệ thống'} • ${DateFormat('dd/MM/yyyy HH:mm').format(c.createdAt)}'),
+            '${trName(c.userName ?? 'Hệ thống')} • ${DateFormat('dd/MM/yyyy HH:mm').format(c.createdAt)}',
             style: const TextStyle(fontSize: 11, color: SboxColors.slate400),
           ),
           if (c.content.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(tr(c.content),
+            Text(trLabel(c.content),
                 style: const TextStyle(fontSize: 13, color: SboxColors.slate900)),
           ],
           if (images.isNotEmpty) ...[
@@ -3507,7 +3507,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                       style: const TextStyle(fontSize: 12),
                     ),
                     subtitle: Text(
-                      tr('${h.userName ?? 'Hệ thống'} • ${DateFormat('dd/MM/yyyy HH:mm').format(h.createdAt)}'),
+                      '${trName(h.userName ?? 'Hệ thống')} • ${DateFormat('dd/MM/yyyy HH:mm').format(h.createdAt)}',
                       style: const TextStyle(
                           fontSize: 10, color: SboxColors.slate400),
                     ),
@@ -3745,7 +3745,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                                     .firstOrNull;
                                 final name = emp?.fullName ?? id;
                                 return Chip(
-                                  label: Text(tr(name),
+                                  label: Text(trName(name),
                                       style: const TextStyle(fontSize: 12)),
                                   deleteIcon: const Icon(Icons.close, size: 14),
                                   onDeleted: () =>
@@ -3965,12 +3965,12 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
 
   // --- Chỉnh sửa công việc ---
   void _showEditDialog(WorkTask task) {
-    final titleCtrl = TextEditingController(text: tr(task.title));
-    final descCtrl = TextEditingController(text: tr(task.description ?? ''));
+    final titleCtrl = TextEditingController(text: task.title);
+    final descCtrl = TextEditingController(text: task.description ?? '');
     final hoursCtrl =
-        TextEditingController(text: tr(task.estimatedHours?.toString() ?? ''));
+        TextEditingController(text: task.estimatedHours?.toString() ?? '');
     final actualCtrl =
-        TextEditingController(text: tr(task.actualHours?.toString() ?? ''));
+        TextEditingController(text: task.actualHours?.toString() ?? '');
     var type = task.taskType;
     var priority = task.priority;
     // Build initial selectedAssigneeIds from assignees list or single assigneeId
@@ -4057,7 +4057,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                                     .firstOrNull;
                                 final name = emp?.fullName ?? id;
                                 return Chip(
-                                  label: Text(tr(name),
+                                  label: Text(trName(name),
                                       style: const TextStyle(fontSize: 12)),
                                   deleteIcon: const Icon(Icons.close, size: 14),
                                   onDeleted: () =>
@@ -4312,7 +4312,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                             size: 16, color: HrmPageChrome.chipLight),
                         const SizedBox(width: 8),
                         Expanded(
-                            child: Text(tr('${task.taskCode} - ${task.title}'),
+                            child: Text('${task.taskCode} - ${task.title}',
                                 style: const TextStyle(
                                     fontSize: 12, fontWeight: FontWeight.w500),
                                 maxLines: 2,
@@ -4326,7 +4326,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                       items: _employees
                           .map((e) => DropdownMenuItem(
                               value: e.id,
-                              child: Text(tr(e.fullName),
+                              child: Text(trName(e.fullName),
                                   style: const TextStyle(fontSize: 13))))
                           .toList(),
                       onChanged: (v) => ss(() => recipientId = v),
@@ -4507,7 +4507,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                             size: 16, color: HrmPageChrome.primaryNavy),
                         const SizedBox(width: 8),
                         Expanded(
-                            child: Text(tr('${task.taskCode} - ${task.title}'),
+                            child: Text('${task.taskCode} - ${task.title}',
                                 style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w500))),
@@ -4807,7 +4807,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
         shrinkWrap: !isMobile,
         children: _employees
             .map((e) => ListTile(
-                  title: Text(tr(e.fullName)),
+                  title: Text(trName(e.fullName)),
                   subtitle: Text(tr(e.employeeCode)),
                   leading: CircleAvatar(
                       backgroundColor: HrmPageChrome.primaryNavy,
@@ -5104,7 +5104,7 @@ class _MultiAssigneePickerPageState extends State<_MultiAssigneePickerPage> {
                     .firstOrNull;
                 final name = emp?.fullName ?? 'Unknown';
                 return Chip(
-                  label: Text(tr(name), style: const TextStyle(fontSize: 11)),
+                  label: Text(trName(name), style: const TextStyle(fontSize: 11)),
                   deleteIcon: const Icon(Icons.close, size: 12),
                   onDeleted: () => setState(() => _selected.remove(id)),
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -5131,9 +5131,9 @@ class _MultiAssigneePickerPageState extends State<_MultiAssigneePickerPage> {
                     }
                   });
                 },
-                title: Text(tr(emp.fullName), style: const TextStyle(fontSize: 13)),
+                title: Text(trName(emp.fullName), style: const TextStyle(fontSize: 13)),
                 subtitle: emp.department != null
-                    ? Text(tr(emp.department!),
+                    ? Text(trLabel(emp.department!),
                         style: const TextStyle(
                             fontSize: 11, color: SboxColors.slate500))
                     : null,
@@ -5266,7 +5266,7 @@ class _ProgressUpdatePageState extends State<_ProgressUpdatePage> {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                    content: Text(tr('${tr('Lỗi tải ảnh ')}${i + 1}: ${r['message'] ?? 'Unknown'}')),
+                    content: Text(tr('Lỗi tải ảnh ${i + 1}: ${r['message'] ?? 'Unknown'}')),
                     backgroundColor: Colors.orange),
               );
             }

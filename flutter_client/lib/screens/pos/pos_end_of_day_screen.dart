@@ -740,11 +740,11 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                         final parts = <String>[
                           if (oLocal != null) at(oLocal),
                           if (cLocal != null) '→ ${at(cLocal)}',
-                          if (status == 'Open') '(đang mở)',
+                          if (status == 'Open') tr('(đang mở)'),
                           if (by.isNotEmpty) by,
-                          'đầu ${_money.format(opening)}',
-                          if (counted is num) 'đếm ${_money.format(counted)}',
-                          if (diff is num) 'lệch ${_money.format(diff)}',
+                          tr('đầu ${_money.format(opening)}'),
+                          if (counted is num) tr('đếm ${_money.format(counted)}'),
+                          if (diff is num) tr('lệch ${_money.format(diff)}'),
                         ];
                         return parts.join(' · ');
                       }(),
@@ -794,7 +794,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
               children: [
                 if (r.storeName != null && r.storeName!.trim().isNotEmpty)
                   Text(
-                    tr(r.storeName!.trim()),
+                    trLabel(r.storeName!.trim()),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 14,
@@ -902,7 +902,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                   const Divider(height: 16),
                   section('THU / CHI TIỀN MẶT KHÁC'),
                   for (final c in r.otherCashItems)
-                    _summaryLine('', '${c.isIn ? tr('Thu') : tr('Chi')} · ${c.category.isEmpty ? tr('Khác') : tr(c.category)}',
+                    _summaryLine('', '${c.isIn ? tr('Thu') : tr('Chi')} · ${c.category.isEmpty ? tr('Khác') : trLabel(c.category)}',
                         c.isIn ? _fmt(c.total) : '-${_fmt(c.total)}', indent: true),
                   if (r.otherCashItems.isEmpty) ...[
                     if (r.otherCashIn > 0) _summaryLine('', 'Thu khác', _fmt(r.otherCashIn), indent: true),

@@ -1,0 +1,86 @@
+# Câu app ghép từ một danh sách nhãn cố định: 'Sửa $title' với $title là «Nhóm hàng», «Thương hiệu»…
+# Bộ trích chỉ thấy khuôn 'Sửa {0}'. Dịch rời nhãn rồi ghép thì sai trật tự, sai chữ hoa hoặc lẫn nghĩa
+# («Đặt phòng» là nút bấm, «Đã đặt phòng» là lời báo), nên mỗi câu có một mục dịch riêng.
+# [a|b] viết gọn nhiều câu trên một dòng. Sửa danh sách nhãn trong mã thì sửa cả ở đây.
+
+# pos_catalog_manage.dart, pos_product_editor_page.dart
+Sửa [Nhóm hàng|Thương hiệu|Vị trí|Nhà cung cấp]
+Tên [Nhóm hàng|Thương hiệu|Vị trí|Nhà cung cấp]
+Cập nhật [Nhóm hàng|Thương hiệu|Vị trí|Nhà cung cấp] thành công
+Quản lý [Nhóm hàng|Thương hiệu|Vị trí|Nhà cung cấp]
+Tạo mới [thương hiệu|vị trí|nhà cung cấp]
+Xóa [nhóm hàng|thương hiệu|vị trí|nhà cung cấp]?
+Xóa [nhóm hàng|thương hiệu|vị trí|nhà cung cấp] thành công
+
+# pos_resource_floor_screen.dart, pos_appointment_day_screen.dart: PosSellProfile.bookActionLabel
+Lưu [Đặt lịch|Đặt bàn|Đặt phòng|Đặt chỗ]
+Đã [Đặt lịch|Đặt bàn|Đặt phòng|Đặt chỗ|đặt lịch|đặt bàn|đặt phòng|đặt chỗ]
+
+# pos_products_screen.dart: posProductTypeLabel
+Đã tải mẫu [Dịch vụ|Combo|Nguyên vật liệu|Topping|Hàng hóa]
+
+# pos_sell_screen.dart: _kitchenActionWord, PosSellProfile.lineUnit
+Còn {0} món chưa [báo bếp|báo chế biến]
+[Báo bếp|Báo chế biến] rồi thanh toán
+Tìm và thêm [dịch vụ|món|hàng] vào phiếu
+{0} [món|hàng|dịch vụ|mục]
+
+# pos_combo_component_picker.dart
+Định lượng / 1 [combo|món]
+Số lượng trừ kho khi bán 1 [combo|món]. Có thể lẻ (0.5, 0.05 kg…).
+
+# pos_stock_issue_editor_screen.dart, pos_stock_issue_list_screen.dart: PosStockIssueConfig.title
+[Chi tiết phiếu|Không có quyền|Không có quyền xem] [Xuất hủy|Xuất dùng nội bộ]
+
+# pos_quote_list_screen.dart: PosQuote.statusLabel
+Báo giá [đã gửi|đã sửa|chấp nhận|từ chối|hết hạn|đã hủy] sẽ bị xóa cùng hợp đồng, đề nghị thanh toán, biên bản và lịch chăm sóc khách. Báo giá đã xuất kho không xóa được.
+
+# sbox_report.dart: SboxKpi.delta; tên kỳ KPI do cửa hàng đặt thì dùng câu có {0}
+{0}% so với [hôm qua|cùng giờ hôm qua|hôm kia|7 ngày trước|cùng kỳ tháng trước|tháng trước nữa|30 ngày trước|{1}]
+[Không đổi|Mới phát sinh] so với [hôm qua|cùng giờ hôm qua|hôm kia|7 ngày trước|cùng kỳ tháng trước|tháng trước nữa|30 ngày trước|kỳ trước|{0}]
+
+# business_overview_screen.dart: SboxPeriod.label, compareLabel
+Số liệu [hôm nay so với hôm qua|hôm nay so với cùng giờ hôm qua|hôm qua so với hôm kia|7 ngày so với 7 ngày trước|tháng này so với cùng kỳ tháng trước|tháng trước so với tháng trước nữa|30 ngày so với 30 ngày trước]
+
+# === Chỉ app chính ===
+
+# asset_management_screen.dart, attendance_correction_tab.dart, content_pages_tab.dart
+Tất cả [Trạng thái|Loại tài sản|Danh mục]
+[Thêm|Sửa|Xóa] lần {0}
+Đã lưu [Điều khoản sử dụng|Chính sách bảo mật|Trợ giúp]
+
+# comm_editor.dart
+AI đang [viết lại hay hơn|sửa chính tả, ngữ pháp|rút gọn|viết chi tiết hơn|chuyển thành thông báo chính thức|tóm tắt thành ý chính]…
+
+# feedback_compose_sheet.dart: FeedbackUi.categories
+Gửi [khiếu nại|kiến nghị / đề xuất|góp ý chung|khác]
+
+# travel_hours_report_screen.dart: durLabels
+Chuyến [dưới 30 phút|30–60 phút|1–2 giờ|trên 2 giờ]
+
+# meal_today_view.dart: MealUi.weekday
+Thực đơn [thứ hai|thứ ba|thứ tư|thứ năm|thứ sáu|thứ bảy|chủ nhật]
+
+# pos_label_templates_screen.dart: kPosLabelDesignTypes
+[Tạo|Chưa có] mẫu [Tem sản phẩm|Tem cân|Tem thông số|Tem ly / báo bếp]
+
+# work/: tên gọi dự án và việc theo ngành, máy chủ gửi về (TaskIndustryPacks.cs)
+[Nhóm việc|Công trình|Đơn dịch vụ|Chiến dịch|Phiếu sửa chữa|Liệu trình / chiến dịch|Chuyến / đơn giao|Lệnh sản xuất|Đợt / chiến dịch|Dự án]
+[Nhóm việc|Công trình|Đơn dịch vụ|Chiến dịch|Phiếu sửa chữa|Liệu trình / chiến dịch|Chuyến / đơn giao|Lệnh sản xuất|Đợt / chiến dịch|Dự án] mới
+Sửa [Nhóm việc|Công trình|Đơn dịch vụ|Chiến dịch|Phiếu sửa chữa|Liệu trình / chiến dịch|Chuyến / đơn giao|Lệnh sản xuất|Đợt / chiến dịch|Dự án]
+Tạo [Nhóm việc|Công trình|Đơn dịch vụ|Chiến dịch|Phiếu sửa chữa|Liệu trình / chiến dịch|Chuyến / đơn giao|Lệnh sản xuất|Đợt / chiến dịch|Dự án] mới
+[Tạo|Quy trình] [nhóm việc|công trình|đơn dịch vụ|chiến dịch|phiếu sửa chữa|liệu trình / chiến dịch|chuyến / đơn giao|lệnh sản xuất|đợt / chiến dịch|dự án]
+Tên [nhóm việc|công trình|đơn dịch vụ|chiến dịch|phiếu sửa chữa|liệu trình / chiến dịch|chuyến / đơn giao|lệnh sản xuất|đợt / chiến dịch|dự án] *
+[Công việc|Hạng mục|Phiếu dịch vụ|Cơ hội / việc sale]
+[Tên|Nhập tên] [công việc|hạng mục|phiếu dịch vụ|cơ hội / việc sale]
+Giao nhanh một [công việc|hạng mục|phiếu dịch vụ|cơ hội / việc sale]…
+Giao nhanh: nhập [công việc|hạng mục|phiếu dịch vụ|cơ hội / việc sale] rồi Enter…
+
+# hr_fin_actions.dart, hr_fin_ledger.dart: hrFinMonthLabel
+[Hạn mức|Ứng lương] tháng {0}
+
+# pos_quote_document_template_screen.dart: PosQuoteDocument.kindLabel viết thường, trong «Các {0} lập sau của khách»
+[báo giá|hợp đồng|bàn giao|nghiệm thu|đề nghị thanh toán|xuất kho]
+
+# system_admin_helpers.dart: AdminHelpers.licenseTypeChipLabel
+License [Cơ bản|Nâng cao|Chuyên nghiệp]

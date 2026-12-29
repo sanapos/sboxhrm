@@ -4,6 +4,7 @@ import '../../../l10n/app_tr.dart';
 import '../../../models/pos_product.dart';
 import '../../../models/pos_sell_industry.dart';
 import '../../../services/api_service.dart';
+import '../../../utils/pos_resource_words.dart';
 import '../../../utils/pos_sell_settings_helper.dart';
 import '../../../widgets/sbox/sbox_ui.dart';
 import '../../../widgets/settings/settings_page.dart';
@@ -100,14 +101,14 @@ class _TableRulesSetupScreenState extends State<TableRulesSetupScreen> with Sell
   Widget _tables(PosStoreSellSettingsDto s) {
     final noun = _nounOr(s, 'bàn');
     return SettingsSection(
-      title: 'Dùng $noun khi bán',
+      title: posResourceText('Dùng bàn khi bán', noun),
       icon: Icons.table_restaurant_outlined,
       children: [
         SettingsTile(
           anchor: 'enableResources',
           divider: false,
-          label: 'Bật $noun phục vụ',
-          help: 'Mở đơn theo từng $noun, gọi thêm món và thanh toán sau',
+          label: posResourceText('Bật bàn phục vụ', noun),
+          help: posResourceText('Mở đơn theo từng bàn, gọi thêm món và thanh toán sau', noun),
           control: Switch(
             value: s.enableResources,
             onChanged: sellReady ? (v) => patchAndSave((c) => c.copyWith(enableResources: v)) : null,
@@ -116,7 +117,7 @@ class _TableRulesSetupScreenState extends State<TableRulesSetupScreen> with Sell
         SettingsTile(
           anchor: 'showFloorPlan',
           label: s.sellProfile.floorTabLabel.isEmpty ? 'Hiện sơ đồ' : 'Hiện «${tr(s.sellProfile.floorTabLabel)}»',
-          help: 'Thêm trang sơ đồ trên màn bán hàng để chạm chọn $noun',
+          help: posResourceText('Thêm trang sơ đồ trên màn bán hàng để chạm chọn bàn', noun),
           control: Switch(
             value: s.showFloorPlan,
             onChanged: sellReady ? (v) => patchAndSave((c) => c.copyWith(showFloorPlan: v)) : null,
@@ -124,8 +125,8 @@ class _TableRulesSetupScreenState extends State<TableRulesSetupScreen> with Sell
         ),
         SettingsTile(
           anchor: 'requireResource',
-          label: 'Bắt buộc chọn $noun khi bán',
-          help: s.enableResources ? 'Không cho bán đơn không gắn $noun' : 'Bật $noun phục vụ trước',
+          label: posResourceText('Bắt buộc chọn bàn khi bán', noun),
+          help: posResourceText(s.enableResources ? 'Không cho bán đơn không gắn bàn' : 'Bật bàn phục vụ trước', noun),
           control: Switch(
             value: s.requireResourceOnSale,
             onChanged: sellReady && s.enableResources
@@ -135,7 +136,7 @@ class _TableRulesSetupScreenState extends State<TableRulesSetupScreen> with Sell
         ),
         SettingsTile(
           anchor: 'guestCount',
-          label: 'Hỏi số khách khi mở $noun',
+          label: posResourceText('Hỏi số khách khi mở bàn', noun),
           help: 'Bật thì hiện hộp nhập số khách khi mở trống. Tắt: mở thẳng (mặc định 1 khách).',
           control: Switch(
             value: s.promptGuestCountOnOpen,
@@ -151,7 +152,7 @@ class _TableRulesSetupScreenState extends State<TableRulesSetupScreen> with Sell
 
   Widget _hourly(PosStoreSellSettingsDto s) {
     final id = s.defaultHourlyProductId;
-    final noun = _nounOr(s, 'phiên');
+    final noun = _nounOr(s, '');
     final current = id == null || id.isEmpty
         ? null
         : _timed.any((p) => p.id == id) || _outsideId == id
@@ -187,8 +188,12 @@ class _TableRulesSetupScreenState extends State<TableRulesSetupScreen> with Sell
         if (s.enableHourlyBilling)
           SettingsTile(
             anchor: 'defaultHourlyProduct',
-            label: 'Món tính giờ tự thêm khi mở $noun',
-            help: 'Tự thêm vào đơn trống. Có thể đặt riêng cho từng $noun ở sơ đồ.',
+            label: noun.isEmpty
+                ? 'Món tính giờ tự thêm khi mở phiên'
+                : posResourceText('Món tính giờ tự thêm khi mở bàn', noun),
+            help: noun.isEmpty
+                ? 'Tự thêm vào đơn trống. Có thể đặt riêng cho từng phiên ở sơ đồ.'
+                : posResourceText('Tự thêm vào đơn trống. Có thể đặt riêng cho từng bàn ở sơ đồ.', noun),
             control: SettingsDropdown<String?>(
               value: current,
               options: [

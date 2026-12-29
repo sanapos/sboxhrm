@@ -237,12 +237,11 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
       _busy.removeAll(targets.map(_key));
       _selected.clear();
     });
-    final verb = approve ? 'duyệt' : 'từ chối';
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
       duration: Duration(seconds: errors.isEmpty ? 2 : 6),
       content: Text(errors.isEmpty
-          ? tr('Đã $verb $ok việc')
-          : tr('Đã $verb $ok việc, lỗi ${errors.length}: ${errors.first}')),
+          ? tr('Đã ${approve ? 'duyệt' : 'từ chối'} $ok việc')
+          : tr('Đã ${approve ? 'duyệt' : 'từ chối'} $ok việc, lỗi ${errors.length}: ${errors.first}')),
     ));
     await _load(silent: true);
   }

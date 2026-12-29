@@ -422,7 +422,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
                     ? PosHealth.red
                     : PosHealth.yellow,
               ),
-              title: Text(tr('${o['deviceName'] ?? o['deviceId']} · ${o['kind']}')),
+              title: Text('${o['deviceName'] ?? o['deviceId']} · ${tr('${o['kind']}')}'),
               subtitle: Text(tr(
                   '${_dt(o['startVn']) == null ? '' : _dhm.format(_dt(o['startVn'])!)} · kéo dài ${_dur(o['seconds'])}'
                   '${o['isAgent'] == true ? ' · máy giữ máy in (Agent)' : ''}')),
@@ -744,7 +744,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
                   runSpacing: 2,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(tr('${d['deviceName'] ?? d['deviceId']}'),
+                    Text(trLabel('${d['deviceName'] ?? d['deviceId']}'),
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                     PosHealthChip(status: health, text: _healthLabel(health)),
                     if (d['isAgent'] == true)

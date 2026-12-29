@@ -255,7 +255,7 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
                 child: Row(children: [
                   const Icon(Icons.error_rounded, size: 16, color: PosHealth.yellow),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(tr('${d['name']}'), style: const TextStyle(fontWeight: FontWeight.w600))),
+                  Expanded(child: Text(trLabel('${d['name']}'), style: const TextStyle(fontWeight: FontWeight.w600))),
                   Text(tr('bán ${_q(d['soldQty'])} · tồn ${_q(d['onHand'])}'),
                       style: const TextStyle(fontSize: 12.5, color: SboxColors.slate600)),
                 ]),
@@ -429,7 +429,7 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
             runSpacing: 2,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(tr('${m['name']}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              Text(trLabel('${m['name']}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
               PosHealthChip(status: level, text: '${m['levelText'] ?? ''}'),
             ],
           ),
@@ -456,8 +456,8 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
                   child: Row(children: [
                     const Icon(Icons.subdirectory_arrow_right, size: 14, color: SboxColors.slate500),
                     const SizedBox(width: 4),
-                    Expanded(child: Text(tr('${d['name']}'), style: const TextStyle(fontSize: 12.5))),
-                    Text(tr('${_q(d['qty'], unit)} · ${_m(d['value'])}'),
+                    Expanded(child: Text(trLabel('${d['name']}'), style: const TextStyle(fontSize: 12.5))),
+                    Text('${_q(d['qty'], unit)} · ${_m(d['value'])}',
                         style: const TextStyle(fontSize: 12.5, color: SboxColors.slate600)),
                   ]),
                 ),

@@ -349,7 +349,7 @@ class _HkdBookPreviewPanelState extends State<HkdBookPreviewPanel> {
                     onPressed: _page <= 0
                         ? null
                         : () => setState(() => _page--),
-                    child: Text(tr('Trước')),
+                    child: Text(trAs('Trước', 'Trang trước')),
                   ),
                   Text(
                     tr('${_page + 1} / $pageCount'),
@@ -359,7 +359,7 @@ class _HkdBookPreviewPanelState extends State<HkdBookPreviewPanel> {
                     onPressed: _page >= pageCount - 1
                         ? null
                         : () => setState(() => _page++),
-                    child: Text(tr('Sau')),
+                    child: Text(trAs('Sau', 'Trang sau')),
                   ),
                 ],
               ),

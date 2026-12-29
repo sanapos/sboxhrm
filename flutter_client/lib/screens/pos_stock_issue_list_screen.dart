@@ -672,7 +672,7 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
                   if (_config.showInternalFields)
                     Expanded(
                       flex: 2,
-                      child: Text(tr(doc.categoryName ?? '—'),
+                      child: Text(trLabel(doc.categoryName ?? '—'),
                           style: const TextStyle(fontSize: 13)),
                     ),
                   Expanded(
@@ -790,7 +790,7 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
                   return DataRow(cells: [
                     DataCell(Text(tr(l.productCode),
                         style: const TextStyle(fontSize: 12))),
-                    DataCell(Text(tr(l.productName),
+                    DataCell(Text(trLabel(l.productName),
                         style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr(_fmtQty(l.qty)),
                         style: const TextStyle(fontSize: 12))),

@@ -351,7 +351,7 @@ class _KeysV2ViewState extends State<KeysV2View> {
               padding: const EdgeInsets.symmetric(horizontal: SboxSpace.md, vertical: SboxSpace.sm),
               decoration: BoxDecoration(color: SboxColors.brand50, borderRadius: SboxRadius.mdAll),
               child: Row(children: [
-                Expanded(child: Text('Đã chọn ${_selected.length}', style: SboxType.bodyStrong(SboxColors.brand800))),
+                Expanded(child: Text(tr('Đã chọn ${_selected.length}'), style: SboxType.bodyStrong(SboxColors.brand800))),
                 SboxButton.secondary(
                   label: 'Sao chép',
                   icon: Icons.copy,
@@ -419,7 +419,7 @@ class _KeysV2ViewState extends State<KeysV2View> {
               SboxStatusChip(label: '${k['packageName'] ?? k['licenseType']} · ${k['durationDays']} ngày', tone: SboxTone.neutral),
               if (k['agentName'] != null) SboxStatusChip(label: '${k['agentName']}', tone: SboxTone.violet),
               if (k['storeName'] != null) SboxStatusChip(label: '${k['storeName']} (${k['storeCode']}) · ${saDate(k['activatedAt'])}', tone: SboxTone.success),
-              Text('Tạo ${saDate(k['createdAt'])}', style: SboxType.captionStyle()),
+              Text(tr('Tạo ${saDate(k['createdAt'])}'), style: SboxType.captionStyle()),
             ]),
             if ((k['notes'] ?? '').toString().isNotEmpty) Text('${k['notes']}', style: SboxType.captionStyle()),
           ]),
@@ -681,7 +681,7 @@ class _AgentsV2ViewState extends State<AgentsV2View> {
           Expanded(child: Text('${a['name']}', style: SboxType.titleSmStyle(), maxLines: 1, overflow: TextOverflow.ellipsis)),
           SboxStatusChip(label: a['isActive'] == true ? 'Hoạt động' : 'Tạm khóa', tone: a['isActive'] == true ? SboxTone.success : SboxTone.neutral, dot: true),
           const SizedBox(width: SboxSpace.xs),
-          SboxIconButton(icon: Icons.tune, tooltip: 'Số cửa hàng tối đa', bordered: false, onPressed: () => _editMaxStores(a)),
+          SboxIconButton(icon: Icons.tune, tooltip: tr('Số cửa hàng tối đa'), bordered: false, onPressed: () => _editMaxStores(a)),
         ]),
         Text('${a['code']} · ${a['phone'] ?? a['email'] ?? ''}', style: SboxType.captionStyle()),
         if (a['isRegistrationCompleted'] != true)
@@ -690,7 +690,7 @@ class _AgentsV2ViewState extends State<AgentsV2View> {
         if (maxStores > 0) ...[
           InkWell(
             onTap: () => _stores(a, 'all'),
-            child: Text('Cửa hàng $stores/$maxStores', style: SboxType.smallStyle(SboxColors.text)),
+            child: Text(tr('Cửa hàng $stores/$maxStores'), style: SboxType.smallStyle(SboxColors.text)),
           ),
           const SizedBox(height: 4),
           SboxRatioBar(parts: [
@@ -700,7 +700,7 @@ class _AgentsV2ViewState extends State<AgentsV2View> {
         ] else
           InkWell(
             onTap: () => _stores(a, 'all'),
-            child: Text('Cửa hàng $stores (không giới hạn)', style: SboxType.smallStyle(SboxColors.text)),
+            child: Text(tr('Cửa hàng $stores (không giới hạn)'), style: SboxType.smallStyle(SboxColors.text)),
           ),
         const SizedBox(height: SboxSpace.sm),
         Wrap(spacing: 6, runSpacing: 4, children: [
@@ -854,7 +854,7 @@ class _SystemStatusViewState extends State<SystemStatusView> {
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(m['running'] == true ? Icons.build_circle : Icons.event, color: m['running'] == true ? SboxColors.warning : SboxColors.slate500),
                     title: Text('${m['title']}'),
-                    subtitle: Text('${_dt(m['startAt'])} – ${_dt(m['endAt'])}${m['blockAccess'] == true ? ' · chặn truy cập' : ''}'),
+                    subtitle: Text(tr('${_dt(m['startAt'])} – ${_dt(m['endAt'])}${m['blockAccess'] == true ? ' · chặn truy cập' : ''}')),
                   ),
               ]),
             ),

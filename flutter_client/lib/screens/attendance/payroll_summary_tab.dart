@@ -669,7 +669,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('${tr('Kỳ: ')}${DateFormat('dd/MM/yyyy').format(_fromDate)} — '
+            Text(tr('Kỳ: ${DateFormat('dd/MM/yyyy').format(_fromDate)} — '
               '${DateFormat('dd/MM/yyyy').format(_toDate)}'),
             ),
             const SizedBox(height: 8),
@@ -712,7 +712,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Xác nhận chốt lương')),
-        content: Text(tr('${tr('Tạo phiếu lương cho ')}${rows.length} nhân viên?\n'
+        content: Text(tr('Tạo phiếu lương cho ${rows.length} nhân viên?\n'
           'Phiếu đã tồn tại cùng kỳ sẽ được cập nhật.'),
         ),
         actions: [
@@ -2012,7 +2012,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr(rowName), style: const TextStyle(fontSize: 16)),
+              Text(trName(rowName), style: const TextStyle(fontSize: 16)),
               Text(tr(rowSub),
                   style: TextStyle(fontSize: 12, color: SboxColors.slate600)),
             ],
@@ -2140,7 +2140,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.pop(ctx),
                 ),
-                title: Text(tr(row['name'] ?? 'Chi tiết'),
+                title: Text(trLabel(row['name'] ?? 'Chi tiết'),
                     overflow: TextOverflow.ellipsis),
               ),
               body: SingleChildScrollView(
@@ -2508,10 +2508,10 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
                               }
                             });
                           },
-                          title: Text(tr(emp.fullName),
+                          title: Text(trName(emp.fullName),
                               style: const TextStyle(fontSize: 13)),
                           subtitle: Text(
-                            tr('${emp.employeeCode} • ${emp.department ?? ''}'),
+                            '${emp.employeeCode} • ${emp.department ?? ''}',
                             style: TextStyle(
                                 fontSize: 11, color: SboxColors.slate600),
                           ),
@@ -3061,7 +3061,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
               if (i < 0 || i >= fields.length) return;
               _showPayrollFieldBreakdown(data, fields[i], titles[i]);
             },
-            labels: const ['Bảo hiểm', 'Phạt', 'Ứng lương'],
+            labels: [tr('Bảo hiểm'), tr('Phạt'), tr('Ứng lương')],
             series: [
               SboxSeries(name: 'Khấu trừ', values: [sum('totalInsurance'), sum('penalty'), sum('advance')], color: SboxColors.danger),
             ],
@@ -4362,7 +4362,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
             ),
             title: Row(children: [
               Expanded(
-                child: Text(tr(name),
+                child: Text(trName(name),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: SboxColors.slate900)),
@@ -4441,7 +4441,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         return Padding(
           padding: const EdgeInsets.only(right: 6),
           child: ChoiceChip(
-            label: Text(tr(sel ? '$label ${_sortAscending ? '↑' : '↓'}' : label)),
+            label: Text(sel ? '${tr(label)} ${_sortAscending ? '↑' : '↓'}' : tr(label)),
             selected: sel,
             visualDensity: VisualDensity.compact,
             onSelected: (_) => setState(() {

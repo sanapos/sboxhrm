@@ -147,7 +147,7 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
           SboxChartCard(
             title: 'Tuổi nợ khách hàng',
             child: SboxBarChart(
-              labels: const ['0–30 ngày', '31–60 ngày', '61–90 ngày', '> 90 ngày', 'Đầu kỳ / ĐC'],
+              labels: [for (final x in const ['0–30 ngày', '31–60 ngày', '61–90 ngày', '> 90 ngày', 'Đầu kỳ / ĐC']) tr(x)],
               series: [
                 SboxSeries(name: 'Khách nợ', color: SboxColors.danger, values: [_sum0, _sum31, _sum61, _sum90, _sumOther]),
               ],

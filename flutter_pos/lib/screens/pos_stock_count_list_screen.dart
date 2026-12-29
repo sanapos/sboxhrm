@@ -1034,7 +1034,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
                 rows: c.lines.map((l) {
                   return DataRow(cells: [
                     DataCell(Text(tr(l.productCode), style: const TextStyle(fontSize: 12))),
-                    DataCell(Text(tr(l.productName), style: const TextStyle(fontSize: 12))),
+                    DataCell(Text(trLabel(l.productName), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr(l.systemHidden ? '—' : _fmtQty(l.systemQty)), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(
                         tr(l.countedQty != null ? _fmtQty(l.countedQty!) : '—'),
@@ -1060,7 +1060,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
                 Text(tr('Tổng giá trị thực tế: ${_moneyFmt.format(c.totalActualValue)} đ'),
                     style: const TextStyle(fontSize: 12)),
                 if (!c.systemHidden)
-                  Text(tr('${tr('Tổng chênh lệch: ')}${c.totalDiffQty >= 0 ? '+' : ''}${_fmtQty(c.totalDiffQty)} (${_moneyFmt.format(c.totalDiffValue)} đ)'),
+                  Text(tr('Tổng chênh lệch: ${c.totalDiffQty >= 0 ? '+' : ''}${_fmtQty(c.totalDiffQty)} (${_moneyFmt.format(c.totalDiffValue)} đ)'),
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               ],
             ),

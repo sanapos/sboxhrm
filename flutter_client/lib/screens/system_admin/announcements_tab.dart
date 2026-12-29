@@ -184,7 +184,7 @@ class AnnouncementsTabState extends State<AnnouncementsTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(a['title']?.toString() ?? ''),
+                    Text(trLabel(a['title']?.toString() ?? ''),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 16)),
                     const SizedBox(height: 2),
@@ -232,7 +232,7 @@ class AnnouncementsTabState extends State<AnnouncementsTab> {
                 ),
             ]),
             const SizedBox(height: 8),
-            Text(tr(a['content']?.toString() ?? ''),
+            Text(trLabel(a['content']?.toString() ?? ''),
                 maxLines: 3, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 8),
             Row(children: [

@@ -275,7 +275,7 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
           leading: const Icon(Icons.drag_handle),
           title: Padding(
             padding: EdgeInsets.only(left: row.depth * 16.0),
-            child: Text(tr(row.item.name),
+            child: Text(trLabel(row.item.name),
                 style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
           subtitle: row.depth > 0
@@ -310,7 +310,7 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
               for (final c in widget.categories)
                 DropdownMenuItem<String?>(
                   value: c.id,
-                  child: Text(tr(c.name)),
+                  child: Text(trLabel(c.name)),
                 ),
             ],
             onChanged: (v) {
@@ -348,7 +348,7 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
                     return ListTile(
                       key: ValueKey(p.id),
                       leading: const Icon(Icons.drag_handle),
-                      title: Text(tr(p.name),
+                      title: Text(trLabel(p.name),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w600)),

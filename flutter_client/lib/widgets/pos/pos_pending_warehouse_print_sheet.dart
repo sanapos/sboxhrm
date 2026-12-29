@@ -602,8 +602,8 @@ class _PendingWarehousePrintSheetBodyState
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text(
-                  tr('${p.name} · ${_pickerKind(p)}'
-                      '${kitchenOnly && !p.canPrintKitchenSlip ? ' · máy hóa đơn' : ''}'),
+                  '${trLabel(p.name)} · ${tr(_pickerKind(p))}'
+                      '${kitchenOnly && !p.canPrintKitchenSlip ? tr(' · máy hóa đơn') : ''}',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,

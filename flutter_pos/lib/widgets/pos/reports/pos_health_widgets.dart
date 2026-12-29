@@ -231,7 +231,7 @@ class PosHealthKpiGrid extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(k.value,
+            child: Text(tr(k.value),
                 maxLines: 1,
                 style:
                     TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: hasStatus ? c : SboxColors.slate800)),

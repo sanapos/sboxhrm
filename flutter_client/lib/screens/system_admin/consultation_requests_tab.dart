@@ -414,7 +414,7 @@ class ConsultationRequestsTabState extends State<ConsultationRequestsTab> {
       context: context,
       builder: (_) => ScrollableAlertDialog(
         title: Text(tr('Xoá lead?')),
-        content: Text(tr('${tr('Xoá yêu cầu tư vấn của ')}${item['name'] ?? ''}?')),
+        content: Text(tr('Xoá yêu cầu tư vấn của ${item['name'] ?? ''}?')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -442,7 +442,7 @@ class ConsultationRequestsTabState extends State<ConsultationRequestsTab> {
 
   void _showDetail(Map<String, dynamic> item) {
     final noteCtrl =
-        TextEditingController(text: tr(item['adminNote'] as String? ?? ''));
+        TextEditingController(text: item['adminNote'] as String? ?? '');
     var selectedStatus = item['status'] as String? ?? 'New';
 
     showDialog(

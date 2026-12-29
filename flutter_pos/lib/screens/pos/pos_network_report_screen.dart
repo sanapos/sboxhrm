@@ -303,7 +303,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: Icon(o['isAgent'] == true ? Icons.print : Icons.wifi_off, color: const Color(0xFFD32F2F)),
-            title: Text(tr('${o['deviceName'] ?? o['deviceId']} · ${o['kind']}')),
+            title: Text('${o['deviceName'] ?? o['deviceId']} · ${tr('${o['kind']}')}'),
             subtitle: Text(tr(
                 '${_dt(o['startVn']) == null ? '' : _dhm.format(_dt(o['startVn'])!)} · ${_dur(o['seconds'])}'
                 '${o['isAgent'] == true ? ' · máy giữ máy in (Agent)' : ''}')),
@@ -340,7 +340,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(tr(label), style: const TextStyle(fontSize: 11.5, color: SboxColors.slate500)),
-            Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            Text(tr(value), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           ],
         ),
       );
@@ -426,7 +426,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
         d['isAgent'] == true ? Icons.print : Icons.devices_other,
         color: _healthColor(d['health']?.toString()),
       ),
-      title: Text(tr('${d['deviceName'] ?? d['deviceId']}${d['isAgent'] == true ? ' · Agent' : ''}'),
+      title: Text('${d['deviceName'] ?? d['deviceId']}${d['isAgent'] == true ? ' · Agent' : ''}',
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(tr(
         '$conn · lỗi ${'${d['failPct']}'.replaceAll('.', ',')}% · trễ 95% ${d['latencyP95Ms'] ?? '—'} ms · mất mạng ${_dur(d['offlineSec'])} '
@@ -494,15 +494,16 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(tr(
-                  'Ping: ${r.pingSent - r.pingFailed}/${r.pingSent} OK · trễ 50% ${r.p50 ?? '—'} ms · 95% ${r.p95 ?? '—'} ms\n'
-                  'Tải về: ${r.downKbps == null ? 'lỗi' : '${(r.downKbps! / 1000).toStringAsFixed(1)} Mbit/s'} · '
-                  'tải lên: ${r.upKbps == null ? 'lỗi' : '${(r.upKbps! / 1000).toStringAsFixed(1)} Mbit/s'}\n'
-                  'Giờ đông giả lập: ${r.burstOk}/${r.burstSent} OK · trễ 95% ${r.burstP95 ?? '—'} ms\n'
-                  'Kết nối tức thời: ${r.realtimeConnected ? 'đang nối' : 'mất'}'
-                  '${r.connType == null ? '' : ' · ${r.connType}${r.wifiRssi == null ? '' : ' ${r.wifiRssi} dBm'}'}'
-                  '${r.printers.isEmpty ? '' : '\nMáy in LAN: ${r.printers.map((p) => '${p.name} ${p.ms == null ? 'LỖI' : '${p.ms} ms'}').join(' · ')}'}',
-                )),
+                Text([
+                  tr('Ping: ${r.pingSent - r.pingFailed}/${r.pingSent} OK · trễ 50% ${r.p50 ?? '—'} ms · 95% ${r.p95 ?? '—'} ms'),
+                  '${tr(r.downKbps == null ? 'Tải về: lỗi' : 'Tải về: ${(r.downKbps! / 1000).toStringAsFixed(1)} Mbit/s')} · '
+                      '${tr(r.upKbps == null ? 'tải lên: lỗi' : 'tải lên: ${(r.upKbps! / 1000).toStringAsFixed(1)} Mbit/s')}',
+                  tr('Giờ đông giả lập: ${r.burstOk}/${r.burstSent} OK · trễ 95% ${r.burstP95 ?? '—'} ms'),
+                  '${tr(r.realtimeConnected ? 'Kết nối tức thời: đang nối' : 'Kết nối tức thời: mất')}'
+                      '${r.connType == null ? '' : ' · ${r.connType}${r.wifiRssi == null ? '' : ' ${r.wifiRssi} dBm'}'}',
+                  if (r.printers.isNotEmpty)
+                    '${tr('Máy in LAN')}: ${r.printers.map((p) => '${p.name} ${p.ms == null ? tr('LỖI') : '${p.ms} ms'}').join(' · ')}',
+                ].join('\n')),
                 const SizedBox(height: 10),
                 for (final a in r.advice)
                   Padding(

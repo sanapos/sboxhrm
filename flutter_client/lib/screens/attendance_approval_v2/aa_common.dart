@@ -203,11 +203,11 @@ class AaListTile extends StatelessWidget {
                   Expanded(
                     child: Text(item.employeeName, style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
-                  Text(aaAgo(item.createdAt), style: SboxType.captionStyle()),
+                  Text(tr(aaAgo(item.createdAt)), style: SboxType.captionStyle()),
                 ]),
-                Text(item.title, style: SboxType.smallStyle(SboxColors.text), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(tr(item.title), style: SboxType.smallStyle(SboxColors.text), maxLines: 1, overflow: TextOverflow.ellipsis),
                 if (item.subtitle != null && item.subtitle!.isNotEmpty)
-                  Text(item.subtitle!, style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(tr(item.subtitle!), style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
                 if (item.reason != null && item.reason!.isNotEmpty)
                   Text('“${item.reason}”', style: SboxType.captionStyle(SboxColors.textSecondary).copyWith(fontStyle: FontStyle.italic),
                       maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -243,7 +243,7 @@ class AaFact extends StatelessWidget {
         Icon(icon, size: 17, color: tone?.fg ?? SboxColors.slate500),
         const SizedBox(width: SboxSpace.sm),
         SizedBox(width: 118, child: Text(tr(label), style: SboxType.smallStyle())),
-        Expanded(child: Text(value, style: SboxType.bodyStyle(tone?.fg ?? SboxColors.text))),
+        Expanded(child: Text(tr(value), style: SboxType.bodyStyle(tone?.fg ?? SboxColors.text))),
       ]),
     );
   }

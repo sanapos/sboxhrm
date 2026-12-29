@@ -266,8 +266,8 @@ class _FeedbackComposeState extends State<_FeedbackCompose> {
                   child: Text(
                     [
                       m['name'],
-                      if ((m['position']?.toString() ?? '').isNotEmpty) m['position'],
-                      if ((m['department']?.toString() ?? '').isNotEmpty) m['department'],
+                      if ((m['position']?.toString() ?? '').isNotEmpty) trLabel('${m['position']}'),
+                      if ((m['department']?.toString() ?? '').isNotEmpty) trLabel('${m['department']}'),
                     ].join(' · '),
                     overflow: TextOverflow.ellipsis,
                   ),

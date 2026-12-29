@@ -233,7 +233,7 @@ class _PosProfitReportScreenState extends State<PosProfitReportScreen> {
           title: 'Doanh thu và lợi nhuận theo $dimLabel',
           subtitle: 'Top 10 theo doanh thu',
           child: SboxBarChart(
-            labels: [for (final r in top) nameOf(r)],
+            labels: [for (final r in top) trLabel(nameOf(r))],
             series: [
               SboxSeries(name: 'Doanh thu', values: [for (final r in top) _n(r['revenue'])]),
               SboxSeries(name: 'Lợi nhuận', values: [for (final r in top) _n(r['profit'])], color: SboxColors.success),
@@ -366,7 +366,7 @@ class _PosProfitReportScreenState extends State<PosProfitReportScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr(name),
+              Text(trLabel(name),
                   style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
               Text(

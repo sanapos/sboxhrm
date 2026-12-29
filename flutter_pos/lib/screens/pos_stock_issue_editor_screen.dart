@@ -62,7 +62,7 @@ class _IssueLine {
     this.note = '',
   })  : serials = serials ?? <String>[],
         qtyCtrl = TextEditingController(text: PosQtyRules.formatInput(qty)),
-        costCtrl = TextEditingController(text: tr(costPrice.toStringAsFixed(0)));
+        costCtrl = TextEditingController(text: costPrice.toStringAsFixed(0));
 
   double get qty => PosQtyRules.parse(qtyCtrl.text) ?? 0;
   double get costPrice => double.tryParse(costCtrl.text.replaceAll(',', '')) ?? 0;
@@ -1031,7 +1031,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(tr(l.productName),
+                                  Text(trLabel(l.productName),
                                       style: const TextStyle(
                                           fontSize: 13, fontWeight: FontWeight.w500)),
                                   if (l.requiresSerial) _serialButton(l),
@@ -1039,7 +1039,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
                                 ],
                               ),
                               4),
-                          dataCell(Text(tr(l.unitName), style: const TextStyle(fontSize: 13)), 1),
+                          dataCell(Text(trLabel(l.unitName), style: const TextStyle(fontSize: 13)), 1),
                           dataCell(_qtyCell(l), 3),
                           dataCell(_costCell(l), 2),
                           dataCell(

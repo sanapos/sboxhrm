@@ -278,7 +278,7 @@ class _PosCustomerFormDialogState extends State<PosCustomerFormDialog> {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            tr('$reason «${c['name']}»${info.isEmpty ? '' : ' ($info)'}'),
+            '${tr(reason)} «${c['name']}»${info.isEmpty ? '' : ' ($info)'}',
             style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,

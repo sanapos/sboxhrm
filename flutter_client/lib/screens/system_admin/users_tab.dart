@@ -426,7 +426,7 @@ class UsersTabState extends State<UsersTab> {
             ),
           ),
           title: Row(children: [
-            Text(tr(storeName),
+            Text(trLabel(storeName),
                 style: const TextStyle(
                     fontWeight: FontWeight.bold, fontSize: 16)),
             if (storeCode.isNotEmpty) ...[
@@ -486,7 +486,7 @@ class UsersTabState extends State<UsersTab> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(fullName.isNotEmpty ? fullName : email), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trName(fullName.isNotEmpty ? fullName : email), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(tr([email, role].join(' \u00b7 ')), style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
@@ -547,7 +547,7 @@ class UsersTabState extends State<UsersTab> {
                     Row(children: [
                       Flexible(
                         child: Text(
-                            tr(fullName.isNotEmpty ? fullName : email),
+                            trName(fullName.isNotEmpty ? fullName : email),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14)),
@@ -965,9 +965,9 @@ class UsersTabState extends State<UsersTab> {
   // ═══════════════════════ EDIT USER INFO ═══════════════════════
   void _showEditUserDialog(Map<String, dynamic> user) {
     final fullNameCtrl =
-        TextEditingController(text: tr(user['fullName']?.toString() ?? ''));
+        TextEditingController(text: user['fullName']?.toString() ?? '');
     final emailCtrl =
-        TextEditingController(text: tr(user['email']?.toString() ?? ''));
+        TextEditingController(text: user['email']?.toString() ?? '');
     final passwordCtrl = TextEditingController();
 
     final submit = AdminDialogSubmit();

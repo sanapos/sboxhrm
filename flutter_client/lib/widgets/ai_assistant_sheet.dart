@@ -2229,7 +2229,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SelectableText(
-                    m.translate ? tr(m.content) : m.content,
+                    m.translate ? trLabel(m.content) : m.content,
                     style: TextStyle(
                       color: isUser ? Colors.white : SboxColors.slate900,
                       fontSize: 14,
@@ -2418,7 +2418,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
           showTitles: true,
           reservedSize: 36,
           getTitlesWidget: (v, meta) =>
-              v == meta.max ? const SizedBox.shrink() : Text(_compactNum(v), style: axisStyle),
+              v == meta.max ? const SizedBox.shrink() : Text(tr(_compactNum(v)), style: axisStyle),
         ),
       ),
       bottomTitles: AxisTitles(
@@ -2471,7 +2471,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
               Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(width: 10, height: 10, color: _chartColors[i % _chartColors.length]),
                 const SizedBox(width: 6),
-                Text('${_shortLabel(c.labels[i])}: ${_compactNum(values[i])}',
+                Text('${_shortLabel(c.labels[i])}: ${tr(_compactNum(values[i]))}',
                     style: const TextStyle(fontSize: 11, color: SboxColors.slate700)),
               ]),
           ]),

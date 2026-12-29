@@ -76,7 +76,7 @@ class _EditorLine {
     double price = 0,
   })  : qtyCtrl = TextEditingController(
             text: qty == qty.roundToDouble() ? qty.toStringAsFixed(0) : '$qty'),
-        priceCtrl = TextEditingController(text: tr(price.toStringAsFixed(0)));
+        priceCtrl = TextEditingController(text: price.toStringAsFixed(0));
 
   double get lineTotal {
     final qty = double.tryParse(qtyCtrl.text.replaceAll(',', '')) ?? 0;
@@ -109,8 +109,8 @@ class PosSaleOrderEditorScreen extends StatefulWidget {
 class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
   final _api = ApiService();
   final _noteCtrl = TextEditingController();
-  final _discountCtrl = TextEditingController(text: tr('0'));
-  final _paidCtrl = TextEditingController(text: tr('0'));
+  final _discountCtrl = TextEditingController(text: '0');
+  final _paidCtrl = TextEditingController(text: '0');
   final _deliveryAddressCtrl = TextEditingController();
   final _deliveryPhoneCtrl = TextEditingController();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
@@ -838,7 +838,7 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
                             ..._customers.map(
                               (c) => DropdownMenuItem<String?>(
                                 value: c.id,
-                                child: Text(tr('${c.customerCode} — ${c.name}'),
+                                child: Text('${c.customerCode} — ${c.name}',
                                     overflow: TextOverflow.ellipsis),
                               ),
                             ),
@@ -1088,10 +1088,10 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
               if (_visibleColumns.contains(_SaleLineColumn.name))
                 DataCell(SizedBox(
                   width: 200,
-                  child: Text(tr(line.productName), overflow: TextOverflow.ellipsis),
+                  child: Text(trLabel(line.productName), overflow: TextOverflow.ellipsis),
                 )),
               if (_visibleColumns.contains(_SaleLineColumn.unit))
-                DataCell(Text(tr(line.baseUnitName))),
+                DataCell(Text(trLabel(line.baseUnitName))),
               if (_visibleColumns.contains(_SaleLineColumn.qty))
                 DataCell(SizedBox(
                   width: 72,

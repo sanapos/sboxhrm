@@ -235,7 +235,7 @@ class _ShiftSummarySheetState extends State<_ShiftSummarySheet> {
                               '${d['openedBy'] ?? ''}',
                               [
                                 if (parseApiUtcDateTime(d['openedAt']) case final o?) _dt.format(o),
-                                if (parseApiUtcDateTime(d['closedAt']) case final c?) '→ ${_dt.format(c)}' else '(đang mở)',
+                                if (parseApiUtcDateTime(d['closedAt']) case final c?) '→ ${_dt.format(c)}' else tr('(đang mở)'),
                               ].join(' '),
                             ].join(' · '),
                             style: TextStyle(fontSize: 12, color: SboxColors.slate600),

@@ -450,7 +450,7 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trLabel(name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(
                 tr('${_limitText(maxUsers)} TK · ${_limitText(maxDevices)} MCC · ${_limitText(pkg['maxAccessDevices'])} TB · ${days}d'),
@@ -517,7 +517,7 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
         ),
         title: Row(children: [
           Expanded(
-            child: Text(tr(pkg['name'] ?? 'N/A'),
+            child: Text(trLabel(pkg['name'] ?? 'N/A'),
                 style: const TextStyle(
                     fontWeight: FontWeight.w700, fontSize: 16)),
           ),
@@ -711,11 +711,11 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
     final nameCtrl = TextEditingController(
         text: asCopy
             ? _nextCopyName(existing?['name']?.toString() ?? '')
-            : tr(existing?['name']?.toString() ?? ''));
+            : existing?['name']?.toString() ?? '');
     final descCtrl = TextEditingController(
-        text: tr(existing?['description']?.toString() ?? ''));
+        text: existing?['description']?.toString() ?? '');
     final daysCtrl = TextEditingController(
-        text: tr((existing?['defaultDurationDays'] ?? 30).toString()));
+        text: (existing?['defaultDurationDays'] ?? 30).toString());
     final usersCtrl = TextEditingController(
         text: (existing?['maxUsers'] ?? 10).toString());
     final devicesCtrl = TextEditingController(
@@ -1078,7 +1078,7 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
                                       visualDensity:
                                           VisualDensity.compact,
                                       title: Text(
-                                          tr(module['displayName'] ?? code),
+                                          trLabel(module['displayName'] ?? code),
                                           style: const TextStyle(
                                               fontSize: 12)),
                                       value: isChecked,

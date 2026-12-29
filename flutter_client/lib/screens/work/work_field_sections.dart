@@ -320,7 +320,7 @@ class _WorkFormCardState extends State<WorkFormCard> {
   Widget _label(TaskFormFieldV2 f) => Text.rich(TextSpan(children: [
         TextSpan(text: tr(f.label), style: SboxType.smallStyle(SboxColors.textSecondary).copyWith(fontWeight: FontWeight.w600)),
         if (f.required) const TextSpan(text: ' *', style: TextStyle(color: SboxColors.danger)),
-        if ((f.unit ?? '').isNotEmpty) TextSpan(text: ' (${f.unit})', style: SboxType.captionStyle()),
+        if ((f.unit ?? '').isNotEmpty) TextSpan(text: ' (${trLabel(f.unit!)})', style: SboxType.captionStyle()),
       ]));
 
   Widget _field(TaskFormFieldV2 f) {

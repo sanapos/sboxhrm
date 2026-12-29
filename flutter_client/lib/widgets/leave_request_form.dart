@@ -268,7 +268,7 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(tr('${tr('Phép năm còn: ')}${remaining.toStringAsFixed(remaining.truncateToDouble() == remaining ? 0 : 1)} ngày'
+                child: Text(tr('Phép năm còn: ${remaining.toStringAsFixed(remaining.truncateToDouble() == remaining ? 0 : 1)} ngày'
                   '${_annualBalanceEntitlement != null ? ' / ${_annualBalanceEntitlement!.toStringAsFixed(0)} ngày/năm' : ''}'),
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
@@ -282,11 +282,15 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(tr('${tr('Đơn này cần: ')}${needed.toStringAsFixed(needed.truncateToDouble() == needed ? 0 : 1)} ngày'
-            '${_isHalfShift ? ' (nửa ca)' : ''}'
-            '${_serverDays != null ? ' làm việc (không tính ngày lễ, ngày nghỉ hằng tuần)' : ''}. '
-            '${!_isEditMode && _annualPending > 0 ? 'Đã trừ ${_annualPending.toStringAsFixed(_annualPending.truncateToDouble() == _annualPending ? 0 : 1)} ngày của đơn đang chờ duyệt. ' : ''}'
-            '${insufficient ? 'Không đủ phép — không thể gửi / duyệt.' : 'Tự trừ vào phép năm khi đơn được duyệt.'}'),
+          Text(
+            [
+              tr('Đơn này cần: ${needed.toStringAsFixed(needed.truncateToDouble() == needed ? 0 : 1)} ngày'
+                  '${_isHalfShift ? ' (nửa ca)' : ''}'
+                  '${_serverDays != null ? ' làm việc (không tính ngày lễ, ngày nghỉ hằng tuần)' : ''}.'),
+              if (!_isEditMode && _annualPending > 0)
+                tr('Đã trừ ${_annualPending.toStringAsFixed(_annualPending.truncateToDouble() == _annualPending ? 0 : 1)} ngày của đơn đang chờ duyệt.'),
+              tr(insufficient ? 'Không đủ phép — không thể gửi / duyệt.' : 'Tự trừ vào phép năm khi đơn được duyệt.'),
+            ].join(' '),
             style: TextStyle(
               fontSize: 12,
               color: insufficient
@@ -948,7 +952,7 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
         final name = s['name']?.toString() ?? 'Ca';
         final sel = _selectedShiftIds.contains(id);
         return FilterChip(
-          label: Text(tr(name)),
+          label: Text(trLabel(name)),
           selected: sel,
           onSelected: (_) {
             setState(() {
@@ -974,7 +978,7 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
           borderRadius: BorderRadius.circular(10),
           side: const BorderSide(color: _border),
         ),
-        title: Text(tr(_employeeName() ?? 'Chọn nhân viên')),
+        title: Text(trName(_employeeName() ?? 'Chọn nhân viên')),
         trailing: const Icon(Icons.chevron_right),
         onTap: _pickEmployee,
       ),
@@ -993,7 +997,7 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
           side: const BorderSide(color: _border),
         ),
         enabled: !none,
-        title: Text(tr(_replacementName() ?? 'Không chọn')),
+        title: Text(trName(_replacementName() ?? 'Không chọn')),
         subtitle: none ? Text(tr('Quản lý sẽ sắp xếp người thay ca khi duyệt đơn.')) : null,
         trailing: none ? null : const Icon(Icons.person_search),
         onTap: none ? null : _pickReplacement,

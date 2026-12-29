@@ -112,7 +112,7 @@ class MaintenanceTabState extends State<MaintenanceTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(w['title']?.toString() ?? ''),
+                    Text(trLabel(w['title']?.toString() ?? ''),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 16)),
                     const SizedBox(height: 2),
@@ -155,7 +155,7 @@ class MaintenanceTabState extends State<MaintenanceTab> {
                       TextStyle(fontSize: 12, color: SboxColors.slate700)),
               const Spacer(),
               if ((w['notifyBeforeMinutes'] as List?)?.isNotEmpty == true)
-                Text(tr('${tr('Nhắc trước: ')}${(w['notifyBeforeMinutes'] as List).join(", ")} phút'),
+                Text(tr('Nhắc trước: ${(w['notifyBeforeMinutes'] as List).join(", ")} phút'),
                     style: TextStyle(fontSize: 11, color: SboxColors.slate500)),
             ]),
           ],
@@ -212,7 +212,7 @@ class MaintenanceTabState extends State<MaintenanceTab> {
     final message = TextEditingController(
         text: tr('Hệ thống sẽ tạm dừng phục vụ để bảo trì. Vui lòng lưu công việc.'));
     // notifyCtrl lives outside StatefulBuilder to avoid re-creation on every setState
-    final notifyCtrl = TextEditingController(text: tr('60,15,5'));
+    final notifyCtrl = TextEditingController(text: '60,15,5');
     DateTime start = DateTime.now().add(const Duration(hours: 2));
     DateTime end = start.add(const Duration(hours: 1));
     bool blockAccess = true;

@@ -828,7 +828,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     final p = widget.product ?? widget.templateProduct;
     // Phải tạo trước TabController: _tabLabels → _showSection(description)
     // đọc _descCtrl / _saleQuickNotes.
-    _descCtrl = TextEditingController(text: tr(p?.description ?? ''));
+    _descCtrl = TextEditingController(text: p?.description ?? '');
     _saleQuickNotes = List<String>.from(p?.saleQuickNotes ?? const []);
     // Cờ «hàng tùy chọn thêm» theo loại hàng: máy chủ ép IsTopping=false cho hàng hóa / dịch vụ / combo, nên dữ liệu
     // cũ isTopping=true trên các loại đó không được ẩn mục «Cho phép tùy chọn thêm» (lưu là xóa cấu hình tùy chọn).
@@ -848,7 +848,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _commissionPercentCtrl = TextEditingController(
         text: formatViDecimalInput(p?.commissionPercent ?? 0));
     _commissionFixedCtrl = TextEditingController(
-        text: tr(_fmtInputMoney(p?.commissionFixed ?? 0)));
+        text: _fmtInputMoney(p?.commissionFixed ?? 0));
     _toppingOptions = List<PosProductToppingOption>.from(p?.toppingOptions ?? const []);
     _toppingGroupIds = List<String>.from(p?.toppingGroupIds ?? const []);
     unawaited(_loadToppingGroups());
@@ -859,23 +859,23 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
             : '${p.name.trim()} (bản sao)')
         : (p?.name ?? '');
     _codeCtrl = TextEditingController(
-        text: tr(_isCopyFromTemplate ? '' : (p?.productCode ?? '')));
+        text: _isCopyFromTemplate ? '' : (p?.productCode ?? ''));
     _barcodeCtrl = TextEditingController(
-        text: tr(_isCopyFromTemplate ? '' : (p?.barcode ?? '')));
-    _nameCtrl = TextEditingController(text: tr(copyName));
+        text: _isCopyFromTemplate ? '' : (p?.barcode ?? ''));
+    _nameCtrl = TextEditingController(text: copyName);
     _costCtrl = TextEditingController(
-        text: tr(_fmtInputMoney(p?.costPrice ?? 0)));
+        text: _fmtInputMoney(p?.costPrice ?? 0));
     _priceCtrl = TextEditingController(
-        text: tr(_fmtInputMoney(p?.basePrice ?? 0)));
+        text: _fmtInputMoney(p?.basePrice ?? 0));
     _stockCtrl = TextEditingController(
         text: p != null ? formatViDecimalInput(p.onHandQty) : '0');
     _stockLoadedQty = _parseNum(_stockCtrl.text);
     _minStockCtrl = TextEditingController(
         text: p != null ? formatViDecimalInput(p.minStockQty) : '0');
     _maxStockCtrl = TextEditingController(
-        text: tr(p != null
+        text: p != null
             ? formatViDecimalInput(p.maxStockQty)
-            : (_tracksStock ? '999999999' : '0')));
+            : (_tracksStock ? '999999999' : '0'));
     _weightCtrl = TextEditingController(
         text: formatViDecimalInput(p?.weight));
     _lengthCtrl = TextEditingController(
@@ -894,9 +894,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _vatRate = p?.vatExempt == true ? 0 : (p?.vatRate ?? 8);
     _vatExempt = p?.vatExempt ?? false;
     _warrantyMonthsCtrl = TextEditingController(
-      text: tr(p?.warrantyMonths != null && p!.warrantyMonths! > 0
+      text: p?.warrantyMonths != null && p!.warrantyMonths! > 0
           ? '${p.warrantyMonths}'
-          : ''),
+          : '',
     );
     _requiresSerial = p?.requiresSerial ?? false;
     _allowDecimalQty = p?.allowDecimalQty ?? false;
@@ -911,35 +911,35 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _packShelfLifeCtrl = TextEditingController(
         text: (p?.packShelfLifeDays ?? 0) > 0 ? '${p!.packShelfLifeDays}' : '');
     _expiryWarningDaysCtrl = TextEditingController(
-      text: tr('${p?.expiryWarningDays ?? 30}'),
+      text: '${p?.expiryWarningDays ?? 30}',
     );
     _serviceBillingMode = PosServiceBillingMode.parse(p?.serviceBillingMode);
     _timeSurchargesJson = p?.timeSurchargesJson;
     _minBillMinutesCtrl = TextEditingController(
-      text: tr(p?.minBillMinutes != null ? '${p!.minBillMinutes}' : ''),
+      text: p?.minBillMinutes != null ? '${p!.minBillMinutes}' : '',
     );
     _billRoundMinutesCtrl = TextEditingController(
-      text: tr(p?.billRoundMinutes != null ? '${p!.billRoundMinutes}' : ''),
+      text: p?.billRoundMinutes != null ? '${p!.billRoundMinutes}' : '',
     );
     _graceMinutesCtrl = TextEditingController(
-      text: tr(p?.graceMinutes != null ? '${p!.graceMinutes}' : ''),
+      text: p?.graceMinutes != null ? '${p!.graceMinutes}' : '',
     );
     _roundAfterMinutesCtrl = TextEditingController(
-      text: tr(p?.roundAfterMinutes != null ? '${p!.roundAfterMinutes}' : ''),
+      text: p?.roundAfterMinutes != null ? '${p!.roundAfterMinutes}' : '',
     );
     _defaultDurationMinutesCtrl = TextEditingController(
-      text: tr(p?.defaultDurationMinutes != null
+      text: p?.defaultDurationMinutes != null
           ? '${p!.defaultDurationMinutes}'
-          : ''),
+          : '',
     );
     _sessionPackCountCtrl = TextEditingController(
-      text: tr((p?.sessionPackCount ?? 0) > 0 ? '${p!.sessionPackCount}' : ''),
+      text: (p?.sessionPackCount ?? 0) > 0 ? '${p!.sessionPackCount}' : '',
     );
     _openingFeeCtrl = TextEditingController(
-      text: tr((p?.openingFee ?? 0) > 0 ? _fmtInputMoney(p!.openingFee) : ''),
+      text: (p?.openingFee ?? 0) > 0 ? _fmtInputMoney(p!.openingFee) : '',
     );
     _openingMinutesCtrl = TextEditingController(
-      text: tr((p?.openingMinutes ?? 0) > 0 ? '${p!.openingMinutes}' : ''),
+      text: (p?.openingMinutes ?? 0) > 0 ? '${p!.openingMinutes}' : '',
     );
     _timePackageCtrl = TextEditingController(
         text: (p?.timePackageMinutes ?? 0) > 0 ? '${p!.timePackageMinutes}' : '');
@@ -957,9 +957,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     }
     _gymHoursCtrl = TextEditingController(text: p?.gymAccessHours ?? '');
     _sessionPackValidDaysCtrl = TextEditingController(
-      text: tr((p?.sessionPackValidDays ?? 0) > 0
+      text: (p?.sessionPackValidDays ?? 0) > 0
           ? '${p!.sessionPackValidDays}'
-          : ''),
+          : '',
     );
     _imagePreviewUrl = p?.imageUrl;
     _imageStamp = p?.updatedAt;
@@ -1931,7 +1931,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                 items: [
                   DropdownMenuItem(value: null, child: Text(tr('— Không —'))),
                   ..._categories.map(
-                    (c) => DropdownMenuItem(value: c.id, child: Text(tr(c.name))),
+                    (c) => DropdownMenuItem(value: c.id, child: Text(trLabel(c.name))),
                   ),
                 ],
                 onChanged: (v) => setDlg(() => parentId = v),
@@ -4761,7 +4761,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   children: [
                     Expanded(
                       child: Text(
-                        tr('1 $baseName'),
+                        '1 $baseName',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -4817,7 +4817,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                tr(u.unitName),
+                                trLabel(u.unitName),
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
@@ -4826,7 +4826,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                               const SizedBox(height: 2),
                               if (!sizeMode)
                                 Text(
-                                  tr('1 ${u.unitName} = ${_qtyText(u.conversionRate)} $baseName'),
+                                  '1 ${u.unitName} = ${_qtyText(u.conversionRate)} $baseName',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: SboxColors.slate700,
@@ -4940,7 +4940,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                                       children: [
                                         SizedBox(
                                             width: 120,
-                                            child: Text(tr(v.name),
+                                            child: Text(trLabel(v.name),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
@@ -4987,7 +4987,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                                   children: [
                                     SizedBox(
                                         width: 120,
-                                        child: Text(tr(baseName),
+                                        child: Text(trLabel(baseName),
                                             style: const TextStyle(
                                                 fontSize: 12))),
                                     SizedBox(
@@ -5092,7 +5092,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
         children: [
-          Expanded(flex: 2, child: Text(tr(v.name), style: const TextStyle(fontSize: 12))),
+          Expanded(flex: 2, child: Text(trLabel(v.name), style: const TextStyle(fontSize: 12))),
           Expanded(child: Text(tr(v.skuCode), style: const TextStyle(fontSize: 11))),
           Expanded(child: Text(tr(NumberFormat('#,##0', 'vi_VN').format(v.costPrice.round())), textAlign: TextAlign.right, style: const TextStyle(fontSize: 11))),
           Expanded(child: Text(tr(NumberFormat('#,##0', 'vi_VN').format(v.basePrice.round())), textAlign: TextAlign.right, style: const TextStyle(fontSize: 11))),
@@ -5712,11 +5712,11 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
 
   Widget _variantCard(PosProductVariant v) {
     final priceCtrl =
-        TextEditingController(text: tr(v.basePrice.toStringAsFixed(0)));
-    final costCtrl = TextEditingController(text: tr(v.costPrice.toStringAsFixed(0)));
+        TextEditingController(text: v.basePrice.toStringAsFixed(0));
+    final costCtrl = TextEditingController(text: v.costPrice.toStringAsFixed(0));
     final unitOnly = variantIsBaseUnitOnly(v);
     final stockCtrl = TextEditingController(
-        text: tr(v.onHandQty.toStringAsFixed(0)));
+        text: v.onHandQty.toStringAsFixed(0));
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
@@ -5724,7 +5724,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr(v.name),
+            Text(trLabel(v.name),
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             if (v.skuCode.isNotEmpty)
               Text(tr('SKU: ${v.skuCode}'),
@@ -5889,7 +5889,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
-                  title: Text(tr(t.toppingProductName)),
+                  title: Text(trLabel(t.toppingProductName)),
                   subtitle: Text(tr('+${_fmtInputMoney(t.extraPrice)} đ'),
                     style: const TextStyle(color: PosTheme.kiotBlue),
                   ),
@@ -5943,7 +5943,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   final on = _toppingGroupIds.contains(g.id);
                   return FilterChip(
                     label: Text(
-                      tr('${g.name} (${g.items.length})'),
+                      '${g.name} (${g.items.length})',
                       style: const TextStyle(fontSize: 12),
                     ),
                     selected: on,
@@ -6058,7 +6058,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                                     .any((t) => t.toppingProductId == p.id);
                                 return ListTile(
                                   enabled: !already,
-                                  title: Text(tr(p.name)),
+                                  title: Text(trLabel(p.name)),
                                   subtitle: Text(tr('${p.productCode} · ${_fmtInputMoney(p.basePrice)} đ'),
                                   ),
                                   onTap: already
@@ -6105,7 +6105,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
 
   Widget _kiotDescToolbar() {
     Widget btn(IconData icon, String tip) => Tooltip(
-          message: tip,
+          message: tr(tip),
           child: InkWell(
             onTap: () {},
             borderRadius: BorderRadius.circular(4),
@@ -6167,7 +6167,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
               decoration: PosTheme.inputDecoration(label: label),
               items: items
                   .map((c) => DropdownMenuItem(
-                      value: c.id, child: Text(tr(c.name), overflow: TextOverflow.ellipsis)))
+                      value: c.id, child: Text(trLabel(c.name), overflow: TextOverflow.ellipsis)))
                   .toList(),
               onChanged: onChanged,
             ),

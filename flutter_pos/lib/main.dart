@@ -509,7 +509,7 @@ class _PosAuthShellState extends State<_PosAuthShell>
               const CircularProgressIndicator(color: PosTheme.kiotBlue),
               const SizedBox(height: 12),
               Text(
-                _status ?? 'Đang mở bán hàng…',
+                _status ?? tr('Đang mở bán hàng…'),
                 style: const TextStyle(
                   fontSize: 13,
                   color: PosTheme.textSecondary,

@@ -30,17 +30,6 @@ String attendanceVerticalDateShort(DateTime d) {
   return '$dd/$mm';
 }
 
-String attendanceVerticalWeekdayShort(DateTime d) {
-  const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-  return days[d.weekday - 1];
-}
-
-String attendanceVerticalDayTitle(DateTime d) {
-  final dd = d.day.toString().padLeft(2, '0');
-  final mm = d.month.toString().padLeft(2, '0');
-  return '${attendanceVerticalWeekdayShort(d)}, $dd/$mm/${d.year}';
-}
-
 /// Một dòng bảng dọc: Ngày | Thứ | Chấm công | Giờ ca… | Tổng giờ | [Đi đường] | Tổng công
 class MobileAttendanceVerticalRow {
   final String day;
@@ -943,7 +932,7 @@ class MobilePayrollVerticalTable extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr(row.employeeName),
+                trName(row.employeeName),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

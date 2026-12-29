@@ -93,7 +93,7 @@ class PosOnlineOrdersToolbarButton extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        '${o.customerName} · ${o.phone}\n${o.statusLabel}',
+                        '${o.customerName} · ${o.phone}\n${tr(o.statusLabel)}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),

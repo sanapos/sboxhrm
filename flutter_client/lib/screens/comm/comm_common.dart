@@ -5,10 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
 
+import '../../l10n/app_locale.dart';
 import '../../l10n/app_tr.dart';
 import '../../models/comm_v2.dart';
 import '../../utils/store_file.dart';
 import '../../widgets/sbox/sbox_ui.dart';
+
+/// 'Th12' trên ô ngày của sự kiện.
+String commMonth(int month) => AppLocale.isVietnamese ? 'Th$month' : trMonth(month);
 
 /// Nhân viên rút gọn cho chọn đối tượng nhận / @nhắc tên.
 class CommPerson {

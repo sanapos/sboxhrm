@@ -301,9 +301,9 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
       icon: Icons.key_rounded,
       children: [
         if (_keys.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('Chưa có khóa riêng.', style: TextStyle(color: SboxColors.slate500)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(tr('Chưa có khóa riêng.'), style: const TextStyle(color: SboxColors.slate500)),
           ),
         for (var i = 0; i < _keys.length; i++)
           SettingsTile(

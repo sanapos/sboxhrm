@@ -97,7 +97,7 @@ class PosMobileProfileCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(displayName),
+                  trName(displayName),
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -959,7 +959,7 @@ class PosMobileLineItemCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(name),
+                    Text(trLabel(name),
                         style: const TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 14)),
                     Text(tr(code),
@@ -1408,7 +1408,7 @@ class PosMobileProductRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      tr(name),
+                      trLabel(name),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

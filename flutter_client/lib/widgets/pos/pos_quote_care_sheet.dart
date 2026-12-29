@@ -885,11 +885,11 @@ class _PosQuoteCareSheetState extends State<_PosQuoteCareSheet> {
               DropdownButtonFormField<String>(
                 value: kind,
                 decoration: PosTheme.inputDecoration(label: 'Loại'),
-                items: const [
-                  DropdownMenuItem(value: 'Note', child: Text('Ghi chú')),
-                  DropdownMenuItem(value: 'Call', child: Text('Gọi điện')),
-                  DropdownMenuItem(value: 'Meeting', child: Text('Gặp khách')),
-                  DropdownMenuItem(value: 'FollowUp', child: Text('Hẹn chăm sóc')),
+                items: [
+                  DropdownMenuItem(value: 'Note', child: Text(tr('Ghi chú'))),
+                  DropdownMenuItem(value: 'Call', child: Text(tr('Gọi điện'))),
+                  DropdownMenuItem(value: 'Meeting', child: Text(tr('Gặp khách'))),
+                  DropdownMenuItem(value: 'FollowUp', child: Text(tr('Hẹn chăm sóc'))),
                 ],
                 onChanged: (v) => setD(() => kind = v ?? kind),
               ),
@@ -1034,7 +1034,7 @@ class _PosQuoteCareSheetState extends State<_PosQuoteCareSheet> {
             if (q['createdAt'] != null)
               DateFormat('dd/MM/yyyy').format(
                   (parseApiUtcDateTime(q['createdAt'].toString()) ?? DateTime.now()).toLocal()),
-            if (((q['revision'] as num?) ?? 1) > 1) 'bản sửa ${q['revision']}',
+            if (((q['revision'] as num?) ?? 1) > 1) tr('bản sửa ${q['revision']}'),
           ].join(' · ')),
         ),
     ];
@@ -1133,11 +1133,11 @@ class _PosQuoteCareSheetState extends State<_PosQuoteCareSheet> {
                 value: _kind,
                 isDense: true,
                 decoration: PosTheme.inputDecoration(label: 'Loại'),
-                items: const [
-                  DropdownMenuItem(value: 'Note', child: Text('Ghi chú')),
-                  DropdownMenuItem(value: 'Call', child: Text('Gọi điện')),
-                  DropdownMenuItem(value: 'Meeting', child: Text('Gặp khách')),
-                  DropdownMenuItem(value: 'FollowUp', child: Text('Hẹn chăm sóc')),
+                items: [
+                  DropdownMenuItem(value: 'Note', child: Text(tr('Ghi chú'))),
+                  DropdownMenuItem(value: 'Call', child: Text(tr('Gọi điện'))),
+                  DropdownMenuItem(value: 'Meeting', child: Text(tr('Gặp khách'))),
+                  DropdownMenuItem(value: 'FollowUp', child: Text(tr('Hẹn chăm sóc'))),
                 ],
                 onChanged: (v) {
                   if (v != null) setState(() => _kind = v);

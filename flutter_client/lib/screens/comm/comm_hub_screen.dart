@@ -382,7 +382,7 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
                 Icon(icon, size: 20, color: sel ? SboxColors.brand700 : color),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(tr(name),
+                  child: Text(trLabel(name),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: SboxType.smallStyle(sel ? SboxColors.brand800 : SboxColors.text).copyWith(fontWeight: sel || unread > 0 ? FontWeight.w700 : FontWeight.w500)),
@@ -409,7 +409,7 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
       item(name: 'Tất cả bài viết', icon: Icons.home_outlined, color: SboxColors.slate500, unread: totalUnread),
       const Padding(padding: EdgeInsets.fromLTRB(10, 14, 10, 6), child: Divider(height: 1)),
       Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 6), child: Text(tr('Kênh'), style: SboxType.captionStyle())),
-      for (final c in ctx.channels) item(id: c.id, name: c.name, icon: c.iconData, color: c.colorValue, unread: c.unread),
+      for (final c in ctx.channels) item(id: c.id, name: trLabel(c.name), icon: c.iconData, color: c.colorValue, unread: c.unread),
       const SizedBox(height: 8),
       if (ctx.isManager)
         Align(
@@ -450,7 +450,7 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
                 padding: const EdgeInsets.only(right: 6),
                 child: ChoiceChip(
                   avatar: Icon(c.iconData, size: 16, color: _channelId == c.id ? Colors.white : c.colorValue),
-                  label: Text(c.unread > 0 ? '${c.name} · ${c.unread}' : c.name),
+                  label: Text(c.unread > 0 ? '${trLabel(c.name)} · ${c.unread}' : trLabel(c.name)),
                   selected: _channelId == c.id,
                   selectedColor: c.colorValue,
                   labelStyle: TextStyle(color: _channelId == c.id ? Colors.white : SboxColors.text),
@@ -463,9 +463,9 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
         Row(children: [
           Icon(ch.iconData, color: ch.colorValue),
           const SizedBox(width: 8),
-          Expanded(child: Text(tr(ch.name), style: SboxType.titleStyle())),
+          Expanded(child: Text(trLabel(ch.name), style: SboxType.titleStyle())),
         ]),
-        if ((ch.description ?? '').isNotEmpty) Text(tr(ch.description!), style: SboxType.smallStyle()),
+        if ((ch.description ?? '').isNotEmpty) Text(trLabel(ch.description!), style: SboxType.smallStyle()),
         const SizedBox(height: 12),
       ],
       if (compact && _sidebar != null) ...[const SizedBox(height: 10), _mobileStrip(ctx)],
@@ -855,7 +855,7 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
                   decoration: BoxDecoration(color: SboxColors.warningSoft, borderRadius: SboxRadius.smAll),
                   child: Column(children: [
                     Text('${e.at?.day ?? ''}', style: SboxType.bodyStrong(SboxColors.warningText)),
-                    Text('Th${e.at?.month ?? ''}', style: SboxType.captionStyle(SboxColors.warningText).copyWith(fontSize: 10)),
+                    Text(e.at == null ? '' : commMonth(e.at!.month), style: SboxType.captionStyle(SboxColors.warningText).copyWith(fontSize: 10)),
                   ]),
                 ),
                 const SizedBox(width: 10),

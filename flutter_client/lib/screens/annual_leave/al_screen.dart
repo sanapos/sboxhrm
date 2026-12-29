@@ -180,7 +180,7 @@ class _AnnualLeaveScreenState extends State<AnnualLeaveScreen> {
           content: SizedBox(
             width: 400,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('${r.name} · còn ${_days(r.remaining)}', style: SboxType.bodyStrong()),
+              Text(tr('${r.name} · còn ${_days(r.remaining)}'), style: SboxType.bodyStrong()),
               const SizedBox(height: 12),
               SegmentedButton<bool>(
                 segments: [
@@ -259,7 +259,7 @@ class _AnnualLeaveScreenState extends State<AnnualLeaveScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(children: [
-                    Expanded(child: Text('${r.name} · ${_days(r.remaining)}')),
+                    Expanded(child: Text('${r.name} · ${tr(_days(r.remaining))}')),
                     Text(_money(r.remainingValue), style: SboxType.bodyStrong()),
                   ]),
                 ),
@@ -334,7 +334,7 @@ class _AnnualLeaveScreenState extends State<AnnualLeaveScreen> {
                           ListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
-                            title: Text('${r['name']} · còn ${_days((r['remaining'] as num).toDouble())}'),
+                            title: Text(tr('${r['name']} · còn ${_days((r['remaining'] as num).toDouble())}')),
                             subtitle: Text(tr('${r['reason']}'
                                 '${(r['carry'] as num) > 0 ? ' · chuyển ${settingsNum(r['carry'] as num)}' : ''}'
                                 '${(r['payoutDays'] as num) > 0 ? ' · trả ${_money(r['payoutAmount'] as num)}' : ''}')),
@@ -621,7 +621,7 @@ class _AnnualLeaveScreenState extends State<AnnualLeaveScreen> {
     );
     final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(r.name, style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis),
-      Text([r.code, if (r.department != null && r.department!.isNotEmpty) r.department!].join(' · '), style: SboxType.captionStyle()),
+      Text([r.code, if (r.department != null && r.department!.isNotEmpty) trLabel(r.department!)].join(' · '), style: SboxType.captionStyle()),
       if (chips.isNotEmpty) ...[const SizedBox(height: 6), Wrap(spacing: 6, runSpacing: 6, children: chips)],
     ]);
     if (narrow) {
@@ -750,7 +750,7 @@ class _AnnualLeaveDetailState extends State<AnnualLeaveDetail> {
     final carryNow = r.carry - r.carryExpired;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
       Text('${r.name} · ${widget.year}', style: SboxType.titleStyle()),
-      Text([r.code, if (r.joinDate != null) 'vào làm ${_dmy(r.joinDate!)}', if (r.resignDate != null) 'nghỉ việc ${_dmy(r.resignDate!)}'].join(' · '),
+      Text([r.code, if (r.joinDate != null) tr('vào làm ${_dmy(r.joinDate!)}'), if (r.resignDate != null) tr('nghỉ việc ${_dmy(r.resignDate!)}')].join(' · '),
           style: SboxType.captionStyle()),
       const SizedBox(height: 12),
       if (!r.eligible)
@@ -790,12 +790,12 @@ class _AnnualLeaveDetailState extends State<AnnualLeaveDetail> {
           contentPadding: EdgeInsets.zero,
           leading: Icon(l['status'] == 'Approved' ? Icons.check_circle_outline_rounded : Icons.hourglass_top_rounded,
               color: l['status'] == 'Approved' ? SboxColors.success : SboxColors.warning),
-          title: Text('${_dmy(DateTime.parse('${l['startDate']}'))}'
+          title: Text(tr('${_dmy(DateTime.parse('${l['startDate']}'))}'
               '${'${l['startDate']}'.substring(0, 10) == '${l['endDate']}'.substring(0, 10) ? '' : ' – ${_dmy(DateTime.parse('${l['endDate']}'))}'}'
-              '${l['halfShift'] == true ? ' (nửa ca)' : ''}'),
-          subtitle: Text(tr('${_type[l['type']] ?? l['type']} · ${_status[l['status']] ?? l['status']}'
-              '${(l['reason'] ?? '').toString().isNotEmpty ? ' · ${l['reason']}' : ''}')),
-          trailing: Text(_days((l['days'] as num).toDouble()), style: SboxType.bodyStrong()),
+              '${l['halfShift'] == true ? ' (nửa ca)' : ''}')),
+          subtitle: Text('${tr('${_type[l['type']] ?? l['type']}')} · ${tr('${_status[l['status']] ?? l['status']}')}'
+              '${(l['reason'] ?? '').toString().isNotEmpty ? ' · ${l['reason']}' : ''}'),
+          trailing: Text(tr(_days((l['days'] as num).toDouble())), style: SboxType.bodyStrong()),
         ),
       if (entries.isNotEmpty) ...[
         const SizedBox(height: 12),

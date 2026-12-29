@@ -672,7 +672,7 @@ class _LineWide extends StatelessWidget {
         SizedBox(width: _wStt, child: Text('$index', style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary))),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(line.productName), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            Text(trLabel(line.productName), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             Text(tr([line.productCode, if ((line.unitName ?? '').isNotEmpty) line.unitName!].join(' · ')),
                 style: const TextStyle(fontSize: 11, color: PosTheme.textSecondary)),
             if (extra.isNotEmpty)
@@ -707,13 +707,13 @@ class _LineCompact extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(tr('$index. ${line.productName}'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        Text('$index. ${line.productName}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: 2),
         Row(children: [
           Expanded(
             child: Text(
-              tr('${PosDocumentViews.qtyFmt.format(line.qty)}${(line.unitName ?? '').isNotEmpty ? ' ${line.unitName}' : ''}'
-                  ' × ${m.format(line.costPrice)}'),
+              '${PosDocumentViews.qtyFmt.format(line.qty)}${(line.unitName ?? '').isNotEmpty ? ' ${line.unitName}' : ''}'
+                  ' × ${m.format(line.costPrice)}',
               style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
             ),
           ),

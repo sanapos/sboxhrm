@@ -47,7 +47,7 @@ class ScheduleShiftWeekGrid extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             color: isToday ? SboxColors.brand50 : SboxColors.slate50,
             child: Column(children: [
-              Text(ShiftUi.weekdays[dt.weekday - 1],
+              Text(trWeekday(dt.weekday),
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: isToday ? SboxColors.brand700 : SboxColors.slate500)),
               Text(compact ? '${dt.day}' : ShiftUi.dm(dt),
                   style: TextStyle(fontWeight: FontWeight.w800, color: isToday ? SboxColors.brand700 : SboxColors.slate800)),

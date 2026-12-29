@@ -103,7 +103,7 @@ class _StoreLimitsDialogState extends State<StoreLimitsDialog> {
         width: 560,
         child: SingleChildScrollView(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Gói: ${widget.data['packageName'] ?? 'chưa gán gói'} · giá trị riêng ở đây ưu tiên hơn gói và được giữ khi đổi gói.',
+            Text(tr('Gói: ${widget.data['packageName'] ?? 'chưa gán gói'} · giá trị riêng ở đây ưu tiên hơn gói và được giữ khi đổi gói.'),
                 style: SboxType.smallStyle()),
             const SizedBox(height: 12),
             Text(tr('Chi nhánh'), style: SboxType.bodyStrong()),
@@ -133,13 +133,13 @@ class _StoreLimitsDialogState extends State<StoreLimitsDialog> {
                 value: _customCats,
                 onChanged: (v) => setState(() => _customCats = v),
                 title: Text(tr('Chỉ gửi một số loại thông báo')),
-                subtitle: Text(tr(_customCats ? 'Không chọn loại nào = gửi mọi loại.' : 'Đang theo gói: ${((_pkg['fcmCategories'] as List?)?.isEmpty ?? true) ? 'mọi loại' : (_pkg['fcmCategories'] as List).length.toString() + ' loại'}')),
+                subtitle: Text(tr(_customCats ? 'Không chọn loại nào = gửi mọi loại.' : 'Đang theo gói: ${((_pkg['fcmCategories'] as List?)?.isEmpty ?? true) ? 'mọi loại' : '${(_pkg['fcmCategories'] as List).length} loại'}')),
               ),
               if (_customCats)
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   for (final f in widget.catalog.fcm)
                     FilterChip(
-                      label: Text(tr(f.name)),
+                      label: Text(trLabel(f.name)),
                       selected: _cats.contains(f.code),
                       onSelected: (v) => setState(() => v ? _cats.add(f.code) : _cats.remove(f.code)),
                     ),

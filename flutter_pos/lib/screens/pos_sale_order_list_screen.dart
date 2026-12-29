@@ -491,7 +491,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('${tr('Hủy đơn ')}${o.orderNo}?\n\n'
+            Text(tr('Hủy đơn ${o.orderNo}?\n\n'
                 '• Hoàn kho hàng đã bán\n'
                 '• Hoàn công nợ / điểm / voucher (nếu có)\n'
                 '• Thu hồi gói buổi / thẻ dịch vụ bán trong đơn (nếu có)\n'
@@ -596,7 +596,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Xóa khỏi danh sách')),
-        content: Text(tr('${tr('Ẩn đơn ')}${o.orderNo} khỏi danh sách?\n\n'
+        content: Text(tr('Ẩn đơn ${o.orderNo} khỏi danh sách?\n\n'
             '• Không hoàn kho thêm (kho đã xử lý trước đó)\n'
             '• Chỉ xóa khỏi màn hình — dữ liệu vẫn lưu trên server\n\n'
             'Dùng cho đơn đã hủy, đơn tạm, hoặc đơn đã trả hết 100%.')),
@@ -1074,7 +1074,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                     dense: true,
                     value: selected.contains(o.id),
                     onChanged: (v) => setDlg(() => v == true ? selected.add(o.id) : selected.remove(o.id)),
-                    title: Text(tr('${o.orderNo} · ${o.customerName ?? ''}'),
+                    title: Text('${o.orderNo} · ${trName(o.customerName ?? '')}',
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(
                       tr((o.deliveryTrackingCode ?? '').isEmpty
@@ -1178,7 +1178,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
 
   /// «Bàn 1 · Bán cho người tiêu dùng» — đơn F&B kèm tên bàn để biết hóa đơn của bàn nào.
   String _customerWithTable(PosSaleOrder o) {
-    final customer = tr(o.customerName ?? 'Khách lẻ');
+    final customer = trName(o.customerName ?? 'Khách lẻ');
     final table = (o.serviceResourceName ?? '').trim();
     return table.isEmpty ? customer : '$table · $customer';
   }
@@ -1378,10 +1378,10 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       _soldBy != null || _customerId != null || _productId != null || _voucherCode != null || _hasVoucher;
 
   String _reportFilterLabel() => [
-        if (_soldBy != null) 'NV ${_soldByLabel ?? _soldBy}',
-        if (_customerId != null) 'khách hàng',
-        if (_productId != null) 'hàng hóa',
-        if (_voucherCode != null) 'voucher $_voucherCode' else if (_hasVoucher) 'có voucher',
+        if (_soldBy != null) '${trAs('NV', 'Nhân viên')} ${_soldByLabel ?? _soldBy}',
+        if (_customerId != null) tr('khách hàng'),
+        if (_productId != null) tr('hàng hóa'),
+        if (_voucherCode != null) 'voucher $_voucherCode' else if (_hasVoucher) tr('có voucher'),
       ].join(', ');
 
   void _clearReportFilter() {
@@ -1693,7 +1693,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                     section(
                       'Lọc từ báo cáo',
                       InputChip(
-                        label: Text(tr(_reportFilterLabel())),
+                        label: Text(_reportFilterLabel()),
                         onDeleted: () {
                           _clearReportFilter();
                           setSheet(() {});
@@ -1849,7 +1849,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
   }
 
   String _dayHeaderLabel(String key) {
-    if (key == 'unknown') return 'KHÔNG RÕ NGÀY';
+    if (key == 'unknown') return tr('KHÔNG RÕ NGÀY');
     return posBusinessDayLabel(DateTime.parse(key));
   }
 
@@ -1895,7 +1895,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
             children: [
               Expanded(
                 child: Text(
-                  tr(label),
+                  label,
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,

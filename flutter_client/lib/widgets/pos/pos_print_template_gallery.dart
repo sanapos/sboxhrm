@@ -468,7 +468,7 @@ class _PosPrintTemplateCardState extends State<PosPrintTemplateCard> {
                         const SizedBox(height: 2),
                         Text(
                           updated == null
-                              ? PosPrintPaperSizes.displayLabel(t.paperSize)
+                              ? tr(PosPrintPaperSizes.displayLabel(t.paperSize))
                               : '${narrow ? '' : tr('Cập nhật ')}${updated.toLocal().day.toString().padLeft(2, '0')}/'
                                   '${updated.toLocal().month.toString().padLeft(2, '0')}/${updated.toLocal().year}',
                           maxLines: 1,
@@ -686,7 +686,7 @@ Future<String?> showPosPrintAddTemplateSheet(
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              Text(trLabel(c.name), maxLines: 1, overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontWeight: FontWeight.w600)),
                               Text(
                                 '${PosPrintPaperSizes.shortLabel(c.paperSize)}${c.isRecommended ? ' · ${tr('Khuyên dùng')}' : ''}',

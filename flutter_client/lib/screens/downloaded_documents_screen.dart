@@ -701,7 +701,7 @@ class _DownloadedDocumentsScreenState extends State<DownloadedDocumentsScreen> {
   }
 
   Future<void> _pickSearch() async {
-    final ctrl = TextEditingController(text: tr(_searchCtrl.text));
+    final ctrl = TextEditingController(text: _searchCtrl.text);
     await showAppSheet<void>(
       context: context,
       isScrollControlled: true,

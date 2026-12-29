@@ -1539,7 +1539,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  tr(p.name),
+                  trLabel(p.name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -1879,7 +1879,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
                         child: Text(
-                          tr(p.name),
+                          trLabel(p.name),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,

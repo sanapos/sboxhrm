@@ -815,10 +815,10 @@ class _PosQuoteCareSheetState extends State<_PosQuoteCareSheet> {
         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
       ),
       subtitle: Text([
-        if (a.score != null) 'Tiềm năng ${a.score}/10',
+        if (a.score != null) tr('Tiềm năng ${a.score}/10'),
         a.displayContent,
         if (who.isNotEmpty) who,
-        if (a.nextFollowUpAt != null) 'Hẹn ${DateFormat('dd/MM HH:mm').format(a.nextFollowUpAt!.toLocal())}',
+        if (a.nextFollowUpAt != null) tr('Hẹn ${DateFormat('dd/MM HH:mm').format(a.nextFollowUpAt!.toLocal())}'),
       ].join('\n')),
     );
   }
@@ -844,7 +844,7 @@ class _PosQuoteCareSheetState extends State<_PosQuoteCareSheet> {
             if (q['createdAt'] != null)
               DateFormat('dd/MM/yyyy').format(
                   (parseApiUtcDateTime(q['createdAt'].toString()) ?? DateTime.now()).toLocal()),
-            if (((q['revision'] as num?) ?? 1) > 1) 'bản sửa ${q['revision']}',
+            if (((q['revision'] as num?) ?? 1) > 1) tr('bản sửa ${q['revision']}'),
           ].join(' · ')),
         ),
       if (_histItems.isNotEmpty) ...[
@@ -973,12 +973,12 @@ class _PosQuoteCareSheetState extends State<_PosQuoteCareSheet> {
                     value: _kind,
                     isDense: true,
                     decoration: PosTheme.inputDecoration(label: 'Loại'),
-                    items: const [
-                      DropdownMenuItem(value: 'Note', child: Text('Ghi chú')),
-                      DropdownMenuItem(value: 'Call', child: Text('Gọi điện')),
-                      DropdownMenuItem(value: 'Meeting', child: Text('Gặp khách')),
+                    items: [
+                      DropdownMenuItem(value: 'Note', child: Text(tr('Ghi chú'))),
+                      DropdownMenuItem(value: 'Call', child: Text(tr('Gọi điện'))),
+                      DropdownMenuItem(value: 'Meeting', child: Text(tr('Gặp khách'))),
                       DropdownMenuItem(
-                          value: 'FollowUp', child: Text('Hẹn chăm sóc')),
+                          value: 'FollowUp', child: Text(tr('Hẹn chăm sóc'))),
                     ],
                     onChanged: (v) {
                       if (v != null) setState(() => _kind = v);

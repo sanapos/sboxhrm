@@ -464,7 +464,7 @@ class PosProductDataTable extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                tr(p.name),
+                trLabel(p.name),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

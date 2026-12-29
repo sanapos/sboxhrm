@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:zkteco_flutter_client/l10n/app_locale.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../services/api_service.dart';
@@ -113,7 +114,7 @@ class _MealTodayViewState extends State<MealTodayView> {
         : open != null
             ? '${open['name']} đang phục vụ'
             : next != null
-                ? '${next['name']} lúc ${next['startTime']}'
+                ? '${next['name']}${AppLocale.isVietnamese ? ' lúc ' : ' · '}${next['startTime']}'
                 : 'Hôm nay ăn gì?';
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 18, 12, 18),
@@ -185,7 +186,7 @@ class _MealTodayViewState extends State<MealTodayView> {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s['name']?.toString() ?? '',
+                Text(trLabel(s['name']?.toString() ?? ''),
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: SboxColors.slate900)),
                 Text(
                   '${s['startTime']} – ${s['endTime']}'

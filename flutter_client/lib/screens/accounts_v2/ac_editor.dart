@@ -307,7 +307,7 @@ class _AcEditorState extends State<AcEditor> {
   Future<void> _showCreated(String userName) => showDialog<void>(
         context: context,
         builder: (ctx) {
-          final text = 'Tên đăng nhập: $userName\nEmail: ${_email.text.trim()}\nMật khẩu: ${_pass.text}';
+          final text = '${tr('Tên đăng nhập')}: $userName\nEmail: ${_email.text.trim()}\n${tr('Mật khẩu')}: ${_pass.text}';
           return AlertDialog(
             title: Text(tr('Đã tạo tài khoản')),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [

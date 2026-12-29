@@ -1208,7 +1208,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
             if (transfer.description.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(
-                tr(transfer.description),
+                trLabel(transfer.description),
                 style: TextStyle(fontSize: 12, color: SboxColors.slate700),
               ),
             ],
@@ -1443,7 +1443,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
         DropdownMenuItem(value: null, child: Text(tr('Tất cả'))),
         ..._categories
             .where((c) => _typeFilter == null || c.type == _typeFilter)
-            .map((c) => DropdownMenuItem(value: c.id, child: Text(tr(c.name)))),
+            .map((c) => DropdownMenuItem(value: c.id, child: Text(trLabel(c.name)))),
       ],
       onChanged: (v) {
         setState(() => _categoryFilter = v);
@@ -1604,7 +1604,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr(transaction.description),
+                      Text(trLabel(transaction.description),
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                       const SizedBox(height: 6),
                       Text(
@@ -1657,7 +1657,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                     items: storeAccounts
                         .map((a) => DropdownMenuItem(
                               value: a.id,
-                              child: Text(tr('${a.bankName} - ${a.accountNumber}')),
+                              child: Text('${a.bankName} - ${a.accountNumber}'),
                             ))
                         .toList(),
                     onChanged: (v) =>
@@ -1705,7 +1705,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
     if (result['isSuccess'] == true && mounted) {
       appNotification.showSuccess(
         title: 'Thành công',
-        message: tr('Đã $actionLabel: ${transaction.transactionCode}'),
+        message: tr('Đã ${isIncome ? 'thu tiền' : 'thanh toán'}: ${transaction.transactionCode}'),
       );
       _loadTransactions();
       _loadInlineSummary();
@@ -1738,7 +1738,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: Text(
-                  tr(transaction.description),
+                  trLabel(transaction.description),
                   style: const TextStyle(
                       fontWeight: FontWeight.w600, fontSize: 16),
                 ),
@@ -1995,7 +1995,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(transaction.description), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trLabel(transaction.description), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(
                 tr([transaction.transactionCode, transaction.categoryName, DateFormat('dd/MM/yyyy').format(transaction.transactionDate),
@@ -2049,7 +2049,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        tr(transaction.description),
+                        trLabel(transaction.description),
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 16,
@@ -2059,8 +2059,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        tr('${transaction.transactionCode} • ${transaction.categoryName}'
-                            '${transaction.isLinked ? ' • 🔗 ${transaction.sourceLabel}' : ''}'),
+                        '${transaction.transactionCode} • ${trLabel(transaction.categoryName)}'
+                            '${transaction.isLinked ? ' • 🔗 ${tr(transaction.sourceLabel)}' : ''}',
                         style: TextStyle(
                           color: SboxColors.slate600,
                           fontSize: 12,
@@ -2304,10 +2304,10 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
             size: 20,
           ),
         ),
-        title: Text(tr(category.name)),
+        title: Text(trLabel(category.name)),
         subtitle: category.description != null
             ? Text(
-                tr(category.description!),
+                trLabel(category.description!),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               )
@@ -2439,7 +2439,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(account.accountName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trLabel(account.accountName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(
                 tr([account.bankName, account.accountNumber].join(' · ')),
@@ -2484,13 +2484,13 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
               : const Icon(Icons.account_balance, color: SboxColors.brand500),
         ),
         title: Text(
-          tr(account.accountName),
+          trLabel(account.accountName),
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr(account.bankName)),
+            Text(trLabel(account.bankName)),
             Text(
               tr(account.accountNumber),
               style: const TextStyle(fontFamily: 'monospace'),
@@ -2620,7 +2620,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
     showDialog(
       context: context,
       builder: (context) => ScrollableAlertDialog(
-        title: Text(tr(account.accountName)),
+        title: Text(trLabel(account.accountName)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -2636,7 +2636,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              tr(account.bankName),
+              trLabel(account.bankName),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             Text(tr(account.accountNumber)),
@@ -2746,7 +2746,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
           valueColor: AlwaysStoppedAnimation(color),
           strokeWidth: 3,
         ),
-        title: Text(tr(category.categoryName)),
+        title: Text(trLabel(category.categoryName)),
         subtitle: Text(tr('${category.count} giao dịch')),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -3003,7 +3003,7 @@ class _TransactionFormDialogState extends State<_TransactionFormDialog> {
                   ),
                   initialValue: _categoryId,
                   items: _filteredCategories
-                      .map((c) => DropdownMenuItem(value: c.id, child: Text(tr(c.name))))
+                      .map((c) => DropdownMenuItem(value: c.id, child: Text(trLabel(c.name))))
                       .toList(),
                   onChanged: _locked ? null : (v) => setState(() => _categoryId = v),
                   validator: (v) => v == null ? 'Chọn danh mục' : null,
@@ -3091,8 +3091,8 @@ class _TransactionFormDialogState extends State<_TransactionFormDialog> {
                         .map((a) => DropdownMenuItem(
                               value: a.id,
                               child: Text(
-                                tr('${a.bankShortName ?? a.bankName} - ${a.accountNumber}'
-                                '${a.isDefault ? ' (Mặc định)' : ''}'),
+                                '${a.bankShortName ?? a.bankName} - ${a.accountNumber}'
+                                '${a.isDefault ? tr(' (Mặc định)') : ''}',
                               ),
                             ))
                         .toList(),
@@ -3201,7 +3201,7 @@ class _ThousandsSeparatorInputFormatter extends TextInputFormatter {
 
     final formatted = NumberFormat('#,###', 'vi_VN').format(number);
     return TextEditingValue(
-      text: tr(formatted),
+      text: formatted,
       selection: TextSelection.collapsed(offset: formatted.length),
     );
   }
@@ -3641,7 +3641,7 @@ class _BankAccountFormDialogState extends State<_BankAccountFormDialog> {
                                   errorWidget: (_, __, ___) => const Icon(Icons.account_balance),
                                 ),
                               const SizedBox(width: 8),
-                              Expanded(child: Text(tr(b.shortName))),
+                              Expanded(child: Text(trLabel(b.shortName))),
                             ],
                           ),
                         ))
@@ -3799,8 +3799,8 @@ class _VietQRDialogState extends State<_VietQRDialog> {
                 .map((a) => DropdownMenuItem(
                       value: a.id,
                       child: Text(
-                        tr('${a.bankShortName ?? a.bankName} - ${a.accountNumber}'
-                        '${a.isDefault ? ' (Mặc định)' : ''}'),
+                        '${a.bankShortName ?? a.bankName} - ${a.accountNumber}'
+                                '${a.isDefault ? tr(' (Mặc định)') : ''}',
                       ),
                     ))
                 .toList(),
@@ -3869,10 +3869,10 @@ class _VietQRDialogState extends State<_VietQRDialog> {
           ),
           const SizedBox(height: 8),
           Text(
-            tr(_selectedAccount.accountName),
+            trLabel(_selectedAccount.accountName),
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          Text(tr(_selectedAccount.bankName)),
+          Text(trLabel(_selectedAccount.bankName)),
           Text(
             tr(_selectedAccount.accountNumber),
             style: const TextStyle(fontFamily: 'monospace'),

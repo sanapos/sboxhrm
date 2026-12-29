@@ -190,13 +190,14 @@ class _AssignSheetState extends State<_AssignSheet> {
     if (!mounted) return;
     setState(() => _saving = false);
     final parts = [
-      if (created > 0) 'xếp $created lượt',
-      if (approved > 0) 'duyệt $approved đăng ký',
-      if (deleted > 0) 'bỏ $deleted lượt',
-      if (skipped > 0) 'bỏ qua $skipped lượt',
-      if (failed > 0) '$failed lỗi',
+      if (created > 0) tr('đã xếp $created lượt'),
+      if (approved > 0) tr('đã duyệt $approved đăng ký'),
+      if (deleted > 0) tr('đã bỏ $deleted lượt'),
+      if (skipped > 0) tr('bỏ qua $skipped lượt'),
+      if (failed > 0) tr('$failed lỗi'),
     ];
-    final msg = parts.isEmpty ? 'Không có thay đổi' : 'Đã ${parts.join(', ')}';
+    final joined = parts.join(' · ');
+    final msg = parts.isEmpty ? 'Không có thay đổi' : '${joined[0].toUpperCase()}${joined.substring(1)}';
     showScheduleResult('Xếp ca ${widget.template['name']}', msg, failed: failed, reasons: reasons);
     Navigator.pop(context, created + approved + deleted > 0);
   }
@@ -238,7 +239,7 @@ class _AssignSheetState extends State<_AssignSheet> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(tr('Xếp ${t['name']} · ${t['start']}–${t['end']}'),
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  Text(tr('${ShiftUi.weekdaysLong[date.weekday - 1]}, ${ShiftUi.dmy(date)}'),
+                  Text(ShiftUi.dayLong(date),
                       style: const TextStyle(color: SboxColors.slate500)),
                 ]),
               ),
@@ -349,7 +350,7 @@ class _AssignSheetState extends State<_AssignSheet> {
               child: Wrap(spacing: 4, children: [
                 for (var wd = 1; wd <= 7; wd++)
                   FilterChip(
-                    label: Text(ShiftUi.weekdays[wd - 1]),
+                    label: Text(trWeekday(wd)),
                     selected: _weekdays.contains(wd),
                     onSelected: (v) => setState(() => v ? _weekdays.add(wd) : _weekdays.remove(wd)),
                   ),
@@ -396,11 +397,11 @@ class _AssignSheetState extends State<_AssignSheet> {
   /// Tóm tắt khi áp dụng nhiều ngày: «Xếp 5 người … 4 ngày (T4, T5…)» hoặc «Bỏ 2 người khỏi …».
   String _scopeSummary(String shift, int removed) {
     final n = _targetDays.length;
-    final days = _targetDays.map((d) => ShiftUi.weekdays[BoardData.date(d).weekday - 1]).join(', ');
+    final days = _targetDays.map((d) => trWeekday(BoardData.date(d).weekday)).join(', ');
     final count = _selected.length;
     return _selected.isEmpty
-        ? tr('Bỏ $removed người khỏi $shift $n ngày ($days). Bỏ qua ngày đã qua.')
-        : tr('Xếp $count người đã chọn vào $shift $n ngày ($days). Bỏ qua ngày đã qua, ngày nghỉ và nghỉ phép.');
+        ? tr('Bỏ $removed người khỏi «$shift» $n ngày ($days). Bỏ qua ngày đã qua.')
+        : tr('Xếp $count người đã chọn vào «$shift» $n ngày ($days). Bỏ qua ngày đã qua, ngày nghỉ và nghỉ phép.');
   }
 
   String _groupLabel(_St s) => switch (s) {

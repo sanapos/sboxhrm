@@ -215,7 +215,7 @@ class _PosShippingSettingsScreenState extends State<PosShippingSettingsScreen> {
       if (!silent) {
         _toast(
           title: 'Đã lưu',
-          message: tr('${f.displayName}${f.useSandbox ? " · Sandbox BẬT" : " · Production"}'),
+          message: '${trLabel(f.displayName)}${f.useSandbox ? tr(' · Sandbox BẬT') : ' · Production'}',
           success: true,
         );
       }
@@ -453,7 +453,7 @@ class _PosShippingSettingsScreenState extends State<PosShippingSettingsScreen> {
                           ),
                         ),
                         Text(
-                          status,
+                          tr(status),
                           style: TextStyle(
                             fontSize: 12,
                             color: f.enabled && hasCreds
@@ -986,11 +986,11 @@ class _ViettelPostWebhookGuide extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '3. Bấm «Kiểm tra kết nối» trên VTP → phải thành công.\n'
+            tr('3. Bấm «Kiểm tra kết nối» trên VTP → phải thành công.\n'
             '4. Lưu cấu hình trên VTP.\n'
             '5. Gọi 19008095 hoặc email b2b@viettelpost.com.vn để Viettel duyệt webhook '
             '(bắt buộc mới nhận hành trình thật).\n\n'
-            'Lưu ý: viettelpost.vn/cau-hinh-tai-khoan chỉ lấy token 32 ký tự — không phải trang webhook.',
+            'Lưu ý: viettelpost.vn/cau-hinh-tai-khoan chỉ lấy token 32 ký tự — không phải trang webhook.'),
             style: TextStyle(fontSize: 11, height: 1.35, color: SboxColors.slate800),
           ),
         ],
@@ -1060,7 +1060,7 @@ class _GhtkWebhookGuide extends StatelessWidget {
     final root = apiBaseUrl.replaceFirst(RegExp(r'/api/?$'), '');
     final hash = webhookSecretCtrl.text.trim().isNotEmpty
         ? webhookSecretCtrl.text.trim()
-        : '(bấm Lưu để hệ thống tạo mã)';
+        : tr('(bấm Lưu để hệ thống tạo mã)');
     return '$root/api/webhooks/shipping/ghtk?hash=$hash';
   }
 
@@ -1160,10 +1160,10 @@ class _GhtkWebhookGuide extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '1. Lấy Token tại khachhang.giaohangtietkiem.vn → Cấu hình API.\n'
+            tr('1. Lấy Token tại khachhang.giaohangtietkiem.vn → Cấu hình API.\n'
             '2. Dán Token vào ô API Token phía trên → điền điểm lấy hàng → Lưu.\n'
             '3. Bấm Lưu (hệ thống tự tạo Hash ngẫu nhiên) → copy URL webhook → gửi GHTK / cấu hình callback.\n'
-            '4. GHTK gửi form-urlencoded (label_id, status_id, …) → SBOX cập nhật trạng thái đơn.',
+            '4. GHTK gửi form-urlencoded (label_id, status_id, …) → SBOX cập nhật trạng thái đơn.'),
             style: TextStyle(fontSize: 11, height: 1.35, color: SboxColors.slate800),
           ),
         ],
@@ -1278,10 +1278,10 @@ class _SpxWebhookGuide extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '1. Copy User ID + Secret Key tại spx.vn → Hồ sơ Shop.\n'
+            tr('1. Copy User ID + Secret Key tại spx.vn → Hồ sơ Shop.\n'
             '2. Dán Secret Key + User ID, điểm lấy hàng → Lưu → Thử kết nối.\n'
             '3. Lên đơn / check giá / tra hành trình từ màn thu ngân hoặc đơn online.\n'
-            '4. (Tuỳ chọn) Đăng URL webhook với SPX để nhận trạng thái realtime.',
+            '4. (Tuỳ chọn) Đăng URL webhook với SPX để nhận trạng thái realtime.'),
             style: TextStyle(fontSize: 11, height: 1.35, color: SboxColors.slate800),
           ),
         ],

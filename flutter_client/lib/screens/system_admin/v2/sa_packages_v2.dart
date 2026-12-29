@@ -215,7 +215,7 @@ class _PackageCard extends StatelessWidget {
 
   static Widget _link(String text, VoidCallback onTap) => InkWell(
         onTap: onTap,
-        child: Text(text,
+        child: Text(tr(text),
             style: SboxType.captionStyle().copyWith(decoration: TextDecoration.underline, decorationStyle: TextDecorationStyle.dotted)),
       );
 
@@ -256,11 +256,11 @@ class _PackageCard extends StatelessWidget {
         ]),
         const SizedBox(height: SboxSpace.sm),
         Text(
-          pkg['monthlyPrice'] == null ? 'Giá: liên hệ' : '${saMoney(pkg['monthlyPrice'] as num)} / tháng'
-              '${pkg['yearlyPrice'] != null ? ' · ${saMoney(pkg['yearlyPrice'] as num)} / năm' : ''}',
+          pkg['monthlyPrice'] == null ? tr('Giá: liên hệ') : tr('${saMoney(pkg['monthlyPrice'] as num)} / tháng'
+              '${pkg['yearlyPrice'] != null ? ' · ${saMoney(pkg['yearlyPrice'] as num)} / năm' : ''}'),
           style: SboxType.bodyStrong(SboxColors.brand800),
         ),
-        Text('${lim(pkg['maxUsers'], 'tài khoản')} · ${lim(pkg['maxBranches'], 'chi nhánh')} · ${lim(pkg['maxDevices'], 'máy chấm công')}',
+        Text(tr('${lim(pkg['maxUsers'], 'tài khoản')} · ${lim(pkg['maxBranches'], 'chi nhánh')} · ${lim(pkg['maxDevices'], 'máy chấm công')}'),
             style: SboxType.captionStyle()),
         const SizedBox(height: SboxSpace.sm),
         Wrap(spacing: 4, runSpacing: 4, children: [
@@ -278,8 +278,8 @@ class _PackageCard extends StatelessWidget {
             decoration: BoxDecoration(color: SboxColors.warningSoft, borderRadius: SboxRadius.smAll),
             child: Text(
               [
-                if (missing.isNotEmpty) '${missing.length} chức năng thiếu phụ thuộc',
-                if (unknown.isNotEmpty) '${unknown.length} mã không còn dùng',
+                if (missing.isNotEmpty) tr('${missing.length} chức năng thiếu phụ thuộc'),
+                if (unknown.isNotEmpty) tr('${unknown.length} mã không còn dùng'),
               ].join(' · '),
               style: SboxType.captionStyle(SboxColors.warningText),
             ),
@@ -487,21 +487,21 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               if ((d['removed'] as List? ?? []).isNotEmpty)
-                Text('Bỏ: ${(d['removed'] as List).join(', ')}', style: SboxType.smallStyle(SboxColors.dangerText)),
+                Text(tr('Bỏ: ${(d['removed'] as List).join(', ')}'), style: SboxType.smallStyle(SboxColors.dangerText)),
               if ((d['added'] as List? ?? []).isNotEmpty)
-                Text('Thêm: ${(d['added'] as List).join(', ')}', style: SboxType.smallStyle(SboxColors.successText)),
+                Text(tr('Thêm: ${(d['added'] as List).join(', ')}'), style: SboxType.smallStyle(SboxColors.successText)),
               const SizedBox(height: 8),
               for (final s in stores.take(30))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
                   child: Text(
                     '• ${s['name']} (${s['code']})'
-                    '${(s['lost'] as List? ?? []).isNotEmpty ? ' — mất: ${(s['lost'] as List).join(', ')}' : ''}'
-                    '${(s['over'] as List? ?? []).isNotEmpty ? ' — vượt: ${(s['over'] as List).join(', ')}' : ''}',
+                    '${(s['lost'] as List? ?? []).isNotEmpty ? tr(' — mất: ${(s['lost'] as List).join(', ')}') : ''}'
+                    '${(s['over'] as List? ?? []).isNotEmpty ? tr(' — vượt: ${(s['over'] as List).join(', ')}') : ''}',
                     style: SboxType.smallStyle(SboxColors.text),
                   ),
                 ),
-              if (stores.length > 30) Text('… và ${stores.length - 30} cửa hàng khác', style: SboxType.captionStyle()),
+              if (stores.length > 30) Text(tr('… và ${stores.length - 30} cửa hàng khác'), style: SboxType.captionStyle()),
             ]),
           ),
         ),
@@ -637,7 +637,7 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final f in c.fcm)
                 FilterChip(
-                  label: Text(tr(f.name), style: SboxType.captionStyle()),
+                  label: Text(trLabel(f.name), style: SboxType.captionStyle()),
                   selected: _fcmCats.contains(f.code),
                   onSelected: (v) => setState(() => v ? _fcmCats.add(f.code) : _fcmCats.remove(f.code)),
                 ),
@@ -658,7 +658,7 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
     final cats = c.categories.where((cat) => _lineFilter.isEmpty || cat.productLine == _lineFilter || cat.productLine == 'common').toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Expanded(child: Text('Chức năng trong gói (${_mods.length})', style: SboxType.titleSmStyle())),
+        Expanded(child: Text(tr('Chức năng trong gói (${_mods.length})'), style: SboxType.titleSmStyle())),
         TextButton(onPressed: () => setState(_mods.clear), child: Text(tr('Bỏ chọn hết'))),
       ]),
       const SizedBox(height: SboxSpace.xs),
@@ -683,7 +683,7 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
             const SizedBox(width: SboxSpace.sm),
             Expanded(
               child: Text(
-                missing.take(3).map((m) => '«${c.nameOf(m.$1)}» cần «${c.nameOf(m.$2)}»').join(' · ') +
+                missing.take(3).map((m) => tr('«${c.nameOf(m.$1)}» cần «${c.nameOf(m.$2)}»')).join(' · ') +
                     (missing.length > 3 ? ' · +${missing.length - 3}' : ''),
                 style: SboxType.smallStyle(SboxColors.dangerText),
               ),
@@ -755,7 +755,7 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
             }),
           ),
           title: Text(tr(category), style: SboxType.bodyStrong()),
-          subtitle: Text('$on/${all.length} chức năng', style: SboxType.captionStyle()),
+          subtitle: Text(tr('$on/${all.length} chức năng'), style: SboxType.captionStyle()),
           children: [
             for (final m in items)
               CheckboxListTile(
@@ -763,9 +763,9 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
                 value: _has(m.code),
                 onChanged: (v) => _toggle(m.code, v ?? false),
                 controlAffinity: ListTileControlAffinity.leading,
-                title: Text(tr(m.name), style: SboxType.bodyStyle()),
+                title: Text(trLabel(m.name), style: SboxType.bodyStyle()),
                 subtitle: Text(
-                  [m.description, if (m.requires.isNotEmpty) 'Cần: ${m.requires.map(c.nameOf).join(', ')}'].join(' · '),
+                  [m.description, if (m.requires.isNotEmpty) tr('Cần: ${m.requires.map(c.nameOf).join(', ')}')].join(' · '),
                   style: SboxType.captionStyle(),
                 ),
               ),

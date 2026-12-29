@@ -318,7 +318,7 @@ class _PosCustomersScreenState extends State<PosCustomersScreen> {
                 ),
                 SboxColumn(label: 'Điện thoại', minWidth: 130, text: (c) => c.phone ?? '—'),
                 SboxColumn(label: 'Sinh nhật', minWidth: 90, hideOnMobile: true, text: (c) => _dm(c.birthday)),
-                SboxColumn(label: 'Mua gần nhất', flex: 2, minWidth: 170, hideOnMobile: true, text: (c) => c.orderCount > 0 ? '${_ago(c.lastPurchaseAt)} · ${c.orderCount} đơn' : 'Chưa mua'),
+                SboxColumn(label: 'Mua gần nhất', flex: 2, minWidth: 170, hideOnMobile: true, text: (c) => c.orderCount > 0 ? tr('${_ago(c.lastPurchaseAt)} · ${c.orderCount} đơn') : tr('Chưa mua')),
                 SboxColumn(label: 'Tổng mua', numeric: true, minWidth: 130, text: (c) => SboxFmt.money(c.totalPurchase)),
                 SboxColumn(
                   label: 'Công nợ',
@@ -673,10 +673,10 @@ class _PosCustomerDetailScreenState extends State<_PosCustomerDetailScreen> {
                 columns: [
                   SboxColumn(label: 'Ngày', primary: true, minWidth: 140, text: (t) => _date(t['createdAt'])),
                   SboxColumn(label: 'Loại', minWidth: 120, text: (t) => switch ('${t['type']}') {
-                        'Earn' => 'Tích điểm',
-                        'Redeem' => 'Dùng điểm',
-                        'Adjust' => 'Điều chỉnh',
-                        'Reverse' || 'Revoke' => 'Hoàn / thu hồi',
+                        'Earn' => tr('Tích điểm'),
+                        'Redeem' => tr('Dùng điểm'),
+                        'Adjust' => tr('Điều chỉnh'),
+                        'Reverse' || 'Revoke' => tr('Hoàn / thu hồi'),
                         final s => s,
                       }),
                   SboxColumn(label: 'Điểm', numeric: true, minWidth: 90, cell: (t) {
@@ -728,7 +728,7 @@ class _PosCustomerDetailScreenState extends State<_PosCustomerDetailScreen> {
                           text: (b) {
                             final total = (b['totalSessions'] as num?)?.toInt() ?? 0;
                             final remain = (b['remainingSessions'] as num?)?.toInt() ?? 0;
-                            return total >= 9999 ? 'Không giới hạn' : '$remain / $total buổi';
+                            return total >= 9999 ? tr('Không giới hạn') : tr('$remain / $total buổi');
                           },
                         ),
                         SboxColumn(
@@ -818,10 +818,15 @@ class _PosCustomerDetailScreenState extends State<_PosCustomerDetailScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.only(bottom: SboxSpace.sm),
-        child: Row(children: [
-          Expanded(child: Text(tr(title), style: SboxType.titleSmStyle())),
-          if (action != null) action,
-        ]),
+        // Nút không đủ chỗ cạnh tiêu đề (điện thoại, chữ Anh dài) thì xuống hàng dưới.
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(tr(title), style: SboxType.titleSmStyle()),
+            if (action != null) action,
+          ],
+        ),
       ),
       SboxCard(padding: EdgeInsets.zero, child: child),
     ]);

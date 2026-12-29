@@ -159,7 +159,7 @@ class _RegisterSheetState extends State<_RegisterSheet> {
         _dayOff
             ? 'Đã gửi đăng ký nghỉ ngày này'
             : replace != null
-                ? 'Đã gửi đăng ký đổi ${_tplOf(replace)?['name'] ?? 'ca'} → ${_tplOf(_shiftId!)?['name'] ?? 'ca'} — chờ quản lý duyệt'
+                ? 'Đã gửi đăng ký đổi ${_tplOf(replace)?['name'] ?? trAs('ca', 'Ca làm')} → ${_tplOf(_shiftId!)?['name'] ?? trAs('ca', 'Ca làm')} — chờ quản lý duyệt'
                 : 'Đã gửi đăng ký ca — chờ quản lý duyệt',
         'Đăng ký ca');
     if (res['isSuccess'] == true) Navigator.pop(context, true);
@@ -170,7 +170,7 @@ class _RegisterSheetState extends State<_RegisterSheet> {
     return SafeArea(
       child: SingleChildScrollView(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _title('Đăng ký ca', '${ShiftUi.weekdaysLong[widget.date.weekday - 1]}, ${ShiftUi.dmy(widget.date)}'),
+          _title('Đăng ký ca', ShiftUi.dayLong(widget.date)),
           for (var i = 0; i < widget.templates.length; i++) _tplTile(widget.templates[i]),
           if (!_dayOff && _shiftId != null && _current.isNotEmpty) _modePicker(),
           Padding(
@@ -301,14 +301,14 @@ class _RegisterSheetState extends State<_RegisterSheet> {
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         decoration: BoxDecoration(color: SboxColors.slate50, borderRadius: BorderRadius.circular(12)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('Bạn đang có ${_current.map((c) => _tplOf(c)?['name'] ?? 'ca').join(', ')} ngày này'),
+          Text(tr('Bạn đang có ${_current.map((c) => _tplOf(c)?['name'] ?? trAs('ca', 'Ca làm')).join(', ')} ngày này'),
               style: const TextStyle(fontWeight: FontWeight.w800)),
           opt(null, 'Làm thêm $name',
-              clash.isEmpty ? 'Giữ ca đang có, làm thêm ca này' : 'Trùng giờ ${clash.map((c) => _tplOf(c)?['name'] ?? 'ca').join(', ')} — chỉ đổi được',
+              clash.isEmpty ? 'Giữ ca đang có, làm thêm ca này' : 'Trùng giờ ${clash.map((c) => _tplOf(c)?['name'] ?? trAs('ca', 'Ca làm')).join(', ')} — chỉ đổi được',
               enabled: clash.isEmpty),
           for (final c in _current)
-            opt(c, 'Đổi ${_tplOf(c)?['name'] ?? 'ca'} sang $name',
-                'Bỏ ${_tplOf(c)?['name'] ?? 'ca'}, làm $name thay (sau khi quản lý duyệt)',
+            opt(c, 'Đổi ${_tplOf(c)?['name'] ?? trAs('ca', 'Ca làm')} sang $name',
+                'Bỏ ${_tplOf(c)?['name'] ?? trAs('ca', 'Ca làm')}, làm $name thay (sau khi quản lý duyệt)',
                 enabled: !_clashes(id).any((x) => x != c)),
         ]),
       ),
@@ -458,7 +458,7 @@ class _RegisterWeekSheetState extends State<_RegisterWeekSheet> {
     };
     final waitingOff = regs.any((r) => r['status'] == 'Pending' && r['isDayOff'] == true);
     final now = mine.isNotEmpty
-        ? 'Đang có ${mine.map((x) => _tpl(x)?['name'] ?? 'ca').join(', ')}'
+        ? 'Đang có ${mine.map((x) => _tpl(x)?['name'] ?? trAs('ca', 'Ca làm')).join(', ')}'
         : s?['isDayOff'] == true
             ? 'Đang là ngày nghỉ'
             : ShiftUi.approvedLeave(d, null) != null
@@ -478,7 +478,7 @@ class _RegisterWeekSheetState extends State<_RegisterWeekSheet> {
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: SboxColors.slate200)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text(tr('${ShiftUi.weekdaysLong[date.weekday - 1]}, ${ShiftUi.dm(date)}'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          Text(ShiftUi.dayLong(date, year: false), style: const TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(width: 8),
           Expanded(child: Text(tr(now), style: const TextStyle(fontSize: 12, color: SboxColors.slate500), overflow: TextOverflow.ellipsis)),
           if (pending) ShiftUi.requestStatusPill('reg', 'Pending'),
@@ -499,14 +499,14 @@ class _RegisterWeekSheetState extends State<_RegisterWeekSheet> {
               return FilterChip(
                 avatar: CircleAvatar(radius: 5, backgroundColor: ShiftUi.shiftColor(ShiftUi.n(t['colorIndex']).toInt())),
                 label: Text(has
-                    ? tr('$name · đang có')
+                    ? '$name${tr(' · đang có')}'
                     : sent
-                        ? tr('$name · chờ duyệt')
+                        ? '$name${tr(' · chờ duyệt')}'
                         : leave
-                            ? tr('$name · nghỉ phép')
+                            ? '$name${tr(' · nghỉ phép')}'
                         : clash
-                            ? tr('$name · trùng giờ')
-                            : '$name${slotStatus(id) == 'short' ? ' · thiếu' : (slotStatus(id) == 'full' || slotStatus(id) == 'over') ? ' · đủ' : ''}'),
+                            ? '$name${tr(' · trùng giờ')}'
+                            : '$name${slotStatus(id) == 'short' ? tr(' · thiếu') : (slotStatus(id) == 'full' || slotStatus(id) == 'over') ? tr(' · đủ') : ''}'),
                 selected: picked,
                 // Ca đang có / đã gửi / chồng giờ ca khác trong ngày: không chọn được (đổi ca dùng «Đăng ký thêm ca / đổi ca»).
                 onSelected: has || sent || leave || clash ? null : (v) => setState(() => _toggle(key, id, v)),
@@ -835,8 +835,8 @@ class _LeaveSheetState extends State<_LeaveSheet> {
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), alignment: Alignment.centerLeft),
               icon: const Icon(Icons.date_range_rounded),
               label: Text(_days == 1
-                  ? '${ShiftUi.weekdaysLong[_from.weekday - 1]}, ${ShiftUi.dmy(_from)}'
-                  : '${ShiftUi.dmy(_from)} → ${ShiftUi.dmy(_to)} ($_days ngày)'),
+                  ? ShiftUi.dayLong(_from)
+                  : tr('${ShiftUi.dmy(_from)} → ${ShiftUi.dmy(_to)} ($_days ngày)')),
             ),
           ),
           if (_usesAnnual && _deduct != null)
@@ -971,7 +971,7 @@ class _PersonPickerState extends State<_PersonPicker> {
             for (final e in list)
               ListTile(
                 title: Text(e['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: '${e['department'] ?? ''}'.isEmpty ? null : Text('${e['department']}'),
+                subtitle: '${e['department'] ?? ''}'.isEmpty ? null : Text(trLabel('${e['department']}')),
                 onTap: () => Navigator.pop(context, e),
               ),
           ]),
@@ -1074,7 +1074,7 @@ class _SwapSheetState extends State<_SwapSheet> {
               const Spacer(),
               TextButton.icon(
                 icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                label: Text('${ShiftUi.weekdays[_date.weekday - 1]}, ${ShiftUi.dmy(_date)}'),
+                label: Text('${trWeekday(_date.weekday)}, ${ShiftUi.dmy(_date)}'),
                 onPressed: () async {
                   final d = await showDatePicker(
                     context: context,

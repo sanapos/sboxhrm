@@ -800,11 +800,11 @@ class PosCommercialA4EditorState extends State<PosCommercialA4Editor> {
               child: DropdownButtonFormField<String>(
                 value: _lineHeight,
                 isDense: true,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
-                  labelText: 'Dãn dòng',
-                  contentPadding: EdgeInsets.symmetric(horizontal: 6),
-                  border: OutlineInputBorder(),
+                  labelText: tr('Dãn dòng'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  border: const OutlineInputBorder(),
                 ),
                 items: _lineHeights
                     .map((e) => DropdownMenuItem(value: e.$2, child: Text(e.$1)))
@@ -1112,9 +1112,9 @@ class PosCommercialA4EditorState extends State<PosCommercialA4Editor> {
             maxLines: null,
             expands: true,
             style: const TextStyle(fontFamily: 'Consolas', fontSize: 13),
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              hintText: 'Ctrl+A rồi Ctrl+C để copy. Ctrl+V để dán.',
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              hintText: tr('Ctrl+A rồi Ctrl+C để copy. Ctrl+V để dán.'),
             ),
           ),
         ),

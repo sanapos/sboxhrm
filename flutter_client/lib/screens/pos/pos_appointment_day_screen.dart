@@ -9,11 +9,13 @@ import '../../models/pos_customer.dart';
 import '../../models/pos_product.dart';
 import '../../models/pos_sell_industry.dart';
 import '../../services/api_service.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../utils/safe_navigator.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_deposit_payment_picker.dart';
 import '../../widgets/pos/pos_theme.dart';
+import 'package:zkteco_flutter_client/l10n/app_locale.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/l10n/app_ui_locale.dart';
 
@@ -490,7 +492,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                 ),
                 ListTile(
                   title: Text(
-                    tr(DateFormat('EEEE, dd/MM/yyyy', 'vi_VN').format(_day)),
+                    trDate('EEEE, dd/MM/yyyy', _day),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Text(tr(list.isEmpty
@@ -540,7 +542,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                                 color: reservationAccent(b), size: 20),
                           ),
                           title: Text(
-                            tr(b.customerName),
+                            trName(b.customerName),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(
@@ -574,7 +576,6 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
     final lead = (first.weekday + 6) % 7;
     final daysInMonth = DateUtils.getDaysInMonth(_month.year, _month.month);
     final today = DateTime.now();
-    const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final cells = lead + daysInMonth;
     final rows = (cells / 7).ceil();
 
@@ -583,19 +584,20 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
           child: Row(
-            children: weekdays
-                .map((w) => Expanded(
-                      child: Text(
-                        tr(w),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: PosTheme.textSecondary,
-                        ),
-                      ),
-                    ))
-                .toList(),
+            children: [
+              for (var weekday = 1; weekday <= 7; weekday++)
+                Expanded(
+                  child: Text(
+                    trWeekday(weekday),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: PosTheme.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
         Expanded(
@@ -800,7 +802,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
     if (!Provider.of<PermissionProvider>(context, listen: false).canEdit('SettingsHub')) {
       NotificationOverlayManager().showWarning(
         title: tr('Chưa có $_noun'),
-        message: tr('Nhờ quản lý tạo $_noun trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.'),
+        message: posResourceText('Nhờ quản lý tạo bàn trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.', _noun),
       );
       return;
     }
@@ -808,10 +810,10 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Chưa có $_noun')),
-        content: Text(tr('Mỗi lịch hẹn cần gắn với 1 $_noun.\nTạo $_noun trước rồi đặt lịch.')),
+        content: Text(posResourceText('Mỗi lịch hẹn cần gắn với 1 bàn.\nTạo bàn trước rồi đặt lịch.', _noun)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Để sau'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Tạo $_noun'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(posResourceText('Tạo bàn', _noun))),
         ],
       ),
     );
@@ -1139,7 +1141,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
               child: ListTile(
                 dense: true,
                 leading: Icon(_showGrid ? Icons.view_list_outlined : Icons.grid_view_outlined),
-                title: Text(tr(_showGrid ? 'Xem dạng danh sách' : 'Xem lịch theo $_noun')),
+                title: Text(_showGrid ? tr('Xem dạng danh sách') : posResourceText('Xem lịch theo bàn', _noun)),
               ),
             ),
           PopupMenuItem(
@@ -1199,11 +1201,11 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Text(
-                              tr(_showMonth
-                                  ? DateFormat('MMMM yyyy', 'vi_VN')
-                                      .format(_month)
-                                  : DateFormat(hideTitle ? 'EEE, dd/MM/yyyy' : 'EEEE, dd/MM/yyyy', 'vi_VN')
-                                      .format(_day)),
+                              !_showMonth
+                                  ? trDate(hideTitle ? 'EEE, dd/MM/yyyy' : 'EEEE, dd/MM/yyyy', _day)
+                                  : AppLocale.isVietnamese
+                                      ? trDate('MMMM yyyy', _month)
+                                      : AppLocale.monthYear(_month.year, _month.month),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
@@ -1302,7 +1304,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                               : [
                                   '${_items.where((e) => !e.isCancelled).length} lịch',
                                   if (_bookedCount > 0) '$_bookedCount chưa đến',
-                                  if (_items.any((e) => e.isSeated)) '${_items.where((e) => e.isSeated).length} đã nhận $_noun',
+                                  if (_items.any((e) => e.isSeated)) posResourceText('${_items.where((e) => e.isSeated).length} đã nhận bàn', _noun),
                                   if (_items.any((e) => e.isNoShow)) '${_items.where((e) => e.isNoShow).length} không đến',
                                 ].join(' · ')),
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
@@ -1531,8 +1533,8 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                 border: Border(left: BorderSide(color: accent, width: 3)),
               ),
               child: Text(
-                tr('${DateFormat('HH:mm').format(t)} ${b.customerName}'
-                    '${(b.serviceProductName ?? '').isNotEmpty ? '\n${b.serviceProductName}' : ''}'),
+                '${DateFormat('HH:mm').format(t)} ${b.customerName}'
+                    '${(b.serviceProductName ?? '').isNotEmpty ? '\n${b.serviceProductName}' : ''}',
                 maxLines: h > 40 ? 3 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11, height: 1.25),
@@ -1751,11 +1753,11 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
     if (res['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(
         title: 'Đã lưu ca',
-        message: tr(switch (action) {
-          'off' => '${st.name} nghỉ',
-          'clear' => 'Đã xóa ca ${st.name}',
+        message: switch (action) {
+          'off' => '${st.name} ${tr('nghỉ')}',
+          'clear' => tr('Đã xóa ca ${st.name}'),
           _ => '${st.name} ${fmt(start)}–${fmt(end)}',
-        }),
+        },
       );
       await _loadStaffDay();
     } else {
@@ -1834,7 +1836,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(
-                    child: Text(tr(b.customerName),
+                    child: Text(trName(b.customerName),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -1871,7 +1873,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                           color: SboxColors.violet.withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Text(tr('🎉 $occasion'),
+                        child: Text('🎉 ${trLabel(occasion)}',
                             style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: SboxColors.violet)),
                       ),
                     if (b.createdAt != null && b.reservedAt != null &&
@@ -1933,7 +1935,7 @@ class _BookingDetailDialog extends StatelessWidget {
         : end == null
             ? DateFormat('HH:mm dd/MM').format(start)
             : '${DateFormat('HH:mm').format(start)} – ${DateFormat('HH:mm').format(end)}';
-    final useDay = start == null ? '' : DateFormat('EEE, dd/MM/yyyy', 'vi_VN').format(start);
+    final useDay = start == null ? '' : trDate('EEE, dd/MM/yyyy', start);
     final table = b.areaName == null || b.areaName!.isEmpty
         ? b.resourceName
         : '${b.areaName} · ${b.resourceName}';
@@ -2011,7 +2013,7 @@ class _BookingDetailDialog extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            tr(b.customerName),
+                            trName(b.customerName),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -2093,7 +2095,7 @@ class _BookingDetailDialog extends StatelessWidget {
                         b.isOrderCompleted
                             ? 'Khách đã dùng · đã thanh toán'
                             : b.isUsingTable
-                                ? 'Khách đang dùng $noun'
+                                ? posResourceText('Khách đang dùng bàn', noun)
                                 : b.isSeated
                                     ? 'Đã nhận $noun'
                                     : reservationOrderStatusLabel(
@@ -2516,7 +2518,7 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
                             itemBuilder: (_, i) {
                               final c = hits[i];
                               return ListTile(
-                                title: Text(tr(c.name)),
+                                title: Text(trName(c.name)),
                                 subtitle: Text(c.phone ?? ''),
                                 onTap: () => Navigator.pop(ctx, c),
                               );
@@ -2553,7 +2555,7 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
   Future<void> _submit() async {
     if (_resourceId == null || _resourceId!.isEmpty) {
       NotificationOverlayManager()
-          .showError(title: 'Thiếu $_noun', message: tr('Chọn $_noun'));
+          .showError(title: 'Thiếu $_noun', message: posResourceText('Chọn bàn', _noun));
       return;
     }
     if (_nameCtrl.text.trim().isEmpty && _customerId == null) {
@@ -2677,7 +2679,7 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
         ),
         selectedItemBuilder: (_) => [
           Text(tr(autoTitle), overflow: TextOverflow.ellipsis),
-          for (final i in free) Text(tr(i.name), overflow: TextOverflow.ellipsis),
+          for (final i in free) Text(trLabel(i.name), overflow: TextOverflow.ellipsis),
           Text(tr('— Không gán thợ —')),
         ],
         items: [
@@ -2793,7 +2795,7 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
         );
 
     final datePick = pickBox(Icons.event, 'Ngày', (_usageDay.year == DateTime.now().year
-            ? DateFormat('EEE, dd/MM', 'vi_VN').format(_usageDay)
+            ? trDate('EEE, dd/MM', _usageDay)
             : DateFormat('dd/MM/yyyy').format(_usageDay)),
         _saving
             ? null
@@ -2957,7 +2959,7 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
             ..._services.map((p) => DropdownMenuItem<String?>(
                   value: p.id,
                   child: Text(
-                      tr('${p.name}${p.defaultDurationMinutes != null ? ' (${p.defaultDurationMinutes}′)' : ''}'),
+                      '${p.name}${p.defaultDurationMinutes != null ? ' (${p.defaultDurationMinutes}′)' : ''}',
                       overflow: TextOverflow.ellipsis),
                 )),
           ],

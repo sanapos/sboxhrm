@@ -545,7 +545,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                               size: 18, color: SboxColors.brand500),
                           const SizedBox(width: 8),
                           Expanded(
-                              child: Text(tr(request.employeeName),
+                              child: Text(trName(request.employeeName),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold))),
                         ],
@@ -880,7 +880,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
             if (record.note != null && record.note!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Text(tr('"${record.note}"'),
+                child: Text('"${record.note}"',
                     style: TextStyle(
                         fontSize: 12,
                         fontStyle: FontStyle.italic,
@@ -971,7 +971,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                       Text(
-                                          tr('${selectedEmployee!.lastName} ${selectedEmployee!.firstName}'),
+                                          '${selectedEmployee!.lastName} ${selectedEmployee!.firstName}',
                                           style: TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.w600,
@@ -979,7 +979,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                                       if (selectedEmployee!
                                           .employeeCode.isNotEmpty)
                                         Text(
-                                            tr('${selectedEmployee!.employeeCode}${selectedEmployee!.department != null ? ' • ${selectedEmployee!.department}' : ''}'),
+                                            '${selectedEmployee!.employeeCode}${selectedEmployee!.department != null ? ' • ${selectedEmployee!.department}' : ''}',
                                             style: TextStyle(
                                                 fontSize: 12,
                                                 color: SboxColors.brand600)),
@@ -1067,10 +1067,10 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                                     ),
                                   ),
                                   title: Text(
-                                      tr('${employee.lastName} ${employee.firstName}'),
+                                      '${employee.lastName} ${employee.firstName}',
                                       style: const TextStyle(fontSize: 14)),
                                   subtitle: Text(
-                                    tr('${employee.employeeCode}${employee.department != null ? ' • ${employee.department}' : ''}'),
+                                    '${employee.employeeCode}${employee.department != null ? ' • ${employee.department}' : ''}',
                                     style: TextStyle(
                                         fontSize: 12, color: SboxColors.slate600),
                                   ),
@@ -1100,7 +1100,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              tr('${selectedEmployee!.lastName} ${selectedEmployee!.firstName} (${selectedEmployee!.employeeCode})'),
+                              '${selectedEmployee!.lastName} ${selectedEmployee!.firstName} (${selectedEmployee!.employeeCode})',
                               style: TextStyle(
                                   fontSize: 13,
                                   color: SboxColors.okSwatch.shade700,
@@ -1434,7 +1434,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
               valueColor: Colors.orange.shade800),
         if (request.forMonth != null && request.forYear != null)
           _detailRow(Icons.calendar_month, _l10n.monthYear,
-              'T${request.forMonth}/${request.forYear}'),
+              trAs('T${request.forMonth}/${request.forYear}', 'Tháng ${request.forMonth}/${request.forYear}')),
         _detailRow(Icons.access_time, _l10n.requestDate,
             DateFormat('dd/MM/yyyy HH:mm').format(request.requestDate)),
         if (request.reason != null && request.reason!.isNotEmpty)
@@ -1772,7 +1772,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                             color: SboxColors.brand700,
                           ),
                         ),
-                        title: Text(tr('${emp.lastName} ${emp.firstName}'),
+                        title: Text('${emp.lastName} ${emp.firstName}',
                             style: const TextStyle(fontSize: 13)),
                         subtitle: Text(tr(emp.employeeCode),
                             style: TextStyle(
@@ -1960,7 +1960,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
   Widget _buildHeaderBtn(
       IconData icon, String tooltip, VoidCallback onPressed) {
     return Tooltip(
-      message: tooltip,
+      message: tr(tooltip),
       child: Material(
         color: Colors.white.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(10),
@@ -2095,7 +2095,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                   value: null, child: Text(tr('T\u1ea5t c\u1ea3 chi nh\u00e1nh'))),
               ..._branches.map((b) => DropdownMenuItem<String?>(
                   value: b['id']?.toString(),
-                  child: Text(tr(b['name']?.toString() ?? ''),
+                  child: Text(trLabel(b['name']?.toString() ?? ''),
                       overflow: TextOverflow.ellipsis))),
             ],
             onChanged: (v) => setState(() {
@@ -2386,7 +2386,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tr(r.employeeName),
+                              Text(trName(r.employeeName),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14),
@@ -2397,7 +2397,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                                 tr([
                                   r.employeeCode,
                                   if (r.forMonth != null && r.forYear != null)
-                                    'T${r.forMonth}/${r.forYear}'
+                                    trAs('T${r.forMonth}/${r.forYear}', 'Tháng ${r.forMonth}/${r.forYear}')
                                 ].join(' · ')),
                                 style: const TextStyle(
                                     color: SboxColors.slate500, fontSize: 12),
@@ -2441,7 +2441,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                     ),
                     if (r.reason != null && r.reason!.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      Text(tr(r.reason!),
+                      Text(trLabel(r.reason!),
                           style:
                               TextStyle(fontSize: 12, color: SboxColors.slate600),
                           maxLines: 2,
@@ -2609,7 +2609,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: HrmPageChrome.primaryNavy))),
-                      DataCell(Text(tr(r.employeeName),
+                      DataCell(Text(trName(r.employeeName),
                           style: const TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w500))),
                       DataCell(Column(
@@ -2639,7 +2639,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                                 decoration: BoxDecoration(
                                     color: SboxColors.slate100,
                                     borderRadius: BorderRadius.circular(6)),
-                                child: Text(tr('T${r.forMonth}/${r.forYear}'),
+                                child: Text(trAs('T${r.forMonth}/${r.forYear}', 'Tháng ${r.forMonth}/${r.forYear}'),
                                     style: const TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600)),
@@ -2651,7 +2651,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                       DataCell(
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 150),
-                          child: Text(tr(r.reason ?? '-'),
+                          child: Text(trLabel(r.reason ?? '-'),
                               style: TextStyle(
                                   fontSize: 12, color: SboxColors.slate600),
                               overflow: TextOverflow.ellipsis),
@@ -2666,7 +2666,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                       DataCell(Text(
                           tr(DateFormat('dd/MM/yyyy').format(r.requestDate)),
                           style: const TextStyle(fontSize: 12))),
-                      DataCell(Text(tr(r.approvedByName ?? '-'),
+                      DataCell(Text(trName(r.approvedByName ?? '-'),
                           style: TextStyle(
                               fontSize: 12, color: SboxColors.slate600))),
                       DataCell(_buildRowActions(r)),
@@ -2727,7 +2727,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       IconData icon, Color color, String tooltip, VoidCallback onPressed) {
     final phone = Responsive.isMobile(context);
     return Tooltip(
-      message: tooltip,
+      message: tr(tooltip),
       child: Material(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(phone ? 10 : 6),

@@ -48,6 +48,7 @@ import 'pos_app_settings_screen.dart';
 import 'pos_gym_checkin_screen.dart';
 import '../../services/pos_app_update_service.dart';
 import '../../widgets/pos_app_update_dialog.dart';
+import 'package:sbox_pos/l10n/app_locale.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
@@ -108,7 +109,7 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [
                 if (PosHubNavRail.useSidebar(context))
-                  _greeting(user?.fullName ?? 'Cửa hàng')
+                  _greeting(user?.fullName ?? tr('Cửa hàng'))
                 else
                 PosMobileProfileCard(
                   name: user?.fullName ?? 'Cửa hàng',
@@ -470,7 +471,9 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
     final h = now.hour;
     final hello = h < 11 ? 'Chào buổi sáng,' : (h < 18 ? 'Chào buổi chiều,' : 'Chào buổi tối,');
     const wd = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
-    final date = '${wd[now.weekday - 1]}, ${now.day} Th${now.month} ${now.year}';
+    final date = AppLocale.isEnglish
+        ? trDate('EEEE, d MMM yyyy', now)
+        : '${wd[now.weekday - 1]}, ${now.day} Th${now.month} ${now.year}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -494,7 +497,7 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.calendar_today_outlined, size: 15, color: SboxColors.slate600),
             const SizedBox(width: 8),
-            Text(tr(date), style: SboxType.smallStyle(SboxColors.slate600)),
+            Text(date, style: SboxType.smallStyle(SboxColors.slate600)),
           ]),
         ),
       ]),

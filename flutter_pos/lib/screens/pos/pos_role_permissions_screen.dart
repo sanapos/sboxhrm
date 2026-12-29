@@ -408,7 +408,7 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
             value: _roles.any((r) => r.name == _role) ? _role : null,
             decoration: InputDecoration(labelText: tr('Vai trò'), isDense: true, border: const OutlineInputBorder()),
             items: [
-              for (final r in _roles) DropdownMenuItem(value: r.name, child: Text(tr(r.displayName))),
+              for (final r in _roles) DropdownMenuItem(value: r.name, child: Text(trLabel(r.displayName))),
             ],
             onChanged: (v) {
               if (v != null) _selectRole(v);
@@ -436,7 +436,7 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
                     ListTile(
                       selected: r.name == _role,
                       selectedTileColor: PosTheme.kiotBlueLight,
-                      title: Text(tr(r.displayName)),
+                      title: Text(trLabel(r.displayName)),
                       onTap: () => _selectRole(r.name),
                     ),
                 ],

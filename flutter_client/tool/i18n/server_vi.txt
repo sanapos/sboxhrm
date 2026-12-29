@@ -1,0 +1,74 @@
+# Câu máy chủ ghép sẵn mà app hiện qua tr(). Mỗi dòng một câu, {0}, {1}… là giá trị.
+# Bộ trích chỉ đọc mã Dart nên không tự thấy: sửa câu ở máy chủ thì sửa cả ở đây.
+
+# Trạng thái đơn online: QrOnlineOrderStatuses
+Chờ xác nhận
+Đã xác nhận
+Đang chuẩn bị
+Đang giao
+Giao thành công
+Đã hủy
+
+# === Chỉ app chính ===
+
+# Duyệt chấm công: AttendanceApprovalsController, MobilePunchRiskScorer
+Vào ca {0}
+Ra ca {0}
+Bắt đầu đi {0}
+Đến điểm làm {0}
+Nghỉ trưa / OT vào {0}
+Nghỉ trưa / OT ra {0}
+Chấm công {0}
+Không xác định vị trí
+{0} · cách {1} km
+{0} · cách {1} m
+Bổ sung chấm công {0} {1}
+Sửa giờ {0} → {1} {2}
+Xóa lần chấm {0} {1}
+Cấp {0}/{1}
+Không xác định được vị trí GPS
+Cách vị trí gần nhất {0}
+Rất xa vị trí khai báo ({0})
+GPS kém chính xác (±{0} m)
+GPS sai số ±{0} m
+Không xác thực khuôn mặt
+Khớp khuôn mặt thấp ({0}%)
+Không qua kiểm tra người thật
+Lệch ca {0} phút
+Chấm ngoài vị trí {0} lần trong tháng
+Chấm đi đường
+
+# Tài chính nhân sự: HrFinanceController
+Ứng lương — {0}
+Trừ lương kỳ {0}/{1}
+Trừ lương kỳ {0}/{1}, góp {2} kỳ
+Trừ ứng lương
+Trừ ứng lương (góp {0} kỳ)
+Ứng công tác — {0}
+Quyết toán công tác — {0}
+Tổng chi {0} đ, đã ứng {1} đ
+Xin {0} đ · duyệt {1} đ
+Xin {0} đ · duyệt {1} đ · {2}
+
+# Nguồn phiếu ăn: MealCanteenController.SourceName
+Nhập tay
+Máy chấm
+
+# Tên đặt sẵn cho cửa hàng mới, app hiện qua trLabel(): StoreDefaultSetupSeeder, ShiftPlanBuilder, Holiday
+Ca hành chính
+Ca tối
+Kỹ thuật
+Ban lãnh đạo / điều hành
+Tài chính, kế toán
+Quản lý nhân sự, tuyển dụng
+Truyền thông, marketing
+Kỹ thuật, IT, bảo trì
+Sản xuất, vận hành
+Phụ cấp ăn ca
+Thưởng hiệu suất
+Tết Dương Lịch
+Tết Nguyên Đán (Giao Thừa)
+Giỗ Tổ Hùng Vương
+Ngày Chiến Thắng
+Ngày Quốc Tế Lao Động
+Ngày Quốc Khánh

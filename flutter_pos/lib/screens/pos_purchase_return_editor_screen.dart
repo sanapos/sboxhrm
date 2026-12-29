@@ -72,9 +72,9 @@ class _ReturnLine {
     this.vatRate,
   })  : serials = serials ?? <String>[],
         qtyCtrl = TextEditingController(text: PosQtyRules.formatInput(qty)),
-        returnPriceCtrl = TextEditingController(text: tr(returnPrice.toStringAsFixed(0))),
-        discountCtrl = TextEditingController(text: tr(discount.toStringAsFixed(0))),
-        lineNoteCtrl = TextEditingController(text: tr(lineNote ?? ''));
+        returnPriceCtrl = TextEditingController(text: returnPrice.toStringAsFixed(0)),
+        discountCtrl = TextEditingController(text: discount.toStringAsFixed(0)),
+        lineNoteCtrl = TextEditingController(text: lineNote ?? '');
 
   String get lineKey => '$productId:${variantId ?? 'base'}';
 
@@ -166,8 +166,8 @@ class _PosPurchaseReturnEditorScreenState
     extends State<PosPurchaseReturnEditorScreen> {
   final _api = ApiService();
   final _noteCtrl = TextEditingController();
-  final _discountCtrl = TextEditingController(text: tr('0'));
-  final _refundReceivedCtrl = TextEditingController(text: tr('0'));
+  final _discountCtrl = TextEditingController(text: '0');
+  final _refundReceivedCtrl = TextEditingController(text: '0');
   final _returnNoCtrl = TextEditingController();
   final _receiptSearchCtrl = TextEditingController();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
@@ -693,7 +693,7 @@ class _PosPurchaseReturnEditorScreenState
   }
 
   Future<void> _editLineNote(_ReturnLine line) async {
-    final ctrl = TextEditingController(text: tr(line.lineNoteCtrl.text));
+    final ctrl = TextEditingController(text: line.lineNoteCtrl.text);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1054,7 +1054,7 @@ class _PosPurchaseReturnEditorScreenState
 
   Widget _unitCell(_ReturnLine l) {
     if (_readOnly || l.unitViews.length <= 1) {
-      return Text(tr(l.unitName), style: const TextStyle(fontSize: 13));
+      return Text(trLabel(l.unitName), style: const TextStyle(fontSize: 13));
     }
     return DropdownButtonHideUnderline(
       child: DropdownButton<String?>(
@@ -1143,7 +1143,7 @@ class _PosPurchaseReturnEditorScreenState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(tr(l.productName),
+                          Text(trLabel(l.productName),
                               style: const TextStyle(
                                   fontSize: 13, fontWeight: FontWeight.w500)),
                           if (!_readOnly)
@@ -1457,7 +1457,7 @@ class _PosPurchaseReturnEditorScreenState
                                           value: null, child: Text(tr('— Chọn NCC —'))),
                                       ..._suppliers.map((s) => DropdownMenuItem(
                                             value: s.id,
-                                            child: Text(tr('${s.supplierCode} · ${s.name}'),
+                                            child: Text('${s.supplierCode} · ${s.name}',
                                                 overflow: TextOverflow.ellipsis),
                                           )),
                                     ],

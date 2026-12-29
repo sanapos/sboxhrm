@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/app_tr.dart';
 import 'task.dart';
 import 'package:zkteco_flutter_client/theme/sbox_tokens.dart';
 
@@ -311,7 +312,6 @@ class TaskIndustryPackV2 {
 
 /// Lịch lặp của mẫu việc.
 String recurrenceLabel(int type, String? days, String? time) {
-  const wd = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
   final at = time == null || time.isEmpty ? '' : ' lúc $time';
   switch (type) {
     case 1:
@@ -321,7 +321,7 @@ String recurrenceLabel(int type, String? days, String? time) {
           .split(',')
           .map((e) => int.tryParse(e.trim()) ?? 0)
           .where((d) => d >= 1 && d <= 7)
-          .map((d) => wd[d])
+          .map(trWeekday)
           .join(', ');
       return 'Hằng tuần ${list.isEmpty ? '' : '($list)'}$at'.replaceAll('  ', ' ');
     case 3:
@@ -658,8 +658,8 @@ class TaskMediaV2 {
   bool get isImage => (contentType ?? '').startsWith('image/');
 
   String get categoryLabel => switch (category) {
-        'before' => 'Trước',
-        'after' => 'Sau',
+        'before' => trAs('Trước', 'Trước khi làm'),
+        'after' => trAs('Sau', 'Sau khi làm'),
         'signature' => 'Chữ ký',
         'checklist' => 'Checklist',
         'comment' => 'Trao đổi',

@@ -133,6 +133,7 @@ class SboxKpi {
   const SboxKpi({
     required this.label,
     required this.value,
+    this.valueIsName = false,
     this.icon,
     this.tone = SboxTone.brand,
     this.current,
@@ -145,6 +146,8 @@ class SboxKpi {
 
   final String label;
   final String value;
+  /// [value] là tên (món, người, nhóm chi): chỉ dịch khi cả câu là nhãn của app («Khác», «Tiền mặt»).
+  final bool valueIsName;
   final IconData? icon;
   final SboxTone tone;
   /// Số kỳ này / kỳ trước — để tính % thay đổi.
@@ -156,6 +159,8 @@ class SboxKpi {
   /// Dòng phụ khi không có so sánh (vd «12/15 nhân viên»).
   final String? note;
   final VoidCallback? onTap;
+
+  String get shownValue => valueIsName ? trLabel(value) : tr(value);
 
   ({String text, bool? good, bool up})? get delta {
     if (current == null || previous == null) return note == null ? null : (text: note!, good: null, up: true);
@@ -197,7 +202,7 @@ class SboxStatRow extends StatelessWidget {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: Text(items[i].value,
+                    child: Text(items[i].shownValue,
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: items[i].tone.solid)),
                   ),
                   Text(tr(items[i].label),
@@ -337,7 +342,7 @@ class _KpiTile extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(k.value, style: SboxType.moneyStyle(size: compact ? SboxType.title : SboxType.headline)),
+          child: Text(k.shownValue, style: SboxType.moneyStyle(size: compact ? SboxType.title : SboxType.headline)),
         ),
         const SizedBox(height: SboxSpace.xs),
         Row(children: [

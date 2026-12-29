@@ -134,7 +134,7 @@ class _PosAppSettingsScreenState extends State<PosAppSettingsScreen> {
               ListTile(
                 leading: const Icon(Icons.person_outline, color: PosTheme.kiotBlue),
                 title: Text(
-                  tr(user?.fullName ?? 'Tài khoản'),
+                  trName(user?.fullName ?? 'Tài khoản'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(

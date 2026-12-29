@@ -220,7 +220,7 @@ class _MealReportViewState extends State<MealReportView> {
                     ActionChip(
                       avatar: Icon(MealUi.sessionIcon(s['name'].toString()), size: 16),
                       label: Text(
-                          '${s['name']}: ${MealUi.n((t['bySession'] as Map?)?[s['id']]).toInt()} suất'),
+                          tr('${s['name']}: ${MealUi.n((t['bySession'] as Map?)?[s['id']]).toInt()} suất')),
                       onPressed: () {
                         num bySes(Map<String, dynamic> r) => MealUi.n((r['bySession'] as Map?)?['${s['id']}']);
                         _drill('Suất ${s['name']}', rows, bySes,
@@ -358,7 +358,7 @@ class _MealReportViewState extends State<MealReportView> {
           series: [
             for (var i = 0; i < sessions.length; i++)
               SboxSeries(
-                name: sessions[i]['name'].toString(),
+                name: trLabel(sessions[i]['name'].toString()),
                 values: [
                   for (final d in days) MealUi.n((d['bySession'] as Map?)?[sessions[i]['id']]).toDouble(),
                 ],
@@ -387,23 +387,23 @@ class _MealReportViewState extends State<MealReportView> {
           dataRowMinHeight: 44,
           dataRowMaxHeight: 52,
           columns: [
-            const DataColumn(label: Text('MÃ NV', style: head)),
-            const DataColumn(label: Text('HỌ TÊN', style: head)),
-            const DataColumn(label: Text('BỘ PHẬN', style: head)),
+            DataColumn(label: Text(tr('MÃ NV'), style: head)),
+            DataColumn(label: Text(tr('HỌ TÊN'), style: head)),
+            DataColumn(label: Text(tr('BỘ PHẬN'), style: head)),
             for (final s in sessions)
-              DataColumn(numeric: true, label: Text(s['name'].toString().toUpperCase(), style: head)),
-            const DataColumn(numeric: true, label: Text('TỔNG SUẤT', style: head)),
-            const DataColumn(numeric: true, label: Text('SỐ NGÀY', style: head)),
-            const DataColumn(numeric: true, label: Text('THÀNH TIỀN', style: head)),
-            const DataColumn(numeric: true, label: Text('ĐÃ TRẢ', style: head)),
-            const DataColumn(numeric: true, label: Text('CÒN NỢ', style: head)),
+              DataColumn(numeric: true, label: Text(trLabel(s['name'].toString()).toUpperCase(), style: head)),
+            DataColumn(numeric: true, label: Text(tr('TỔNG SUẤT'), style: head)),
+            DataColumn(numeric: true, label: Text(tr('SỐ NGÀY'), style: head)),
+            DataColumn(numeric: true, label: Text(tr('THÀNH TIỀN'), style: head)),
+            DataColumn(numeric: true, label: Text(tr('ĐÃ TRẢ'), style: head)),
+            DataColumn(numeric: true, label: Text(tr('CÒN NỢ'), style: head)),
           ],
           rows: [
             for (final r in rows)
               DataRow(cells: [
                 DataCell(Text(r['code']?.toString() ?? '')),
                 DataCell(Text(r['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w600))),
-                DataCell(Text(r['department']?.toString() ?? '')),
+                DataCell(Text(trLabel(r['department']?.toString() ?? ''))),
                 for (final s in sessions) DataCell(Text('${MealUi.n((r['bySession'] as Map?)?[s['id']]).toInt()}')),
                 DataCell(Text('${MealUi.n(r['meals']).toInt()}', style: const TextStyle(fontWeight: FontWeight.w700))),
                 DataCell(Text('${MealUi.n(r['days']).toInt()}')),
@@ -457,7 +457,7 @@ class _MealReportViewState extends State<MealReportView> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(color: SboxColors.slate100, borderRadius: BorderRadius.circular(99)),
-                  child: Text('${s['name']}: ${MealUi.n((r['bySession'] as Map?)?[s['id']]).toInt()}',
+                  child: Text('${trLabel(s['name'].toString())}: ${MealUi.n((r['bySession'] as Map?)?[s['id']]).toInt()}',
                       style: const TextStyle(fontSize: 12)),
                 ),
           ]),

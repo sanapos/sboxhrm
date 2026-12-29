@@ -1845,7 +1845,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  tr(fullName),
+                  trName(fullName),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -2763,7 +2763,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           decoration: BoxDecoration(
                               color: shiftColor, shape: BoxShape.circle)),
                       const SizedBox(width: 6),
-                      Text(tr(shiftName),
+                      Text(trLabel(shiftName),
                           style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -3112,7 +3112,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final initialAmount = priorApproved ?? requestedAmount;
     final currency = NumberFormat.currency(locale: 'vi_VN', symbol: '₫');
     final amountController = TextEditingController(
-        text: tr(NumberFormat('#,###').format(initialAmount)));
+        text: NumberFormat('#,###').format(initialAmount));
     String? errorText;
     final employeeName = (item['employeeName'] ?? '').toString();
 
@@ -3469,7 +3469,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(name),
+                  Text(trName(name),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 13),
                       maxLines: 1,
@@ -3542,20 +3542,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (kind == 'pending_all') {
       switch (type) {
         case 'Đơn nghỉ phép':
-          resolved = 'leave';
+          resolved = 'Đơn nghỉ phép';
           NavigationNotifier.goToLeaves(highlightId: hi, pendingOnly: true);
           break;
         case 'Chỉnh sửa CC':
-          resolved = 'corrections';
+          resolved = 'Chỉnh sửa chấm công';
           NavigationNotifier.goToAttendanceApproval(
               statusFilter: 0, tab: 0, highlightId: hi);
           break;
         case 'Đổi ca':
-          resolved = 'swap';
+          resolved = 'Đổi ca';
           NavigationNotifier.goToScheduleApproval(tab: 3, highlightId: hi);
           break;
         case 'Ứng lương':
-          resolved = 'advance';
+          resolved = 'Ứng lương';
           NavigationNotifier.goToAdvanceRequestsNav(
               highlightId: hi, pendingOnly: true);
           break;
@@ -3563,15 +3563,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } else {
       switch (kind) {
         case 'leave_today':
-          resolved = 'leave';
+          resolved = 'Đơn nghỉ phép';
           NavigationNotifier.goToLeaves(highlightId: hi);
           break;
         case 'advance_detail':
-          resolved = 'advance';
+          resolved = 'Ứng lương';
           NavigationNotifier.goToAdvanceRequestsNav(highlightId: hi);
           break;
         case 'docs_detail':
-          resolved = 'docs';
+          resolved = 'Tài liệu HR';
           if (Provider.of<PermissionProvider>(context, listen: false)
               .canView('HrDocument')) {
             Navigator.of(context).push(MaterialPageRoute(
@@ -3586,7 +3586,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           break;
         case 'birthday_detail':
         case 'newhires_detail':
-          resolved = 'employee';
+          resolved = 'Nhân viên';
           NavigationNotifier.goToEmployeesHighlight(hi);
           break;
       }
@@ -3599,7 +3599,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (empName.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('Mở $resolved cho: $empName')),
+          content: Text('${tr(resolved)} · $empName'),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -4669,7 +4669,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text(tr(fullName.isEmpty ? 'N/A' : fullName),
+                  Text(trName(fullName.isEmpty ? 'N/A' : fullName),
                       style: const TextStyle(
                           fontSize: 13, fontWeight: FontWeight.w600),
                       maxLines: 1,
@@ -4824,7 +4824,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text(tr(fullName.isEmpty ? 'N/A' : fullName),
+                  Text(trName(fullName.isEmpty ? 'N/A' : fullName),
                       style: const TextStyle(
                           fontSize: 13, fontWeight: FontWeight.w600),
                       maxLines: 1,
@@ -4968,7 +4968,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text(tr(displayName),
+                  Text(trName(displayName),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 13),
                       maxLines: 1,
@@ -6226,7 +6226,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                 size: 13,
                                                 color: HrmPageChrome.primaryNavy),
                                             const SizedBox(width: 4),
-                                            Text(tr(deptName),
+                                            Text(trLabel(deptName),
                                                 style: const TextStyle(
                                                     fontSize: 12,
                                                     fontWeight: FontWeight.bold,
@@ -6318,7 +6318,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             ),
                                             const SizedBox(width: 8),
                                             Expanded(
-                                              child: Text(tr(name),
+                                              child: Text(trName(name),
                                                   style: const TextStyle(
                                                       fontWeight:
                                                           FontWeight.w600,
@@ -6760,7 +6760,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              Text(tr(empName),
+                                              Text(trName(empName),
                                                   style: const TextStyle(
                                                       fontWeight:
                                                           FontWeight.w600,
@@ -6855,8 +6855,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     String fmtMin(int m) {
       if (m <= 0) return '';
-      if (m < 60) return '${m}ph';
-      return '${m ~/ 60}g${m % 60 > 0 ? ' ${m % 60}ph' : ''}';
+      return trDuration(m < 60 ? '${m}ph' : '${m ~/ 60}g${m % 60 > 0 ? ' ${m % 60}ph' : ''}');
     }
 
     showAppSheet<void>(
@@ -6972,7 +6971,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                 size: 13,
                                                 color: HrmPageChrome.chip),
                                             const SizedBox(width: 4),
-                                            Text(tr(shiftName),
+                                            Text(trLabel(shiftName),
                                                 style: const TextStyle(
                                                     fontSize: 12,
                                                     fontWeight: FontWeight.bold,
@@ -7041,7 +7040,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              Text(tr(emp.employeeName),
+                                              Text(trName(emp.employeeName),
                                                   style: const TextStyle(
                                                       fontWeight:
                                                           FontWeight.w600,
@@ -7189,8 +7188,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // ── Helpers ─────────────────────────────────────────────────────────────
     String fmtMin(int m) {
       if (m <= 0) return '';
-      if (m < 60) return '${m}ph';
-      return '${m ~/ 60}g${m % 60 > 0 ? ' ${m % 60}ph' : ''}';
+      return trDuration(m < 60 ? '${m}ph' : '${m ~/ 60}g${m % 60 > 0 ? ' ${m % 60}ph' : ''}');
     }
 
     String fmtTime(DateTime? t) {
@@ -7345,7 +7343,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           fontSize: 14),
                                     ),
                                   ),
-                                  title: Text(tr(g.name),
+                                  title: Text(trLabel(g.name),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w700,
                                           fontSize: 13,
@@ -7431,7 +7429,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(name),
+                Text(trName(name),
                     style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
@@ -7468,7 +7466,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       runSpacing: 2,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(tr(shiftName),
+        Text(trLabel(shiftName),
             style: TextStyle(fontSize: 11, color: SboxColors.slate600)),
         Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.login, size: 11, color: SboxColors.success),
@@ -7691,7 +7689,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(tr(r.name),
+                                      Text(trName(r.name),
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w600,
                                               fontSize: 13),
@@ -7915,7 +7913,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(name),
+                  Text(trLabel(name),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 14)),
                   const SizedBox(height: 2),
@@ -7996,7 +7994,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(name),
+                Text(trName(name),
                     style: const TextStyle(
                         fontWeight: FontWeight.w600, fontSize: 14),
                     maxLines: 1,
@@ -8301,13 +8299,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(p.employeeName),
+                Text(trName(p.employeeName),
                     style: const TextStyle(
                         fontWeight: FontWeight.w600, fontSize: 13),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
                 Text(
-                  tr('${p.shiftName} · ${fmt(p.checkIn)} → ${fmt(p.checkOut)}'),
+                  '${trLabel(p.shiftName)} · ${fmt(p.checkIn)} → ${fmt(p.checkOut)}',
                   style:
                       const TextStyle(fontSize: 11, color: SboxColors.slate400),
                   maxLines: 1,
@@ -8373,7 +8371,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(name),
+                Text(trName(name),
                     style: const TextStyle(
                         fontWeight: FontWeight.w600, fontSize: 13),
                     maxLines: 1,
@@ -8452,7 +8450,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr(name),
+          Text(trName(name),
               style:
                   const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           if (dept.isNotEmpty)
@@ -8529,7 +8527,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                       child: Text(
-                          tr((e['employeeName'] ?? e['fullName'] ?? 'N/A')
+                          trName((e['employeeName'] ?? e['fullName'] ?? 'N/A')
                               .toString()),
                           style: const TextStyle(
                               fontSize: 12, color: SboxColors.slate400))),
@@ -8550,7 +8548,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             size: 16, color: color),
         const SizedBox(width: 8),
         Expanded(
-            child: Text(tr(name),
+            child: Text(trName(name),
                 style: const TextStyle(
                     fontSize: 13, fontWeight: FontWeight.w500))),
         Text(tr(detail),
@@ -8589,7 +8587,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr(e.employeeName),
+                      Text(trName(e.employeeName),
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w500)),
                       Text(
@@ -8667,7 +8665,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      Text(tr(name),
+                      Text(trName(name),
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w500)),
                       if (dept.isNotEmpty)
@@ -8736,7 +8734,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      Text(tr(name),
+                      Text(trName(name),
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w600)),
                       if (dept.isNotEmpty)
@@ -8785,7 +8783,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      Text(tr(name), style: const TextStyle(fontSize: 13)),
+                      Text(trName(name), style: const TextStyle(fontSize: 13)),
                       if (dept.toString().isNotEmpty)
                         Text(tr(dept.toString()),
                             style: const TextStyle(
@@ -9122,7 +9120,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      Text(tr(name),
+                      Text(trName(name),
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w500)),
                       Text(tr(kpiLabel),
@@ -9411,7 +9409,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      Text(tr(name),
+                      Text(trLabel(name),
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w500)),
                       if (ip.isNotEmpty || loc.isNotEmpty)
@@ -10106,7 +10104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const Icon(Icons.person, size: 14, color: SboxColors.danger),
                 const SizedBox(width: 8),
                 Expanded(
-                    child: Text(tr(name), style: const TextStyle(fontSize: 13))),
+                    child: Text(trName(name), style: const TextStyle(fontSize: 13))),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -10187,7 +10185,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(tr(fullName.isEmpty ? 'N/A' : fullName),
+                Text(trName(fullName.isEmpty ? 'N/A' : fullName),
                     style: const TextStyle(
                         fontSize: 13, fontWeight: FontWeight.w500),
                     maxLines: 1,
@@ -10593,7 +10591,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 if (deptName != null && deptName.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
-                    tr(deptName),
+                    trLabel(deptName),
                     style: TextStyle(
                       fontSize: 12,
                       color: Colors.white.withValues(alpha: 0.78),
@@ -11600,7 +11598,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     color: SboxColors.slate900),
               ),
               if (shift['description'] != null)
-                Text(tr(shift['description'].toString()),
+                Text(trLabel(shift['description'].toString()),
                     style: const TextStyle(
                         fontSize: 12, color: SboxColors.slate500)),
             ],

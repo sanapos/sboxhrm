@@ -196,7 +196,7 @@ class _PosStockDocumentSheetState extends State<_PosStockDocumentSheet> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(tr('${l.productCode} · ${l.productName}'),
+                        child: Text('${l.productCode} · ${l.productName}',
                             style: const TextStyle(fontSize: 12)),
                       ),
                       Text(tr('${widget.moneyFmt.format(l.qty)} × ${widget.moneyFmt.format(l.costPrice)}'),
@@ -228,7 +228,7 @@ class _PosStockDocumentSheetState extends State<_PosStockDocumentSheet> {
                         children: [
                           Expanded(
                             child: Text(
-                                tr('${l['productCode'] ?? l['ProductCode']} · ${l['productName'] ?? l['ProductName']}'),
+                                '${l['productCode'] ?? l['ProductCode']} · ${l['productName'] ?? l['ProductName']}',
                                 style: const TextStyle(fontSize: 12)),
                           ),
                           Text(tr(widget.moneyFmt.format(l['qty'] ?? l['Qty'] ?? 0)),
@@ -263,7 +263,7 @@ class _PosStockDocumentSheetState extends State<_PosStockDocumentSheet> {
                         children: [
                           Expanded(
                             child: Text(
-                                tr('${l['productName'] ?? l['ProductName']}'),
+                                trLabel('${l['productName'] ?? l['ProductName']}'),
                                 style: const TextStyle(fontSize: 12)),
                           ),
                           Text(
@@ -295,7 +295,7 @@ class _PosStockDocumentSheetState extends State<_PosStockDocumentSheet> {
                         children: [
                           Expanded(
                             child: Text(
-                                tr('${l['productCode'] ?? l['ProductCode']} · ${l['productName'] ?? l['ProductName']}'),
+                                '${l['productCode'] ?? l['ProductCode']} · ${l['productName'] ?? l['ProductName']}',
                                 style: const TextStyle(fontSize: 12)),
                           ),
                           Text(tr(widget.moneyFmt.format(l['qty'] ?? l['Qty'] ?? 0)),

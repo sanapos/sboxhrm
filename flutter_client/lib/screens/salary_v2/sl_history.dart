@@ -181,10 +181,13 @@ Widget _entryTile(
 ) {
   final amount = salaryAmountText(e.benefit);
   final kindLabel = SalaryDraft.fromBenefit(e.benefit).kind.label;
-  String range(DateTime? from, DateTime? to) => [
-        from == null || from.year < 1900 ? 'Từ đầu' : 'Từ ${dmy(from)}',
-        if (to != null && to.year < 9000) 'đến ${dmy(to)}' else 'đến nay',
-      ].join(' ');
+  String range(DateTime? from, DateTime? to) {
+    final since = from == null || from.year < 1900 ? null : dmy(from);
+    final until = to == null || to.year > 9000 ? null : dmy(to);
+    if (since == null) return tr(until == null ? 'Từ đầu đến nay' : 'Từ đầu đến $until');
+    return tr(until == null ? 'Từ $since đến nay' : 'Từ $since đến $until');
+  }
+
   final who = [if (e.at != null) _dmyHm(e.at!), if ((e.by ?? '').isNotEmpty) e.by!].join(' · ');
 
   switch (e.kind) {
@@ -198,12 +201,12 @@ Widget _entryTile(
           color: future ? SboxColors.warning : (current ? SboxColors.success : SboxColors.slate500),
         ),
         title: Text('$amount · $kindLabel'),
-        subtitle: Text(tr([
+        subtitle: Text([
           range(e.from, e.to),
-          if (future) 'sắp áp dụng',
-          if (current) 'đang áp dụng',
-        ].join(' · '))),
-        onTap: () => _showProfile(ctx, tr('Hồ sơ lương ${range(e.from, e.to)}'), e.benefit),
+          if (future) tr('sắp áp dụng'),
+          if (current) tr('đang áp dụng'),
+        ].join(' · ')),
+        onTap: () => _showProfile(ctx, '${tr('Hồ sơ lương')} · ${range(e.from, e.to)}', e.benefit),
         trailing: future && canEdit && e.versionId != null
             ? TextButton(
                 onPressed: () async {
@@ -232,10 +235,11 @@ Widget _entryTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.swap_horiz_rounded, color: SboxColors.warning),
         title: Text(tr('Bản bị thay: $amount · $kindLabel')),
-        subtitle: Text(tr([
-          'Đang áp dụng ${range(e.from, e.to).toLowerCase()} thì được thay bằng mức mới',
+        subtitle: Text([
+          range(e.from, e.to),
+          tr('được thay bằng mức mới'),
           if (who.isNotEmpty) who,
-        ].join(' · '))),
+        ].join(' · ')),
         onTap: () => _showProfile(ctx, tr('Hồ sơ bị thay'), e.benefit),
       );
     default: // cancelled

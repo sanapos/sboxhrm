@@ -349,11 +349,11 @@ class _SellCartLine {
         noteCtrl = TextEditingController(),
         priceCtrl = TextEditingController(text: _posLinePriceText(unitPrice)),
         discountCtrl = TextEditingController(
-          text: tr(discountInput == 0
+          text: discountInput == 0
               ? '0'
               : (discountInput == discountInput.roundToDouble()
                   ? discountInput.toStringAsFixed(0)
-                  : discountInput.toStringAsFixed(2))),
+                  : discountInput.toStringAsFixed(2)),
         );
 
   final int rowId;
@@ -377,7 +377,7 @@ class _SellCartLine {
     final mode = product.isTimedService
         ? PosServiceBillingMode.parse(product.serviceBillingMode)
         : null;
-    if (mode == PosServiceBillingMode.perHour) return posFmtTimedMinutes((qty * 60).round());
+    if (mode == PosServiceBillingMode.perHour) return trDuration(posFmtTimedMinutes((qty * 60).round()));
     // Khách sạn: nhận sớm / trả muộn tính ½ đêm — «1,5» (format SL nguyên làm 1,5 đêm thành «2»).
     if (mode == PosServiceBillingMode.perDay && qty != qty.roundToDouble()) {
       return qty.toStringAsFixed(1).replaceAll('.', ',');
@@ -828,9 +828,9 @@ class _SellInvoiceTab {
   final _voucherCtrl = TextEditingController();
   final _pointsCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
-  final _discountCtrl = TextEditingController(text: tr('0'));
-  final _surchargeCtrl = TextEditingController(text: tr('0'));
-  final _deliveryFeeCtrl = TextEditingController(text: tr('0'));
+  final _discountCtrl = TextEditingController(text: '0');
+  final _surchargeCtrl = TextEditingController(text: '0');
+  final _deliveryFeeCtrl = TextEditingController(text: '0');
   final _paidCtrl = TextEditingController();
   final _customerSearchCtrl = TextEditingController(text: kPosWalkInCustomerLabel);
   final _deliveryAddressCtrl = TextEditingController();
@@ -1140,7 +1140,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(color: onBlue ? Colors.white38 : PosTheme.border),
               ),
-              child: Text('HĐ $id',
+              child: Text(tr('HĐ $id'),
                   style: TextStyle(fontSize: 13, color: onBlue ? Colors.white : PosTheme.textSecondary)),
             ),
           ),
@@ -3283,8 +3283,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     final over30 = (d['over30'] as num?)?.toDouble() ?? 0;
     NotificationOverlayManager().showWarning(
       title: 'Khách còn nợ ${_moneyFmt.format(debt)} đ',
-      message: tr('${c.name}${detail.isEmpty ? '' : ' · $detail'}'
-          '${over30 > 0 ? ' · quá 30 ngày ${_moneyFmt.format(over30)} đ' : ''}'),
+      message: '${c.name}${detail.isEmpty ? '' : ' · ${tr(detail)}'}'
+          '${over30 > 0 ? tr(' · quá 30 ngày ${_moneyFmt.format(over30)} đ') : ''}',
     );
   }
 
@@ -5011,7 +5011,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     final sid = _tab.resourceSessionId;
     if (sid == null || sid.isEmpty || _tab.draftReadOnly) return;
     final ctrl = TextEditingController(
-      text: tr('${_tab.tableGuestCount > 0 ? _tab.tableGuestCount : 2}'),
+      text: '${_tab.tableGuestCount > 0 ? _tab.tableGuestCount : 2}',
     );
     final ok = await showDialog<bool>(
       context: context,
@@ -6282,8 +6282,8 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (!billMarked && _isTableOrderMode) {
         NotificationOverlayManager().showWarning(
           title: 'Chưa lưu trạng thái tạm tính',
-          message: tr(
-            'Đã tô màu $_resNoun tạm — kiểm tra lại nếu reload mất màu',
+          message: _resText(
+            'Đã tô màu bàn tạm — kiểm tra lại nếu reload mất màu',
           ),
         );
       }
@@ -7055,8 +7055,8 @@ class _PosSellScreenState extends State<_PosSellBody>
             NotificationSound().play();
             NotificationOverlayManager().showError(
               title: 'HẾT GIỜ',
-              message: tr('$place · ${line.product.name} đã hết '
-                  '${calc.totalMinutes} phút${line.product.overtimeProductId != null ? ' — bắt đầu tính quá giờ' : ''}'),
+              message: '$place · ${line.product.name} '
+                  '${tr('đã hết ${calc.totalMinutes} phút${line.product.overtimeProductId != null ? ' — bắt đầu tính quá giờ' : ''}')}',
             );
           }
           // Dòng quá giờ thêm qua _addPick (chỉ thêm vào tab đang mở) → tab nền để timerAlertedEnd = false,
@@ -7285,7 +7285,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         graceMinutes: line.product.graceMinutes,
         roundAfterMinutes: line.product.roundAfterMinutes,
       );
-      return billable > 0 ? ' · Giờ block ${posFmtTimedMinutes(billable)} (block ${round}p)' : '';
+      return billable > 0 ? ' · Giờ block ${trDuration(posFmtTimedMinutes(billable))} (block ${round}p)' : '';
     }
 
     // Đồng hồ tự vẽ lại mỗi giây — trước chỉ vẽ lại khi SL đổi (block 15p → đứng 15 phút).
@@ -7377,7 +7377,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.warning_amber_rounded, color: SboxColors.danger, size: 40),
-        title: Text(tr('$name — $reason')),
+        title: Text('$name — ${tr(reason)}'),
         content: Text(tr('Hội viên vừa quét ở ${g['deviceName'] ?? 'máy'}'
             '${g['doorOpened'] == true ? '' : ': cửa KHÔNG mở'}.')),
         actions: [
@@ -8107,7 +8107,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                   Icon(Icons.card_giftcard, size: 16, color: Colors.amber.shade900),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(tr('${s.text} (${s.promotionName})'),
+                    child: Text('${tr(s.text)} (${s.promotionName})',
                         style: TextStyle(fontSize: 12, color: Colors.amber.shade900)),
                   ),
                   Text(tr('Thêm'),
@@ -8853,7 +8853,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (weighed) {
       NotificationOverlayManager().showSuccess(
         title: 'Lấy khối lượng từ cân',
-        message: tr('${p.name}: ${NumberFormat('#,##0.###', 'vi_VN').format(addQty)} ${view.isBase ? p.baseUnitName : view.label}'),
+        message: '${p.name}: ${NumberFormat('#,##0.###', 'vi_VN').format(addQty)} ${trLabel(view.isBase ? p.baseUnitName : view.label)}',
       );
     }
 
@@ -13840,7 +13840,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(tr('«${line.product.name}»'),
+                  Text('«${line.product.name}»',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 12),
                   Text(tr('Số lượng hiện tại: ${fmt(current)}')),
@@ -13874,7 +13874,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                   ),
                   if (_isTableOrderMode && line.kitchenSentQty > 0) ...[
                     const SizedBox(height: 8),
-                    Text(tr('${tr('Đã báo bếp: ')}${fmt(line.kitchenSentQty)} — sẽ in phiếu hủy '
+                    Text(tr('Đã báo bếp: ${fmt(line.kitchenSentQty)} — sẽ in phiếu hủy '
                       'cho phần trả đã gửi bếp.'),
                       style: const TextStyle(
                           fontSize: 12, color: PosTheme.textSecondary),
@@ -15299,8 +15299,10 @@ class _PosSellScreenState extends State<_PosSellBody>
       final pick = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(tr('Trả về $_resNoun trống')),
-          content: Text(tr('Chọn $_resNoun hiện tại hoặc tất cả ${_nounFor(null, null)} đang mở.')),
+          title: Text(_resText('Trả về bàn trống')),
+          content: Text(_resNoun == _nounFor(null, null)
+              ? _resText('Chọn bàn hiện tại hoặc tất cả bàn đang mở.')
+              : tr('Chọn $_resNoun hiện tại hoặc tất cả ${_nounFor(null, null)} đang mở.')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -15313,7 +15315,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Colors.red),
               onPressed: () => Navigator.pop(ctx, 'current'),
-              child: Text(tr('${_resNoun[0].toUpperCase()}${_resNoun.substring(1)} hiện tại')),
+              child: Text(_resText('Bàn hiện tại')),
             ),
           ],
         ),
@@ -18329,7 +18331,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           item('pos_settings_hub', Icons.settings_outlined, 'Thiết lập SBOX',
               subtitle: _resText('Bán hàng, bàn, thanh toán, máy in…')),
         // Nhóm 1 — thao tác trên bàn (ghế / phòng) / hóa đơn đang mở (dùng nhiều nhất khi bán).
-        ...section('$_resNoun / hóa đơn đang mở', [
+        ...section(_resText('bàn / hóa đơn đang mở'), [
           // Đang xem sơ đồ (đã «Thoát bàn»): tab vẫn gắn bàn cũ — trước menu vẫn hiện «Số khách (2)» /
           // «Tách hóa đơn» của bàn vừa thoát, bấm là sửa nhầm bàn đó.
           if (_isTableOrderMode && !_floorMapVisible)
@@ -18389,7 +18391,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         const PopupMenuDivider(),
         // Màn hình phụ / toàn màn hình / trả bàn: hay dùng — cuối menu.
         if (canReturnTable)
-          item('return_table', Icons.event_seat_outlined, 'Trả về $_resNoun trống',
+          item('return_table', Icons.event_seat_outlined, _resText('Trả về bàn trống'),
               color: Colors.red.shade700,
               enabled: !_checkingOut && !_parking && !_splitBillBusy),
         if (canMod('PosCustomerDisplay'))
@@ -18415,7 +18417,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               ),
             ),
             title: Text(
-              tr(accountName),
+              trName(accountName),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               // Mục bị tắt (chỉ hiển thị) → Flutter làm xám; giữ màu chữ thường.
@@ -19314,7 +19316,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       return ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 200),
         child: Text(
-          _tab.serviceResourceName != null ? tr(_tab.serviceResourceName!) : _resText('Đơn bàn'),
+          _tab.serviceResourceName ?? _resText('Đơn bàn'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
@@ -20026,7 +20028,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       meta.add(InkWell(
         onTap: () => unawaited(_lineAction(() => _openCartLineToppings(line))),
         child: Text(
-          tr('+ ${line.toppings.map((t) => '${posToppingNameWithQty(t.name, t.safeQty)} (+${_moneyFmt.format(t.price * t.safeQty)})').join(', ')}'),
+          '+ ${line.toppings.map((t) => '${posToppingNameWithQty(t.name, t.safeQty)} (+${_moneyFmt.format(t.price * t.safeQty)})').join(', ')}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 12, height: 1.25, color: SboxColors.violet),
@@ -20038,7 +20040,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         line.product.showComboComponentsOnSell &&
         (line.product.comboLines?.isNotEmpty ?? false)) {
       meta.add(Text(
-        tr('+ ${formatComboComponentsSubtitle(line.product.comboLines!, comboQty: line.qty)}'),
+        '+ ${formatComboComponentsSubtitle(line.product.comboLines!, comboQty: line.qty)}',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 12, height: 1.25, color: (SboxColors.posApp ? SboxColors.brand600 : SboxColors.isBoss ? SboxColors.brand500 : Color(0xFF0F766E))),
@@ -20054,7 +20056,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     if (line.promoDiscount > 0) {
       meta.add(Text(
-        tr('${_promoLineLabel(line.promoLabel)}: -${_moneyFmt.format(line.promoDiscount)}'),
+        '${_promoLineLabel(line.promoLabel)}: -${_moneyFmt.format(line.promoDiscount)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12, height: 1.25, color: SboxColors.okSwatch.shade800, fontWeight: FontWeight.w600),
@@ -20100,7 +20102,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr(line.product.name),
+                trLabel(line.product.name),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -20655,7 +20657,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(tr(pl.name), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    Text(trLabel(pl.name), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                     if (pl.isDefault || pl.validFrom != null || pl.validTo != null)
                       Text(
                         tr([
@@ -20867,7 +20869,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 children: _customerSuggestions
                     .map((c) => ListTile(
                           dense: true,
-                          title: Text(tr(c.name), style: const TextStyle(fontSize: 13)),
+                          title: Text(trName(c.name), style: const TextStyle(fontSize: 13)),
                           subtitle: Text.rich(
                             TextSpan(children: [
                               TextSpan(
@@ -20984,7 +20986,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             children: [
               SizedBox(
                 width: 82,
-                child: Text(tr(_storeSettings.surchargeDisplayName),
+                child: Text(trLabel(_storeSettings.surchargeDisplayName),
                     style: TextStyle(fontSize: 12)),
               ),
               _surchargeModeChip('%', true, onMutate: onMutate),
@@ -21020,7 +21022,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                tr('${_storeSettings.surchargeDisplayName}: +${_moneyFmt.format(_tab.surchargeAmount)}'),
+                '${trLabel(_storeSettings.surchargeDisplayName)}: +${_moneyFmt.format(_tab.surchargeAmount)}',
                 textAlign: TextAlign.right,
                 style: TextStyle(fontSize: 12, color: Colors.orange.shade800),
               ),
@@ -22846,9 +22848,9 @@ class _PosSellScreenState extends State<_PosSellBody>
                           ),
                         ),
                         child: Text(
-                          tr(_isTableOrderMode
-                              ? 'Thêm vào $_resNoun'
-                              : _sellProfile.pickCatalogLabel),
+                          _isTableOrderMode
+                              ? _resText('Thêm vào bàn')
+                              : tr(_sellProfile.pickCatalogLabel),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -23616,7 +23618,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       builder: (_, v, __) => PosFloorTotalsText(
         amount: _moneyFmt.format(v.$1),
         // Màn hẹp không đủ chỗ cho nút chọn chi nhánh → ghi tên chi nhánh ở đây (đổi trong Menu).
-        openLabel: '${v.$2} ${_nounFor(null, null)}'
+        openLabel: '${posResourceText('${v.$2} bàn', _nounFor(null, null))}'
             '${_topBarTight && BranchSession.instance.showSwitcher ? ' · ${BranchSession.instance.currentLabel}' : ''}',
         color: _barFg,
         compact: compact,
@@ -23656,7 +23658,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     final table = (_tab.serviceResourceName ?? '').trim();
     if (table.isNotEmpty) return table;
     if (_useFloorAsPrimary && _sellProfile.resourceNoun.isNotEmpty) {
-      return 'Đơn chưa gắn $_resNoun';
+      return _resText('Đơn chưa gắn bàn');
     }
     return _sellProfile.invoiceTitle;
   }
@@ -23676,9 +23678,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         : (_useFloorAsPrimary && _sellProfile.resourceNoun.isNotEmpty
             ? (_tab.cart.isEmpty
                 ? (_floorMapVisible
-                    ? 'Chọn $_resNoun để bán'
+                    ? _resText('Chọn bàn để bán')
                     : _sellProfile.invoiceTitle)
-                : 'Đơn chưa gắn $_resNoun')
+                : _resText('Đơn chưa gắn bàn'))
             : _sellProfile.invoiceTitle);
     return Container(
       height: 44,
@@ -24144,7 +24146,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    tr('${tr('Thanh toán · ')}${_tab.serviceResourceName ?? 'Đơn hàng'}'
+                    tr('Thanh toán · ${_tab.serviceResourceName ?? 'Đơn hàng'}'
                         '${(_tab.draftOrderNo ?? '').isNotEmpty ? ' · ${_tab.draftOrderNo}' : ''}'),
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -24280,9 +24282,9 @@ class _PosSellScreenState extends State<_PosSellBody>
               Expanded(
                 // Tên bàn dài («Bàn T12 · Tầng 2») trên V2s bị cắt còn «Bàn T…»: cho xuống 2 dòng, chữ nhỏ lại.
                 child: Builder(builder: (context) {
-                  final title = tr(tableMode && (_tab.serviceResourceName ?? '').isNotEmpty
+                  final title = tableMode && (_tab.serviceResourceName ?? '').isNotEmpty
                       ? _tab.serviceResourceName!
-                      : BranchSession.instance.showSwitcher
+                      : tr(BranchSession.instance.showSwitcher
                           ? BranchSession.instance.currentLabel
                           : 'Bán hàng');
                   return Text(
@@ -24390,7 +24392,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                               const SizedBox(width: 4),
                               Text(
                                 (_tab.serviceResourceName ?? '').isNotEmpty
-                                    ? tr(_tab.serviceResourceName!)
+                                    ? _tab.serviceResourceName!
                                     : _resText('Bàn'),
                                 style: const TextStyle(
                                   fontSize: 12,
@@ -24783,11 +24785,9 @@ class _PosSellScreenState extends State<_PosSellBody>
       ),
     );
     final countLabel = Text(
-      tr(attachLoading
-          ? 'Đang tải $_resNoun…'
-          : _tab.cart.isEmpty
-              ? 'Chưa có hàng'
-              : 'Tổng (${_lineCountText()})'),
+      attachLoading
+          ? _resText('Đang tải bàn…')
+          : tr(_tab.cart.isEmpty ? 'Chưa có hàng' : 'Tổng (${_lineCountText()})'),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(fontSize: 13, color: PosTheme.textSecondary),
@@ -25569,7 +25569,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                         itemBuilder: (_, i) {
                           final c = _customerSuggestions[i];
                           return ListTile(
-                            title: Text(tr(c.name)),
+                            title: Text(trName(c.name)),
                             subtitle: Text(
                               tr([c.phone, c.customerCode]
                                   .where((e) => e != null && e.isNotEmpty)
@@ -25657,7 +25657,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                         '→${pl.validTo != null ? DateFormat('dd/MM').format(pl.validTo!) : '…'}',
                 ];
                 return ListTile(
-                  title: Text(tr(pl.name)),
+                  title: Text(trLabel(pl.name)),
                   subtitle: bits.isEmpty ? null : Text(tr(bits.join(' · '))),
                   trailing: _tab.priceListId == pl.id ||
                           (_tab.priceListId == null &&
@@ -25970,7 +25970,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tr(line.product.name),
+                          trLabel(line.product.name),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -26061,13 +26061,13 @@ class _PosSellScreenState extends State<_PosSellBody>
                       ),
                     if (line.promoDiscount > 0)
                       Text(
-                        tr('${_promoLineLabel(line.promoLabel)} -${_moneyFmt.format(line.promoDiscount)}'),
+                        '${_promoLineLabel(line.promoLabel)} -${_moneyFmt.format(line.promoDiscount)}',
                         style: TextStyle(
                             fontSize: 12, color: SboxColors.okSwatch.shade800, fontWeight: FontWeight.w600),
                       ),
                     if (hasNote)
                       Text(
-                        tr('↳ ${line.lineNote}'),
+                        '↳ ${line.lineNote}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12, color: _kiotBlue),
@@ -26077,7 +26077,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                       InkWell(
                         onTap: () => unawaited(_lineAction(() => _openCartLineToppings(line))),
                         child: Text(
-                          tr('↳ ${line.toppings.map((t) => '${posToppingNameWithQty(t.name, t.safeQty)} (+${_moneyFmt.format(t.price * t.safeQty)})').join(', ')}'),
+                          '↳ ${line.toppings.map((t) => '${posToppingNameWithQty(t.name, t.safeQty)} (+${_moneyFmt.format(t.price * t.safeQty)})').join(', ')}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -26090,8 +26090,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                         line.product.showComboComponentsOnSell &&
                         (line.product.comboLines?.isNotEmpty ?? false))
                       Text(
-                        tr(
-                            '↳ ${formatComboComponentsSubtitle(line.product.comboLines!, comboQty: line.qty)}'),
+                        '↳ ${formatComboComponentsSubtitle(line.product.comboLines!, comboQty: line.qty)}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -26235,7 +26234,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                   ),
                 ),
                 Text(
-                  tr(line.product.name),
+                  trLabel(line.product.name),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -26399,8 +26398,8 @@ class _PosSellScreenState extends State<_PosSellBody>
   /// «KM <tên>» — bỏ chữ KM thừa khi tên chương trình đã bắt đầu bằng KM («KM KM T1 10»).
   static String _promoLineLabel(String? name) {
     final n = (name ?? '').trim();
-    if (n.isEmpty) return 'KM';
-    return n.toUpperCase().startsWith('KM') ? n : 'KM $n';
+    if (n.isEmpty) return tr('KM');
+    return n.toUpperCase().startsWith('KM') ? n : '${tr('KM')} $n';
   }
 
   Widget _toppingQtyRow({
@@ -26425,7 +26424,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                    Text(trLabel(name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                     Text(
                       tr('+${_moneyFmt.format(unitPrice)} đ'
                           '${q > 1 ? ' × $q = ${_moneyFmt.format(unitPrice * q)} đ' : ''}'),

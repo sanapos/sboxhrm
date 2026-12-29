@@ -409,7 +409,7 @@ class _AssetDashboardViewState extends State<AssetDashboardView> {
             Text(r['name'].toString(),
                 maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(tr('${r['code']} · ${r['reason']}${(r['assignee'] ?? '').toString().isEmpty ? '' : ' · ${r['assignee']}'}'),
+            Text('${r['code']} · ${tr('${r['reason']}')}${(r['assignee'] ?? '').toString().isEmpty ? '' : ' · ${r['assignee']}'}',
                 maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: color.withValues(alpha: 0.95))),
           ]),
@@ -450,7 +450,7 @@ class _AssetDashboardViewState extends State<AssetDashboardView> {
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(tr('${rows[i]['typeName']} · ${rows[i]['assetName']}'),
+                          Text('${trLabel('${rows[i]['typeName']}')} · ${rows[i]['assetName']}',
                               maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w600)),
                           Text(
@@ -513,7 +513,7 @@ class _AssetDashboardViewState extends State<AssetDashboardView> {
               ),
             ),
             title: Text(h['name'].toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(tr('${(h['department'] ?? '').toString().isEmpty ? '' : '${h['department']} · '}${_n(h['count']).toInt()} tài sản')),
+            subtitle: Text('${(h['department'] ?? '').toString().isEmpty ? '' : '${trLabel('${h['department']}')} · '}${tr('${_n(h['count']).toInt()} tài sản')}'),
             trailing: Text(SboxFmt.money(_n(h['bookValue'])), style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
         const Divider(height: 24),
@@ -665,7 +665,7 @@ class _BarRow extends StatelessWidget {
               child: Text(tr(label), maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             ),
-            Text(trailing, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            Text(tr(trailing), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
           ]),
           const SizedBox(height: 5),
           ClipRRect(

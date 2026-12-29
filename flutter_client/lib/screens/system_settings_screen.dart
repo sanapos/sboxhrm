@@ -297,7 +297,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
   Widget _creditSection(bool edit) {
     InputDecoration dec(String suffix) => InputDecoration(
           isDense: true,
-          suffixText: suffix,
+          suffixText: tr(suffix),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
         );
     final fmt = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];

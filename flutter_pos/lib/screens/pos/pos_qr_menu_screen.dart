@@ -497,7 +497,7 @@ class _PosQrMenuScreenState extends State<PosQrMenuScreen> {
                       [
                         if ((item.categoryName ?? '').trim().isNotEmpty)
                           item.categoryName!.trim(),
-                        if (item.showOnTable) 'QR bàn',
+                        if (item.showOnTable) tr('QR bàn'),
                         if (item.showOnOnline) 'Online',
                       ].join(' · '),
                       maxLines: 1,
@@ -624,7 +624,7 @@ class _PosQrMenuScreenState extends State<PosQrMenuScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(_error!, textAlign: TextAlign.center),
+                        Text(tr(_error!), textAlign: TextAlign.center),
                         const SizedBox(height: 16),
                         FilledButton.icon(
                           onPressed: _load,

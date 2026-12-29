@@ -86,13 +86,13 @@ Future<PosDiscountEditResult?> showPosDiscountEditorDialog({
   bool initialIsPercent = false,
 }) async {
   final ctrl = TextEditingController(
-    text: tr(initialInput == 0
+    text: initialInput == 0
         ? ''
         : (initialIsPercent
             ? (initialInput % 1 == 0
                 ? initialInput.toStringAsFixed(0)
                 : initialInput.toStringAsFixed(2))
-            : NumberFormat('#,##0', 'vi_VN').format(initialInput))),
+            : NumberFormat('#,##0', 'vi_VN').format(initialInput)),
   );
   var isPercent = initialIsPercent;
   final moneyFmt = NumberFormat('#,##0', 'vi_VN');
@@ -258,12 +258,12 @@ class _PosDiscountEditorBodyState extends State<_PosDiscountEditorBody> {
     super.initState();
     isPercent = widget.initialIsPercent;
     ctrl = TextEditingController(
-      text: tr(widget.initialInput == 0
+      text: widget.initialInput == 0
           ? ''
           : (widget.initialIsPercent
               ? widget.initialInput.toStringAsFixed(
                   widget.initialInput % 1 == 0 ? 0 : 2)
-              : moneyFmt.format(widget.initialInput))),
+              : moneyFmt.format(widget.initialInput)),
     );
   }
 
@@ -470,7 +470,7 @@ Widget buildPosDiscountMoneyPresetChips({
 
 String _compactVndLabel(int amount, NumberFormat moneyFmt) {
   if (amount >= 1000000 && amount % 1000000 == 0) {
-    return '${amount ~/ 1000000}tr';
+    return tr('${amount ~/ 1000000}tr');
   }
   if (amount >= 1000 && amount % 1000 == 0) {
     return '${amount ~/ 1000}k';

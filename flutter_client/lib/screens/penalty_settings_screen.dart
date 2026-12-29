@@ -254,7 +254,7 @@ class _PenaltySettingsScreenState extends State<PenaltySettingsScreen> {
                   textAlign: TextAlign.right,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                  decoration: InputDecoration(isDense: true, suffixText: unit, border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+                  decoration: InputDecoration(isDense: true, suffixText: tr(unit), border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
                   onChanged: (v) => setState(() => t[i].threshold = int.tryParse(v) ?? 0),
                 ),
               ),
@@ -303,7 +303,7 @@ class _PenaltySettingsScreenState extends State<PenaltySettingsScreen> {
               SizedBox(
                 width: 48,
                 child: Text(
-                  _p.autoApproveHours <= 0 ? 'Tắt' : '${_p.autoApproveHours}h',
+                  _p.autoApproveHours <= 0 ? tr('Tắt') : '${_p.autoApproveHours}h',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),

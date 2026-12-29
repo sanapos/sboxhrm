@@ -280,7 +280,7 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
                   runSpacing: 2,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(tr('${t['name']}'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    Text(trLabel('${t['name']}'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                     if (t['level'] != 'green')
                       PosHealthChip(status: t['level']?.toString(), text: '${t['note'] ?? ''}'),
                   ],
@@ -326,7 +326,7 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
               children: [
                 Row(children: [
                   Expanded(
-                    child: Text(tr('${d['name']}'),
+                    child: Text(trLabel('${d['name']}'),
                         maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   ),

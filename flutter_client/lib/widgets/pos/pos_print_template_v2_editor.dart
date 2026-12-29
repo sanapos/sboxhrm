@@ -2431,7 +2431,7 @@ class _BlockPropertiesPanelState extends State<_BlockPropertiesPanel> {
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final p in kPosPrintFontPresets)
               ChoiceChip(
-                label: Text(tr('${p.$1} ${p.$2.toInt()}'), style: const TextStyle(fontSize: 12)),
+                label: Text('${tr(p.$1)} ${p.$2.toInt()}', style: const TextStyle(fontSize: 12)),
                 selected: block.style.fontSize == p.$2,
                 onSelected: readOnly
                     ? null

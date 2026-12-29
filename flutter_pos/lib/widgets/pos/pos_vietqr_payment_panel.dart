@@ -171,8 +171,8 @@ class _PosVietQrPaymentPanelState extends State<PosVietQrPaymentPanel> {
                     (a) => DropdownMenuItem(
                       value: a.id,
                       child: Text(
-                        tr('${a.bankShortName ?? a.bankName} · ${a.accountNumber}'
-                        '${a.isDefault ? ' (Mặc định)' : ''}'),
+                        '${a.bankShortName ?? a.bankName} · ${a.accountNumber}'
+                        '${a.isDefault ? tr(' (Mặc định)') : ''}',
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
@@ -189,11 +189,11 @@ class _PosVietQrPaymentPanelState extends State<PosVietQrPaymentPanel> {
           ] else ...[
             const SizedBox(height: 6),
             Text(
-              tr('${acc.bankShortName ?? acc.bankName} · ${acc.accountNumber}'),
+              '${acc.bankShortName ?? acc.bankName} · ${acc.accountNumber}',
               style: TextStyle(fontSize: 11, color: SboxColors.slate700),
             ),
             Text(
-              tr(acc.accountName),
+              trLabel(acc.accountName),
               style: TextStyle(fontSize: 11, color: SboxColors.slate600),
             ),
           ],

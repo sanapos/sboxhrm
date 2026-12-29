@@ -900,7 +900,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           (e) => DropdownMenuItem<Employee>(
                                 value: e,
                                 child: Text(
-                                  tr('${e.employeeCode} - ${e.fullName}'),
+                                  '${e.employeeCode} - ${e.fullName}',
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ))
@@ -909,7 +909,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       .map((e) => Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              tr('${e.employeeCode} - ${e.fullName}'),
+                              '${e.employeeCode} - ${e.fullName}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ))
@@ -932,7 +932,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           (d) => DropdownMenuItem<Device>(
                                 value: d,
                                 child: Text(
-                                  tr(d.deviceName),
+                                  trLabel(d.deviceName),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ))
@@ -3171,7 +3171,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         final timeStr =
                             DateFormat('HH:mm:ss').format(att.punchTime);
                         final dayOfWeek =
-                            _getDayOfWeekVN(att.punchTime.weekday);
+                            trWeekday(att.punchTime.weekday, long: true);
 
                         return DataRow(
                           onSelectChanged: (_) =>
@@ -3214,7 +3214,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  tr(dayOfWeek),
+                                  dayOfWeek,
                                   style: TextStyle(
                                     color: _getDayColor(att.punchTime.weekday),
                                     fontSize: 11,
@@ -3244,7 +3244,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             // Tên NV - Liên kết từ bảng Nhân Sự
                             DataCell(Center(
                               child: Text(
-                                tr(att.employeeName ?? '-'),
+                                trName(att.employeeName ?? '-'),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w500, fontSize: 12),
                               ),
@@ -3252,7 +3252,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             // Tên trong máy - Tên không dấu hiển thị khi chấm công
                             DataCell(Center(
                               child: Text(
-                                tr(att.deviceUserName ?? '-'),
+                                trName(att.deviceUserName ?? '-'),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w500,
                                     fontStyle: FontStyle.italic,
@@ -3269,7 +3269,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   const Icon(Icons.router,
                                       size: 12, color: SboxColors.slate500),
                                   const SizedBox(width: 3),
-                                  Text(tr(att.deviceName ?? '-'),
+                                  Text(trLabel(att.deviceName ?? '-'),
                                       style: const TextStyle(fontSize: 12)),
                                 ],
                               ),
@@ -3533,7 +3533,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final dateKey = sortedKeys[groupIdx];
     final date = DateTime.parse(dateKey);
     final dateStr = DateFormat('dd/MM/yyyy').format(date);
-    final dayOfWeek = _getDayOfWeekVN(date.weekday);
+    final dayOfWeek = trWeekday(date.weekday, long: true);
     final dayColor = _getDayColor(date.weekday);
     final entries = grouped[dateKey]!;
 
@@ -3629,7 +3629,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           children: [
             Expanded(
               child: Text(
-                tr(att.employeeName ?? att.pin ?? '—'),
+                trName(att.employeeName ?? att.pin ?? '—'),
                 style: const TextStyle(
                     fontSize: 14, fontWeight: FontWeight.w600),
                 maxLines: 1,
@@ -3662,7 +3662,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               const SizedBox(width: 3),
               Expanded(
                 child: Text(
-                  tr(att.deviceName!),
+                  trLabel(att.deviceName!),
                   style: const TextStyle(
                       fontSize: 12, color: SboxColors.slate500),
                   maxLines: 1,
@@ -3736,7 +3736,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
     final dateStr = DateFormat('dd/MM/yyyy').format(detailAtt.punchTime);
     final timeStr = DateFormat('HH:mm:ss').format(att.punchTime);
-    final dayOfWeek = _getDayOfWeekVN(att.punchTime.weekday);
+    final dayOfWeek = trWeekday(att.punchTime.weekday, long: true);
     final isMobile = MediaQuery.of(context).size.width < 600;
 
     final titleRow = Row(
@@ -3794,7 +3794,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     Text(tr(dateStr),
                         style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.bold)),
-                    Text(tr(dayOfWeek),
+                    Text(dayOfWeek,
                         style:
                             TextStyle(color: SboxColors.slate600, fontSize: 12)),
                   ],
@@ -4236,7 +4236,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 children: [
                   Text(tr('Nhân viên: ${att.employeeName ?? att.enrollNumber ?? "N/A"}'),
                       style: const TextStyle(fontWeight: FontWeight.w500)),
-                  Text(tr('${tr('Thời gian: ')}${DateFormat('dd/MM/yyyy HH:mm:ss').format(att.punchTime)}')),
+                  Text(tr('Thời gian: ${DateFormat('dd/MM/yyyy HH:mm:ss').format(att.punchTime)}')),
                   Text(tr('Thiết bị: ${att.deviceName ?? "N/A"}')),
                 ],
               ),
@@ -4292,10 +4292,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       return;
     }
     final dateController = TextEditingController(
-      text: tr(DateFormat('dd/MM/yyyy').format(att.punchTime)),
+      text: DateFormat('dd/MM/yyyy').format(att.punchTime),
     );
     final timeController = TextEditingController(
-      text: tr(DateFormat('HH:mm:ss').format(att.punchTime)),
+      text: DateFormat('HH:mm:ss').format(att.punchTime),
     );
 
     showDialog(
@@ -4332,7 +4332,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              tr(att.employeeName ?? att.enrollNumber ?? 'N/A'),
+                              trName(att.employeeName ?? att.enrollNumber ?? 'N/A'),
                               style:
                                   const TextStyle(fontWeight: FontWeight.bold),
                             ),
@@ -4541,27 +4541,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         ],
       ),
     );
-  }
-
-  String _getDayOfWeekVN(int weekday) {
-    switch (weekday) {
-      case DateTime.monday:
-        return 'Thứ 2';
-      case DateTime.tuesday:
-        return 'Thứ 3';
-      case DateTime.wednesday:
-        return 'Thứ 4';
-      case DateTime.thursday:
-        return 'Thứ 5';
-      case DateTime.friday:
-        return 'Thứ 6';
-      case DateTime.saturday:
-        return 'Thứ 7';
-      case DateTime.sunday:
-        return 'CN';
-      default:
-        return '-';
-    }
   }
 
   Color _getDayColor(int weekday) {
@@ -4872,7 +4851,7 @@ class _AttendanceNotificationWidgetState
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          tr(widget.userName),
+                          trName(widget.userName),
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 16,
@@ -4888,7 +4867,7 @@ class _AttendanceNotificationWidgetState
                       Icon(Icons.router, size: 14, color: SboxColors.slate600),
                       const SizedBox(width: 8),
                       Text(
-                        tr(widget.deviceName),
+                        trLabel(widget.deviceName),
                         style: const TextStyle(
                             fontSize: 12, color: SboxColors.slate500),
                       ),

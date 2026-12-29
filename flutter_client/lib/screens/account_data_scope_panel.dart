@@ -521,7 +521,7 @@ class _AccountDataScopePanelState extends State<AccountDataScopePanel> {
                 title: Row(
                   children: [
                     Expanded(
-                        child: Text(tr(name),
+                        child: Text(trLabel(name),
                             style: const TextStyle(fontSize: 13))),
                     if (isInherited)
                       Container(

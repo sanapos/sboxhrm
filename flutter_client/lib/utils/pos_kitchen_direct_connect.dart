@@ -399,7 +399,7 @@ class PosKitchenDirectConnect {
     await PosPrintOrchestrator.instance.invalidateCache();
     NotificationOverlayManager().showSuccess(
       title: 'Đã kết nối máy bếp',
-      message: tr('${saved.name} · ${saved.connectionType.label} nội bộ'),
+      message: '${saved.name} · ${tr('${saved.connectionType.label} nội bộ')}',
     );
     return saved;
   }

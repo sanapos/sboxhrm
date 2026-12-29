@@ -2085,7 +2085,7 @@ class PosPrintOrchestrator {
         if (ok) {
           NotificationOverlayManager().showSuccess(
             title: successTitle ?? (isCancel ? 'Hủy bếp' : 'Báo bếp'),
-            message: tr('${printer.name} · ${lines.length} phiếu'),
+            message: '${printer.name} · ${tr('${lines.length} phiếu')}',
           );
         } else {
           NotificationOverlayManager().showError(

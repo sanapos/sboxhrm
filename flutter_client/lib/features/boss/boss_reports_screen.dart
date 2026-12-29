@@ -628,7 +628,7 @@ class _BossReportDetailScreenState extends State<BossReportDetailScreen> {
           () {
             final cats = _list(d['expenseByCategory']);
             return _rank('Chi phí theo danh mục', [
-              for (final c in cats) SboxSlice(tr('${c['category'] ?? ''}'), _num(c['amount'])),
+              for (final c in cats) SboxSlice(trLabel('${c['category'] ?? ''}'), _num(c['amount'])),
             ], color: SboxColors.danger, onTapIndex: (i) {
               final name = '${cats[i]['category'] ?? ''}';
               if (name == 'Lương — phần đã ứng trước') {
@@ -637,7 +637,7 @@ class _BossReportDetailScreenState extends State<BossReportDetailScreen> {
                         'được cộng lại phần ứng đã trừ: ${SboxFmt.money(_num(cats[i]['amount']))}. Khoản này không có phiếu chi riêng.');
                 return;
               }
-              _cash('Chi phí · ${tr(name)}', 'pnl-cash', {'kind': 'expense', 'category': name});
+              _cash('Chi phí · ${trLabel(name)}', 'pnl-cash', {'kind': 'expense', 'category': name});
             });
           }(),
         ];
@@ -801,10 +801,10 @@ class _BossReportDetailScreenState extends State<BossReportDetailScreen> {
           _gap,
           _rank('Theo danh mục', [
             for (final c in cats)
-              SboxSlice(tr('${c['category'] ?? ''}'), _num(c['total']), caption: '${SboxFmt.number(_num(c['count']))} ${tr('phiếu')}'),
+              SboxSlice(trLabel('${c['category'] ?? ''}'), _num(c['total']), caption: '${SboxFmt.number(_num(c['count']))} ${tr('phiếu')}'),
           ], color: SboxColors.danger, onTapIndex: (i) {
             final name = '${cats[i]['category'] ?? 'Khác'}';
-            _cash('Chi phí · ${tr(name)}', 'expenses', {'category': name});
+            _cash('Chi phí · ${trLabel(name)}', 'expenses', {'category': name});
           }),
           _gap,
           SboxCard(
@@ -815,7 +815,7 @@ class _BossReportDetailScreenState extends State<BossReportDetailScreen> {
                 ListTile(
                   dense: true,
                   title: Text('${i['description'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${i['transactionCode'] ?? ''} · ${tr('${i['category'] ?? ''}')}'),
+                  subtitle: Text('${i['transactionCode'] ?? ''} · ${trLabel('${i['category'] ?? ''}')}'),
                   trailing: Text(SboxFmt.money(_num(i['amount'])), style: SboxType.moneyStyle()),
                 ),
             ]),

@@ -219,7 +219,7 @@ class _PosKitchenVoidListScreenState extends State<PosKitchenVoidListScreen> {
                             ..._resources.map(
                               (r) => DropdownMenuItem(
                                 value: r.id,
-                                child: Text(tr('${r.name} (${r.code})')),
+                                child: Text('${r.name} (${r.code})'),
                               ),
                             ),
                           ],
@@ -294,7 +294,7 @@ class _PosKitchenVoidListScreenState extends State<PosKitchenVoidListScreen> {
                                     ),
                                   ),
                                   title: Text(
-                                    tr('${e['productName'] ?? e['ProductName'] ?? ''} × ${_qtyFmt.format(qty)}'),
+                                    '${e['productName'] ?? e['ProductName'] ?? ''} × ${_qtyFmt.format(qty)}',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600),
                                   ),

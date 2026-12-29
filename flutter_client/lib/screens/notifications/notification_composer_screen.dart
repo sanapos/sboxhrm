@@ -600,7 +600,7 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
                       child: Wrap(spacing: 6, runSpacing: 6, children: [
                         for (final d in _departments)
                           FilterChip(
-                            label: Text('${tr(d['name']?.toString() ?? '')} · ${d['count']}',
+                            label: Text('${trLabel(d['name']?.toString() ?? '')} · ${d['count']}',
                                 style: const TextStyle(fontSize: 12.5)),
                             selected: _depts.contains(d['key']?.toString() ?? ''),
                             onSelected: (v) => both(() {
@@ -617,7 +617,7 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
                       child: Wrap(spacing: 6, runSpacing: 6, children: [
                         for (final b in _branchList)
                           FilterChip(
-                            label: Text('${b['name']}${b['isHeadquarter'] == true ? ' (trụ sở)' : ''} · ${b['count']}',
+                            label: Text('${trLabel('${b['name']}')}${b['isHeadquarter'] == true ? tr(' (trụ sở)') : ''} · ${b['count']}',
                                 style: const TextStyle(fontSize: 12.5)),
                             selected: _branches.contains(b['id'].toString()),
                             onSelected: (v) => both(() {
@@ -697,7 +697,7 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
         onLongPress: isMine ? () => _templateMenu(t) : null,
         child: ActionChip(
           avatar: Icon(meta.icon, size: 16, color: meta.color),
-          label: Text(tr(t['name']?.toString() ?? ''), style: const TextStyle(fontSize: 12.5)),
+          label: Text(trLabel(t['name']?.toString() ?? ''), style: const TextStyle(fontSize: 12.5)),
           backgroundColor: selected ? meta.color.withValues(alpha: 0.12) : null,
           visualDensity: VisualDensity.compact,
           onPressed: () => _useTemplate(t),
@@ -952,8 +952,8 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
     final sample = targets.isNotEmpty ? targets.first.name : 'Nguyễn Văn An';
     final meta = NotificationCategoryMeta.of(_category);
     final level = NotificationLevelMeta.of(_level);
-    final title = _render(_title.text.trim().isEmpty ? 'Tiêu đề thông báo' : _title.text.trim(), sample);
-    final body = _render(_body.text.trim().isEmpty ? 'Nội dung thông báo sẽ hiện ở đây…' : _body.text.trim(), sample);
+    final title = _render(_title.text.trim().isEmpty ? tr('Tiêu đề thông báo') : _title.text.trim(), sample);
+    final body = _render(_body.text.trim().isEmpty ? tr('Nội dung thông báo sẽ hiện ở đây…') : _body.text.trim(), sample);
     final withApp = targets.where((e) => e.hasApp).length;
     return _card(
       title: 'Xem trước',

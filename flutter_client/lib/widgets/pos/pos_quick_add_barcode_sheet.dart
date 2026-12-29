@@ -543,7 +543,7 @@ class _QuickAddBarcodeSheetState extends State<_QuickAddBarcodeSheet> {
               ..._categories.map(
                 (c) => DropdownMenuItem<String?>(
                   value: c.id,
-                  child: Text(tr(c.name), overflow: TextOverflow.ellipsis),
+                  child: Text(trLabel(c.name), overflow: TextOverflow.ellipsis),
                 ),
               ),
             ],
@@ -586,7 +586,7 @@ class _QuickAddBarcodeSheetState extends State<_QuickAddBarcodeSheet> {
               ..._brands.map(
                 (b) => DropdownMenuItem<String?>(
                   value: b.id,
-                  child: Text(tr(b.name), overflow: TextOverflow.ellipsis),
+                  child: Text(trLabel(b.name), overflow: TextOverflow.ellipsis),
                 ),
               ),
             ],

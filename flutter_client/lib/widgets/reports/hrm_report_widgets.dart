@@ -519,7 +519,7 @@ class ReportEmployeeSummaryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(name),
+                    Text(trName(name),
                         style: vietnameseTextStyle(const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w600)),
                         maxLines: 1,
@@ -656,7 +656,7 @@ class ReportOrgFilterRow extends StatelessWidget {
                       value: null, child: Text(tr(allLabel))),
                   ...items.map((e) => DropdownMenuItem<String?>(
                         value: e['id']?.toString(),
-                        child: Text(tr(e['name']?.toString() ?? ''),
+                        child: Text(trLabel(e['name']?.toString() ?? ''),
                             overflow: TextOverflow.ellipsis),
                       )),
                 ],

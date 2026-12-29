@@ -202,7 +202,7 @@ class _KpiReportViewState extends State<KpiReportView> {
                 title: 'Phân bố mức hoàn thành',
                 subtitle: 'Số nhân viên theo khoảng % đạt chỉ tiêu',
                 child: SboxBarChart(
-                  labels: [for (final d in distribution) d['label'].toString()],
+                  labels: [for (final d in distribution) tr(d['label'].toString())],
                   valueFormat: (v) => '${SboxFmt.number(v)} NV',
                   axisFormat: (v) => SboxFmt.number(v),
                   series: [
@@ -218,7 +218,7 @@ class _KpiReportViewState extends State<KpiReportView> {
                 SboxChartCard(
                   title: 'Hoàn thành theo phòng ban',
                   child: SboxBarChart(
-                    labels: [for (final d in byDept) d['department'].toString()],
+                    labels: [for (final d in byDept) trLabel(d['department'].toString())],
                     valueFormat: (v) => SboxFmt.pct(v),
                     axisFormat: (v) => SboxFmt.number(v),
                     series: [
@@ -302,7 +302,7 @@ class _KpiReportViewState extends State<KpiReportView> {
                 return (rd.trim().isEmpty ? 'Chưa có phòng ban' : rd) == dept;
               });
         },
-        title: Text(tr(d['department'].toString()), style: const TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(trLabel(d['department'].toString()), style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(tr('${_n(d['achieved']).toInt()}/${_n(d['employees']).toInt()} NV đạt · '
             'lương KPI ${SboxFmt.money(_n(d['totalPay']))}')),
         trailing: Text(SboxFmt.pct(_n(d['avgCompletion'])),
@@ -316,8 +316,8 @@ class _KpiReportViewState extends State<KpiReportView> {
       contentPadding: EdgeInsets.zero,
       title: Text('${r['employeeName'] ?? ''} (${r['employeeCode'] ?? ''})',
           style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(tr('${(r['department'] ?? '').toString().isEmpty ? '' : '${r['department']} · '}'
-          'Lương KPI ${SboxFmt.money(_n(r['pay']))}${r['approved'] == true ? ' · đã duyệt' : ''}')),
+      subtitle: Text('${(r['department'] ?? '').toString().isEmpty ? '' : '${trLabel('${r['department']}')} · '}'
+          '${tr('Lương KPI ${SboxFmt.money(_n(r['pay']))}${r['approved'] == true ? ' · đã duyệt' : ''}')}'),
       trailing: SizedBox(
         width: 90,
         child: Column(

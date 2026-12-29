@@ -251,7 +251,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _dayChipsRow(day),
           const SizedBox(height: 6),
-          Text(tr('${ShiftUi.weekdaysLong[ShiftUi.parse(day)!.weekday - 1]}, ${ShiftUi.dmy(ShiftUi.parse(day)!)}'),
+          Text(ShiftUi.dayLong(ShiftUi.parse(day)!),
               style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate600)),
           const SizedBox(height: 8),
           ScheduleDayGrid(
@@ -423,7 +423,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
                   border: Border.all(color: d == dayKey ? SboxColors.brand600 : (d == _d?['today'] ? SboxColors.brand500 : SboxColors.slate200)),
                 ),
                 child: Column(children: [
-                  Text(ShiftUi.weekdays[ShiftUi.parse(d)!.weekday - 1],
+                  Text(trWeekday(ShiftUi.parse(d)!.weekday),
                       style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: d == dayKey ? Colors.white70 : SboxColors.slate500)),
                   Text('${ShiftUi.parse(d)!.day}',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: d == dayKey ? Colors.white : SboxColors.slate900)),
@@ -453,7 +453,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
                 decoration: BoxDecoration(
                     color: ShiftUi.shiftColor(ShiftUi.n(t['colorIndex']).toInt()), borderRadius: BorderRadius.circular(3))),
             const SizedBox(width: 4),
-            Text('${t['name']} ${t['start']}–${t['end']}', style: const TextStyle(fontSize: 12, color: SboxColors.slate600)),
+            Text('${trLabel('${t['name']}')} ${t['start']}–${t['end']}', style: const TextStyle(fontSize: 12, color: SboxColors.slate600)),
           ]),
         for (final s in const ['short', 'tight', 'ok', 'full', 'over'])
           ShiftUi.pill(ShiftUi.coverageLabel(s), ShiftUi.coverageColor(s)),
@@ -486,7 +486,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(color: isToday ? SboxColors.brand50 : SboxColors.slate50),
         child: Column(children: [
-          Text(ShiftUi.weekdays[dt.weekday - 1],
+          Text(trWeekday(dt.weekday),
               style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: isToday ? SboxColors.brand700 : SboxColors.slate500)),
           Text(ShiftUi.dm(dt), style: TextStyle(fontWeight: FontWeight.w800, color: isToday ? SboxColors.brand700 : SboxColors.slate800)),
         ]),
@@ -553,7 +553,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
             const SizedBox(width: 8),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t['name'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                Text(trLabel(t['name'].toString()), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                 Text('${t['start']}–${t['end']}', style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
               ]),
             ),
@@ -584,13 +584,13 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
           padding: const EdgeInsets.symmetric(vertical: 5),
           decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
           child: Column(children: [
-            Text(hasQuota ? '$eff / $min–$max' : '$eff người',
+            Text(hasQuota ? '$eff / $min–$max' : tr('$eff người'),
                 style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 12.5)),
             if (ShiftUi.n(c['pending']) > 0 || ShiftUi.n(c['onLeave']) > 0)
               Text(
                 [
-                  if (ShiftUi.n(c['pending']) > 0) '+${c['pending']} chờ',
-                  if (ShiftUi.n(c['onLeave']) > 0) '${c['onLeave']} nghỉ',
+                  if (ShiftUi.n(c['pending']) > 0) tr('+${c['pending']} chờ'),
+                  if (ShiftUi.n(c['onLeave']) > 0) tr('${c['onLeave']} nghỉ'),
                 ].join(' · '),
                 style: const TextStyle(fontSize: 10.5, color: SboxColors.slate500),
               ),
@@ -611,7 +611,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(e['name']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-            Text([e['code'], e['department']].where((x) => (x?.toString() ?? '').isNotEmpty).join(' · '),
+            Text([e['code'], trLabel(e['department']?.toString() ?? '')].where((x) => (x?.toString() ?? '').isNotEmpty).join(' · '),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
           ]),
         ),
@@ -619,7 +619,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
           SizedBox(width: _dayW, height: 58, child: _cell(e, d, cells[d] is Map ? Map<String, dynamic>.from(cells[d] as Map) : null)),
         SizedBox(
           width: 70,
-          child: Text('${ShiftUi.n(totals['hours'])}g',
+          child: Text(trDuration('${ShiftUi.n(totals['hours'])}g'),
               textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate700)),
         ),
       ]),
@@ -762,7 +762,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
               ),
             if (_search.text.trim().isNotEmpty)
               InputChip(
-                label: Text(tr('«${_search.text.trim()}»')),
+                label: Text('«${_search.text.trim()}»'),
                 onDeleted: () {
                   _search.clear();
                   _load();
@@ -895,7 +895,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     color: d == today ? SboxColors.brand50 : null,
                     child: Column(children: [
-                      Text(ShiftUi.weekdays[ShiftUi.parse(d)!.weekday - 1],
+                      Text(trWeekday(ShiftUi.parse(d)!.weekday),
                           style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: d == today ? SboxColors.brand700 : SboxColors.slate500)),
                       Text('${ShiftUi.parse(d)!.day}',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: d == today ? SboxColors.brand700 : SboxColors.slate800)),
@@ -929,7 +929,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
                       // Chưa có phòng ban: bỏ « · » dư (trước hiện «0g ·»).
                       Text(
                           [
-                            '${ShiftUi.n((e['totals'] as Map?)?['hours'])}g',
+                            trDuration('${ShiftUi.n((e['totals'] as Map?)?['hours'])}g'),
                             if ('${e['department'] ?? ''}'.trim().isNotEmpty) '${e['department']}'.trim(),
                           ].join(' · '),
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: SboxColors.slate500)),
@@ -1063,7 +1063,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(e['name']?.toString() ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                Text(tr('${ShiftUi.weekdaysLong[date.weekday - 1]}, ${ShiftUi.dmy(date)}'),
+                Text(ShiftUi.dayLong(date),
                     style: const TextStyle(color: SboxColors.slate500)),
               ]),
             ),
@@ -1074,7 +1074,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
                 decoration: BoxDecoration(color: SboxColors.warning.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(
-                      tr('Nhân viên đăng ký: ${reg['isDayOff'] == true ? 'nghỉ ngày này' : reg['replaceShiftId'] != null && reg['shiftId'] == null ? 'xin bỏ ${_tpl(reg['replaceShiftId'])?['name'] ?? 'ca'}' : reg['replaceShiftId'] != null ? 'đổi ${_tpl(reg['replaceShiftId'])?['name'] ?? 'ca'} → ${_tpl(reg['shiftId'])?['name'] ?? 'ca'}' : '${_tpl(reg['shiftId'])?['name'] ?? 'ca'}'}'),
+                      tr('Nhân viên đăng ký: ${reg['isDayOff'] == true ? 'nghỉ ngày này' : reg['replaceShiftId'] != null && reg['shiftId'] == null ? 'xin bỏ ${_tpl(reg['replaceShiftId'])?['name'] ?? trAs('ca', 'Ca làm')}' : reg['replaceShiftId'] != null ? 'đổi ${_tpl(reg['replaceShiftId'])?['name'] ?? trAs('ca', 'Ca làm')} → ${_tpl(reg['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')}' : '${_tpl(reg['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')}'}'),
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   if ((reg['note']?.toString() ?? '').isNotEmpty) Text(tr('Ghi chú: ${reg['note']}')),
                   const SizedBox(height: 8),
@@ -1210,7 +1210,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
         } else {
           final old = shiftItems.firstWhere((x) => x['scheduleId'].toString() == pick);
           await _run(_api.updateWorkSchedule(pick, body),
-              'Đã đổi ${_tpl(old['shiftId'])?['name'] ?? 'ca'} → ${t['name']}');
+              'Đã đổi ${_tpl(old['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')} → ${t['name']}');
         }
         return;
       }
@@ -1237,7 +1237,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('${t['name']} ${t['start']} – ${t['end']}'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              Text('${trLabel('${t['name']}')} ${t['start']} – ${t['end']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               Text(tr('${e['name']} đang có $names'), style: const TextStyle(color: SboxColors.slate500)),
             ]),
           ),
@@ -1247,7 +1247,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
             title: Text(tr('Thêm ${t['name']} (làm ${current.length + 1} ca)')),
             subtitle: Text(tr(clash.isEmpty
                 ? 'Giữ ca đang có, làm thêm ca này'
-                : 'Trùng giờ ${clash.map((x) => tplOf(x)['name'] ?? 'ca').join(', ')} — chỉ đổi ca được')),
+                : 'Trùng giờ ${clash.map((x) => tplOf(x)['name'] ?? trAs('ca', 'Ca làm')).join(', ')} — chỉ đổi ca được')),
             onTap: () => Navigator.pop(ctx, 'add'),
           ),
           for (final x in current)
@@ -1257,10 +1257,10 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
               return ListTile(
                 enabled: blocked.isEmpty,
                 leading: const Icon(Icons.swap_horiz_rounded, color: SboxColors.violet),
-                title: Text(tr('Đổi ${tplOf(x)['name'] ?? 'ca'} → ${t['name']}')),
+                title: Text(tr('Đổi ${tplOf(x)['name'] ?? trAs('ca', 'Ca làm')} → ${t['name']}')),
                 subtitle: Text(tr(blocked.isEmpty
-                    ? 'Bỏ ${tplOf(x)['name'] ?? 'ca'} ${tplOf(x)['start'] ?? ''}–${tplOf(x)['end'] ?? ''}, xếp ca này thay'
-                    : 'Vẫn trùng giờ ${blocked.map((y) => tplOf(y)['name'] ?? 'ca').join(', ')}')),
+                    ? 'Bỏ ${tplOf(x)['name'] ?? trAs('ca', 'Ca làm')} ${tplOf(x)['start'] ?? ''}–${tplOf(x)['end'] ?? ''}, xếp ca này thay'
+                    : 'Vẫn trùng giờ ${blocked.map((y) => tplOf(y)['name'] ?? trAs('ca', 'Ca làm')).join(', ')}')),
                 onTap: () => Navigator.pop(ctx, x['scheduleId'].toString()),
               );
             }),

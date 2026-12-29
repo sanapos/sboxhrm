@@ -678,7 +678,7 @@ class _ProductBrowserState extends State<_ProductBrowser> {
     return PosHScrollChipRow(
       children: [
         _chip(tr('Tất cả'), null),
-        for (final n in nodes) _chip(tr(n.item.name), n.item.id),
+        for (final n in nodes) _chip(trLabel(n.item.name), n.item.id),
       ],
     );
   }

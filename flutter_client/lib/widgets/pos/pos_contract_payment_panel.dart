@@ -340,7 +340,7 @@ class _PosContractPaymentPanelState extends State<PosContractPaymentPanel> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${s.title}${_stageRate(c.stages, i)}',
+                            '${s.title}${tr(_stageRate(c.stages, i))}',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           Text(
@@ -385,7 +385,7 @@ class _PosContractPaymentPanelState extends State<PosContractPaymentPanel> {
                 subtitle: Text([
                   _d(p.paidAt),
                   if (p.stageTitle != null) p.stageTitle!,
-                  if (p.cashCode != null) 'Phiếu ${p.cashCode}',
+                  if (p.cashCode != null) tr('Phiếu ${p.cashCode}'),
                   if (p.collectedBy != null) p.collectedBy!,
                   if (p.note != null) p.note!,
                 ].join(' · ')),
@@ -874,7 +874,7 @@ class _CollectDialogState extends State<_CollectDialog> {
                       DropdownMenuItem<String?>(
                         value: s.id,
                         child: Text(
-                          '${s.title} — còn ${_money.format(s.remaining)}',
+                          tr('${s.title} — còn ${_money.format(s.remaining)}'),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),

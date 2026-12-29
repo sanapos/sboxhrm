@@ -439,11 +439,11 @@ class _SalaryV2ScreenState extends State<SalaryV2Screen> {
         if (d.shifts.isNotEmpty) SboxStatusChip(label: d.shifts.length == 1 ? d.shifts.first : '${d.shifts.length} ca', tone: SboxTone.neutral),
       ],
     ];
-    final sub = [e.code, if (e.department != null && e.department!.isNotEmpty) e.department!, if (e.position != null && e.position!.isNotEmpty) e.position!].join(' · ');
+    final sub = [e.code, if (e.department != null && e.department!.isNotEmpty) trLabel(e.department!), if (e.position != null && e.position!.isNotEmpty) trLabel(e.position!)].join(' · ');
     final amount = Column(crossAxisAlignment: narrow ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
-      Text(salarySummary(e), style: d == null ? SboxType.bodyStyle(SboxColors.textMuted) : SboxType.bodyStrong()),
+      Text(tr(salarySummary(e)), style: d == null ? SboxType.bodyStyle(SboxColors.textMuted) : SboxType.bodyStrong()),
       if (allowance > 0 || daily > 0)
-        Text(tr('Phụ cấp ${[if (allowance > 0) '${money(allowance)}/tháng', if (daily > 0) '${money(daily)}/ngày'].join(' + ')}'), style: SboxType.captionStyle()),
+        Text('${tr('Phụ cấp')} ${[if (allowance > 0) tr('${money(allowance)}/tháng'), if (daily > 0) tr('${money(daily)}/ngày')].join(' + ')}', style: SboxType.captionStyle()),
     ]);
     return InkWell(
       onTap: () => _open(e),

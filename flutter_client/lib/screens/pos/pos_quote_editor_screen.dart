@@ -704,7 +704,7 @@ class _PosQuoteEditorScreenState extends State<PosQuoteEditorScreen> {
                 title: Text('${d.docNo} · ${d.title}'),
                 subtitle: Text([
                   PosQuoteDocument.kindLabel(d.kind),
-                  if (posQuoteDocWordingIsCustom(d.htmlContent)) 'Đã sửa lời riêng',
+                  if (posQuoteDocWordingIsCustom(d.htmlContent)) tr('Đã sửa lời riêng'),
                   if (d.issuedAt != null)
                     DateFormat('dd/MM/yyyy HH:mm').format(d.issuedAt!.toLocal()),
                   if (d.stockIssueNo != null && d.stockIssueNo!.isNotEmpty)
@@ -868,7 +868,7 @@ class _PosQuoteEditorScreenState extends State<PosQuoteEditorScreen> {
                               ? c.companyName!
                               : c.name),
                           subtitle: Text([
-                            if ((c.taxCode ?? '').isNotEmpty) 'MST ${c.taxCode}',
+                            if ((c.taxCode ?? '').isNotEmpty) tr('MST ${c.taxCode}'),
                             c.phone,
                           ].where((e) => (e ?? '').isNotEmpty).join(' · ')),
                           onTap: () => setState(() {
@@ -936,7 +936,7 @@ class _PosQuoteEditorScreenState extends State<PosQuoteEditorScreen> {
                       subtitle: Text([
                         '${_lines[i].qty} ${_lines[i].unitName ?? ''} × ${_money.format(_lines[i].unitPrice)} đ',
                         if ((_lines[i].warrantyMonths ?? 0) > 0)
-                          'BH ${_lines[i].warrantyMonths} tháng',
+                          tr('BH ${_lines[i].warrantyMonths} tháng'),
                       ].join(' · ')),
                       trailing: canEdit
                           ? IconButton(

@@ -207,7 +207,7 @@ class _NotificationRulesScreenState extends State<NotificationRulesScreen> {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr(name), style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate800)),
+                Text(trLabel(name), style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate800)),
                 Text(tr(sub), style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
               ]),
             ),

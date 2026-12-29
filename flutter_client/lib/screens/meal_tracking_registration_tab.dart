@@ -192,7 +192,7 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
                       labelText: tr('Buổi ăn'), border: OutlineInputBorder()),
                   items: widget.sessions
                       .map((s) =>
-                          DropdownMenuItem(value: s.id, child: Text(tr(s.name))))
+                          DropdownMenuItem(value: s.id, child: Text(trLabel(s.name))))
                       .toList(),
                   onChanged: (v) => setDlg(() => sessionId = v),
                 ),
@@ -338,7 +338,6 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
   }
 
   Widget _buildWeekGrid() {
-    const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: DataTable(
@@ -346,7 +345,7 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
         dataRowMinHeight: 44,
         columns: [
           DataColumn(label: Text(tr('Ngày'))),
-          ...widget.sessions.map((s) => DataColumn(label: Text(tr(s.name)))),
+          ...widget.sessions.map((s) => DataColumn(label: Text(trLabel(s.name)))),
         ],
         rows: List.generate(7, (i) {
           final day = _weekStart.add(Duration(days: i));
@@ -354,7 +353,7 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
               DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day));
           return DataRow(
             cells: [
-              DataCell(Text(tr('${dayLabels[i]}\n${DateFormat('dd/MM').format(day)}'),
+              DataCell(Text('${trWeekday(i + 1)}\n${DateFormat('dd/MM').format(day)}',
                   style: TextStyle(
                       fontSize: 11,
                       color: isPast ? SboxColors.slate500 : null))),
@@ -419,7 +418,7 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
           ),
           if (_managerSummary != null) ...[
             const SizedBox(height: 8),
-            Text(tr('${tr('Tổng đăng ký: ')}${_managerSummary!['totalRegistered'] ?? 0}'),
+            Text(tr('Tổng đăng ký: ${_managerSummary!['totalRegistered'] ?? 0}'),
               style: const TextStyle(
                   fontWeight: FontWeight.w600, color: (SboxColors.isBoss ? SboxColors.brand400 : const Color(0xFF0369A1))),
             ),
@@ -449,7 +448,7 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
             return Card(
               child: ListTile(
                 dense: true,
-                title: Text(tr(r['employeeName']?.toString() ?? '—')),
+                title: Text(trName(r['employeeName']?.toString() ?? '—')),
                 subtitle: Text(tr(session ?? sid)),
                 trailing: r['registeredAt'] != null
                     ? Text(tr(DateFormat('HH:mm').format(
@@ -529,7 +528,7 @@ class _MealQrCheckInSheetState extends State<_MealQrCheckInSheet> {
             items: [
               DropdownMenuItem(value: null, child: Text(tr('Tự động'))),
               ...widget.sessions.map((s) =>
-                  DropdownMenuItem(value: s.id, child: Text(tr(s.name)))),
+                  DropdownMenuItem(value: s.id, child: Text(trLabel(s.name)))),
             ],
             onChanged: (v) => setState(() => _sessionId = v),
           ),

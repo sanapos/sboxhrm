@@ -236,7 +236,7 @@ class _ProductPickSheet extends StatelessWidget {
               itemBuilder: (_, i) {
                 final p = items[i];
                 return ListTile(
-                  title: Text(tr(p.name)),
+                  title: Text(trLabel(p.name)),
                   subtitle: Text(tr('${p.productCode}${p.barcode != null ? ' · ${p.barcode}' : ''}')),
                   trailing: Text(tr('GV: ${money.format(p.costPrice)}'),
                       style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),

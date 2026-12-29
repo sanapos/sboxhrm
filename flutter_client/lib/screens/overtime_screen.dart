@@ -286,7 +286,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                   style: const TextStyle(color: SboxColors.text))),
           ..._branches.map((b) => DropdownMenuItem<String?>(
               value: b['id']?.toString(),
-              child: Text(tr(b['name']?.toString() ?? ''),
+              child: Text(trLabel(b['name']?.toString() ?? ''),
                   style: const TextStyle(color: SboxColors.text),
                   overflow: TextOverflow.ellipsis))),
         ],
@@ -585,7 +585,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(ot['employeeName'] ?? 'Nhân viên'),
+                  Text(trName(ot['employeeName'] ?? 'Nhân viên'),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 14)),
                   const SizedBox(height: 2),

@@ -176,29 +176,27 @@ String _invalidReason(String? status) => switch (status) {
 
 bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
-const _wd = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-
 /// Nhãn nút chọn ngày — ngắn để không bị cắt trên điện thoại.
 String _dayLabel(DateTime d) {
   final now = DateTime.now();
   if (_sameDay(d, now)) return 'Hôm nay';
   if (_sameDay(d, now.subtract(const Duration(days: 1)))) return 'Hôm qua';
-  return '${_wd[d.weekday - 1]} ${_dm.format(d)}';
+  return '${trWeekday(d.weekday)} ${_dm.format(d)}';
 }
 
 /// "Thẻ tháng · HSD 20/10/2026" / "Gói 10 buổi · còn 3 · HSD …" / "Chưa có thẻ / gói".
 String _packageText(Map m) {
   final name = m['packageName']?.toString();
-  if (name == null || name.isEmpty) return 'Chưa có thẻ / gói';
+  if (name == null || name.isEmpty) return tr('Chưa có thẻ / gói');
   final exp = _date(m['expiresAt']);
   final remain = (m['remainingSessions'] as num?)?.toInt();
   final parts = <String>[name];
-  if (m['unlimited'] != true && remain != null) parts.add('còn $remain buổi');
-  if (exp != null) parts.add('HSD ${_dmy.format(exp)}');
+  if (m['unlimited'] != true && remain != null) parts.add(tr('còn $remain buổi'));
+  if (exp != null) parts.add(tr('HSD ${_dmy.format(exp)}'));
   final frozen = _date(m['frozenUntil']);
-  if (frozen != null) parts.add('bảo lưu đến ${_dmy.format(frozen)}');
+  if (frozen != null) parts.add(tr('bảo lưu đến ${_dmy.format(frozen)}'));
   final hours = (m['accessHours'] ?? '').toString();
-  if (hours.isNotEmpty) parts.add('giờ tập $hours');
+  if (hours.isNotEmpty) parts.add(tr('giờ tập $hours'));
   return parts.join(' · ');
 }
 
@@ -243,7 +241,7 @@ Future<Map<String, dynamic>?> _pickBalance(BuildContext context, List<Map<String
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr('${b['packageName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(trLabel('${b['packageName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(tr(line(b)), style: const TextStyle(fontSize: 12.5, color: SboxColors.slate600)),
                 ]),
               ),
@@ -679,7 +677,7 @@ class _MemberHistoryState extends State<_MemberHistory> {
       rows: [
         for (final d in days)
           ReportDrillRow(
-            title: '${_wd[d.weekday - 1]} ${_dmy.format(d)}',
+            title: '${trWeekday(d.weekday)} ${_dmy.format(d)}',
             subtitle: byDay[d]!
                 .map((v) => _date(v['checkInAt']))
                 .whereType<DateTime>()
@@ -710,7 +708,7 @@ class _MemberHistoryState extends State<_MemberHistory> {
             final inAt = _date(v['checkInAt']);
             final outAt = _date(v['checkOutAt']);
             return ReportDrillRow(
-              title: inAt == null ? '—' : '${_wd[inAt.weekday - 1]} ${_dmy.format(inAt)}',
+              title: inAt == null ? '—' : '${trWeekday(inAt.weekday)} ${_dmy.format(inAt)}',
               subtitle: '${inAt == null ? '' : _hm.format(inAt)} → ${outAt == null ? '…' : _hm.format(outAt)}',
               trailing: _duration((v['durationMinutes'] as num).toInt()),
               icon: Icons.timer_outlined,
@@ -763,7 +761,7 @@ class _MemberHistoryState extends State<_MemberHistory> {
         const SizedBox(height: 12),
         Row(children: [
           Expanded(
-            child: Text(tr(widget.name), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            child: Text(trName(widget.name), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           ),
           // PT phụ trách / đánh giá thể trạng cho mọi hội viên (kể cả chưa đăng ký lên máy chấm công).
           TextButton.icon(
@@ -777,7 +775,7 @@ class _MemberHistoryState extends State<_MemberHistory> {
             style: const TextStyle(color: SboxColors.slate600)),
         if (pack != null) ...[
           const SizedBox(height: 4),
-          Text(tr(pack),
+          Text(pack,
               style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -833,14 +831,14 @@ class _MemberHistoryState extends State<_MemberHistory> {
       child: Row(children: [
         SizedBox(
           width: 86,
-          child: Text(inAt == null ? '' : '${_wd[inAt.weekday - 1]}\n${_dmy.format(inAt)}',
+          child: Text(inAt == null ? '' : '${trWeekday(inAt.weekday)}\n${_dmy.format(inAt)}',
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, height: 1.3)),
         ),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
               v['denied'] == true
-                  ? '${inAt == null ? '' : _hm.format(inAt)} · cửa không mở'
+                  ? tr('${inAt == null ? '' : _hm.format(inAt)} · cửa không mở')
                   : '${inAt == null ? '' : _hm.format(inAt)} → ${outAt == null ? '…' : _hm.format(outAt)}'
                       '${mins != null && mins > 0 ? ' · ${_duration(mins)}' : ''}',
               style: const TextStyle(fontSize: 13.5),
@@ -929,7 +927,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.warning_amber_rounded, color: SboxColors.danger, size: 40),
-        title: Text(tr('$name — $reason')),
+        title: Text('$name — ${tr(reason)}'),
         content: Text(tr('Khách vừa quét ở ${g['deviceName'] ?? 'máy'}: cửa KHÔNG mở. '
             'Bán / gia hạn gói ở màn Bán hàng, hoặc mở cửa tay nếu cho khách vào.')),
         actions: [
@@ -977,7 +975,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
           for (final d in doors)
             ListTile(
               leading: const Icon(Icons.door_front_door_outlined),
-              title: Text(tr('${d['name']}')),
+              title: Text(trLabel('${d['name']}')),
               subtitle: d['online'] == true ? null : Text(tr('Mất kết nối'), style: const TextStyle(color: SboxColors.danger)),
               onTap: () {
                 Navigator.pop(ctx);
@@ -1033,7 +1031,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
         context: context,
         builder: (ctx) => AlertDialog(
           icon: const Icon(Icons.warning_amber_rounded, color: SboxColors.danger, size: 40),
-          title: Text(tr('${c['name']} — ${res['message'] ?? ''}')),
+          title: Text('${c['name']} — ${tr('${res['message'] ?? ''}')}'),
           content: Text(tr('Bán / gia hạn gói trước khi cho khách vào, hoặc vẫn cho vào '
               '(lượt ghi «cần kiểm tra», không trừ buổi).')),
           actions: [
@@ -1092,7 +1090,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
     final res = await _api.gymSwitchVisitBalance('${v['id']}', '${b['id']}');
     if (!mounted) return;
     res['isSuccess'] == true
-        ? NotificationOverlayManager().showSuccess(title: 'Đã đổi gói', message: tr('$name → ${b['packageName']}'))
+        ? NotificationOverlayManager().showSuccess(title: 'Đã đổi gói', message: '$name → ${b['packageName']}')
         : NotificationOverlayManager().showError(title: 'Chưa đổi được', message: res['message']?.toString() ?? '');
     _load();
   }
@@ -1330,7 +1328,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(
-                child: Text(tr(v['customerName']?.toString() ?? ''),
+                child: Text(trName(v['customerName']?.toString() ?? ''),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -1343,7 +1341,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
             // Có gói: tên gói / còn buổi / HSD. Không hợp lệ: lý do (trạng thái đã ghi ở nhãn) — không lặp 3 lần.
             if (hasPack)
               Text(
-                tr([_packageText(v), if (v['sessionDeducted'] == true && v['unlimited'] != true) 'đã trừ 1 buổi'].join(' · ')),
+                [_packageText(v), if (v['sessionDeducted'] == true && v['unlimited'] != true) tr('đã trừ 1 buổi')].join(' · '),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1379,7 +1377,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
                       customerId: '${v['customerId']}',
                       name: '${v['customerName'] ?? ''}',
                       visitId: '${v['id']}',
-                      visitLabel: '$timeText · ${v['packageName'] ?? ''}'),
+                      visitLabel: '${tr(timeText)} · ${trLabel('${v['packageName'] ?? ''}')}'),
                   icon: const Icon(Icons.rate_review_outlined, size: 16),
                   label: Text(tr('Đánh giá')),
                   style: TextButton.styleFrom(
@@ -1489,7 +1487,7 @@ class _DoorSettingsCardState extends State<_DoorSettingsCard> {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr('${d['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                  Text(trLabel('${d['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   Text(
                     tr([
@@ -1638,7 +1636,7 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          tr('${customer!['name']}${(customer['phone'] ?? '').toString().isEmpty ? '' : ' · ${customer['phone']}'}'),
+                          '${customer!['name']}${(customer['phone'] ?? '').toString().isEmpty ? '' : ' · ${customer['phone']}'}',
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -1895,7 +1893,7 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(m['customerName']?.toString() ?? ''),
+              Text(trName(m['customerName']?.toString() ?? ''),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -1939,7 +1937,7 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
               color: warn ? SboxColors.warningText : SboxColors.slate500),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(tr(_packageText(m)),
+            child: Text(_packageText(m),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1977,7 +1975,7 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              tr('${l['deviceName']}${online ? '' : ' · mất kết nối'}'),
+              '${l['deviceName']}${online ? '' : tr(' · mất kết nối')}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -2300,7 +2298,7 @@ class _ReportTabState extends State<_ReportTab> with AutomaticKeepAliveClientMix
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(r['customerName']?.toString() ?? ''),
+              Text(trName(r['customerName']?.toString() ?? ''),
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               Text(
@@ -2388,7 +2386,7 @@ class _ReportTabState extends State<_ReportTab> with AutomaticKeepAliveClientMix
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tr('${r['customerName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(trName('${r['customerName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w600)),
                           if ((r['phone'] ?? '').toString().isNotEmpty)
                             Text('${r['phone']}', style: const TextStyle(fontSize: 11.5, color: SboxColors.slate500)),
                         ],
@@ -2402,7 +2400,7 @@ class _ReportTabState extends State<_ReportTab> with AutomaticKeepAliveClientMix
                               color: ((r['warnings'] as num?) ?? 0) > 0 ? SboxColors.dangerText : null,
                               fontWeight: ((r['warnings'] as num?) ?? 0) > 0 ? FontWeight.w700 : null))),
                       DataCell(Text('${r['lastVisit'] ?? ''}')),
-                      DataCell(Text(tr('${r['package'] ?? ''}'),
+                      DataCell(Text(trLabel('${r['package'] ?? ''}'),
                           style: TextStyle(color: r['expiringSoon'] == true ? SboxColors.warningText : null))),
                       DataCell(Text(tr('${r['remaining'] ?? ''}'))),
                       DataCell(Text('${r['expiresAt'] ?? ''}')),
@@ -2475,7 +2473,7 @@ class _BalancesSheetState extends State<_BalancesSheet> {
   Future<void> _done(Map<String, dynamic> res, String okTitle) async {
     if (!mounted) return;
     if (res['isSuccess'] == true) {
-      NotificationOverlayManager().showSuccess(title: okTitle, message: tr(widget.name));
+      NotificationOverlayManager().showSuccess(title: okTitle, message: trName(widget.name));
       await _load();
     } else {
       NotificationOverlayManager().showError(title: 'Không lưu được', message: res['message']?.toString() ?? '');
@@ -2581,7 +2579,7 @@ class _BalancesSheetState extends State<_BalancesSheet> {
               decoration: BoxDecoration(color: SboxColors.slate300, borderRadius: BorderRadius.circular(2))),
         ),
         const SizedBox(height: 12),
-        Text(tr(widget.name), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        Text(trName(widget.name), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         Text(tr('Thẻ / gói tập — bảo lưu, khung giờ'), style: const TextStyle(color: SboxColors.slate600)),
         const SizedBox(height: 12),
         if (_loading)
@@ -2613,7 +2611,7 @@ class _BalancesSheetState extends State<_BalancesSheet> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(
-            child: Text(tr('${b['packageName']}'),
+            child: Text(trLabel('${b['packageName']}'),
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
           ),
           _Pill(label, tone),
@@ -2778,7 +2776,7 @@ class _ExpiringSheetState extends State<_ExpiringSheet> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(
-            child: Text(tr('${r['customerName']}'),
+            child: Text(trName('${r['customerName']}'),
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
           ),
           _Pill(reason, reason.startsWith('Đã') ? SboxTone.danger : SboxTone.warning),

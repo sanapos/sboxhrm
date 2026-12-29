@@ -403,7 +403,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(_error!, style: const TextStyle(color: Colors.red)),
+              Text(tr(_error!), style: const TextStyle(color: Colors.red)),
             ],
             const SizedBox(height: 10),
             if (_loading)
@@ -533,7 +533,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
           children: [
             SizedBox(
               width: 74,
-              child: Text(DateFormat('dd/MM\nEEE', 'vi').format(r.date),
+              child: Text(trDate('dd/MM\nEEE', r.date),
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
             ),
             Expanded(
@@ -551,7 +551,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
                     style: TextStyle(fontSize: 13, color: SboxColors.slate800),
                   ),
                   if (times.isNotEmpty)
-                    Text(times, style: TextStyle(fontSize: 12, color: SboxColors.slate700)),
+                    Text(tr(times), style: TextStyle(fontSize: 12, color: SboxColors.slate700)),
                 ],
               ),
             ),
@@ -598,7 +598,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
           ),
           child: ListTile(
             dense: true,
-            title: Text('${_dateFmt.format(r.date)} · ${r.shiftName}',
+            title: Text('${_dateFmt.format(r.date)} · ${trLabel(r.shiftName)}',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text([
               if (r.minRequired != null)

@@ -133,7 +133,7 @@ class _HistorySheetState extends State<_HistorySheet> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(tr('Lịch sử mua hàng'), style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
-                Text(tr(widget.customerName),
+                Text(trName(widget.customerName),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -310,17 +310,17 @@ class _HistorySheetState extends State<_HistorySheet> {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(name), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            Text(trLabel(name), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
             Text(
-              tr('${_qtyFmt.format(qty)}${unit.isEmpty ? '' : ' $unit'} × ${_m(l['unitPrice'])}'
-                  '${lineDisc > 0 ? ' · giảm ${_m(lineDisc)}' : ''}'),
+              '${_qtyFmt.format(qty)}${unit.isEmpty ? '' : ' $unit'} × ${_m(l['unitPrice'])}'
+                  '${lineDisc > 0 ? tr(' · giảm ${_m(lineDisc)}') : ''}',
               style: const TextStyle(fontSize: 12, color: SboxColors.slate600),
             ),
             if (returned > 0)
               Text(tr('Đã trả lại ${_qtyFmt.format(returned)}${unit.isEmpty ? '' : ' $unit'}'),
                   style: const TextStyle(fontSize: 11.5, color: Color(0xFFC2410C), fontWeight: FontWeight.w600)),
             if ((l['lineNote'] ?? '').toString().trim().isNotEmpty)
-              Text(tr('↳ ${l['lineNote']}'), style: const TextStyle(fontSize: 11.5, color: PosTheme.kiotBlue)),
+              Text('↳ ${l['lineNote']}', style: const TextStyle(fontSize: 11.5, color: PosTheme.kiotBlue)),
           ]),
         ),
         const SizedBox(width: 8),
@@ -368,7 +368,7 @@ class _HistorySheetState extends State<_HistorySheet> {
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr(name), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                Text(trLabel(name), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text(
                   tr('Mua ${p['timesBought']} lần · ${_qtyFmt.format(_n(p['totalQty']))}${unit.isEmpty ? '' : ' $unit'}'

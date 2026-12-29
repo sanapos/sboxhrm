@@ -575,7 +575,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Tắt Agent máy kia?')),
-        content: Text(tr('${tr('Tắt nhận lệnh in trên «')}${a.deviceName.isNotEmpty ? a.deviceName : 'Máy POS'}».\n'
+        content: Text(tr('Tắt nhận lệnh in trên «${a.deviceName.isNotEmpty ? a.deviceName : 'Máy POS'}».\n'
           'Chỉ giữ Agent trên máy gần máy in (Sunmi).'),
         ),
         actions: [
@@ -717,7 +717,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       if (others.isNotEmpty) {
         final lines = others
             .map((a) =>
-                '• ${a.deviceName.isNotEmpty ? a.deviceName : 'Máy'} — ${a.accountDisplay}')
+                '• ${a.deviceName.isNotEmpty ? a.deviceName : tr('Máy')} — ${a.accountDisplay}')
             .join('\n');
         final ok = await showDialog<bool>(
           context: context,
@@ -1418,7 +1418,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                             : const Color(0xFF0284C7),
                       ),
                       label: Text(
-                        tr(local.name),
+                        trLabel(local.name),
                         style: TextStyle(
                           fontSize: 11,
                           color: _isLocalAssignedToAgent(local)
@@ -1464,7 +1464,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                       color: Colors.white,
                     ),
                     label: Text(
-                      tr(p.name),
+                      trLabel(p.name),
                       style: const TextStyle(
                         fontSize: 11,
                         color: Colors.white,
@@ -1787,7 +1787,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
             x.name.trim().toLowerCase() == p.name.trim().toLowerCase())
         .length;
     final displayName =
-        sameName > 1 ? '${p.name} ($sourceLabel)' : p.name;
+        sameName > 1 ? '${p.name} (${tr(sourceLabel)})' : p.name;
     final kind = p.isDeviceLocal
         ? 'Nội bộ'
         : (p.isLabelPrinter ? 'Tem nhãn · dùng chung' : 'Dùng chung');
@@ -1859,7 +1859,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                       size: 16, color: Color(0xFF0284C7)),
                 ),
               Tooltip(
-                message: statusText,
+                message: tr(statusText),
                 child: Icon(Icons.circle, size: 10, color: statusColor),
               ),
               PopupMenuButton<String>(
@@ -2054,7 +2054,7 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
   final _api = ApiService();
   final _nameCtrl = TextEditingController();
   final _lanHostCtrl = TextEditingController();
-  final _lanPortCtrl = TextEditingController(text: tr('9100'));
+  final _lanPortCtrl = TextEditingController(text: '9100');
   final _usbNameCtrl = TextEditingController();
   final _btMacCtrl = TextEditingController();
   String _printerKind = 'receipt';
@@ -2281,8 +2281,8 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
             ),
             ..._btDevices.map(
               (d) => ListTile(
-                title: Text(tr(d['name'] ?? 'Máy in')),
-                subtitle: Text(tr(d['address'] ?? '')),
+                title: Text(trLabel(d['name'] ?? 'Máy in')),
+                subtitle: Text(trLabel(d['address'] ?? '')),
                 onTap: () {
                   setState(() {
                     _btAddr = d['address'];
@@ -2608,7 +2608,7 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
                 items: posBarcodeLabelTemplates
                     .map((t) => DropdownMenuItem(
                           value: t.id,
-                          child: Text(tr('${t.sizeLabel} — ${t.name}'),
+                          child: Text('${tr(t.sizeLabel)} — ${trLabel(t.name)}',
                               style: const TextStyle(fontSize: 12)),
                         ))
                     .toList(),

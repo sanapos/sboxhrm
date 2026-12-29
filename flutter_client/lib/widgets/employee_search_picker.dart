@@ -344,7 +344,7 @@ class EmployeePickerFormField extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr(sel.name),
+                    trName(sel.name),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -355,7 +355,7 @@ class EmployeePickerFormField extends StatelessWidget {
                   ),
                   if (sel.code.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(tr('${tr('Mã NV: ')}${sel.code}'
+                    Text(tr('Mã NV: ${sel.code}'
                       '${sel.department != null && sel.department!.isNotEmpty ? ' · ${sel.department}' : ''}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -540,7 +540,7 @@ class _EmployeePickerSheetState extends State<_EmployeePickerSheet> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        tr(emp.name),
+                                        trName(emp.name),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(

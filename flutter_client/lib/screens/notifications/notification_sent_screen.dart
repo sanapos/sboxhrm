@@ -95,7 +95,7 @@ class _NotificationSentScreenState extends State<NotificationSentScreen> {
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text(tr('${x['title']}'), maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(trLabel('${x['title']}'), maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(tr(switch ((x['status'] as num?)?.toInt() ?? 0) {
                 0 => '${_when(x['sendAt'])} · ${x['recipientCount']} người',
                 1 => 'Đang gửi…',
@@ -163,7 +163,7 @@ class _NotificationSentScreenState extends State<NotificationSentScreen> {
                                     Icon(meta.icon, size: 18, color: meta.color),
                                     const SizedBox(width: 8),
                                     Expanded(
-                                      child: Text(tr('${b['title']}'),
+                                      child: Text(trLabel('${b['title']}'),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -172,7 +172,7 @@ class _NotificationSentScreenState extends State<NotificationSentScreen> {
                                         style: const TextStyle(fontSize: 11.5, color: SboxColors.slate500)),
                                   ]),
                                   const SizedBox(height: 4),
-                                  Text(tr('${b['body']}'),
+                                  Text(trLabel('${b['body']}'),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontSize: 13, color: SboxColors.slate600)),
@@ -307,9 +307,9 @@ class _SentDetailScreenState extends State<_SentDetailScreen> {
                       border: Border.all(color: SboxColors.slate200),
                     ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(tr('${d!['title']}'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      Text(trLabel('${d!['title']}'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 6),
-                      Text(tr('${d['body']}'), style: const TextStyle(color: SboxColors.slate700, height: 1.35)),
+                      Text(trLabel('${d['body']}'), style: const TextStyle(color: SboxColors.slate700, height: 1.35)),
                       const SizedBox(height: 10),
                       Text(tr('$read/$total người đã đọc'), style: const TextStyle(fontWeight: FontWeight.w700)),
                     ]),

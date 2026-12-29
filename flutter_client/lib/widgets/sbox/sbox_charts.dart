@@ -35,8 +35,8 @@ abstract final class SboxFmt {
     final x = (v ?? 0).toDouble();
     final a = x.abs();
     final sign = x < 0 ? '-' : '';
-    if (a >= 1e9) return '$sign${_dec1.format(a / 1e9)} tỷ';
-    if (a >= 1e6) return '$sign${_dec1.format(a / 1e6)} tr';
+    if (a >= 1e9) return tr('$sign${_dec1.format(a / 1e9)} tỷ');
+    if (a >= 1e6) return tr('$sign${_dec1.format(a / 1e6)} tr');
     if (a >= 1e3) return '$sign${_int.format(a / 1e3)}k';
     return '$sign${_dec1.format(a)}';
   }
@@ -97,7 +97,7 @@ class SboxLegend extends StatelessWidget {
         Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 10, height: 10, decoration: BoxDecoration(color: it.color, borderRadius: BorderRadius.circular(3))),
           const SizedBox(width: 6),
-          Text(tr(it.label), style: SboxType.captionStyle(SboxColors.textSecondary)),
+          Text(trLabel(it.label), style: SboxType.captionStyle(SboxColors.textSecondary)),
         ]),
     ]);
   }
@@ -317,14 +317,14 @@ class SboxBarChart extends StatelessWidget {
                   if (stacked) {
                     final lines = <TextSpan>[];
                     for (var si = 0; si < series.length; si++) {
-                      lines.add(TextSpan(text: '\n${tr(series[si].name)}: ', style: _tooltipLabel));
+                      lines.add(TextSpan(text: '\n${trLabel(series[si].name)}: ', style: _tooltipLabel));
                       lines.add(TextSpan(text: valueFormat(at(series[si], i)), style: _tooltipText));
                     }
                     return BarTooltipItem(labels[i], _tooltipLabel, children: lines, textAlign: TextAlign.left);
                   }
                   return BarTooltipItem('${labels[i]}\n', _tooltipLabel,
                       children: [
-                        if (series.length > 1) TextSpan(text: '${tr(series[ri].name)}: ', style: _tooltipLabel),
+                        if (series.length > 1) TextSpan(text: '${trLabel(series[ri].name)}: ', style: _tooltipLabel),
                         TextSpan(text: valueFormat(rod.toY), style: _tooltipText),
                       ],
                       textAlign: TextAlign.left);
@@ -575,14 +575,14 @@ class SboxDonutChart extends StatelessWidget {
             Container(width: 10, height: 10, decoration: BoxDecoration(color: colorOf(i), borderRadius: BorderRadius.circular(3))),
             const SizedBox(width: SboxSpace.sm),
             Expanded(
-              child: Text(tr(data[i].label), maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text)),
+              child: Text(trLabel(data[i].label), maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text)),
             ),
             const SizedBox(width: SboxSpace.sm),
             Text(SboxFmt.pct(data[i].value / total * 100), style: SboxType.captionStyle()),
             const SizedBox(width: SboxSpace.sm),
             ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 96),
-              child: Text(valueFormat(data[i].value),
+              child: Text(tr(valueFormat(data[i].value)),
                   textAlign: TextAlign.right, maxLines: 1, style: SboxType.moneyStyle(size: SboxType.small)),
             ),
           ]),
@@ -649,13 +649,13 @@ class SboxRankList extends StatelessWidget {
                 child: Text('${i + 1}', style: SboxType.captionStyle(i < 3 ? SboxColors.brand700 : SboxColors.textMuted)),
               ),
               Expanded(
-                child: Text(tr(shown[i].label), maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text)),
+                child: Text(trLabel(shown[i].label), maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text)),
               ),
               if (shown[i].caption != null) ...[
                 Text(tr(shown[i].caption!), style: SboxType.captionStyle()),
                 const SizedBox(width: SboxSpace.sm),
               ],
-              Text(valueFormat(shown[i].value), style: SboxType.moneyStyle(size: SboxType.small)),
+              Text(tr(valueFormat(shown[i].value)), style: SboxType.moneyStyle(size: SboxType.small)),
             ]),
             const SizedBox(height: 5),
             Padding(
@@ -707,7 +707,7 @@ class SboxRatioBar extends StatelessWidget {
       const SizedBox(height: SboxSpace.sm),
       SboxLegend(items: [
         for (var i = 0; i < parts.length; i++)
-          (label: '${parts[i].label} ${SboxFmt.number(parts[i].value)}', color: parts[i].color ?? SboxChartColors.at(i)),
+          (label: '${trLabel(parts[i].label)} ${SboxFmt.number(parts[i].value)}', color: parts[i].color ?? SboxChartColors.at(i)),
       ]),
     ]);
   }

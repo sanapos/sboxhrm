@@ -87,17 +87,17 @@ class _PosSupplierFormDialogState extends State<PosSupplierFormDialog> {
   void initState() {
     super.initState();
     final s = widget.supplier;
-    _nameCtrl = TextEditingController(text: tr(s?.name ?? ''));
-    _codeCtrl = TextEditingController(text: tr(s?.supplierCode ?? ''));
-    _phoneCtrl = TextEditingController(text: tr(s?.phone ?? ''));
-    _emailCtrl = TextEditingController(text: tr(s?.email ?? ''));
-    _addressCtrl = TextEditingController(text: tr(s?.address ?? ''));
-    _provinceCtrl = TextEditingController(text: tr(s?.province ?? ''));
-    _wardCtrl = TextEditingController(text: tr(s?.ward ?? ''));
-    _companyCtrl = TextEditingController(text: tr(s?.companyName ?? ''));
-    _taxCtrl = TextEditingController(text: tr(s?.taxCode ?? ''));
-    _identityCtrl = TextEditingController(text: tr(s?.identityNo ?? ''));
-    _noteCtrl = TextEditingController(text: tr(s?.note ?? ''));
+    _nameCtrl = TextEditingController(text: s?.name ?? '');
+    _codeCtrl = TextEditingController(text: s?.supplierCode ?? '');
+    _phoneCtrl = TextEditingController(text: s?.phone ?? '');
+    _emailCtrl = TextEditingController(text: s?.email ?? '');
+    _addressCtrl = TextEditingController(text: s?.address ?? '');
+    _provinceCtrl = TextEditingController(text: s?.province ?? '');
+    _wardCtrl = TextEditingController(text: s?.ward ?? '');
+    _companyCtrl = TextEditingController(text: s?.companyName ?? '');
+    _taxCtrl = TextEditingController(text: s?.taxCode ?? '');
+    _identityCtrl = TextEditingController(text: s?.identityNo ?? '');
+    _noteCtrl = TextEditingController(text: s?.note ?? '');
     _groupId = s?.groupId;
     hidePosSoftKeyboard();
   }
@@ -240,7 +240,7 @@ class _PosSupplierFormDialogState extends State<PosSupplierFormDialog> {
                         items: [
                           DropdownMenuItem(value: null, child: Text(tr('— Không chọn —'))),
                           ...widget.groups.map((g) =>
-                              DropdownMenuItem(value: g.id, child: Text(tr(g.name)))),
+                              DropdownMenuItem(value: g.id, child: Text(trLabel(g.name)))),
                         ],
                         onChanged: (v) => setState(() => _groupId = v),
                       ),

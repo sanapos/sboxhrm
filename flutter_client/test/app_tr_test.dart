@@ -1,7 +1,22 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:zkteco_flutter_client/l10n/app_locale.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import 'package:zkteco_flutter_client/l10n/en_ui_map.g.dart';
+import 'package:zkteco_flutter_client/l10n/tr_pack.dart';
 import 'package:zkteco_flutter_client/utils/landing_usage_guide.dart';
+import 'package:zkteco_flutter_client/widgets/sbox/sbox_report.dart';
+
+/// Chữ tiếng Việt có dấu, trừ ký hiệu tiền «đ».
+final _vietnamese = RegExp(
+    r'[ăâêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]|đ(?=\p{L})|(?<=\p{L})đ',
+    caseSensitive: false,
+    unicode: true);
+
+const _others = ['en', 'ko', 'ja', 'zh'];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -58,6 +73,203 @@ void main() {
         expect(guide, matches(RegExp('[«“「]${RegExp.escape(shown)}[»”」]')), reason: '$lang «$button»');
       }
     }
+  });
+
+  group('Câu ghép lúc chạy', () {
+    // Câu thật trong app, dữ liệu của cửa hàng nằm trong đó, bản tiếng Anh.
+    const sentences = [
+      // Câu lồng trong câu khác.
+      ('Có mạng lại — đang gửi 2 đơn offline, 3 giỏ hàng chưa lưu lên máy chủ…', '',
+          'Back online — sending 2 offline orders and 3 unsaved carts to the server…'),
+      ('Đang theo gói: 7 loại', '', 'On plan: 7 types'),
+      ('HĐĐT NHÁP 12', '', 'DRAFT E-INVOICE 12'),
+      // Đuôi câu chỉ có khi cần.
+      ('Thực lĩnh 7 · đã trả 8 · còn 9', '', 'Net pay 7 · paid 8 · 9 left'),
+      ('Vào 08:00 · Ra 17:00 · trễ 5 phút', '', 'In 08:00 · Out 17:00 · late 5 min'),
+      ('Trà đào cam sả · HSD 31/12/2026 · còn 9 ngày', 'Trà đào cam sả',
+          'Trà đào cam sả · exp. 31/12/2026 · 9 days left'),
+      // Nhiều phần trong một câu: số trong ngoặc, « · », từng dòng.
+      ('Đang tập (7)', '', 'Training (7)'),
+      ('Bếp nóng (Nội bộ)', 'Bếp nóng', 'Bếp nóng (Internal)'),
+      ('Còn 6/8 · đã dùng 10 · HSD 05/12', '', '6/8 left · 10 used · exp. 05/12'),
+      ('Phiếu 6 · Chưa gán nhà cung cấp', '', 'Voucher 6 · No supplier assigned'),
+      ('Bếp nóng\n3 người · 5 ngày', 'Bếp nóng', 'Bếp nóng\n3 people · 5 days'),
+      ('Lý do: Về quê · Ca: Ca chiều · Phép năm còn 6 ngày', 'Về quê',
+          'Reason: Về quê · Shift: Afternoon shift · Annual leave: 6 days left'),
+      // Nhãn đứng trước số hay ngày.
+      ('Đi trễ 7', '', 'Late 7'),
+      ('Thứ Hai, 12/05/2026', '12/05/2026', 'Monday, 12/05/2026'),
+      ('Thứ 2, 12/5/2026', '12/5/2026', 'Monday, 12/5/2026'),
+      ('Ngày 1/12, 2/12', '1/12, 2/12', 'Day 1/12, 2/12'),
+      // Nhãn cố định ghép vào câu (tool/i18n/ghep_vi.txt).
+      ('+12,5% so với hôm qua', '', '+12,5% vs yesterday'),
+      ('Tổng tiền (5 dịch vụ)', '', 'Total (5 services)'),
+      ('Thực đơn thứ tư', '', 'Wednesday menu'),
+      ('Tạo lệnh sản xuất', '', 'Create production order'),
+      ('Tên dự án *', '', 'Project name *'),
+      // Nhãn không dấu.
+      ('Ca 2', '', 'Shift 2'),
+      ('Trang 2 / 5', '', 'Page 2 / 5'),
+      ('Tổng thu · 7', '', 'Total income · 7'),
+      ('3 kg × 25.000 · CK 5.000', '', '3 kg × 25.000 · discount 5.000'),
+      ('Khách còn nợ 78đ', '', 'Customer owes 78 đ'),
+      // Tên khách, tên hàng, tên bàn trùng với chữ có trong bảng dịch.
+      ('Khách: Đạt', 'Đạt', 'Customer: Đạt'),
+      ('NV: Mạnh', 'Mạnh', 'Employee: Mạnh'),
+      ('Tạo bởi: Trang', 'Trang', 'Created by: Trang'),
+      ('Kết quả: Đạt', '', 'Result: Achieved'),
+      ('Đã lưu Trà đào cam sả', 'Trà đào cam sả', 'Saved Trà đào cam sả'),
+      ('In QR · Kho Quận 7', 'Kho Quận 7', 'Print QR · Kho Quận 7'),
+      ('PT & thể trạng · Nguyễn Văn An', 'Nguyễn Văn An', 'PT & fitness · Nguyễn Văn An'),
+      ('Nguyễn Văn An muốn đổi ca', 'Nguyễn Văn An', 'Nguyễn Văn An wants to swap shifts'),
+      ('Nguyễn Văn An nợ 5 đ', 'Nguyễn Văn An', 'Nguyễn Văn An owes 5 đ'),
+      ('Mở bởi chị Hoa', 'chị Hoa', 'Opened by chị Hoa'),
+      ('Tầng 1 · T2', 'T2', '1st floor · T2'),
+    ];
+
+    for (final lang in _others) {
+      test('$lang: dịch trọn câu, giữ số và dữ liệu', () async {
+        await trUseLanguage(lang);
+        for (final (vi, data, en) in sentences) {
+          final out = tr(vi);
+          if (lang == 'en') expect(out, en);
+          expect(out, isNot(vi));
+          expect(out, contains(data), reason: vi);
+          expect(out.replaceFirst(data, ''), isNot(contains(_vietnamese)), reason: vi);
+          for (final n in RegExp(r'\d+').allMatches(vi)) {
+            expect(out, contains(n[0]!), reason: vi);
+          }
+        }
+      });
+
+      test('$lang: tên riêng, số tiền giữ nguyên', () async {
+        await trUseLanguage(lang);
+        for (final s in const [
+          'Ca cao nóng', 'Thu Hà', 'Mai Lan', 'Kho Quận 7', 'Giao Hàng Nhanh', 'T2', 'CN', '35.000 đ', '500 đ',
+        ]) {
+          expect(tr(s), s);
+        }
+      });
+
+      test('$lang: tên món trong câu ghép không bị dịch dở', () async {
+        await trUseLanguage(lang);
+        // Tên do cửa hàng đặt, có chữ trùng với nút và nhãn của app.
+        for (final name in const [
+          'Sửa xe', 'Rửa xe máy', 'Thay nhớt xe máy', 'Vé tháng', 'Gói 10 buổi', 'Phí dịch vụ', 'Khăn lạnh',
+          'Trà sữa đá', 'Bún bò Huế',
+        ]) {
+          expect(trLabel(name), name);
+          for (final s in [
+            name, 'SP001 · $name', '$name · SP001', '$name (3)', '$name: 5', '$name × 2', '3 $name', '$name - SP001',
+            '$name → Bếp 1',
+          ]) {
+            expect(tr(s), s);
+          }
+          for (final s in ['$name · 3 ngày', 'Hết hàng: $name', 'Đã xóa $name', 'Xóa $name?']) {
+            expect(tr(s), allOf(contains(name), isNot(s)));
+          }
+          expect(SboxKpi(label: 'Bán chạy nhất', value: name, valueIsName: true).shownValue, name);
+        }
+        expect(trLabel('Khác'), tr('Khác'));
+        expect(trLabel('Khác'), isNot('Khác'));
+      });
+    }
+
+    test('Mảnh ghép dài bằng nhau: thêm câu vào bảng không làm đổi bản dịch', () {
+      const words = {'mã hàng hóa': 'item code', 'hàng hóa lẻ': 'loose item', 'mã': 'code', 'lẻ': 'loose'};
+      const templates = [('Số {0} · {1}', 'No. {0} · {1}'), ('Số {0} - {1}', '#{0} - {1}')];
+      TrPack pack(Iterable<String> keys, Iterable<(String, String)> from) => TrPack(
+          {for (final k in keys) k: words[k]!}, [for (final (vi, en) in from) TrTemplate(vi, en)]);
+      final a = pack(words.keys, templates), b = pack(words.keys.toList().reversed, templates.reversed);
+      for (final s in const ['5 mã hàng hóa lẻ', 'Số 1 · 2 - 3']) {
+        expect(a.translate(s), isNotNull);
+        expect(b.translate(s), a.translate(s));
+      }
+    });
+  });
+
+  test('Thứ và tháng dịch theo số, không theo chữ «T2»', () async {
+    for (final (lang, mon, monday, sun, sunday, may) in const [
+      ('vi', 'T2', 'Thứ 2', 'CN', 'CN', 'T5'),
+      ('en', 'Mon', 'Monday', 'Sun', 'Sunday', 'May'),
+      ('ko', '월', '월요일', '일', '일요일', '5월'),
+      ('ja', '月', '月曜日', '日', '日曜日', '5月'),
+      ('zh', '周一', '星期一', '周日', '星期日', '5月'),
+    ]) {
+      await trUseLanguage(lang);
+      expect((trWeekday(1), trWeekday(1, long: true)), (mon, monday));
+      expect((trWeekday(7), trWeekday(7, long: true)), (sun, sunday));
+      expect(trMonth(5), may);
+    }
+  });
+
+  test('Ngày có thứ, khoảng thời gian và số tiền rút gọn đọc được ở mọi thứ tiếng', () async {
+    await initializeDateFormatting();
+    final day = DateTime(2026, 5, 12);
+    for (final (lang, date, minutes, hours, days, money) in const [
+      ('vi', 'Thứ Ba, 12/05', '45p', '1h55', '3 ngày 4h', '2,5 tr'),
+      ('en', 'Tuesday, 12/05', '45m', '1h55m', '3d 4h', '2,5M'),
+      ('ko', '화요일, 12/05', '45분', '1시간55분', '3일 4시간', '2,5백만'),
+      ('ja', '火曜日, 12/05', '45分', '1時間55分', '3日 4時間', '2,5百万'),
+      ('zh', '星期二, 12/05', '45分', '1小时55分', '3天 4小时', '2,5百万'),
+    ]) {
+      await trUseLanguage(lang);
+      expect(trDate('EEEE, dd/MM', day), date);
+      expect((trDuration('45p'), trDuration('1h55'), trDuration('3 ngày 4h')), (minutes, hours, days));
+      expect(tr('2,5 tr'), money);
+      expect(tr('Doanh thu: 2,5 tr'), endsWith(money));
+    }
+  });
+
+  test('Giới tính «Nam» được dịch, người tên Nam, Thu, Trang thì không', () async {
+    for (final (lang, male) in const [('vi', 'Nam'), ('en', 'Male'), ('ko', '남성'), ('ja', '男性'), ('zh', '男')]) {
+      await trUseLanguage(lang);
+      expect(trGender('Nam'), male);
+      for (final name in const ['Nam', 'Thu', 'Trang', 'Nguyễn Văn Bảo Khánh']) {
+        expect(trName(name), name);
+      }
+      expect(trName('Khách lẻ'), lang == 'vi' ? 'Khách lẻ' : isNot(contains(_vietnamese)));
+    }
+  });
+
+  group('Gói dịch', () {
+    final hole = RegExp(r'\{\d+\}');
+    String holes(String s) => ([for (final m in hole.allMatches(s)) m[0]!]..sort()).join();
+    final source = jsonDecode(File('tool/i18n/source.json').readAsStringSync()) as Map;
+
+    for (final lang in _others) {
+      test('$lang: đủ mọi câu của app, đủ chỗ trống, không hiện «\\n»', () {
+        final json = jsonDecode(File('assets/l10n/$lang.json').readAsStringSync()) as Map;
+        final pack = <String, String>{
+          if (lang == 'en') ...kEnUiMap,
+          ...(json['m'] as Map).cast(),
+          for (final t in json['t'] as List) t[0] as String: t[1] as String,
+        };
+        expect([
+          for (final s in [...source['texts'] as List, ...source['templates'] as List])
+            if (!pack.containsKey(s)) s,
+        ], isEmpty, reason: 'chạy lại tool/i18n_extract.py rồi dịch câu mới');
+        expect([
+          for (final MapEntry(key: vi, value: out) in pack.entries)
+            if (holes(vi) != holes(out) || out.contains(r'\n') && !vi.contains(r'\n')) '$vi → $out',
+        ], isEmpty);
+      });
+    }
+
+    test('Tiếng Anh không còn chữ tắt «NV»', () {
+      final staff = RegExp(r'(?<![\p{L}\d])NV(?![\p{L}\d])', unicode: true);
+      expect([
+        for (final MapEntry(key: vi, value: out) in kEnUiMap.entries)
+          if (out != vi && staff.hasMatch(out)) '$vi → $out',
+      ], isEmpty);
+    });
+
+    test('App Android 6 dùng đúng bộ ghép câu này', () {
+      final copy = File('../flutter_pos/lib/l10n/tr_pack.dart');
+      if (!copy.existsSync()) return; // chỉ có app chính (CI tách kho)
+      String text(File f) => f.readAsStringSync().replaceAll('\r\n', '\n');
+      expect(text(copy), text(File('lib/l10n/tr_pack.dart')), reason: 'chạy python tool/i18n_pos.py');
+    });
   });
 
   group('Korean / Japanese / Chinese packs', () {

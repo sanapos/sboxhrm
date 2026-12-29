@@ -424,8 +424,7 @@ class _CopyBiometricsDialogState extends State<CopyBiometricsDialog> {
                         items: widget.devices
                             .map((d) => DropdownMenuItem(
                                   value: d.id,
-                                  child: Text(tr(
-                                      '${d.deviceName}${d.isOnline ? '' : ' (offline)'}')),
+                                  child: Text('${d.deviceName}${d.isOnline ? '' : ' (offline)'}'),
                                 ))
                             .toList(),
                         onChanged: _submitting
@@ -457,8 +456,7 @@ class _CopyBiometricsDialogState extends State<CopyBiometricsDialog> {
                         items: targets
                             .map((d) => DropdownMenuItem(
                                   value: d.id,
-                                  child: Text(tr(
-                                      '${d.deviceName}${d.isOnline ? '' : ' (offline)'}')),
+                                  child: Text('${d.deviceName}${d.isOnline ? '' : ' (offline)'}'),
                                 ))
                             .toList(),
                         onChanged: _submitting
@@ -548,7 +546,7 @@ class _CopyBiometricsDialogState extends State<CopyBiometricsDialog> {
                                             },
                                       title: Text(
                                           '${u.pin}  ${u.employeeName ?? u.name}'),
-                                      subtitle: Text(_fpLine(u),
+                                      subtitle: Text(tr(_fpLine(u)),
                                           style: TextStyle(
                                               fontSize: 12,
                                               color: u.fingerprintSyncing

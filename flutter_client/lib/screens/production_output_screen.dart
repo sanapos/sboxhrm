@@ -1023,7 +1023,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                           value: null, child: Text(tr('Tất cả chi nhánh'))),
                       ..._branches.map((b) => DropdownMenuItem<String?>(
                             value: b['id']?.toString(),
-                            child: Text(tr(b['name']?.toString() ?? '')),
+                            child: Text(trLabel(b['name']?.toString() ?? '')),
                           )),
                     ],
                     onChanged: (v) => setSheet(() {
@@ -1060,7 +1060,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                         value: null, child: Text(tr('Tất cả nhóm'))),
                     ..._groups.map((g) => DropdownMenuItem<String?>(
                           value: g['id']?.toString(),
-                          child: Text(tr(g['name']?.toString() ?? '')),
+                          child: Text(trLabel(g['name']?.toString() ?? '')),
                         )),
                   ],
                   onChanged: (v) => setSheet(() {
@@ -1091,7 +1091,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                         value: null, child: Text(tr('Tất cả sản phẩm'))),
                     ...sheetItems.map((i) => DropdownMenuItem<String?>(
                           value: i['id']?.toString(),
-                          child: Text(tr(i['name']?.toString() ?? '')),
+                          child: Text(trLabel(i['name']?.toString() ?? '')),
                         )),
                   ],
                   onChanged: (v) => setSheet(() => itemId = v),
@@ -1150,7 +1150,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
     final codeCtl = TextEditingController();
     final nameCtl = TextEditingController();
     final unitCtl = TextEditingController(text: tr('cái'));
-    final priceCtl = TextEditingController(text: tr('0'));
+    final priceCtl = TextEditingController(text: '0');
     String? selectedGroupId = _filterGroupId ?? _groups.first['id']?.toString();
 
     showDialog(
@@ -1181,7 +1181,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                   items: _groups
                       .map((g) => DropdownMenuItem(
                             value: g['id']?.toString(),
-                            child: Text(tr(g['name']?.toString() ?? '')),
+                            child: Text(trLabel(g['name']?.toString() ?? '')),
                           ))
                       .toList(),
                   onChanged: (v) => setDlg(() => selectedGroupId = v),
@@ -1489,16 +1489,16 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                     DataCell(Text(tr(workDate != null
                         ? DateFormat('dd/MM/yyyy').format(workDate)
                         : ''))),
-                    DataCell(Text(tr(entry['employeeName'] ?? ''))),
+                    DataCell(Text(trName(entry['employeeName'] ?? ''))),
                     DataCell(Text(tr(entry['employeeCode'] ?? ''))),
-                    DataCell(Text(tr(entry['productGroupName'] ?? ''))),
-                    DataCell(Text(tr(entry['productItemName'] ?? ''))),
+                    DataCell(Text(trLabel(entry['productGroupName'] ?? ''))),
+                    DataCell(Text(trLabel(entry['productItemName'] ?? ''))),
                     DataCell(Text(tr(_fmtQty(entry['quantity'])))),
                     DataCell(Text(tr(_currencyFormat
                         .format(_toDouble(entry['unitPrice']))))),
                     DataCell(Text(tr(_currencyFormat
                         .format(_toDouble(entry['amount']))))),
-                    DataCell(Text(tr(entry['note'] ?? ''),
+                    DataCell(Text(trLabel(entry['note'] ?? ''),
                         overflow: TextOverflow.ellipsis)),
                     DataCell(Row(
                       mainAxisSize: MainAxisSize.min,
@@ -1589,7 +1589,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tr(entry['employeeName'] ?? ''),
+                          trName(entry['employeeName'] ?? ''),
                           style: const TextStyle(
                               fontWeight: FontWeight.w600, fontSize: 14),
                           maxLines: 1,
@@ -1630,7 +1630,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tr(entry['productItemName'] ?? ''),
+                          trLabel(entry['productItemName'] ?? ''),
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w500),
                           maxLines: 1,
@@ -1638,14 +1638,14 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                         ),
                         if (entry['productGroupName'] != null)
                           Text(
-                            tr(entry['productGroupName']),
+                            trLabel(entry['productGroupName']),
                             style: const TextStyle(
                                 fontSize: 11, color: SboxColors.slate400),
                           ),
                       ],
                     ),
                   ),
-                  Text(tr('${tr('ĐG: ')}${_currencyFormat.format(_toDouble(entry['unitPrice']))}'),
+                  Text(tr('ĐG: ${_currencyFormat.format(_toDouble(entry['unitPrice']))}'),
                     style:
                         const TextStyle(fontSize: 12, color: SboxColors.slate500),
                   ),
@@ -1655,7 +1655,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                   entry['note'].toString().isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text(
-                  tr(entry['note']),
+                  trLabel(entry['note']),
                   style: TextStyle(fontSize: 12, color: SboxColors.slate600),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -1687,7 +1687,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
   Widget _miniBtn(
       IconData icon, Color color, String tooltip, VoidCallback onPressed) {
     return Tooltip(
-      message: tooltip,
+      message: tr(tooltip),
       child: Material(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
@@ -1829,10 +1829,10 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(tr(summary['employeeName'] ?? ''),
+                            Text(trName(summary['employeeName'] ?? ''),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600, fontSize: 16)),
-                            Text(tr('${tr('Mã: ')}${summary['employeeCode'] ?? ''}'),
+                            Text(tr('Mã: ${summary['employeeCode'] ?? ''}'),
                               style: const TextStyle(
                                   fontSize: 12, color: SboxColors.slate500),
                             ),
@@ -1849,7 +1849,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                                 fontSize: 16,
                                 color: HrmPageChrome.primaryNavy),
                           ),
-                          Text(tr('${tr('Tổng SL: ')}${_fmtQty(summary['totalQuantity'])}'),
+                          Text(tr('Tổng SL: ${_fmtQty(summary['totalQuantity'])}'),
                             style: const TextStyle(
                                 fontSize: 12, color: SboxColors.slate500),
                           ),
@@ -1865,7 +1865,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                             children: [
                               Expanded(
                                   child: Text(
-                                      tr('${item['groupName'] ?? ''} > ${item['productName'] ?? ''}'),
+                                      '${item['groupName'] ?? ''} > ${item['productName'] ?? ''}',
                                       style: const TextStyle(fontSize: 13))),
                               Text(tr('SL: ${_fmtQty(item['quantity'])}'),
                                   style: const TextStyle(
@@ -2214,7 +2214,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
     final q = entry['quantity'];
     final qtyCtl = TextEditingController(
         text: q is num ? (q == q.roundToDouble() ? q.toInt().toString() : q.toString()) : '${q ?? ''}');
-    final noteCtl = TextEditingController(text: tr(entry['note'] ?? ''));
+    final noteCtl = TextEditingController(text: entry['note'] ?? '');
 
     if (selEmployeeId != null &&
         !_employees.any((e) => e['id']?.toString() == selEmployeeId)) {
@@ -2637,7 +2637,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                                       style: const TextStyle(fontSize: 12))),
                                   DataCell(Text(tr('${r['quantity']}'),
                                       style: const TextStyle(fontSize: 12))),
-                                  DataCell(Text(tr('${r['note'] ?? ''}'),
+                                  DataCell(Text(trLabel('${r['note'] ?? ''}'),
                                       style: const TextStyle(fontSize: 12))),
                                 ]))
                             .toList(),

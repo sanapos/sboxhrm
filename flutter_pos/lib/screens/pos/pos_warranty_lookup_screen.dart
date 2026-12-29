@@ -180,9 +180,9 @@ class _PosWarrantyLookupScreenState extends State<PosWarrantyLookupScreen> {
                       padding: const EdgeInsets.all(12),
                       decoration: PosTheme.mobileCardDecoration(),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(tr('${oc['serial'] ?? ''} · ${oc['productName'] ?? ''}'),
+                        Text('${oc['serial'] ?? ''} · ${oc['productName'] ?? ''}',
                             style: const TextStyle(fontWeight: FontWeight.w700)),
-                        Text(tr('${(oc['claim'] as Map?)?['description'] ?? ''}'),
+                        Text('${(oc['claim'] as Map?)?['description'] ?? ''}',
                             style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
                         Align(
                           alignment: Alignment.centerRight,

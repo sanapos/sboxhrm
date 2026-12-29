@@ -56,7 +56,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
   List<Employee> _employees = [];
 
   /// Tên kèm mã — trước chỉ có tên, 4 NV cùng tên «Ngân QA Thu» không phân biệt được khi cấp phát.
-  String _empLabel(Employee e) => e.employeeCode.isEmpty ? tr(e.fullName) : '${tr(e.fullName)} · ${e.employeeCode}';
+  String _empLabel(Employee e) => e.employeeCode.isEmpty ? trName(e.fullName) : '${trName(e.fullName)} · ${e.employeeCode}';
   AssetStatistics? _statistics;
   List<StockTransaction> _stockTransactions = [];
   StockSummary? _stockSummary;
@@ -843,7 +843,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                   _stockSummaryCard('Tổng SP', '${summary.totalProducts}', Icons.inventory_2, HrmPageChrome.primaryNavy),
                   _stockSummaryCard('Tổng tồn kho', '${summary.totalStockQuantity}', Icons.warehouse, SboxColors.success),
                   _stockSummaryCard('Đã nhập', '+${summary.totalStockIn}', Icons.arrow_downward, SboxColors.brand600),
-                  _stockSummaryCard('Đã xuất', '-${summary.totalStockOut}', Icons.arrow_upward, SboxColors.danger),
+                  _stockSummaryCard(trAs('Đã xuất', 'Đã xuất kho'), '-${summary.totalStockOut}', Icons.arrow_upward, SboxColors.danger),
                 ],
               ),
             ),
@@ -906,7 +906,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Row(
                       children: [
-                        Expanded(child: Text(tr(item.assetName ?? item.assetCode ?? "SP"), style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
+                        Expanded(child: Text(trLabel(item.assetName ?? item.assetCode ?? "SP"), style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(color: SboxColors.dangerSoft, borderRadius: BorderRadius.circular(4)),
@@ -962,7 +962,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Text(tr(asset.name), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                            Text(trLabel(asset.name), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
                                             Text(tr(asset.assetCode), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
                                           ],
                                         ),
@@ -987,7 +987,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                       ),
                                       Expanded(
                                         flex: 1,
-                                        child: Text(tr(asset.unit), style: const TextStyle(fontSize: 12, color: SboxColors.slate500), textAlign: TextAlign.center),
+                                        child: Text(trLabel(asset.unit), style: const TextStyle(fontSize: 12, color: SboxColors.slate500), textAlign: TextAlign.center),
                                       ),
                                     ],
                                   ),
@@ -1183,7 +1183,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
           children: [
             const Icon(Icons.inventory_2, color: HrmPageChrome.primaryNavy, size: 22),
             const SizedBox(width: 8),
-            Expanded(child: Text(tr(asset.name), style: const TextStyle(fontSize: 16), overflow: TextOverflow.ellipsis)),
+            Expanded(child: Text(trLabel(asset.name), style: const TextStyle(fontSize: 16), overflow: TextOverflow.ellipsis)),
           ],
         ),
         content: SizedBox(
@@ -1328,7 +1328,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      Expanded(child: Text(tr(tx.assetName ?? tx.assetCode ?? 'SP'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+                                      Expanded(child: Text(trLabel(tx.assetName ?? tx.assetCode ?? 'SP'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                         decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
@@ -1353,7 +1353,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                   if (tx.reason != null && tx.reason!.isNotEmpty)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 4),
-                                      child: Text(tr(tx.reason!), style: const TextStyle(fontSize: 11, color: SboxColors.slate500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                      child: Text(trLabel(tx.reason!), style: const TextStyle(fontSize: 11, color: SboxColors.slate500), maxLines: 1, overflow: TextOverflow.ellipsis),
                                     ),
                                   if (tx.performedByName != null)
                                     Padding(
@@ -1585,7 +1585,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
               .map((c) => DropdownMenuItem(
                   value: c.id,
                   child:
-                      Text(tr(c.name), style: const TextStyle(fontSize: 13))))
+                      Text(trLabel(c.name), style: const TextStyle(fontSize: 13))))
               .toList(),
           onChanged: (v) {
             setState(() {
@@ -1738,7 +1738,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
-                                  asset.currentAssigneeName ?? (asset.location ?? 'Chưa cấp phát'),
+                                  asset.currentAssigneeName ?? (asset.location ?? tr('Chưa cấp phát')),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 12, color: SboxColors.slate600),
@@ -1863,7 +1863,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Flexible(child: Text(tr(asset.currentAssigneeName!), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+                    Flexible(child: Text(trName(asset.currentAssigneeName!), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
                   ],
                 )
               : Text(tr('—'), style: TextStyle(color: SboxColors.slate300)),
@@ -2176,7 +2176,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(tr(transfer.assetName ?? 'Tài sản'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13), overflow: TextOverflow.ellipsis),
+                child: Text(trLabel(transfer.assetName ?? 'Tài sản'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13), overflow: TextOverflow.ellipsis),
               ),
               if (!transfer.isConfirmed)
                 InkWell(
@@ -2207,10 +2207,10 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
               padding: const EdgeInsets.only(top: 4),
               child: Row(
                 children: [
-                  if (transfer.fromUserName != null) Text(tr(transfer.fromUserName!), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
+                  if (transfer.fromUserName != null) Text(trName(transfer.fromUserName!), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
                   if (transfer.fromUserName != null && transfer.toUserName != null)
                     const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: Icon(Icons.arrow_forward, size: 12, color: SboxColors.slate300)),
-                  if (transfer.toUserName != null) Text(tr(transfer.toUserName!), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
+                  if (transfer.toUserName != null) Text(trName(transfer.toUserName!), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
                 ],
               ),
             ),
@@ -2238,7 +2238,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(category.name), style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
+                    Text(trLabel(category.name), style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
                     Text(tr('${category.categoryCode} • ${category.assetCount} TS'), style: const TextStyle(fontSize: 11, color: SboxColors.slate400)),
                   ],
                 ),
@@ -2326,7 +2326,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(tr(inventory.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: SboxColors.slate900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(trLabel(inventory.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: SboxColors.slate900), maxLines: 1, overflow: TextOverflow.ellipsis),
                             const SizedBox(height: 2),
                             Row(
                               children: [
@@ -2466,22 +2466,22 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
   // ==================== DIALOGS ====================
   void _showAssetDialog({Asset? asset}) {
     final isEdit = asset != null;
-    final codeCtrl = TextEditingController(text: tr(asset?.assetCode ?? ''));
-    final nameCtrl = TextEditingController(text: tr(asset?.name ?? ''));
-    final descCtrl = TextEditingController(text: tr(asset?.description ?? ''));
-    final serialCtrl = TextEditingController(text: tr(asset?.serialNumber ?? ''));
-    final modelCtrl = TextEditingController(text: tr(asset?.model ?? ''));
-    final brandCtrl = TextEditingController(text: tr(asset?.brand ?? ''));
-    final sizeCtrl = TextEditingController(text: tr(asset?.size ?? ''));
-    final colorCtrl = TextEditingController(text: tr(asset?.color ?? ''));
-    final priceCtrl = TextEditingController(text: tr(formatNumber(asset?.purchasePrice)));
-    final qtyCtrl = TextEditingController(text: tr(asset?.quantity.toString() ?? '1'));
-    final unitCtrl = TextEditingController(text: tr(asset?.unit ?? 'Cái'));
-    final locationCtrl = TextEditingController(text: tr(asset?.location ?? ''));
-    final notesCtrl = TextEditingController(text: tr(asset?.notes ?? ''));
-    final supplierCtrl = TextEditingController(text: tr(asset?.supplier ?? ''));
-    final invoiceCtrl = TextEditingController(text: tr(asset?.invoiceNumber ?? ''));
-    final warrantyCtrl = TextEditingController(text: tr(asset?.warrantyMonths?.toString() ?? ''));
+    final codeCtrl = TextEditingController(text: asset?.assetCode ?? '');
+    final nameCtrl = TextEditingController(text: asset?.name ?? '');
+    final descCtrl = TextEditingController(text: asset?.description ?? '');
+    final serialCtrl = TextEditingController(text: asset?.serialNumber ?? '');
+    final modelCtrl = TextEditingController(text: asset?.model ?? '');
+    final brandCtrl = TextEditingController(text: asset?.brand ?? '');
+    final sizeCtrl = TextEditingController(text: asset?.size ?? '');
+    final colorCtrl = TextEditingController(text: asset?.color ?? '');
+    final priceCtrl = TextEditingController(text: formatNumber(asset?.purchasePrice));
+    final qtyCtrl = TextEditingController(text: asset?.quantity.toString() ?? '1');
+    final unitCtrl = TextEditingController(text: asset?.unit ?? tr('Cái'));
+    final locationCtrl = TextEditingController(text: asset?.location ?? '');
+    final notesCtrl = TextEditingController(text: asset?.notes ?? '');
+    final supplierCtrl = TextEditingController(text: asset?.supplier ?? '');
+    final invoiceCtrl = TextEditingController(text: asset?.invoiceNumber ?? '');
+    final warrantyCtrl = TextEditingController(text: asset?.warrantyMonths?.toString() ?? '');
 
     AssetType selectedType = asset?.assetType ?? AssetType.electronics;
     AssetStatus selectedStatus = asset?.status ?? AssetStatus.inStock;
@@ -2576,7 +2576,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                           Expanded(
                             child: _dialogDropdown<String?>('Danh mục', selectedCategory,
                               [DropdownMenuItem(value: null, child: Text(tr('Không'))),
-                               ..._categories.map((c) => DropdownMenuItem(value: c.id, child: Text(tr(c.name))))],
+                               ..._categories.map((c) => DropdownMenuItem(value: c.id, child: Text(trLabel(c.name))))],
                               (v) => setDialogState(() => selectedCategory = v),
                             ),
                           ),
@@ -2952,7 +2952,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                         _detailSection('Ghi chú', [
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Text(tr(asset.notes!), style: const TextStyle(color: SboxColors.slate600, fontSize: 13)),
+                            child: Text(trLabel(asset.notes!), style: const TextStyle(color: SboxColors.slate600, fontSize: 13)),
                           ),
                         ]),
                       ],
@@ -3007,7 +3007,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: SboxColors.slate200)),
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Row(children: [
-                                    Expanded(child: Text(tr(h['inventoryName'] ?? ''), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+                                    Expanded(child: Text(trLabel(h['inventoryName'] ?? ''), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(4)),
@@ -3037,7 +3037,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                   ]),
                                   if (h['hasIssue'] == true && h['issueDescription'] != null && h['issueDescription'].toString().isNotEmpty) ...[
                                     const SizedBox(height: 4),
-                                    Text(tr('${tr('Vấn đề: ')}${h['issueDescription']}'), style: const TextStyle(fontSize: 11, color: SboxColors.danger)),
+                                    Text(tr('Vấn đề: ${h['issueDescription']}'), style: const TextStyle(fontSize: 11, color: SboxColors.danger)),
                                   ],
                                 ]),
                               ),
@@ -3098,7 +3098,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
               height: double.infinity,
               child: Scaffold(
                 appBar: AppBar(
-                  title: Text(tr(asset.name)),
+                  title: Text(trLabel(asset.name)),
                   leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
                 ),
                 body: bodyContent,
@@ -3141,7 +3141,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                               _buildStatusBadge(asset.status),
                             ]),
                             const SizedBox(height: 4),
-                            Text(tr(asset.name), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: SboxColors.slate900)),
+                            Text(trLabel(asset.name), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: SboxColors.slate900)),
                           ],
                         ),
                       ),
@@ -3234,9 +3234,9 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
 
   void _showCategoryDialog({AssetCategory? category, String? parentId}) {
     final isEdit = category != null;
-    final codeCtrl = TextEditingController(text: tr(category?.categoryCode ?? ''));
-    final nameCtrl = TextEditingController(text: tr(category?.name ?? ''));
-    final descCtrl = TextEditingController(text: tr(category?.description ?? ''));
+    final codeCtrl = TextEditingController(text: category?.categoryCode ?? '');
+    final nameCtrl = TextEditingController(text: category?.name ?? '');
+    final descCtrl = TextEditingController(text: category?.description ?? '');
 
     final isMobile = Responsive.isMobile(context);
     showDialog(
@@ -3507,7 +3507,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                               final isExpanded = expandedItemId == asset.id;
 
                               if (!actualQtyControllers.containsKey(asset.id)) {
-                                actualQtyControllers[asset.id] = TextEditingController(text: tr(actualQty?.toString() ?? ''));
+                                actualQtyControllers[asset.id] = TextEditingController(text: actualQty?.toString() ?? '');
                               }
 
                               return Container(
@@ -3546,7 +3546,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                             child: Column(
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                Text(tr(asset.name), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                                Text(trLabel(asset.name), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
                                                 Text(tr('Mã: ${asset.assetCode}'), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
                                               ],
                                             ),
@@ -3667,7 +3667,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                               ),
                                               style: const TextStyle(fontSize: 12),
                                               maxLines: 2,
-                                              controller: TextEditingController(text: tr(itemNotes[asset.id] ?? '')),
+                                              controller: TextEditingController(text: itemNotes[asset.id] ?? ''),
                                               onChanged: (v) => itemNotes[asset.id] = v,
                                             ),
                                             const SizedBox(height: 8),
@@ -4313,7 +4313,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
       builder: (context) => ScrollableAlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: Text(tr('Xác nhận nhận tài sản')),
-        content: Text(tr('${tr('Bạn xác nhận đã nhận tài sản "')}${transfer.assetName ?? 'Tài sản'}"?')),
+        content: Text(tr('Bạn xác nhận đã nhận tài sản "${transfer.assetName ?? 'Tài sản'}"?')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Hủy'), style: TextStyle(color: SboxColors.slate500))),
           FilledButton(
@@ -4706,9 +4706,9 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
       if (notes.isEmpty) notes = null;
     }
 
-    final qtyCtrl = TextEditingController(text: tr(item.isChecked ? actualQty.toString() : ''));
-    final issueCtrl = TextEditingController(text: tr(issueDesc ?? ''));
-    final notesCtrl = TextEditingController(text: tr(notes ?? ''));
+    final qtyCtrl = TextEditingController(text: item.isChecked ? actualQty.toString() : '');
+    final issueCtrl = TextEditingController(text: issueDesc ?? '');
+    final notesCtrl = TextEditingController(text: notes ?? '');
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -4730,7 +4730,7 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(item.assetName ?? item.assetCode ?? ''), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                  Text(trLabel(item.assetName ?? item.assetCode ?? ''), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
                   if (item.assetCode != null) Text(tr(item.assetCode!), style: const TextStyle(fontSize: 12, color: Colors.white70)),
                   const SizedBox(height: 8),
                   Container(
@@ -5179,7 +5179,7 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(tr(_inventory.name), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                Text(trLabel(_inventory.name), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
                                 const SizedBox(height: 2),
                                 Row(
                                   children: [
@@ -5463,13 +5463,13 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(item.assetName ?? ''), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(trLabel(item.assetName ?? ''), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
                     if (item.assetCode != null) Text(tr(item.assetCode!), style: const TextStyle(fontSize: 10, color: SboxColors.slate400)),
                     if (item.hasIssue)
                       Row(children: [
                         const Icon(Icons.warning_amber, size: 10, color: SboxColors.danger),
                         const SizedBox(width: 2),
-                        Expanded(child: Text(tr(item.issueDescription ?? 'Vấn đề'), style: const TextStyle(fontSize: 10, color: SboxColors.danger), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        Expanded(child: Text(trLabel(item.issueDescription ?? 'Vấn đề'), style: const TextStyle(fontSize: 10, color: SboxColors.danger), maxLines: 1, overflow: TextOverflow.ellipsis)),
                       ]),
                     if (imageUrl != null)
                       Padding(
@@ -5477,7 +5477,7 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
                         child: GestureDetector(
                           onTap: () => showDialog(context: context, builder: (_) => Dialog(
                             child: Column(mainAxisSize: MainAxisSize.min, children: [
-                              AppBar(title: Text(tr(item.assetName ?? '')), leading: const CloseButton()),
+                              AppBar(title: Text(trLabel(item.assetName ?? '')), leading: const CloseButton()),
                               AuthCachedImage(imagePath: imageUrl!, apiService: widget.apiService, fit: BoxFit.contain),
                             ]),
                           )),
@@ -5549,7 +5549,7 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(item.assetName ?? 'Hàng hóa'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                Text(trLabel(item.assetName ?? 'Hàng hóa'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 if (item.assetCode != null)
                   Text(tr(item.assetCode!), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
                 if (!checked)
@@ -5593,7 +5593,7 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
                       children: [
                         const Icon(Icons.warning_amber, size: 12, color: SboxColors.danger),
                         const SizedBox(width: 4),
-                        Expanded(child: Text(tr(item.issueDescription ?? 'Có vấn đề'), style: const TextStyle(fontSize: 11, color: SboxColors.danger))),
+                        Expanded(child: Text(trLabel(item.issueDescription ?? 'Có vấn đề'), style: const TextStyle(fontSize: 11, color: SboxColors.danger))),
                       ],
                     ),
                   ),
@@ -5608,7 +5608,7 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
                     child: GestureDetector(
                       onTap: () => showDialog(context: context, builder: (_) => Dialog(
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          AppBar(title: Text(tr(item.assetName ?? 'Ảnh kiểm kê')), leading: const CloseButton()),
+                          AppBar(title: Text(trLabel(item.assetName ?? 'Ảnh kiểm kê')), leading: const CloseButton()),
                           AuthCachedImage(imagePath: imageUrl!, apiService: widget.apiService, fit: BoxFit.contain),
                         ]),
                       )),

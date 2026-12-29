@@ -221,7 +221,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                         child: Text(
 
-                          tr(order.note!.trim()),
+                          trLabel(order.note!.trim()),
 
                           style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
 
@@ -647,7 +647,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(line.productName),
+                  trLabel(line.productName),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -655,7 +655,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   tr(line.timedQtyLabel != null
-                      ? '${line.timedQtyLabel} × ${money.format(line.unitPrice)}/giờ'
+                      ? '${trDuration(line.timedQtyLabel!)} × ${money.format(line.unitPrice)}/giờ'
                       : '${qtyFmt.format(line.qty)}${unit.isEmpty ? '' : ' $unit'} × ${money.format(line.unitPrice)}'),
                   style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
                 ),
@@ -663,7 +663,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
                   Text(tr(line.timedNote(money.format)),
                       style: const TextStyle(fontSize: 11, color: PosTheme.textSecondary)),
                 if (line.lineNote != null && line.lineNote!.trim().isNotEmpty)
-                  Text(tr('↳ ${line.lineNote!.trim()}'),
+                  Text('↳ ${line.lineNote!.trim()}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 11, color: _blue)),
@@ -671,7 +671,8 @@ class PosSaleOrderReceiptView extends StatelessWidget {
                   Text(tr('CK: -${money.format(line.discountAmount)}'),
                       style: TextStyle(fontSize: 11, color: Colors.red.shade700)),
                 if (line.returnedQty > 0)
-                  Text(tr('Đã trả ${qtyFmt.format(line.returnedQty)}${unit.isEmpty ? '' : ' $unit'}'),
+                  Text(trAs('Đã trả ${qtyFmt.format(line.returnedQty)}${unit.isEmpty ? '' : ' $unit'}',
+                      'Đã trả lại ${qtyFmt.format(line.returnedQty)}${unit.isEmpty ? '' : ' $unit'}'),
                       style: const TextStyle(fontSize: 11, color: SboxColors.warningText)),
                 if (line.serialNumbers.isNotEmpty)
                   Text(tr('Seri: ${line.serialNumbers.join(', ')}'),
@@ -760,7 +761,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                   Text(
 
-                    tr(line.productName),
+                    trLabel(line.productName),
 
                     maxLines: 1,
 
@@ -788,7 +789,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                     Text(
 
-                      tr('↳ ${line.lineNote!.trim()}'),
+                      '↳ ${line.lineNote!.trim()}',
 
                       maxLines: 1,
 
@@ -810,7 +811,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                   if (line.returnedQty > 0)
                     Text(
-                      tr('Đã trả ${qtyFmt.format(line.returnedQty)}'),
+                      trAs('Đã trả ${qtyFmt.format(line.returnedQty)}', 'Đã trả lại ${qtyFmt.format(line.returnedQty)}'),
                       style: const TextStyle(fontSize: 10, color: SboxColors.warningText),
                     ),
 
@@ -840,7 +841,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
               child: Text(
 
-                tr(line.timedQtyLabel ?? qtyFmt.format(line.qty)),
+                trDuration(line.timedQtyLabel ?? qtyFmt.format(line.qty)),
 
                 textAlign: TextAlign.center,
 

@@ -242,7 +242,7 @@ class _MadeToOrderLineDialogState extends State<_MadeToOrderLineDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(tr(widget.productName), style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(trLabel(widget.productName), style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -251,7 +251,7 @@ class _MadeToOrderLineDialogState extends State<_MadeToOrderLineDialog> {
                     padding: EdgeInsets.symmetric(horizontal: 6),
                     child: Text('×'),
                   ),
-                  Expanded(child: _field(_h, 'Cao', suffix: 'mm')),
+                  Expanded(child: _field(_h, trAs('Cao', 'Bề cao'), suffix: 'mm')),
                 ],
               ),
               const SizedBox(height: 10),

@@ -240,7 +240,7 @@ class _MobileAttendanceRecordDetailBodyState
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Xóa bản ghi chấm công')),
-        content: Text(tr('${tr('Xóa bản ghi ')}${ _record.punchTypeLabel} của ${_record.employeeName} '
+        content: Text(tr('Xóa bản ghi ${ _record.punchTypeLabel} của ${_record.employeeName} '
           'lúc ${DateFormat('HH:mm dd/MM/yyyy').format(_record.punchTime)}?\n\n'
           'Bản ghi chấm công liên kết (nếu có) cũng sẽ bị xóa.'),
         ),
@@ -352,7 +352,7 @@ class _MobileAttendanceRecordDetailBodyState
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  tr(record.employeeName),
+                  trName(record.employeeName),
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,

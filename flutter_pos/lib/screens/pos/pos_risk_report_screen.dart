@@ -313,7 +313,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   ),
                   Text(
-                    '${_n(c['count'])} lần${_n(c['amount']) > 0 ? ' · ${_m(c['amount'])}' : ''}',
+                    tr('${_n(c['count'])} lần${_n(c['amount']) > 0 ? ' · ${_m(c['amount'])}' : ''}'),
                     style: const TextStyle(fontSize: 12.5, color: SboxColors.slate600),
                   ),
                 ]),
@@ -372,7 +372,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
                   runSpacing: 2,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(tr('${s['name']}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    Text(trLabel('${s['name']}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                     PosHealthChip(
                       status: s['level']?.toString(),
                       text: switch (s['level']) { 'red' => 'Cần kiểm tra', 'yellow' => 'Để ý', _ => 'Bình thường' },
@@ -428,7 +428,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
             children: [
               PosHealthChip(status: st, text: _levelText(level)),
               Text(
-                tr('${o['orderNo'] ?? 'Đơn đã xóa'}${o['resourceName'] == null ? '' : ' · ${o['resourceName']}'}'),
+                '${o['orderNo'] ?? tr('Đơn đã xóa')}${o['resourceName'] == null ? '' : ' · ${o['resourceName']}'}',
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
               ),
               Text(_fmt(o['atUtc']), style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
@@ -436,11 +436,13 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            tr('${_n(o['amountAtRisk']) > 0 ? 'Cần soát ${_m(o['amountAtRisk'])}' : 'Cần xem'}'
-                '${o['provisionalTotal'] == null ? '' : ' · tạm tính ${_m(o['provisionalTotal'])}'}'
-                '${_n(o['total']) > 0 ? ' · đơn ${_m(o['total'])}' : ''}'
-                '${o['paymentMethod'] == null ? '' : ' · ${o['paymentMethod']}'}'
-                '${o['staff'] == null ? '' : ' · ${o['staff']}'}'),
+            [
+              tr(_n(o['amountAtRisk']) > 0 ? 'Cần soát ${_m(o['amountAtRisk'])}' : 'Cần xem'),
+              if (o['provisionalTotal'] != null) tr('tạm tính ${_m(o['provisionalTotal'])}'),
+              if (_n(o['total']) > 0) tr('đơn ${_m(o['total'])}'),
+              if (o['paymentMethod'] != null) trLabel('${o['paymentMethod']}'),
+              if (o['staff'] != null) '${o['staff']}',
+            ].join(' · '),
             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c),
           ),
           const SizedBox(height: 4),

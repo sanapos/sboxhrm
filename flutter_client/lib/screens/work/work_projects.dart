@@ -516,7 +516,7 @@ class _WorkPacksPageState extends State<WorkPacksPage> with SingleTickerProvider
                     child: Icon(p.iconData, color: SboxColors.isBoss ? SboxColors.iconOnBox : hexColor(p.color)),
                   ),
                   const SizedBox(width: SboxSpace.md),
-                  Expanded(child: Text(tr(p.name), style: SboxType.titleSmStyle())),
+                  Expanded(child: Text(trLabel(p.name), style: SboxType.titleSmStyle())),
                   if (p.installed) const SboxStatusChip(label: 'Đã cài', tone: SboxTone.success, icon: Icons.check_rounded),
                 ]),
                 const SizedBox(height: SboxSpace.sm),
@@ -527,7 +527,7 @@ class _WorkPacksPageState extends State<WorkPacksPage> with SingleTickerProvider
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(color: s.colorValue.withValues(alpha: 0.12), borderRadius: SboxRadius.smAll),
-                      child: Text(tr(s.name), style: SboxType.captionStyle(s.colorValue)),
+                      child: Text(trLabel(s.name), style: SboxType.captionStyle(s.colorValue)),
                     ),
                 ]),
                 const SizedBox(height: SboxSpace.sm),
@@ -568,18 +568,18 @@ class _WorkPacksPageState extends State<WorkPacksPage> with SingleTickerProvider
                 const SizedBox(height: 2),
                 Text(
                   [
-                    '${t.checklistCount} mục checklist',
-                    if (t.formFieldCount > 0) '${t.formFieldCount} trường biểu mẫu',
-                    if ((t.pieceRate ?? 0) > 0) 'khoán ${SboxFmt.number(t.pieceRate)} đ',
+                    tr('${t.checklistCount} mục checklist'),
+                    if (t.formFieldCount > 0) tr('${t.formFieldCount} trường biểu mẫu'),
+                    if ((t.pieceRate ?? 0) > 0) tr('khoán ${SboxFmt.number(t.pieceRate)} đ'),
                     if (t.requireCheckIn) 'check-in GPS',
                     recurrenceLabel(t.recurrenceType, t.recurrenceDays, t.recurrenceTime),
                     if (recurring && t.assignOnShift)
-                      'giao người có ca'
+                      tr('giao người có ca')
                     else if (recurring && t.defaultAssigneeIds.isNotEmpty)
                       t.defaultAssigneeIds.map((id) => nameOf[id] ?? '?').join(', ')
                     else if (recurring)
-                      'chưa chọn người nhận — chưa chạy',
-                    if (t.nextRunAt != null && (t.defaultAssigneeIds.isNotEmpty || t.assignOnShift)) 'lần tới ${workDate(t.nextRunAt, withTime: true)}',
+                      tr('chưa chọn người nhận — chưa chạy'),
+                    if (t.nextRunAt != null && (t.defaultAssigneeIds.isNotEmpty || t.assignOnShift)) tr('lần tới ${workDate(t.nextRunAt, withTime: true)}'),
                   ].join(' · '),
                   style: SboxType.captionStyle(recurring && t.defaultAssigneeIds.isEmpty && !t.assignOnShift ? SboxColors.warningText : SboxColors.textMuted),
                 ),
@@ -656,7 +656,7 @@ class _PackSheetState extends State<_PackSheet> {
         Row(children: [
           Icon(p.iconData, color: hexColor(p.color), size: 28),
           const SizedBox(width: SboxSpace.md),
-          Expanded(child: Text(tr(p.name), style: SboxType.titleStyle())),
+          Expanded(child: Text(trLabel(p.name), style: SboxType.titleStyle())),
         ]),
         const SizedBox(height: SboxSpace.sm),
         Text(tr(p.description), style: SboxType.smallStyle()),
@@ -767,7 +767,6 @@ class _RecurrenceDialogState extends State<_RecurrenceDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const wd = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final nameOf = {for (final p in widget.people) p.id: p.name};
     return AlertDialog(
       title: Text(tr('Lặp lại: ${widget.template.name}')),
@@ -793,7 +792,7 @@ class _RecurrenceDialogState extends State<_RecurrenceDialog> {
               Wrap(spacing: 6, children: [
                 for (var i = 0; i < 7; i++)
                   FilterChip(
-                    label: Text(wd[i]),
+                    label: Text(trWeekday(i + 1)),
                     selected: _days.contains(i + 1),
                     onSelected: (v) => setState(() => v ? _days.add(i + 1) : _days.remove(i + 1)),
                   ),

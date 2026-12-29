@@ -302,7 +302,7 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
           SboxChartCard(
             title: 'Tuổi nợ khách hàng',
             child: SboxBarChart(
-              labels: _agingLabels,
+              labels: [for (final x in _agingLabels) tr(x)],
               onTapIndex: _agingSheet,
               series: [
                 SboxSeries(name: 'Khách nợ', color: SboxColors.danger, values: [_sum0, _sum31, _sum61, _sum90, _sumOther]),

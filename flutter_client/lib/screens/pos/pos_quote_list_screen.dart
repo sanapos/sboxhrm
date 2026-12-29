@@ -800,7 +800,7 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
 
   Widget _quoteList(bool canCreate, bool canEdit, bool canDelete) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return Center(child: Text(_error!));
+    if (_error != null) return Center(child: Text(tr(_error!)));
     if (_items.isEmpty) {
       // Nút «+ Báo giá» đã ở nút nổi — màn trống chỉ hướng dẫn, căn giữa.
       return const SboxEmptyState(
@@ -817,7 +817,7 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
 
   Widget _stageList(List<PosQuote> rows, bool canEdit, {required String empty}) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return Center(child: Text(_error!));
+    if (_error != null) return Center(child: Text(tr(_error!)));
     if (rows.isEmpty) {
       // Có lề (trước chữ dính mép màn); đang tìm thì báo không khớp, khỏi tưởng chưa có hợp đồng nào.
       return Center(

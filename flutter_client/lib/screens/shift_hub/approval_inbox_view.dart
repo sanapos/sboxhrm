@@ -116,7 +116,7 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
   DateTime? _dt(dynamic v) => v == null ? null : DateTime.tryParse(v.toString());
   String _d(dynamic v) {
     final d = _dt(v);
-    return d == null ? '' : '${ShiftUi.weekdays[d.weekday - 1]} ${ShiftUi.dmy(d)}';
+    return d == null ? '' : '${trWeekday(d.weekday)} ${ShiftUi.dmy(d)}';
   }
 
   /// [quiet]: tải ngầm khi có tin mới, không hiện vòng xoay.
@@ -142,8 +142,8 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
             : (r['replaceShiftName']?.toString() ?? '').isNotEmpty && r['shiftId'] == null
                 ? 'Xin bỏ ${r['replaceShiftName']}'
                 : (r['replaceShiftName']?.toString() ?? '').isNotEmpty
-                    ? 'Đổi ${r['replaceShiftName']} → ${r['shiftName'] ?? 'ca'}'
-                    : 'Đăng ký ${r['shiftName'] ?? 'ca'}',
+                    ? 'Đổi ${r['replaceShiftName']} → ${r['shiftName'] ?? trAs('ca', 'Ca làm')}'
+                    : 'Đăng ký ${r['shiftName'] ?? trAs('ca', 'Ca làm')}',
         when: _d(r['date']),
         detail: r['note']?.toString(),
         createdAt: parseApiUtcDateTime(r['createdAt']),
@@ -402,19 +402,13 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
             Checkbox(value: sel, onChanged: (_) => setState(() => sel ? _selected.remove(i.key) : _selected.add(i.key))),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
+                // Đủ nhãn thì tên xuống hàng dưới, không bị ép còn vài chữ trên điện thoại.
+                Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   ShiftUi.pill(label, color, icon: icon),
-                  const SizedBox(width: 4),
                   ShiftUi.requestStatusPill(i.kind, i.status),
-                  if (i.overdue) ...[
-                    const SizedBox(width: 4),
-                    ShiftUi.pill('Quá hạn', SboxColors.danger, icon: Icons.history_toggle_off_rounded),
-                  ],
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate900)),
-                  ),
+                  if (i.overdue) ShiftUi.pill('Quá hạn', SboxColors.danger, icon: Icons.history_toggle_off_rounded),
+                  Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate900)),
                 ]),
                 const SizedBox(height: 4),
                 Text(tr('${i.title} · ${i.when}'), style: const TextStyle(fontWeight: FontWeight.w600, color: SboxColors.slate700)),

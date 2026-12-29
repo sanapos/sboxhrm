@@ -170,7 +170,7 @@ class _AgentLicenseKeysScreenState extends State<AgentLicenseKeysScreen> {
                       style:
                           TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   if (_profile != null)
-                    Text(tr('${tr('Đại lý: ')}${_profile!['name'] ?? ''} (${_profile!['code'] ?? ''})'),
+                    Text(tr('Đại lý: ${_profile!['name'] ?? ''} (${_profile!['code'] ?? ''})'),
                         style:
                             TextStyle(color: SboxColors.slate600, fontSize: 13)),
                 ],
@@ -543,7 +543,7 @@ class _AgentLicenseKeysScreenState extends State<AgentLicenseKeysScreen> {
                       Row(children: [
                         Icon(Icons.store, size: 13, color: SboxColors.slate500),
                         const SizedBox(width: 4),
-                        Text(tr(storeName),
+                        Text(trLabel(storeName),
                             style: TextStyle(
                                 fontSize: 12, color: SboxColors.slate600)),
                       ]),

@@ -259,7 +259,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
         for (final m in _modules)
           DropdownMenuItem(
             value: '${m['code']}',
-            child: Text('${m['name']} (${m['count']})', overflow: TextOverflow.ellipsis),
+            child: Text('${trLabel('${m['name']}')} (${m['count']})', overflow: TextOverflow.ellipsis),
           ),
       ],
       onChanged: (v) {
@@ -578,9 +578,9 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
             ]),
             const SizedBox(height: 12),
             _kv(tr('Người thao tác'), '${it['userName'] ?? ''} ${it['userEmail'] == null ? '' : '(${it['userEmail']})'}'),
-            _kv(tr('Vai trò'), '${it['userRole'] ?? ''}'),
+            _kv(tr('Vai trò'), tr('${it['userRole'] ?? ''}')),
             _kv(tr('Thời gian'), t == null ? '' : DateFormat('dd/MM/yyyy HH:mm:ss').format(t)),
-            _kv(tr('Chức năng'), '${it['moduleName'] ?? ''}'),
+            _kv(tr('Chức năng'), tr('${it['moduleName'] ?? ''}')),
             _kv(tr('Thiết bị'), '${it['device'] ?? ''}${(it['ipAddress'] ?? '').toString().isEmpty ? '' : ' · IP ${it['ipAddress']}'}'),
             const Divider(height: 24),
             if (changes.isEmpty)
@@ -614,7 +614,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
           color: SboxColors.slate50,
           child: Text.rich(TextSpan(children: [
             TextSpan(text: '${tr(label)} ', style: TextStyle(color: color, fontWeight: FontWeight.w700)),
-            TextSpan(text: '${c['typeName'] ?? c['type']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            TextSpan(text: tr('${c['typeName'] ?? c['type']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
             if ((c['label'] ?? '').toString().isNotEmpty) TextSpan(text: ' «${c['label']}»'),
           ])),
         ),
@@ -622,7 +622,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${f['fieldName'] ?? activityFieldLabel('${f['field']}')}',
+              Text(tr('${f['fieldName'] ?? activityFieldLabel('${f['field']}')}'),
                   style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500, fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 2, children: [

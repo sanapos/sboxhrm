@@ -188,7 +188,7 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
         Row(
           children: [
             Expanded(
-              child: Text(tr(r['name']?.toString() ?? '—'),
+              child: Text(trLabel(r['name']?.toString() ?? '—'),
                   style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
             Text(

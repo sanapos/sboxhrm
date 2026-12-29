@@ -13,7 +13,6 @@ import '../../theme/sbox_tokens.dart';
 final _hm = DateFormat('HH:mm');
 final _dm = DateFormat('dd/MM');
 final _dmy = DateFormat('dd/MM/yyyy');
-const _wd = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 /// Giờ API là UTC, có thể thiếu «Z» (vd StartAt đọc từ DB) → đổi về giờ máy.
 DateTime? _date(dynamic v) {
@@ -33,7 +32,7 @@ String _pt(dynamic name) {
 }
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 DateTime _weekStart(DateTime d) => _day(d).subtract(Duration(days: d.weekday - 1));
-String _dayLabel(DateTime d) => '${_wd[d.weekday - 1]} ${_dm.format(d)}';
+String _dayLabel(DateTime d) => '${trWeekday(d.weekday)} ${_dm.format(d)}';
 
 /// Trạng thái lịch tập: 0 hẹn · 1 đã tập · 2 hủy · 3 vắng.
 (String, SboxTone) _sessionStatus(int s) => switch (s) {
@@ -148,7 +147,7 @@ class _PosGymPtScreenState extends State<PosGymPtScreen> with SingleTickerProvid
                           for (final t in trainers)
                             DropdownMenuItem<String?>(
                               value: '${t['employeeId']}',
-                              child: Text(tr('${t['name'] ?? ''} (${t['clients']})')),
+                              child: Text('${trName('${t['name'] ?? ''}')} (${t['clients']})'),
                             ),
                         ],
                         onChanged: (v) => setState(() {
@@ -160,7 +159,7 @@ class _PosGymPtScreenState extends State<PosGymPtScreen> with SingleTickerProvid
                   else if ('${_me?['name'] ?? ''}'.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(right: 16),
-                      child: Text(tr('${_me!['name']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      child: Text(trName('${_me!['name']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                 ]),
               ),
@@ -369,7 +368,7 @@ class _ClientsTabState extends State<_ClientsTab> with AutomaticKeepAliveClientM
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr(name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  Text(trName(name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                   Text(
                     tr([
                       if ('${c['phone'] ?? ''}'.isNotEmpty) '${c['phone']}',
@@ -496,7 +495,7 @@ class _ScheduleTabState extends State<_ScheduleTab> with AutomaticKeepAliveClien
             customerId: '${s['customerId']}',
             name: '${s['customerName'] ?? ''}',
             visitId: row['visitId']?.toString(),
-            visitLabel: at == null ? null : 'Buổi PT ${_dayLabel(at)} ${_hm.format(at)}');
+            visitLabel: at == null ? null : tr('Buổi PT ${_dayLabel(at)} ${_hm.format(at)}'));
       }
     }
     if (mounted) _load();
@@ -514,7 +513,7 @@ class _ScheduleTabState extends State<_ScheduleTab> with AutomaticKeepAliveClien
     final res = await _api.updateGymPtSession('${s['id']}', {'startAt': next.toUtc().toIso8601String()});
     if (!mounted) return;
     res['isSuccess'] == true
-        ? NotificationOverlayManager().showSuccess(title: 'Đã dời lịch', message: tr('${s['customerName']} → ${_dayLabel(next)} ${_hm.format(next)}'))
+        ? NotificationOverlayManager().showSuccess(title: 'Đã dời lịch', message: '${s['customerName']} → ${_dayLabel(next)} ${_hm.format(next)}')
         : NotificationOverlayManager().showError(title: 'Chưa dời được', message: res['message']?.toString() ?? '');
     _load();
   }
@@ -648,7 +647,7 @@ class _ScheduleTabState extends State<_ScheduleTab> with AutomaticKeepAliveClien
           ),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('${s['customerName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              Text(trName('${s['customerName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               Text(
                 tr([
                   if (widget.manageAll && '${s['trainerName'] ?? ''}'.isNotEmpty) _pt(s['trainerName']),
@@ -659,7 +658,7 @@ class _ScheduleTabState extends State<_ScheduleTab> with AutomaticKeepAliveClien
                 style: const TextStyle(fontSize: 12, color: SboxColors.slate500),
               ),
               if ('${s['note'] ?? ''}'.isNotEmpty)
-                Text(tr('${s['note']}'), style: const TextStyle(fontSize: 13, color: SboxColors.slate700)),
+                Text(trLabel('${s['note']}'), style: const TextStyle(fontSize: 13, color: SboxColors.slate700)),
             ]),
           ),
           _pill(label, tone),
@@ -697,7 +696,7 @@ class _ScheduleTabState extends State<_ScheduleTab> with AutomaticKeepAliveClien
                     customerId: '${s['customerId']}',
                     name: '${s['customerName'] ?? ''}',
                     visitId: s['visitId']?.toString(),
-                    visitLabel: at == null ? null : 'Buổi PT ${_dayLabel(at)} ${_hm.format(at)}');
+                    visitLabel: at == null ? null : tr('Buổi PT ${_dayLabel(at)} ${_hm.format(at)}'));
                 if (mounted) _load();
               },
               icon: const Icon(Icons.rate_review_outlined, size: 16),
@@ -753,7 +752,7 @@ Future<bool> showPtBookDialog(BuildContext context,
                   for (final c in clients)
                     DropdownMenuItem(
                       value: '${c['customerId']}',
-                      child: Text(tr('${c['name']}${'${c['phone'] ?? ''}'.isEmpty ? '' : ' · ${c['phone']}'}'),
+                      child: Text('${c['name']}${'${c['phone'] ?? ''}'.isEmpty ? '' : ' · ${c['phone']}'}',
                           overflow: TextOverflow.ellipsis),
                     ),
                 ],
@@ -844,7 +843,7 @@ Future<bool> showPtBookDialog(BuildContext context,
   final who = clients.where((c) => '${c['customerId']}' == clientId).map((c) => '${c['name']}').firstOrNull ?? '';
   skipped.isEmpty
       ? NotificationOverlayManager().showSuccess(
-          title: 'Đã đặt ${d['created']} buổi', message: tr('$who · ${_dayLabel(start)} ${_hm.format(start)}'))
+          title: 'Đã đặt ${d['created']} buổi', message: '$who · ${_dayLabel(start)} ${_hm.format(start)}')
       : NotificationOverlayManager().showWarning(
           title: 'Đã đặt ${d['created']} buổi', message: tr('Bỏ qua buổi trùng lịch PT: $skipped'));
   return true;

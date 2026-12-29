@@ -260,7 +260,7 @@ class _PosCashVoucherDialogState extends State<_PosCashVoucherDialog> {
                               isDense: true,
                             ),
                             items: _categories
-                                .map((c) => DropdownMenuItem(value: c.id, child: Text(tr(c.name))))
+                                .map((c) => DropdownMenuItem(value: c.id, child: Text(trLabel(c.name))))
                                 .toList(),
                             onChanged: (v) => setState(() => _categoryId = v),
                           ),

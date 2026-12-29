@@ -253,7 +253,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
                   children: [
                     Expanded(
                       child: Text(
-                        tr('${row['name']}'),
+                        trLabel('${row['name']}'),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -1114,7 +1114,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      tr('${row['name']}'),
+                      trLabel('${row['name']}'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1123,9 +1123,9 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
                     const SizedBox(height: 4),
                     Text(
                       [
-                        _typeLabel(row['productType']?.toString()),
-                        _kindLabel(kind),
-                        _profileLabel(row['sellProfiles']),
+                        tr(_typeLabel(row['productType']?.toString())),
+                        tr(_kindLabel(kind)),
+                        tr(_profileLabel(row['sellProfiles'])),
                         row['categoryName'],
                         if (price is num) _money.format(price),
                       ]
@@ -1200,7 +1200,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
         ),
       ),
       onTap: () => _previewImage(row),
-      title: Text(tr('${row['name']}')),
+      title: Text(trLabel('${row['name']}')),
       subtitle: Text(
         tr([
           _typeLabel(row['productType']?.toString()),
@@ -1407,7 +1407,7 @@ class _SampleGroupsDialogState extends State<_SampleGroupsDialog> {
                                 subtitle: Text(
                                   [
                                     if (row['kind'] != null) row['kind'],
-                                    '${row['sampleCount'] ?? 0} mẫu',
+                                    tr('${row['sampleCount'] ?? 0} mẫu'),
                                   ].join(' · '),
                                 ),
                                 trailing: Wrap(

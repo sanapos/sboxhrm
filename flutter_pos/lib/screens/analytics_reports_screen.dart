@@ -456,7 +456,7 @@ class _AnalyticsReportViewerState extends State<AnalyticsReportViewer> {
     if (v is num) return _isPercentKey(key) ? '${_num.format(v)}%' : _num.format(v);
     final s = v.toString();
     final vi = _valueVi[s.trim().toLowerCase()];
-    if (vi != null) return vi;
+    if (vi != null) return trGender(vi);
     if (RegExp(r'^\d{4}-\d{2}-\d{2}T').hasMatch(s)) {
       final d = DateTime.tryParse(s);
       if (d != null) {

@@ -906,7 +906,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                                 text: tr(' - '),
                                 style: TextStyle(color: SboxColors.slate500)),
                             TextSpan(
-                                text: tr(record['note']),
+                                text: trLabel(record['note']),
                                 style: TextStyle(
                                     color: SboxColors.slate600,
                                     fontStyle: FontStyle.italic)),
@@ -991,7 +991,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(tr(req['employeeName'] ?? ''),
+                        Text(trName(req['employeeName'] ?? ''),
                             style: const TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.bold)),
                         Text(tr(req['employeeCode'] ?? ''),
@@ -1617,7 +1617,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                         style: TextStyle(fontSize: 12))),
                 ..._branches.map((b) => DropdownMenuItem<String?>(
                     value: b['id']?.toString(),
-                    child: Text(tr(b['name']?.toString() ?? ''),
+                    child: Text(trLabel(b['name']?.toString() ?? ''),
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12)))),
               ],
@@ -1752,7 +1752,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                           dense: true,
                           value: isSelected,
                           title:
-                              Text(tr(name), style: const TextStyle(fontSize: 13)),
+                              Text(trName(name), style: const TextStyle(fontSize: 13)),
                           subtitle: Text(tr(code),
                               style: TextStyle(
                                   fontSize: 11, color: SboxColors.slate600)),
@@ -1977,7 +1977,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(tr(req['employeeName'] ?? ''),
+                                Text(trName(req['employeeName'] ?? ''),
                                     style: vietnameseTextStyle(const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w500))),
@@ -2040,7 +2040,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                           DataCell(Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 150),
-                              child: Text(tr(req['reason'] ?? ''),
+                              child: Text(trLabel(req['reason'] ?? ''),
                                   style: const TextStyle(fontSize: 12),
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 2),
@@ -2050,7 +2050,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                               child: Text(tr(_formatDateTime(req['createdAt'])),
                                   style: _tableCellStyle()))),
                           DataCell(Center(
-                              child: Text(tr(req['approvedByName'] ?? '--'),
+                              child: Text(trName(req['approvedByName'] ?? '--'),
                                   style: _tableCellStyle()))),
                           DataCell(Center(
                               child: Text(tr(_formatDateTime(req['approvedDate'])),
@@ -2058,7 +2058,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                           DataCell(Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 120),
-                              child: Text(tr(req['approverNote'] ?? '--'),
+                              child: Text(trLabel(req['approverNote'] ?? '--'),
                                   style: const TextStyle(fontSize: 12),
                                   overflow: TextOverflow.ellipsis),
                             ),
@@ -2127,7 +2127,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(tr(req['employeeName'] ?? ''),
+                        Text(trName(req['employeeName'] ?? ''),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 14),
                             maxLines: 1,

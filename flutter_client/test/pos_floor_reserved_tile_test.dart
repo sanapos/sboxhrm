@@ -446,7 +446,7 @@ void main() {
 
           // Một ô, qua menu «⋯» và mật khẩu chủ quán.
           await openMenu(t, '$cap 3');
-          final free = find.text(tr('Trả về $seat trống'));
+          final free = find.text(posResourceText('Trả về bàn trống', seat));
           await t.ensureVisible(free);
           await t.pump(const Duration(milliseconds: 300));
           await t.tap(free);

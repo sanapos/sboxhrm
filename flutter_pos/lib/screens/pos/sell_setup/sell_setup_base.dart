@@ -12,6 +12,7 @@ import '../../../widgets/notification_overlay.dart';
 import '../../../widgets/sbox/sbox_ui.dart';
 import '../../../widgets/settings/settings_page.dart';
 import '../../settings_hub_screen.dart';
+import '../../../utils/pos_resource_words.dart';
 
 /// Nền chung của các trang tách từ «Ngành hàng & cách bán» cũ (Màn hình bán hàng, Bàn phòng & tính giờ, Ca thu
 /// ngân…): tải thiết lập bán hàng của cửa hàng, gạt là lưu ngay, lưu lỗi thì tải lại bản trên máy chủ.
@@ -71,9 +72,6 @@ mixin SellSetupMixin<T extends StatefulWidget> on State<T> {
     return res['data'] is List ? (res['data'] as List).length : 0;
   }
 
-  static String openSessionsText(PosSellProfile profile, int count) =>
-      profile.resourceNoun.isEmpty ? '$count phiên' : '$count ${profile.resourceNoun}';
-
   Future<void> patchAndSave(PosStoreSellSettingsDto Function(PosStoreSellSettingsDto) patch) async {
     final s = sell;
     if (s == null || sellSaving) return;
@@ -84,7 +82,9 @@ mixin SellSetupMixin<T extends StatefulWidget> on State<T> {
       if (open > 0) {
         NotificationOverlayManager().showError(
           title: 'Còn phiên đang mở',
-          message: tr('Còn ${openSessionsText(s.sellProfile, open)} đang mở. Đóng trước khi tắt tài nguyên phục vụ.'),
+          message: s.sellProfile.resourceNoun.isEmpty
+              ? tr('Còn $open phiên đang mở. Đóng trước khi tắt tài nguyên phục vụ.')
+              : posResourceText('Còn $open bàn đang mở. Đóng trước khi tắt tài nguyên phục vụ.', s.sellProfile.resourceNoun),
         );
         setState(() {});
         return;

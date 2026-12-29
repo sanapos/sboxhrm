@@ -1223,7 +1223,7 @@ class DashboardTabState extends State<DashboardTab> {
                             : Colors.orange),
                     const SizedBox(width: 8),
                     Expanded(
-                        child: Text(tr(c['name'] ?? ''),
+                        child: Text(trLabel(c['name'] ?? ''),
                             style: TextStyle(
                                 color: SboxColors.slate700, fontSize: 13))),
                     Text(
@@ -1254,7 +1254,7 @@ class DashboardTabState extends State<DashboardTab> {
                       ? AdminHelpers.success
                       : Colors.orange),
               const SizedBox(width: 8),
-              Text(tr('${tr('Trạng thái: ')}${_health?['status'] ?? 'N/A'}'),
+              Text(tr('Trạng thái: ${_health?['status'] ?? 'N/A'}'),
                   style: TextStyle(color: SboxColors.slate700)),
             ]),
         ],
@@ -1784,7 +1784,7 @@ class DashboardTabState extends State<DashboardTab> {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                        child: Text(tr(name.toString()),
+                        child: Text(trLabel(name.toString()),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w500,
                                 fontSize: 13))),
@@ -2139,7 +2139,7 @@ class DashboardTabState extends State<DashboardTab> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                    child: Text(tr(name.toString()),
+                    child: Text(trLabel(name.toString()),
                         style: const TextStyle(
                             fontWeight: FontWeight.w500,
                             fontSize: 13))),

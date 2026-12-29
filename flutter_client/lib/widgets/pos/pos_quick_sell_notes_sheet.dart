@@ -319,7 +319,7 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_error!, textAlign: TextAlign.center,
+            Text(tr(_error!), textAlign: TextAlign.center,
                 style: TextStyle(color: SboxColors.dangerText)),
             const SizedBox(height: 10),
             OutlinedButton.icon(

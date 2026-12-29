@@ -232,7 +232,7 @@ void showShiftSwapDetailSheet(BuildContext context, Map<String, dynamic> swap) {
             if ((swap['note'] ?? '').toString().isNotEmpty)
               _detailRow('Ghi chú QL', swap['note'].toString()),
             const SizedBox(height: 8),
-            Text(tr('${tr('Tạo lúc: ')}${formatSwapDate(swap['createdAt'])}'),
+            Text(tr('Tạo lúc: ${formatSwapDate(swap['createdAt'])}'),
               style: const TextStyle(fontSize: 11, color: SboxColors.slate400),
             ),
           ],

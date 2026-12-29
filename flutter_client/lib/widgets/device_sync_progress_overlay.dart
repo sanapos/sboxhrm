@@ -736,7 +736,7 @@ class _SyncJobCard extends StatelessWidget {
                         ),
                         if (job.devices.length == 1)
                           Text(
-                            tr(job.currentDevice.deviceName),
+                            trLabel(job.currentDevice.deviceName),
                             style: TextStyle(
                               fontSize: 11,
                               color: SboxColors.slate600,

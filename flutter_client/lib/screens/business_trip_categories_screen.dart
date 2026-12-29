@@ -76,11 +76,11 @@ class _BusinessTripCategoriesScreenState
       );
       return;
     }
-    final codeCtrl = TextEditingController(text: tr(item?['code']?.toString() ?? ''));
-    final nameCtrl = TextEditingController(text: tr(item?['name']?.toString() ?? ''));
+    final codeCtrl = TextEditingController(text: item?['code']?.toString() ?? '');
+    final nameCtrl = TextEditingController(text: item?['name']?.toString() ?? '');
     final sortCtrl = TextEditingController(
-        text: tr(((item?['sortOrder'] as num?)?.toInt() ?? (_items.length + 1))
-            .toString()));
+        text: ((item?['sortOrder'] as num?)?.toInt() ?? (_items.length + 1))
+            .toString());
     var requiresInvoice = item?['requiresInvoice'] == true;
 
     final ok = await showDialog<bool>(
@@ -170,7 +170,7 @@ class _BusinessTripCategoriesScreenState
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Xóa loại chi phí?')),
-        content: Text(tr('${tr('Ẩn "')}${item['name']}" khỏi danh sách chọn khi nhập chi phí.')),
+        content: Text(tr('Ẩn "${item['name']}" khỏi danh sách chọn khi nhập chi phí.')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -280,10 +280,10 @@ class _BusinessTripCategoriesScreenState
                             ),
                           ),
                           title: Text(
-                            tr(item['name']?.toString() ?? ''),
+                            trLabel(item['name']?.toString() ?? ''),
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          subtitle: Text(tr('${tr('Mã: ')}${item['code']}'
+                          subtitle: Text(tr('Mã: ${item['code']}'
                             '${item['requiresInvoice'] == true ? ' · Bắt buộc HĐ' : ''}'),
                           ),
                           trailing: _canEdit

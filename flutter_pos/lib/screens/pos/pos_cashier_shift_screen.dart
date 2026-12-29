@@ -305,7 +305,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                 children: [
                   if (_error != null) ...[
-                    Text(_error!, style: TextStyle(color: Colors.red.shade700)),
+                    Text(tr(_error!), style: TextStyle(color: Colors.red.shade700)),
                     const SizedBox(height: 12),
                   ],
                   if (!_enabled)
@@ -497,7 +497,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
                           ),
                         ),
                       Text(
-                        money,
+                        tr(money),
                         style: TextStyle(
                           fontSize: 12,
                           color: SboxColors.slate800,
@@ -586,7 +586,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
                 ),
                 const SizedBox(height: 14),
                 row('Trạng thái',
-                    s.status == 'Open' ? 'Đang mở' : 'Đã đóng'),
+                    tr(s.status == 'Open' ? 'Đang mở' : 'Đã đóng')),
                 row(
                   'Mở lúc',
                   s.openedAt != null ? _dtFmt.format(s.openedAt!) : '',

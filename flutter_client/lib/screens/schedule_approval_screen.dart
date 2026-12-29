@@ -476,7 +476,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
     final today = DateTime(now.year, now.month, now.day);
     final d = DateTime(date.year, date.month, date.day);
     final diff = d.difference(today).inDays;
-    final formatted = DateFormat('EEEE, dd/MM/yyyy', 'vi').format(date);
+    final formatted = trDate('EEEE, dd/MM/yyyy', date);
     if (diff == 0) return 'Hôm nay — $formatted';
     if (diff == 1) return 'Ngày mai — $formatted';
     if (diff == -1) return 'Hôm qua — $formatted';
@@ -741,7 +741,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                     child: OutlinedButton.icon(
                   onPressed: _previousWeek,
                   icon: const Icon(Icons.chevron_left, size: 18),
-                  label: Text(tr('Trước'), style: TextStyle(fontSize: 12)),
+                  label: Text(trAs('Trước', 'Tuần trước'), style: TextStyle(fontSize: 12)),
                   style: OutlinedButton.styleFrom(
                       foregroundColor: SboxColors.slate500,
                       side: const BorderSide(color: SboxColors.slate200),
@@ -764,7 +764,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                 Expanded(
                     child: OutlinedButton.icon(
                   onPressed: _nextWeek,
-                  icon: Text(tr('Sau'), style: TextStyle(fontSize: 12)),
+                  icon: Text(trAs('Sau', 'Tuần sau'), style: TextStyle(fontSize: 12)),
                   label: const Icon(Icons.chevron_right, size: 18),
                   style: OutlinedButton.styleFrom(
                       foregroundColor: SboxColors.slate500,
@@ -828,7 +828,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                                       style: TextStyle(fontSize: 13))),
                               ..._branches.map((b) => DropdownMenuItem<String?>(
                                   value: b['id']?.toString(),
-                                  child: Text(tr(b['name']?.toString() ?? ''),
+                                  child: Text(trLabel(b['name']?.toString() ?? ''),
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontSize: 13)))),
                             ],
@@ -937,7 +937,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                                       DropdownMenuItem<String?>(
                                           value: b['id']?.toString(),
                                           child: Text(
-                                              tr(b['name']?.toString() ?? ''),
+                                              trLabel(b['name']?.toString() ?? ''),
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                   fontSize: 12)))),
@@ -1053,7 +1053,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                     color: SboxColors.warningText,
                   ),
                 ),
-                Text(tr('${tr('Tuần ')}${_getWeekNumber(_selectedWeekStart)} · ${DateFormat('dd/MM').format(_selectedWeekStart)} – ${DateFormat('dd/MM').format(_selectedWeekStart.add(const Duration(days: 6)))}'),
+                Text(tr('Tuần ${_getWeekNumber(_selectedWeekStart)} · ${DateFormat('dd/MM').format(_selectedWeekStart)} – ${DateFormat('dd/MM').format(_selectedWeekStart.add(const Duration(days: 6)))}'),
                   style: const TextStyle(fontSize: 11, color: SboxColors.warningText),
                 ),
               ],
@@ -1189,7 +1189,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr(employee.fullName),
+                    trName(employee.fullName),
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
@@ -1215,7 +1215,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                   if (reg.note != null && reg.note!.trim().isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      tr(reg.note!.trim()),
+                      trLabel(reg.note!.trim()),
                       style: const TextStyle(
                         fontSize: 12,
                         color: SboxColors.slate500,
@@ -1229,7 +1229,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                       employee.department!.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
-                      tr(employee.department!),
+                      trLabel(employee.department!),
                       style: const TextStyle(
                         fontSize: 11,
                         color: SboxColors.slate400,
@@ -1439,7 +1439,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
             child: const Icon(Icons.schedule, color: Colors.white, size: 18),
           ),
           title: Text(
-            tr(shift.name),
+            trLabel(shift.name),
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 16,
@@ -1623,7 +1623,6 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
   // === WEEK QUOTA STRIP: 7 mini boxes showing scheduled/max per day ===
   Widget _buildWeekQuotaStrip(Shift shift, List<DateTime> days,
       Map<String, dynamic>? quota, int maxEmp, int minEmp, int warnThreshold) {
-    final dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final today = DateTime.now();
     final dateFormat = DateFormat('d/M');
 
@@ -1671,7 +1670,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                 ),
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(tr(dayLabels[i]),
+                Text(trWeekday(i + 1),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
@@ -1732,15 +1731,6 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
   List<Widget> _buildMobileDaySections(Shift shift, List<DateTime> days,
       Map<String, dynamic>? quota, int maxEmp, int minEmp, int warnThreshold) {
     final widgets = <Widget>[];
-    final dayNames = [
-      'Thứ 2',
-      'Thứ 3',
-      'Thứ 4',
-      'Thứ 5',
-      'Thứ 6',
-      'Thứ 7',
-      'Chủ nhật'
-    ];
     final dateFormat = DateFormat('dd/MM');
     final today = DateTime.now();
 
@@ -1782,7 +1772,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                   const Border(bottom: BorderSide(color: SboxColors.slate100)),
             ),
             child: Row(children: [
-              Text(tr('${dayNames[i]} ${dateFormat.format(day)}'),
+              Text('${i == 6 ? tr('Chủ nhật') : trWeekday(i + 1, long: true)} ${dateFormat.format(day)}',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -1906,7 +1896,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
   }
 
   Widget _buildRegRow(ScheduleRegistration reg, Employee employee) {
-    final dateStr = DateFormat('EEE dd/MM', 'vi').format(reg.date);
+    final dateStr = trDate('EEE dd/MM', reg.date);
     Color statusBg, statusText;
     IconData statusIcon;
     String statusLabel;
@@ -1950,7 +1940,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
         Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr(employee.fullName),
+          Text(trName(employee.fullName),
               style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -1967,7 +1957,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
             if (reg.note != null && reg.note!.isNotEmpty) ...[
               const SizedBox(width: 6),
               Flexible(
-                  child: Text(tr('• ${reg.note}'),
+                  child: Text('• ${trLabel(reg.note!)}',
                       style: const TextStyle(
                           fontSize: 11,
                           color: SboxColors.slate400,
@@ -2027,15 +2017,6 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
   // === DESKTOP: Shift table matrix ===
   Widget _buildDesktopShiftTable(Shift shift, List<DateTime> days,
       Map<String, dynamic>? quota, int maxEmp, int warnThreshold) {
-    final dayNames = [
-      'THỨ 2',
-      'THỨ 3',
-      'THỨ 4',
-      'THỨ 5',
-      'THỨ 6',
-      'THỨ 7',
-      'CN'
-    ];
     final dateFormat = DateFormat('d/M');
     final today = DateTime.now();
 
@@ -2102,7 +2083,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                   child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(tr(dayNames[i]),
+                        Text(trWeekday(i + 1, long: true).toUpperCase(),
                             style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
@@ -2268,7 +2249,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(tr(employee.fullName),
+                Text(trName(employee.fullName),
                     style: const TextStyle(
                         color: SboxColors.slate900,
                         fontWeight: FontWeight.w600,
@@ -2371,7 +2352,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                     Tooltip(
-                        message: tooltip,
+                        message: tr(tooltip),
                         child: Icon(statusIcon, color: statusColor, size: 18)),
                     if (_canApprove) ...[
                       const SizedBox(width: 4),
@@ -2573,7 +2554,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
           ),
           const SizedBox(width: 6),
           // Kèm mã — nhiều NV trùng tên trước hiện 2 chip «Ngân QA Thu» giống hệt.
-          Text(emp.employeeCode.isEmpty ? tr(emp.fullName) : '${tr(emp.fullName)} · ${emp.employeeCode}',
+          Text(emp.employeeCode.isEmpty ? trName(emp.fullName) : '${trName(emp.fullName)} · ${emp.employeeCode}',
               style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
@@ -2878,7 +2859,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(tr(emp.fullName),
+                Text(trName(emp.fullName),
                     style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
@@ -2933,7 +2914,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
           _miniCountChip('${summary.pending} chờ', HrmPageChrome.chipLight),
           if (summary.rejected > 0) ...[
             const SizedBox(width: 6),
-            _miniCountChip('${summary.rejected} TC', SboxColors.danger),
+            _miniCountChip(trAs('${summary.rejected} TC', '${summary.rejected} từ chối'), SboxColors.danger),
           ],
         ]),
         if (warningText != null)
@@ -3082,7 +3063,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(tr(emp.fullName),
+                        Text(trName(emp.fullName),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 12)),
                         Text(tr(emp.employeeCode),
@@ -3146,7 +3127,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
   Widget _actionIcon(
       IconData icon, Color color, VoidCallback onTap, String tooltip) {
     return Tooltip(
-      message: tooltip,
+      message: tr(tooltip),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(6),

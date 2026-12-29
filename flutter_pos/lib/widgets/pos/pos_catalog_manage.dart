@@ -153,7 +153,7 @@ class _PosCatalogManageDialogState extends State<_PosCatalogManageDialog> {
   }
 
   Future<void> _editItem(PosCatalogItem item) async {
-    final nameCtrl = TextEditingController(text: tr(item.name));
+    final nameCtrl = TextEditingController(text: item.name);
     String? parentId = item.parentId;
     final title = posCatalogKindTitleCap(widget.kind);
 
@@ -201,7 +201,7 @@ class _PosCatalogManageDialogState extends State<_PosCatalogManageDialog> {
                         ...parentOptions.map(
                           (c) => DropdownMenuItem(
                             value: c.id,
-                            child: Text(tr(c.name)),
+                            child: Text(trLabel(c.name)),
                           ),
                         ),
                       ],
@@ -338,7 +338,7 @@ class _PosCatalogManageDialogState extends State<_PosCatalogManageDialog> {
                           right: 4,
                         ),
                         title: Text(
-                          tr(item.name),
+                          trLabel(item.name),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),

@@ -674,7 +674,7 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
                     Padding(
                       padding: const EdgeInsets.only(left: 6),
                       child: ChoiceChip(
-                        label: Text(d),
+                        label: Text(trLabel(d)),
                         selected: _department == d,
                         onSelected: (v) {
                           setState(() => _department = v ? d : null);
@@ -766,7 +766,7 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
                 Text(e['employeeName']?.toString() ?? '',
                     maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate900)),
-                Text([e['employeeCode'], e['department']].where((x) => (x?.toString() ?? '').isNotEmpty).join(' · '),
+                Text([e['employeeCode'], trLabel(e['department']?.toString() ?? '')].where((x) => (x?.toString() ?? '').isNotEmpty).join(' · '),
                     maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
                 const SizedBox(height: 4),
@@ -1083,7 +1083,7 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 16, 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr(t['title']?.toString() ?? ''),
+                Text(trLabel(t['title']?.toString() ?? ''),
                     style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate800)),
                 if (end != null)
                   Text('${StaffMapUi.hm(time)} → ${StaffMapUi.hm(end)}',
@@ -1107,8 +1107,7 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
 /// Ngày hiển thị gọn (không phụ thuộc locale).
 class _DayLabel {
   _DayLabel._();
-  static const _wd = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
   static bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
   static String label(DateTime d) =>
-      '${_wd[d.weekday - 1]}, ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+      '${trWeekday(d.weekday)}, ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 }

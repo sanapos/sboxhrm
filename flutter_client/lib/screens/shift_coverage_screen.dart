@@ -192,7 +192,7 @@ class _ShiftCoverageScreenState extends State<ShiftCoverageScreen> {
             for (final d in dates) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-                child: Text(DateFormat('EEEE, dd/MM/yyyy', 'vi').format(d),
+                child: Text(trDate('EEEE, dd/MM/yyyy', d),
                     style: const TextStyle(fontWeight: FontWeight.w700, color: HrmPageChrome.primaryNavy)),
               ),
               for (final i in byDate[d]!) _tile(i),
@@ -222,7 +222,7 @@ class _ShiftCoverageScreenState extends State<ShiftCoverageScreen> {
       ),
       child: ListTile(
         dense: true,
-        title: Text('${i['shiftName'] ?? ''} · ${i['department'] ?? ''}',
+        title: Text('${trLabel('${i['shiftName'] ?? ''}')} · ${trLabel('${i['department'] ?? ''}')}',
             style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(tr('Đã xếp $registered / tối thiểu $min – tối đa $max')
             + ((i['gap'] as num? ?? 0) > 0 ? ' · ${tr('thiếu')} ${i['gap']}' : '')),

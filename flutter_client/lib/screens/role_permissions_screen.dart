@@ -1726,7 +1726,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               if (!HrmPageChrome.isEmbedded) const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  tr(_selectedRolePermissions!['roleDisplayName'] ?? ''),
+                  trLabel(_selectedRolePermissions!['roleDisplayName'] ?? ''),
                   style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -2093,7 +2093,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
           ),
         ),
         title: Text(
-          tr(role['roleDisplayName'] ?? role['roleName']),
+          trLabel(role['roleDisplayName'] ?? role['roleName']),
           style: TextStyle(
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             color:
@@ -2159,7 +2159,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr('${tr('Phân quyền cho: ')}${_selectedRolePermissions!['roleDisplayName']}'),
+                    Text(tr('Phân quyền cho: ${_selectedRolePermissions!['roleDisplayName']}'),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,

@@ -236,7 +236,7 @@ class _FeedbackReportViewState extends State<FeedbackReportView> {
             ),
           ]),
           const SizedBox(height: 6),
-          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: SboxColors.slate900)),
+          Text(tr(value), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: SboxColors.slate900)),
           if (note != null)
             Text(tr(note), maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11, color: SboxColors.slate400)),
@@ -322,14 +322,14 @@ class _FeedbackReportViewState extends State<FeedbackReportView> {
       child: DataTable(
         headingRowColor: const WidgetStatePropertyAll(SboxColors.slate50),
         columnSpacing: 24,
-        columns: const [
-          DataColumn(label: Text('NGƯỜI XỬ LÝ', style: head)),
-          DataColumn(numeric: true, label: Text('PHIẾU', style: head)),
-          DataColumn(numeric: true, label: Text('ĐANG MỞ', style: head)),
-          DataColumn(numeric: true, label: Text('QUÁ HẠN', style: head)),
-          DataColumn(numeric: true, label: Text('ĐÚNG HẠN', style: head)),
-          DataColumn(numeric: true, label: Text('TG GIẢI QUYẾT', style: head)),
-          DataColumn(label: Text('HÀI LÒNG', style: head)),
+        columns: [
+          DataColumn(label: Text(tr('NGƯỜI XỬ LÝ'), style: head)),
+          DataColumn(numeric: true, label: Text(tr('PHIẾU'), style: head)),
+          DataColumn(numeric: true, label: Text(tr('ĐANG MỞ'), style: head)),
+          DataColumn(numeric: true, label: Text(tr('QUÁ HẠN'), style: head)),
+          DataColumn(numeric: true, label: Text(tr('ĐÚNG HẠN'), style: head)),
+          DataColumn(numeric: true, label: Text(tr('TG GIẢI QUYẾT'), style: head)),
+          DataColumn(label: Text(tr('HÀI LÒNG'), style: head)),
         ],
         rows: [
           for (final r in rows)
@@ -340,7 +340,7 @@ class _FeedbackReportViewState extends State<FeedbackReportView> {
               DataCell(Text('${_num(r['overdue'])}',
                   style: TextStyle(color: _num(r['overdue']) > 0 ? SboxColors.danger : null, fontWeight: FontWeight.w700))),
               DataCell(Text(r['onTimePct'] == null ? '—' : '${r['onTimePct']}%')),
-              DataCell(Text(_hours(r['avgResolveHours']))),
+              DataCell(Text(tr(_hours(r['avgResolveHours'])))),
               DataCell(r['avgRating'] == null
                   ? const Text('—')
                   : Row(mainAxisSize: MainAxisSize.min, children: [
@@ -385,7 +385,7 @@ class _FeedbackReportViewState extends State<FeedbackReportView> {
             r['code'],
             r['statusName'],
             r['priorityName'],
-            r['assignee'] ?? 'Chưa giao',
+            r['assignee'] ?? tr('Chưa giao'),
           ].where((x) => (x?.toString() ?? '').isNotEmpty).join(' · ')),
           trailing: r['overdue'] == true ? FeedbackUi.pill('Quá hạn', SboxColors.danger) : null,
         ),

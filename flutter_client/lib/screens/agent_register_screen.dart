@@ -172,7 +172,7 @@ class _AgentRegisterScreenState extends State<AgentRegisterScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  tr(_agentInfo?['agentName']?.toString() ?? ''),
+                                  trLabel(_agentInfo?['agentName']?.toString() ?? ''),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
@@ -180,7 +180,7 @@ class _AgentRegisterScreenState extends State<AgentRegisterScreen> {
                                   ),
                                 ),
                                 if (_agentInfo?['agentCode'] != null)
-                                  Text(tr('${tr('Mã: ')}${_agentInfo!['agentCode']}'),
+                                  Text(tr('Mã: ${_agentInfo!['agentCode']}'),
                                     style: const TextStyle(
                                         color: SboxColors.slate500),
                                   ),

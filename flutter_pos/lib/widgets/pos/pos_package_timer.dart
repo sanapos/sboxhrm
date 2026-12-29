@@ -132,7 +132,7 @@ class _PosPackageTimerChipState extends State<PosPackageTimerChip> {
             ),
           ),
           const SizedBox(width: 6),
-          Text(tr('gói ${_minutesLabel(c.totalMinutes)}'),
+          Text(tr('gói ${tr(_minutesLabel(c.totalMinutes))}'),
               style: const TextStyle(fontSize: 12, color: SboxColors.slate400)),
         ]),
         if (stage != PosPackageTimerStage.over) ...[

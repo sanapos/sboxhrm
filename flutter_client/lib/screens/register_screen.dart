@@ -1368,7 +1368,7 @@ class _RegisterScreenState extends State<RegisterScreen>
               children: [
                 Expanded(
                   child: Text(
-                    tr(package.name),
+                    trLabel(package.name),
                     style: TextStyle(
                       color: _brand,
                       fontSize: 14,
@@ -1442,13 +1442,15 @@ class _RegisterScreenState extends State<RegisterScreen>
                     Icon(Icons.open_in_new_rounded,
                         size: 15, color: _brand),
                     SizedBox(width: 6),
-                    Text(tr('Xem bảng giá các gói dịch vụ trên trang chủ'),
-                      style: TextStyle(
-                        color: _brand,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        decoration: TextDecoration.underline,
-                        decorationColor: _brand,
+                    Flexible(
+                      child: Text(tr('Xem bảng giá các gói dịch vụ trên trang chủ'),
+                        style: TextStyle(
+                          color: _brand,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.underline,
+                          decorationColor: _brand,
+                        ),
                       ),
                     ),
                   ],
@@ -1528,7 +1530,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    tr(name),
+                                    trLabel(name),
                                     style: const TextStyle(
                                       fontSize: 14,
                                       height: 1.35,

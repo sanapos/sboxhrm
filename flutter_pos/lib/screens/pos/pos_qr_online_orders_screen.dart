@@ -544,7 +544,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
       );
       if (!mounted) return;
       if (res['isSuccess'] != true) {
-        final msg = res['message']?.toString() ?? 'Thử lại';
+        final msg = tr(res['message']?.toString() ?? 'Thử lại');
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -595,7 +595,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
       } else {
         _trackedIds?.add(o.id);
         unawaited(PosShippingLabelPrinter.autoPrintAfterCreate(o.id));
-        final msg = apiMsg.isNotEmpty ? apiMsg : 'Mã: $tracking';
+        final msg = tr(apiMsg.isNotEmpty ? apiMsg : 'Mã: $tracking');
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -1166,7 +1166,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              o.statusLabel,
+                              tr(o.statusLabel),
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -1629,7 +1629,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: FilterChip(
-                      label: Text(s.label),
+                      label: Text(tr(s.label)),
                       selected: _filter == s.code,
                       onSelected: _busy
                           ? null
@@ -1652,7 +1652,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
                             children: [
                               Padding(
                                 padding: const EdgeInsets.all(24),
-                                child: Text(_error!,
+                                child: Text(tr(_error!),
                                     style:
                                         TextStyle(color: Colors.red.shade700)),
                               ),
@@ -1732,7 +1732,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
                                                                       999),
                                                         ),
                                                         child: Text(
-                                                          o.statusLabel,
+                                                          tr(o.statusLabel),
                                                           style: TextStyle(
                                                             fontSize: 11,
                                                             fontWeight:

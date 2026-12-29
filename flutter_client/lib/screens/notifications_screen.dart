@@ -466,7 +466,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       } else if (d == yesterday) {
         label = 'Hôm qua';
       } else if (now.difference(d).inDays < 7) {
-        label = DateFormat('EEEE', 'vi').format(n.createdAt);
+        label = trDate('EEEE', n.createdAt);
         label = label[0].toUpperCase() + label.substring(1);
       } else {
         label = DateFormat('dd/MM/yyyy').format(n.createdAt);

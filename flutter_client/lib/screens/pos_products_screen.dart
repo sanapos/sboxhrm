@@ -737,7 +737,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
 
   Future<void> _quickEditPrice(PosProduct p) async {
     final ctrl = TextEditingController(
-        text: tr(NumberFormat('#,###', 'vi_VN').format(p.basePrice.round())));
+        text: NumberFormat('#,###', 'vi_VN').format(p.basePrice.round()));
     final val = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -822,7 +822,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
 
   Future<void> _quickEditVariantPrice(PosProduct p, PosProductVariant v) async {
     final ctrl = TextEditingController(
-        text: tr(NumberFormat('#,###', 'vi_VN').format(v.basePrice.round())));
+        text: NumberFormat('#,###', 'vi_VN').format(v.basePrice.round()));
     final val = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -2340,7 +2340,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            tr(p.name),
+                            trLabel(p.name),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -2472,7 +2472,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
               padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
               child: Row(children: [
                 Expanded(
-                  child: Text(tr(p.name),
+                  child: Text(trLabel(p.name),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
@@ -2539,7 +2539,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
                               ? Icons.home_work_outlined
                               : Icons.store_outlined,
                           color: PosTheme.kiotBlue),
-                      title: Text(tr('${b['name']}${b['isHeadquarter'] == true ? ' (trụ sở)' : ''}')),
+                      title: Text('${b['name']}${b['isHeadquarter'] == true ? tr(' (trụ sở)') : ''}'),
                       trailing: Text(
                         _moneyFmt.format(b['qty'] as num? ?? 0),
                         style: TextStyle(
@@ -2802,7 +2802,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
                 }
               }),
             ),
-            title: Text(tr(p.name), maxLines: 2, overflow: TextOverflow.ellipsis),
+            title: Text(trLabel(p.name), maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

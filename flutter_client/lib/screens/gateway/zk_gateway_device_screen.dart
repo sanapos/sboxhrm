@@ -528,7 +528,7 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
         ),
         subtitle: Text(
-          'PIN ${u.pin}${u.card > 0 ? ' · thẻ ${u.card}' : ''}',
+          tr('PIN ${u.pin}${u.card > 0 ? ' · thẻ ${u.card}' : ''}'),
           style: const TextStyle(fontSize: 12.2, color: HrmPageChrome.textMuted),
         ),
         trailing: PopupMenuButton<String>(

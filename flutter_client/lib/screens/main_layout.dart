@@ -1564,7 +1564,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     TrayNotificationGuard.markSignalRDelivered(
         data['notificationId']?.toString() ?? data['id']?.toString());
 
-    final title = data['title'] as String? ?? 'Tin nhắn mới';
+    final title = data['title'] as String? ?? tr('Tin nhắn mới');
     final message =
         data['message'] as String? ?? data['content'] as String? ?? '';
 
@@ -3669,7 +3669,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr(user?.fullName ?? 'User'),
+                    trName(user?.fullName ?? 'User'),
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 14,
@@ -3878,7 +3878,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr(user?.fullName ?? 'User'),
+                trName(user?.fullName ?? 'User'),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               Text(
@@ -5095,7 +5095,7 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
                               size: 14, color: SboxColors.textMuted),
                           const SizedBox(width: 6),
                           Text(
-                            tr(_formatTodayDate()),
+                            _formatTodayDate(),
                             style:
                                 SboxType.captionStyle(SboxColors.textSecondary),
                           ),
@@ -5251,30 +5251,9 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
 
   String _formatTodayDate() {
     final now = DateTime.now();
-    final weekdays = [
-      'Thứ 2',
-      'Thứ 3',
-      'Thứ 4',
-      'Thứ 5',
-      'Thứ 6',
-      'Thứ 7',
-      'CN'
-    ];
-    final months = [
-      'Th01',
-      'Th02',
-      'Th03',
-      'Th04',
-      'Th05',
-      'Th06',
-      'Th07',
-      'Th08',
-      'Th09',
-      'Th10',
-      'Th11',
-      'Th12'
-    ];
-    return '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]} ${now.year}';
+    final weekday = trWeekday(now.weekday, long: true);
+    final month = now.month.toString().padLeft(2, '0');
+    return trAs('$weekday, ${now.day} Th$month ${now.year}', '$weekday, ${now.day}/$month/${now.year}');
   }
 }
 
@@ -5895,7 +5874,7 @@ class _AttendanceNotificationPopupState
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  tr(widget.userName),
+                                  trName(widget.userName),
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -5912,7 +5891,7 @@ class _AttendanceNotificationPopupState
                                     const SizedBox(width: 4),
                                     Expanded(
                                       child: Text(
-                                        tr(widget.deviceName),
+                                        trLabel(widget.deviceName),
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: SboxColors.slate500,
@@ -6210,7 +6189,7 @@ class _DeviceStatusPopupState extends State<_DeviceStatusPopup>
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  tr(widget.notification.deviceName),
+                                  trLabel(widget.notification.deviceName),
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -6323,7 +6302,7 @@ class _DrawerBranchPicker extends StatelessWidget {
                       size: 20,
                       color: b.id == s.currentId ? SboxColors.brand600 : SboxColors.slate400,
                     ),
-                    title: Text(tr(b.name),
+                    title: Text(trLabel(b.name),
                         style: TextStyle(
                             fontWeight: b.id == s.currentId ? FontWeight.w700 : FontWeight.w500,
                             color: b.isActive ? SboxColors.slate900 : SboxColors.slate400)),

@@ -504,8 +504,8 @@ class _PosPaymentReconcileReportScreenState
     final table = (e['tableName'] ?? '').toString();
     final content = _cleanContent((e['transferContent'] ?? '').toString());
     final ref = orderNo.isNotEmpty
-        ? 'Đơn $orderNo'
-        : (txn.isNotEmpty ? 'GD $txn' : (content.isNotEmpty ? content : '—'));
+        ? tr('Đơn $orderNo')
+        : (txn.isNotEmpty ? tr('GD $txn') : (content.isNotEmpty ? content : '—'));
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),

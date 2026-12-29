@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/app_tr.dart';
 import '../models/pos_product.dart';
 import '../screens/pos/pos_product_detail_screen.dart';
 import '../screens/pos/pos_product_editor_page.dart';
@@ -95,12 +96,12 @@ class PosReportOpen {
           ListTile(title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700))),
           ListTile(
             leading: const Icon(Icons.inventory_2_outlined),
-            title: const Text('Thẻ kho & thông tin hàng'),
+            title: Text(tr('Thẻ kho & thông tin hàng')),
             onTap: () => Navigator.pop(ctx, 'card'),
           ),
           ListTile(
             leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('Hóa đơn đã bán hàng này'),
+            title: Text(tr('Hóa đơn đã bán hàng này')),
             onTap: () => Navigator.pop(ctx, 'sales'),
           ),
         ]),
@@ -211,7 +212,7 @@ class PosReportOpen {
       context: context,
       builder: (ctx) => SafeArea(
         child: ListView(shrinkWrap: true, children: [
-          ListTile(title: Text('Phiếu ${paymentNo ?? ''} đã trừ nợ các đơn'.replaceAll('  ', ' '))),
+          ListTile(title: Text(tr('Phiếu ${paymentNo ?? ''} đã trừ nợ các đơn').replaceAll('  ', ' '))),
           for (final no in nos)
             ListTile(
               leading: const Icon(Icons.receipt_long_outlined),
