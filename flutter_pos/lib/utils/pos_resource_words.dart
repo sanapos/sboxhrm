@@ -75,15 +75,57 @@ String posResourceText(String vietnamese, String noun, {List<String?> keep = con
 /// Ngành cho màn không tự biết (báo cáo, ca, phiếu in, bán lúc mất mạng): lần tải gần nhất, chưa tải thì như quán ăn.
 PosSellProfile get posLastProfile => PosSellSettingsHelper.lastProfile ?? PosSellProfile.restaurant;
 
+/// Các ô của lần tải sơ đồ gần nhất: hóa đơn, phiếu in chỉ có tên ô («VIP 1», «05») nên phải tra lại loại ô.
+List<PosServiceResourceDto> posKnownResources = const [];
+
+PosServiceResourceDto? _knownPlace(String place) {
+  final p = place.trim().toLowerCase(), name = p.split(' · ').last;
+  final same = [for (final r in posKnownResources) if (r.name.trim().toLowerCase() == name) r];
+  // Spa có «01» là ghế ở khu Tóc và «01» là phòng ở khu Massage: theo khu, không rõ khu nào thì coi như chưa biết.
+  return same.where((r) => '${r.areaName.trim().toLowerCase()} · $name' == p).firstOrNull ??
+      (same.map((r) => r.resourceKind).toSet().length == 1 ? same.first : null);
+}
+
+/// Chữ gọi ô [place] («VIP 1», «Tầng 1 · VIP 1») cho màn chỉ có tên ô. Không nói ô nào thì theo cả quán.
+String posPlaceNoun(String? place) => (place ?? '').trim().isEmpty
+    ? posStoreResourceNoun(posLastProfile, posKnownResources)
+    : posResourceNoun(posLastProfile, name: place!.trim().split(' · ').last, kind: _knownPlace(place)?.resourceKind);
+
+/// Nhãn trước tên ô trên hóa đơn, phiếu in: «Phòng: P.101», «Ghế: 05».
+String posPlaceLabel(String place) {
+  // Quán bi-a có cả bàn lẫn phòng. Máy này chưa mở sơ đồ thì không biết «05» là gì: nói cả hai còn hơn gọi sai.
+  if (posLastProfile == PosSellProfile.roomHourly && _knownPlace(place) == null) {
+    final name = place.trim().split(' · ').last;
+    final words = {
+      for (final k in const [PosResourceKind.table, PosResourceKind.room])
+        posResourceNoun(posLastProfile, name: name, kind: k),
+    };
+    if (words.length > 1) return 'Phòng / bàn';
+  }
+  return _likeCase(posPlaceNoun(place), 'Bàn');
+}
+
+/// Tên đã có sẵn chữ gọi: «Phòng VIP 1», «Giường 2».
+bool posNamesItself(String name) =>
+    const ['bàn', 'phòng', 'ghế', 'giường', 'room', 'table'].any(name.trim().toLowerCase().startsWith);
+
+/// Ô [place] trong câu tiếng Việt: «phòng P.101», «bàn 05», nhưng «Phòng VIP 1» thì để nguyên.
+String posPlaceWithNoun(String place) => [
+      if (!posNamesItself(place.split(' · ').last)) posPlaceNoun(place),
+      if (place.trim().isNotEmpty) place.trim(),
+    ].join(' ');
+
 /// [posResourceText] theo [posLastProfile]. [place] là chỗ đang nói tới, vd «Tầng 1 · Bàn bi-a 2».
 String posStoreText(String vietnamese, {String? place, List<String?> keep = const []}) =>
-    posResourceText(vietnamese, posResourceNoun(posLastProfile, name: place?.split(' · ').last), keep: keep);
+    posResourceText(vietnamese, posPlaceNoun(place), keep: keep);
 
 /// Câu có «đặt bàn» («Thu cọc đặt bàn») theo [posLastProfile].
-String posBookingText(String vietnamese) => posResourceText(vietnamese, posBookingNoun(posLastProfile));
+String posBookingText(String vietnamese) => posResourceText(vietnamese, _storeBookingNoun);
 
 /// «đặt bàn» / «đặt phòng» / «đặt lịch» cho phiếu in, luôn tiếng Việt.
-String get posBookingWord => 'đặt ${posBookingNoun(posLastProfile)}';
+String get posBookingWord => 'đặt $_storeBookingNoun';
+
+String get _storeBookingNoun => posBookingNoun(posLastProfile, noun: posPlaceNoun(null));
 
 String _swap(String s, String noun) {
   var out = s;

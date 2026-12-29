@@ -431,7 +431,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
           // Đơn F&B (kể cả đơn tách bill) — ghi rõ bàn nào; trước đây chi tiết không có dòng bàn.
           if (_tableLabel(order) case final table?)
 
-            _infoLine(posStoreText('Bàn', place: table), table),
+            _infoLine(tr(posPlaceLabel(table)), table),
 
           if (order.customerPhone != null && order.customerPhone!.trim().isNotEmpty)
 

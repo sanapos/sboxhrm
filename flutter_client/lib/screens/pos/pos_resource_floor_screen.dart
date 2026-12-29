@@ -453,7 +453,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (resources.isEmpty || !mounted || _liveLoaded) return;
       setState(() {
         _areas = areas;
-        _resources = resources.map(_patchResourceFlags).toList();
+        posKnownResources = _resources = resources.map(_patchResourceFlags).toList();
         _loading = false;
         // Mất mạng: lượt tải lỗi có thể xong trước bản lưu — vẫn hiện sơ đồ đã lưu thay vì dòng báo lỗi.
         _error = null;
@@ -936,7 +936,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (rawResources.any((r) => r.areaId.isNotEmpty && !knownAreas.contains(r.areaId))) {
         _areasStale = true; // khu mới → lần sau tải lại khu vực
       }
-      _resources = rawResources.map(_patchResourceFlags).toList();
+      posKnownResources = _resources = rawResources.map(_patchResourceFlags).toList();
       _loading = false;
       _error = null;
       _lastSuccessfulReloadAt = DateTime.now();

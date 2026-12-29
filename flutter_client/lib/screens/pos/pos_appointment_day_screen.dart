@@ -9,6 +9,7 @@ import '../../models/pos_customer.dart';
 import '../../models/pos_product.dart';
 import '../../models/pos_sell_industry.dart';
 import '../../services/api_service.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../utils/safe_navigator.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
@@ -800,7 +801,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
     if (!Provider.of<PermissionProvider>(context, listen: false).canEdit('SettingsHub')) {
       NotificationOverlayManager().showWarning(
         title: tr('Chưa có $_noun'),
-        message: tr('Nhờ quản lý tạo $_noun trong Thiết lập SBOX › Sơ đồ bàn.'),
+        message: posResourceText('Nhờ quản lý tạo bàn trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.', _noun),
       );
       return;
     }

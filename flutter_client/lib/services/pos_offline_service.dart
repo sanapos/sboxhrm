@@ -1575,7 +1575,7 @@ class PosOfflineService {
   /// máy kia), ghi chú để thu ngân gộp / thanh toán riêng.
   static Map<String, dynamic> conflictDraftBody(Map<String, dynamic> body, String? tableLabel) {
     final note = [
-      'Giỏ mở offline${(tableLabel ?? '').isEmpty ? '' : ' tại $tableLabel'} — bàn đã có hóa đơn ở máy khác',
+      'Giỏ mở offline${(tableLabel ?? '').isEmpty ? '' : ' tại $tableLabel'} — ${posPlaceNoun(tableLabel)} đã có hóa đơn ở máy khác',
       if ((body['note']?.toString() ?? '').trim().isNotEmpty) body['note'].toString().trim(),
     ].join(' · ');
     // Máy chủ gắn thành hóa đơn tách của hóa đơn đang mở trên bàn: thanh toán riêng không trả bàn,
@@ -1620,7 +1620,7 @@ Map<String, dynamic> offlineBodyWithoutDraft(Map<String, dynamic> body) {
     ..remove('invoiceSlot')
     ..remove('splitOfTableBill');
   final table = (body['serviceResourceName'] ?? body['tableName'])?.toString().trim() ?? '';
-  final tag = 'Đơn offline của bàn${table.isEmpty ? '' : ' $table'} (đơn tạm đã đóng ở máy khác)';
+  final tag = 'Đơn offline của ${posPlaceWithNoun(table)} (đơn tạm đã đóng ở máy khác)';
   final note = (body['note'] ?? '').toString().trim();
   out['note'] = note.isEmpty ? tag : '$note · $tag';
   return out;

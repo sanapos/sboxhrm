@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:zkteco_flutter_client/models/pos_sale_order.dart';
+import 'package:zkteco_flutter_client/models/pos_sell_industry.dart';
+import 'package:zkteco_flutter_client/utils/pos_resource_words.dart';
+import 'package:zkteco_flutter_client/utils/pos_sell_settings_helper.dart';
 import 'package:zkteco_flutter_client/widgets/pos/pos_sale_order_receipt_view.dart';
 
 PosSaleOrder _order(Map<String, dynamic> extra) => PosSaleOrder.fromJson({
@@ -17,12 +21,12 @@ PosSaleOrder _order(Map<String, dynamic> extra) => PosSaleOrder.fromJson({
       ...extra,
     });
 
-Future<void> _pump(WidgetTester tester, PosSaleOrder o) async {
+Future<void> _pump(WidgetTester tester, PosSaleOrder o, {bool meta = false}) async {
   tester.view.physicalSize = const Size(900, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
-    home: Scaffold(body: SingleChildScrollView(child: PosSaleOrderReceiptView(order: o, showMeta: false))),
+    home: Scaffold(body: SingleChildScrollView(child: PosSaleOrderReceiptView(order: o, showMeta: meta))),
   ));
   await tester.pump();
 }
@@ -53,5 +57,22 @@ void main() {
     expect(find.descendant(of: row, matching: find.textContaining('40.000')), findsOneWidget);
     expect(find.text('40.000 đ'), findsWidgets); // đầu khung (+ dòng đã thanh toán)
     expect(find.text('30.000 đ'), findsNothing);
+  });
+
+  testWidgets('hóa đơn xem lại gọi ô theo loại: quán bi-a có bàn «05», karaoke có phòng «VIP 1»', (tester) async {
+    await initializeDateFormatting('vi_VN');
+    addTearDown(() {
+      PosSellSettingsHelper.lastProfile = null;
+      posKnownResources = const [];
+    });
+    PosSellSettingsHelper.lastProfile = PosSellProfile.roomHourly;
+    posKnownResources = [
+      for (final (name, kind) in const [('05', 'Table'), ('VIP 1', 'Room')])
+        PosServiceResourceDto.fromJson({'id': name, 'name': name, 'areaName': 'Tầng 1', 'resourceKind': kind}),
+    ];
+    for (final (name, label) in const [('05', 'Bàn'), ('VIP 1', 'Phòng'), ('07', 'Phòng / bàn')]) {
+      await _pump(tester, _order({'serviceResourceName': name, 'serviceAreaName': 'Tầng 1'}), meta: true);
+      expect(find.textContaining('$label: Tầng 1 · $name', findRichText: true), findsOneWidget);
+    }
   });
 }

@@ -19,7 +19,9 @@ import 'package:sbox_pos/providers/permission_provider.dart';
 import 'package:sbox_pos/screens/pos/pos_resource_floor_screen.dart';
 import 'package:sbox_pos/theme/sbox_theme.dart';
 import 'package:sbox_pos/utils/pos_device_identity.dart';
+import 'package:sbox_pos/utils/pos_resource_words.dart';
 import 'package:sbox_pos/utils/pos_sell_settings_helper.dart';
+import 'package:sbox_pos/utils/pos_table_label.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 
 /// Sơ đồ lúc bán trên điện thoại (3 ô một hàng, ô ~108px): bàn đã đặt vẫn đọc được tên và nhãn «ĐẶT 18:30»;
@@ -390,6 +392,21 @@ void main() {
         Navigator.of(t.element(find.byType(BottomSheet))).pop();
         await settle(t, 6);
       }
+    });
+  });
+
+  testWidgets('Mở sơ đồ xong thì phiếu in biết ô nào là phòng, ô nào là bàn, kể cả lúc mất mạng', (t) async {
+    void printed() {
+      expect(formatPosTableOneLine(areaName: 'Tầng 1', tableName: 'VIP 3'), 'Phòng: VIP 3    Khu: Tầng 1');
+      expect(formatPosTableOneLine(areaName: 'Tầng 1', tableName: '05'), 'Bàn: 05    Khu: Tầng 1');
+    }
+
+    await floor(t, PosSellProfile.roomHourly, [{..._res('VIP 3'), 'resourceKind': 'Room'}, _res('05')], () async => printed());
+    posKnownResources = const []; // mở lại app lúc mất mạng: chỉ còn sơ đồ đã lưu trên máy
+    await floor(t, PosSellProfile.roomHourly, const [],
+        refuse: const {'/service-areas': 'mất mạng', '/service-resources': 'mất mạng'}, () async {
+      expect(find.text('VIP 3'), findsWidgets);
+      printed();
     });
   });
 }
