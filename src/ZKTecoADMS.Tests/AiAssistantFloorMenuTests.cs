@@ -49,8 +49,23 @@ public class AiAssistantFloorMenuTests
     [InlineData("bấm nút ba chấm để đăng ký ca", "sys_schedule_approval")]
     [InlineData("nút ba chấm để xin nghỉ ở đâu", "employee_self_service")]
     [InlineData("giữ bàn cho khách", "pos_booking")]
+    [InlineData("nhận bàn khách đặt", "pos_booking")]
     public void Khong_keo_nham_cau_cua_bai_khac(string q, string stepId) =>
         Assert.Equal(stepId, AiAssistantHelpCorpus.Search(q, topK: 4)[0].StepId);
+
+    // Nút «Lấy quyền» đã bỏ, còn «Nhận bàn» chỉ có khi nhận khách đặt trước. Máy đang giữ thoát ra thì máy khác chạm lại vào ô
+    // bàn là sửa được.
+    [Theory]
+    [InlineData("bàn đang mở trên máy khác")]
+    [InlineData("lấy quyền sửa bàn ở đâu")]
+    [InlineData("hai máy cùng sửa một bàn")]
+    public void May_khac_dang_giu_ban_thi_cham_lai_vao_ban(string q)
+    {
+        var top = AiAssistantHelpCorpus.Search(q, topK: 4)[0];
+        Assert.Equal("pos_draft_lock", top.StepId);
+        Assert.Contains(top.Bullets, b => b.Contains("«Thoát bàn»") && b.Contains("chạm lại vào bàn trên sơ đồ"));
+        Assert.DoesNotContain(top.Bullets, b => b.Contains("«Nhận bàn»") || b.Contains("«Lấy quyền»"));
+    }
 
     // Karaoke, khách sạn ghi «Chuyển phòng», salon ghi «Chuyển ghế» trên menu «⋯». Trước đây bài chỉ có chữ «bàn» nên «chuyển
     // phòng cho khách» trả bài màn hình phụ, «chuyển phòng khách sạn» trả bài giới thiệu ngành (không có chỗ bấm).

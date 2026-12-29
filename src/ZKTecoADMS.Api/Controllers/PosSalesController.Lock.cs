@@ -199,7 +199,7 @@ public partial class PosSalesController
                 return Conflict(AppResponse<DraftLockStateDto>.Create(
                     false,
                     conflict,
-                    [$"Bàn đang mở bởi {who}{device} — nhờ máy đó thoát về sơ đồ rồi bấm Lấy quyền"]));
+                    [$"Bàn đang mở trên {who}{device} — nhờ máy đó thoát về sơ đồ rồi thử lại"]));
             }
 
             // Cùng tài khoản chuyển máy sau khi «tạm rời» (>45s): không cần Approve.

@@ -249,11 +249,11 @@ public static partial class AiAssistantHelpCorpus
             [
                 "Bật: Thiết lập SBOX › «Ngành hàng & cách bán» › «Khóa đơn tạm đa máy»",
                 "Máy khác mở cùng bàn / hóa đơn thấy chip cam có ổ khóa, chỉ xem được",
-                "Máy đang giữ bấm «Thoát bàn» hoặc quay về sơ đồ để nhả khóa; máy khác muốn sửa thì «Nhận bàn»",
+                "Máy đang giữ bấm «Thoát bàn» hoặc quay về sơ đồ để nhả khóa; sau đó máy khác chạm lại vào bàn trên sơ đồ là sửa được",
                 "Tắt: nhiều máy cùng sửa một đơn tạm, dễ ghi đè món của nhau",
             ],
             "",
-            "khóa đơn tạm đa máy bàn đang mở trên máy khác hai máy cùng sửa một bàn 2 máy pos xung đột đơn nhận bàn thoát bàn bị khóa bàn ổ khóa cam",
+            "khóa đơn tạm đa máy bàn đang mở trên máy khác hai máy cùng sửa một bàn 2 máy pos xung đột đơn lấy quyền thoát bàn bị khóa bàn ổ khóa cam",
             ["nav_pos_sell"], [], "sbox"),
         new(ServerMode, "pos_shortcuts_fullscreen", "Phím tắt màn bán hàng (F1–F9), toàn màn hình, tìm chức năng nhanh",
             "Bản web / app Windows: F1 bảng phím tắt, F2 hóa đơn mới, F3 tìm hàng, F4 tìm khách, F7 lấy khối lượng từ cân, F9 thanh toán, Esc quay lại; app POS Android chỉ có F3 / F4.",

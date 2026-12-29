@@ -344,7 +344,7 @@ public static partial class ActivityLabels
         ["Restaurant"] = "Nhà hàng / Cafe", ["Gym"] = "Gym", ["Hotel"] = "Khách sạn",
         ["Flat"] = "Giá cố định", ["PerHour"] = "Theo giờ", ["PerMinute"] = "Theo phút", ["PerSession"] = "Theo buổi",
         ["PerBlock"] = "Theo block", ["PerDay"] = "Theo ngày / đêm", ["Chair"] = "Ghế", ["Table"] = "Bàn", ["Room"] = "Phòng",
-        ["Paused"] = "Tạm dừng", ["Booked"] = "Đã đặt", ["Seated"] = "Đã nhận bàn", ["NoShow"] = "Không đến",
+        ["Paused"] = "Tạm dừng", ["Booked"] = "Đã đặt", ["Seated"] = "Khách đã đến", ["NoShow"] = "Không đến",
         ["Held"] = "Đang giữ cọc", ["Applied"] = "Đã trừ vào đơn", ["Refunded"] = "Đã hoàn cọc", ["Forfeited"] = "Mất cọc",
         ["Redeem"] = "Đổi / dùng buổi", ["Expire"] = "Hết hạn", ["Earn"] = "Tích điểm",
         // Thanh toán / khuyến mãi / credit
