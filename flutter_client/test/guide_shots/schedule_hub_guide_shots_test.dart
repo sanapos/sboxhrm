@@ -161,7 +161,11 @@ void main() {
           await extrasSettle(t, 4);
         },
         marks: [
-          GuideMark(1, [find.byType(PopupMenuItem<String>).first, find.byType(PopupMenuItem<String>).last]),
+          // Bảng thao tác trượt từ dưới lên: từ «Đăng ký…» tới «Xin bỏ …».
+          GuideMark(1, [
+            GuideMark.within(find.text('Đăng ký thêm ca / đổi ca'), 'ListTile'),
+            GuideMark.within(find.text('Xin bỏ Ca chiều'), 'ListTile'),
+          ], pad: 0),
           if (size.width >= 600)
             GuideMark(2, [find.textContaining('muốn đổi ca').last, find.textContaining('Bạn nhường').first, find.text('Từ chối').first], pad: 10),
         ],
@@ -178,17 +182,18 @@ void main() {
         size: size,
         act: size.width < 600
             ? (t) async {
-                await t.tap(find.text('Từng ngày'));
+                await t.tap(find.text('Ngày'));
                 await extrasSettle(t, 3);
-                await guideScrollTo(t, find.textContaining('người · cần').first, alignment: 0.3);
               }
             : null,
         marks: size.width < 600
             ? [
-                GuideMark(1, [find.textContaining('người · cần').first, find.textContaining('người · cần').last]),
+                // Chế độ «Ngày»: định mức nằm dưới tên từng ca ở đầu cột.
+                GuideMark(1, [find.byTooltip('Chọn nhân viên cho Ca sáng'), find.byTooltip('Chọn nhân viên cho Hành chính')], pad: 2),
+                GuideMark(2, [find.byTooltip('Thao tác nhanh').first], pad: 0),
               ]
             : [
-                GuideMark(1, [find.text('Định mức theo ca'), find.textContaining(RegExp(r'^\d+ / \d')).last]),
+                GuideMark(1, [find.text('Định mức theo ca'), GuideMark.within(find.textContaining(RegExp(r'^\d+ / \d')).last, 'InkWell')]),
                 GuideMark(2, [find.byTooltip('Thao tác nhanh').first]),
               ],
       );
@@ -207,8 +212,14 @@ void main() {
           await extrasSettle(t, 3);
         },
         marks: [
-          GuideMark(1, [find.textContaining('Tất cả (').first]),
-          GuideMark(2, [find.byType(Checkbox).first, find.byType(Checkbox).last]),
+          // Điện thoại: dãy lọc cuộn ngang, chỉ thấy trọn hai nút đầu.
+          GuideMark(1, [
+            GuideMark.within(find.textContaining('Tất cả (').first, 'ChoiceChip'),
+            GuideMark.within(find.textContaining(size.width < 600 ? 'Đăng ký ca (' : 'Ca theo giờ (').first, 'ChoiceChip'),
+          ], pad: -4, padX: 4),
+          // Bỏ ô «chọn tất cả» (thụt ra ngoài, sát chữ «Đã chọn 3»). Checkbox có vùng chạm rộng hơn ô vuông —
+          // thu khung lại để không cắt vào chữ bên cạnh.
+          GuideMark(2, [find.byType(Checkbox).at(1), find.byType(Checkbox).last], pad: -5),
           GuideMark(3, [GuideMark.button(find.textContaining(RegExp(r'^Duyệt \d')))]),
         ],
       );

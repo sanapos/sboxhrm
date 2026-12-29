@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:intl/intl.dart';
 import 'package:zkteco_flutter_client/models/attendance.dart';
 import 'package:zkteco_flutter_client/screens/attendance/payroll_summary_tab.dart';
 
@@ -50,6 +52,12 @@ Widget _screen() => Scaffold(
     );
 
 const _crumbs = ['Báo cáo nhân sự', 'Tổng hợp lương'];
+
+/// Dòng lương của Nguyễn Văn An trong tệp đáp án (payroll_golden_test) — công thức đổi thì ảnh tìm theo số mới.
+final _an = (jsonDecode(File('test/goldens/payroll_rows_local.json').readAsStringSync()) as List)
+    .cast<Map<String, dynamic>>()
+    .firstWhere((r) => r['code'] == 'NV001');
+String _money(String field) => NumberFormat('#,###', 'vi_VN').format(_an[field]);
 
 /// Bộ lọc kỳ lương + nút «Chốt lương» nằm cuối khung «Tổng quan & bộ lọc» — cuộn tới đó.
 /// Ô ngày của bộ lọc: máy tính «01/08/2026», điện thoại «01/08/26» (không lấy dòng tóm tắt bộ lọc).
@@ -109,12 +117,13 @@ void main() {
         },
         marks: mobile
             ? [
-                GuideMark(1, [find.text('Thu nhập').last, find.textContaining('4.369.375').last], pad: 14),
-                GuideMark(2, [find.textContaining('18.493.125').last], pad: 8),
+                GuideMark(1, [GuideMark.box(find.text('Thu nhập').last), GuideMark.box(find.text('Khấu trừ').last), GuideMark.box(find.text('Chấm công').last)], pad: 2),
+                // .first: số ở đầu thẻ (cuối thẻ có dải «THỰC NHẬN» cùng số, thường nằm dưới mép màn).
+                GuideMark(2, [find.text('${_money('netSalary')} đ').first], pad: 8),
               ]
             : [
-                GuideMark(1, [find.text('Nguyễn Văn An').last, find.text('2.812.500').last], pad: 6),
-                GuideMark(2, [find.text('Thực nhận').last, find.text('18.493.125').last], pad: 6),
+                GuideMark(1, [find.text('Nguyễn Văn An').last, find.text(_money('otSalary')).last], pad: 6),
+                GuideMark(2, [find.text('Thực nhận').last, find.text(_money('netSalary')).last], pad: 6),
               ],
       );
     });

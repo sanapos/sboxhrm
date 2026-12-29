@@ -1,12 +1,15 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/models/user.dart';
 import 'package:zkteco_flutter_client/providers/auth_provider.dart';
+
+import 'guide_shot_kit.dart';
 
 /// Phần dùng chung cho ảnh hướng dẫn POS (bổ sung cho guide_shot_kit.dart, không sửa kit).
 
@@ -42,3 +45,15 @@ MockClient posGuideApi(Object? Function(http.Request req) handler) => MockClient
       return http.Response(jsonEncode({'isSuccess': true, 'data': data}), 200,
           headers: {'content-type': 'application/json; charset=utf-8'});
     });
+
+/// Sơ đồ bàn / phòng lúc bán hàng: nút «⋯» góc phải trên ô [name] mở menu thao tác (chạm giữ không mở menu nữa).
+Finder tileMenuButton(String name) => find.descendant(
+      of: GuideMark.within(find.text(name).first, 'Row'),
+      matching: find.byIcon(Icons.more_horiz),
+    );
+
+/// Bấm «⋯» trên ô [name] và chờ bảng thao tác trượt lên.
+Future<void> openTileMenu(WidgetTester t, String name) async {
+  await t.tap(tileMenuButton(name));
+  await t.pump(const Duration(milliseconds: 600));
+}

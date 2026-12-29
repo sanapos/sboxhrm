@@ -59,12 +59,12 @@ void main() {
         act: (t) async {
           // Máy tính: đẩy ô «Chế độ bán» xuống cuối khung để thấy cả danh sách ngành phía trên.
           mobile
-              ? await guideScrollTo(t, find.text('Nhà hàng / Cafe'), alignment: 0.35)
+              ? await guideScrollTo(t, find.text('Nhà hàng / Cafe'), alignment: 0.03)
               : await guideScrollTo(t, find.text('Chế độ bán mặc định'), alignment: 0.85);
         },
         marks: [
           GuideMark(1, [GuideMark.button(find.text('Nhà hàng / Cafe'))]),
-          if (!mobile) GuideMark(2, [find.text('Chế độ bán mặc định'), find.byType(DropdownButtonFormField<String>).first]),
+          GuideMark(2, [find.text('Chế độ bán mặc định'), find.byType(DropdownButtonFormField<String>).first]),
         ],
       );
     });

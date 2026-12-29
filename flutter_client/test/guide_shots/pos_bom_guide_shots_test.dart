@@ -88,8 +88,8 @@ void main() {
           },
           marks: [
             GuideMark(1, [catalogField('Tên hàng *'), GuideMark.within(find.text('Nhóm hàng').first, 'Row')]),
-            if (!mobile) GuideMark(2, [catalogField('Giá vốn')]),
-            if (!mobile) GuideMark(3, [catalogField('Tồn kho')]),
+            GuideMark(2, [catalogField('Giá vốn')]),
+            GuideMark(3, [catalogField('Tồn kho')]),
           ]);
     });
 
@@ -115,11 +115,10 @@ void main() {
         act: (t) async => catalogReveal(t, find.text('Hết / sắp hết'), alignment: 0.05),
         marks: [
           GuideMark(1, [
-            find.text('Hết / sắp hết'),
-            find.text('Cần nhập trong tuần'),
-            find.text('Đủ dưới 5 ngày / dưới tồn tối thiểu'),
-          ], pad: 16),
-          GuideMark(2, [find.text('Món chưa khai định lượng'), find.text('Bán ra không trừ nguyên liệu')], pad: 16),
+            GuideMark.box(find.text('Hết / sắp hết')),
+            GuideMark.box(find.text('Cần nhập trong tuần')),
+          ], pad: 2),
+          GuideMark(2, [GuideMark.box(find.text('Món chưa khai định lượng'))], pad: 2),
         ],
       );
     });

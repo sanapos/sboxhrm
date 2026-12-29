@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/screens/activity_log_screen.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_sell_industry_settings_screen.dart';
 import 'package:zkteco_flutter_client/screens/pos_print_templates_screen.dart';
+import 'package:zkteco_flutter_client/utils/pos_print_template_defaults.dart';
+import 'package:zkteco_flutter_client/utils/pos_print_template_v2_codec.dart';
+import 'package:zkteco_flutter_client/utils/pos_print_template_v2_presets.dart';
 
 import 'guide_shot_kit.dart';
 import 'pos_guide_common.dart';
@@ -62,6 +65,20 @@ final _api = posGuideApi((req) {
         'htmlContent': _receiptHtml, 'isDefault': true, 'isActive': true, 'sortOrder': 0},
     ];
   }
+  // Mẫu có sẵn trong bảng «Thêm mẫu»: đúng bốn khổ hóa đơn máy chủ nạp (PosPrintTemplateDefaults.CatalogSpecs).
+  if (p.endsWith('/api/pos/print-templates/catalog')) {
+    final type = req.url.queryParameters['documentType'] ?? 'SaleInvoice';
+    return [
+      for (final (i, size) in ['K80', 'K58', 'A5', 'A4'].indexed)
+        {'id': 'c$i', 'name': 'Hóa đơn $size${i == 0 ? ' ★' : ''}', 'documentType': type, 'paperSize': size,
+          // Khổ nhiệt là mẫu dạng khối, khổ trang là HTML — như máy chủ.
+          'htmlContent': size.startsWith('K')
+              ? PosPrintTemplateV2Codec.encode(PosPrintTemplateV2Presets.build(
+                  documentType: type, paperSize: size, printerProfile: 'sunmi_${size.toLowerCase()}'))
+              : posPrintDefaultHtml(documentType: type, paperSize: size),
+          'isRecommended': i == 0, 'isActive': true, 'sortOrder': i},
+    ];
+  }
   if (p.endsWith('/api/activity-logs/filters')) {
     return {
       'users': [
@@ -104,7 +121,6 @@ Finder _dropdown(String label) =>
 
 void main() {
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
-    final mobile = suffix.isNotEmpty;
     const indCrumbs = ['Thiết lập SBOX', 'Ngành hàng & cách bán'];
 
     testWidgets('ind-choose-1$suffix: danh sách ngành', (t) async {
@@ -152,9 +168,9 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Hoa hồng nhân viên'), alignment: 0.12),
         marks: [
-          GuideMark(1, [find.text('Hoa hồng nhân viên')]),
-          GuideMark(2, [find.text('Gói buổi / liệu trình / thẻ tập')]),
-          GuideMark(3, [find.text('Cho phép tạm tính')]),
+          GuideMark(1, [GuideMark.within(find.text('Hoa hồng nhân viên'), 'SwitchListTile')], pad: 0, padX: 8),
+          GuideMark(2, [GuideMark.within(find.text('Gói buổi / liệu trình / thẻ tập'), 'SwitchListTile')], pad: 0, padX: 8),
+          GuideMark(3, [GuideMark.within(find.text('Cho phép tạm tính'), 'SwitchListTile')], pad: 0, padX: 8),
         ],
       );
     });
@@ -184,10 +200,10 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Đọc mã vạch cân điện tử'), alignment: 0.15),
         marks: [
-          GuideMark(1, [find.text('Đọc mã vạch cân điện tử')]),
+          GuideMark(1, [GuideMark.within(find.text('Đọc mã vạch cân điện tử'), 'SwitchListTile')], pad: 0, padX: 8),
           // Thứ tự trên màn: số chữ số PLU nằm trên ô đầu mã.
-          GuideMark(2, [find.text('Số chữ số mã hàng (PLU)')], pad: 4),
-          GuideMark(3, [GuideMark.within(find.text('Đầu mã của cân'), 'TextField')], pad: 4),
+          GuideMark(2, [GuideMark.within(find.text('Số chữ số mã hàng (PLU)'), 'ListTile')], pad: -6, padX: 8),
+          GuideMark(3, [GuideMark.within(find.text('Đầu mã của cân'), 'TextField')], pad: 4, padX: 8),
         ],
       );
     });
@@ -222,8 +238,8 @@ void main() {
         size: size,
         marks: [
           GuideMark(1, [_dropdown('Người thao tác'), _dropdown('Chức năng')]),
-          GuideMark(2, [find.textContaining('Sữa tươi Vinamilk 1L', findRichText: true).first], pad: 10),
-          if (!mobile) GuideMark(3, [find.byTooltip('Xuất Excel').first]),
+          GuideMark(2, [GuideMark.button(find.textContaining('Sữa tươi Vinamilk 1L', findRichText: true).first)], pad: 2),
+          GuideMark(3, [find.byTooltip('Xuất Excel').first], pad: 4),
         ],
       );
     });

@@ -58,25 +58,26 @@ void main() {
       await guideShot(
         t,
         name: 'pos-tables-1$suffix',
+        // Giống lối vào thật: trang Thiết lập SBOX nhúng sơ đồ, không có thanh tiêu đề riêng.
         screen: withPosPackage(const PosResourceFloorScreen(
           sellProfile: PosSellProfile.restaurant,
           autoRefreshSeconds: 0,
+          embedded: true,
+          showAppBar: false,
         )),
         api: _api,
-        crumbs: const ['POS', 'Bán hàng', 'Sơ đồ bàn'],
+        crumbs: const ['Thiết lập SBOX', 'Sơ đồ bàn / ghế / phòng'],
         size: size,
         marks: [
-          GuideMark(1, [
-            GuideMark.button(find.byTooltip('Quản lý nhóm')),
-            GuideMark.button(find.byTooltip('Thêm bàn')),
-          ]),
+          GuideMark(1, [GuideMark.within(find.text('Sắp nhóm'), 'ActionChip')]),
+          GuideMark(2, [GuideMark.button(find.text('Tạo bàn nhanh')), GuideMark.button(find.text('Thêm bàn'))]),
           // Tên bàn ở góc trên + mã bàn ở góc dưới → khung bao cả ô bàn.
-          GuideMark(2, [GuideMark.within(find.text('Bàn 3').first, 'Row'), find.text('Bàn 3').last, find.textContaining('212.000')], pad: 10),
+          GuideMark(3, [GuideMark.within(find.text('Bàn 3').first, 'Row'), find.text('Bàn 3').last, find.textContaining('212.000')], pad: 10),
         ],
       );
     });
 
-    testWidgets('pos-tables-2$suffix: chạm giữ bàn', (t) async {
+    testWidgets('pos-tables-2$suffix: menu ⋯ của bàn', (t) async {
       await guideShot(
         t,
         name: 'pos-tables-2$suffix',
@@ -88,12 +89,10 @@ void main() {
         api: _api,
         crumbs: const ['POS', 'Bán hàng', 'Sơ đồ bàn'],
         size: size,
-        act: (t) async {
-          await t.longPress(find.text('Bàn 3').first);
-          await t.pump(const Duration(milliseconds: 600));
-        },
+        act: (t) => openTileMenu(t, 'Bàn 3'),
         marks: [
-          GuideMark(1, [
+          GuideMark(1, [tileMenuButton('Bàn 3')]),
+          GuideMark(2, [
             GuideMark.button(find.text('Chuyển bàn')),
             GuideMark.button(find.text('Tách bàn')),
             GuideMark.button(find.text('Gộp bàn vào đây')),
@@ -103,7 +102,7 @@ void main() {
     });
 
     // «Gửi bếp» (pos_kitchen) — cùng sơ đồ bàn ở chế độ bán.
-    testWidgets('pos-kitchen-1$suffix: báo chế biến', (t) async {
+    testWidgets('pos-kitchen-1$suffix: báo bếp từ sơ đồ', (t) async {
       await guideShot(
         t,
         name: 'pos-kitchen-1$suffix',
@@ -115,13 +114,11 @@ void main() {
         api: _api,
         crumbs: const ['POS', 'Bán hàng', 'Sơ đồ bàn'],
         size: size,
-        act: (t) async {
-          await t.longPress(find.text('Bàn 3').first);
-          await t.pump(const Duration(milliseconds: 600));
-        },
+        act: (t) => openTileMenu(t, 'Bàn 3'),
         marks: [
-          GuideMark(1, [find.text('Tầng 1 · Bàn 3'), find.textContaining('6 món').first], pad: 8),
-          GuideMark(2, [GuideMark.button(find.text('Báo chế biến (2 món)'))]),
+          GuideMark(1, [tileMenuButton('Bàn 3')]),
+          GuideMark(2, [find.text('Tầng 1 · Bàn 3'), find.textContaining('6 món').first], pad: 8),
+          GuideMark(3, [GuideMark.button(find.text('Báo bếp (2 món)'))]),
         ],
       );
     });
@@ -139,7 +136,7 @@ void main() {
         crumbs: const ['POS', 'Bán hàng', 'Sơ đồ bàn'],
         size: size,
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Bàn 3').first, 'Row'), find.text('Bàn 3').last, find.textContaining('2 bếp')], pad: 10),
+          GuideMark(1, [GuideMark.within(find.text('Bàn 3').first, 'Row'), find.text('Bàn 3').last, find.text('2 chưa báo bếp')], pad: 10),
         ],
       );
     });

@@ -70,8 +70,9 @@ void main() {
           await guideScrollTo(t, find.text('Đã chi trong tháng'), alignment: 0.1);
         },
         marks: [
-          GuideMark(1, [find.text('Đã chi trong tháng'), find.text('Theo kỳ trừ + trả góp')], pad: 22),
-          GuideMark(2, [GuideMark.button(find.text('Tất cả')), GuideMark.button(find.text('Từ chối / hủy'))]),
+          GuideMark(1, [GuideMark.within(find.text('Đã chi trong tháng'), 'SboxCard'), GuideMark.within(find.text('Theo kỳ trừ + trả góp'), 'SboxCard')], pad: 3),
+          // Điện thoại: hàng nút lọc cuộn ngang, khoanh tới nút còn thấy trọn.
+          GuideMark(2, [GuideMark.button(find.text('Tất cả')), GuideMark.button(find.text(size.width < 600 ? 'Đã chi' : 'Từ chối / hủy').first)]),
         ],
       );
     });

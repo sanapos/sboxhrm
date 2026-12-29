@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Checkbox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/screens/attendance_approval_v2/aa_hub_screen.dart';
 import 'package:zkteco_flutter_client/screens/system_settings_screen.dart';
@@ -96,9 +97,13 @@ void main() {
           await t.pump(const Duration(milliseconds: 300));
         },
         marks: [
-          GuideMark(1, [find.textContaining(mobile ? 'Sửa công' : 'Sửa / bổ sung công (').first]),
-          GuideMark(2, [find.text('Chọn tất cả')]),
-          GuideMark(3, [GuideMark.within(find.text('Trần Thị Lan'), 'AaListTile'), GuideMark.within(find.text('Phạm Thị Hoa'), 'AaListTile')], pad: 2),
+          GuideMark(1, [mobile ? GuideMark.button(find.textContaining('Sửa công').first) : GuideMark.within(find.textContaining('Sửa / bổ sung công (').first, 'ChoiceChip')], pad: mobile ? 3 : -3, padX: 3),
+          GuideMark(2, [find.byType(Checkbox).first, find.text('Chọn tất cả')], pad: mobile ? 0 : -2, padX: 6),
+          // Máy tính: phiếu thứ ba nằm cắt ngang mép dưới màn.
+          GuideMark(3, [
+            GuideMark.within(find.text('Trần Thị Lan'), 'AaListTile'),
+            GuideMark.within(find.text(mobile ? 'Phạm Thị Hoa' : 'Lê Văn Minh'), 'AaListTile'),
+          ], pad: 0),
         ],
       );
     });

@@ -83,6 +83,10 @@ final _api = posGuideApi((req) {
   return null;
 });
 
+/// Công tắc ở đầu mục thiết lập [title].
+Finder _switchOf(String title) =>
+    find.descendant(of: GuideMark.within(find.text(title), 'SettingsSection'), matching: find.byType(Switch)).first;
+
 void main() {
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
     final mobile = suffix.isNotEmpty;
@@ -98,11 +102,8 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Nhà cung cấp'), alignment: mobile ? 0.05 : 0.1),
         marks: [
-          GuideMark(1, [find.text('Nhà cung cấp'), find.byType(DropdownButton<String>).first]),
-          GuideMark(2, [find.textContaining('Tài khoản Viettel')]),
-          if (!mobile)
-            GuideMark(3, [GuideMark.within(find.text('MST người bán'), 'TextField'),
-              GuideMark.within(find.text('Ký hiệu mẫu (templateCode)'), 'TextField')]),
+          GuideMark(1, [GuideMark.within(find.text('Nhà cung cấp'), 'SettingsTile')], pad: 0, padX: 8),
+          GuideMark(2, [GuideMark.within(find.textContaining('Tài khoản Viettel'), 'SettingsSection')], pad: 2),
         ],
       );
     });
@@ -140,9 +141,14 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Xuất hóa đơn điện tử'), alignment: 0.05),
         marks: [
-          GuideMark(1, [find.text('Xuất hóa đơn điện tử')]),
-          GuideMark(2, [find.text('Hỏi thu ngân lúc thanh toán'), find.text('Mặc định xuất hóa đơn')]),
-          GuideMark(3, [find.text('In mã tra cứu + QR trên hóa đơn bán hàng')]),
+          GuideMark(1, [
+            find.byIcon(Icons.power_settings_new_rounded), find.textContaining('Khi bật, thu ngân chọn xuất'), _switchOf('Xuất hóa đơn điện tử'),
+          ], pad: 4, padX: 8),
+          GuideMark(2, [
+            GuideMark.within(find.text('Hỏi thu ngân lúc thanh toán'), 'SettingsTile'),
+            GuideMark.within(find.text('Mặc định xuất hóa đơn'), 'SettingsTile'),
+          ], pad: 0, padX: 8),
+          GuideMark(3, [GuideMark.within(find.text('In mã tra cứu + QR trên hóa đơn bán hàng'), 'SettingsTile')], pad: 0, padX: 8),
         ],
       );
     });

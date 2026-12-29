@@ -122,7 +122,7 @@ void main() {
         marks: [
           GuideMark(1, [_tabLabel('Chỉ tiêu')]),
           GuideMark(2, [if (mobile) GuideMark.button(find.text('Giao chỉ tiêu')) else find.byTooltip('Giao chỉ tiêu')]),
-          GuideMark(3, [find.text('Nguyễn Văn An'), find.text('150.000.000'), find.text('168.000.000')], pad: 10),
+          GuideMark(3, [GuideMark.within(find.text('Nguyễn Văn An'), 'Card')], pad: -4),
         ],
       );
     });

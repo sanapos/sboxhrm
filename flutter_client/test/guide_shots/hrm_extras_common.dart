@@ -90,3 +90,12 @@ Future<void> scrollInto(WidgetTester t, Finder f, {double alignment = 0.2}) asyn
 }
 
 String isoDay(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Thanh «Bộ lọc» trên các báo cáo nhân sự (gập sẵn, bấm để mở).
+final reportFilterBar = find.byKey(const ValueKey('report-filter-toggle'));
+
+/// Mở «Bộ lọc» của báo cáo nếu đang gập. Màn nhớ trạng thái mở giữa các bài thử, bấm mù là gập lại.
+Future<void> openReportFilter(WidgetTester t) async {
+  if (find.text('Hôm nay').evaluate().isEmpty) await t.tap(reportFilterBar);
+  await extrasSettle(t);
+}

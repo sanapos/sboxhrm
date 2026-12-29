@@ -74,7 +74,7 @@ void main() {
         marks: [
           GuideMark(1, [mobile ? GuideMark.button(find.byIcon(Icons.add)) : GuideMark.button(find.text('Tạo mới'))]),
           GuideMark(2, [mobile ? GuideMark.button(find.byIcon(Icons.search)) : find.byType(TextField).first]),
-          GuideMark(3, [find.text('Cà phê sữa đá'), find.text('29.000'), find.text('CFS')], pad: 12),
+          GuideMark(3, [find.text('Cà phê sữa đá'), find.text('29.000'), find.text('CFS'), if (!mobile) find.text('150')], pad: 12),
         ],
       );
     });
@@ -101,7 +101,7 @@ void main() {
           if (mobile) await _scrollBy(t, 90);
         },
         marks: [
-          GuideMark(1, [find.text('Chụp hoặc chọn ảnh'), find.textContaining('Chạm để đổi ảnh')], pad: 4),
+          GuideMark(1, [GuideMark.button(find.text('Chụp hoặc chọn ảnh')), find.textContaining('Chạm để đổi ảnh')], pad: 2),
           GuideMark(2, [find.widgetWithText(TextField, 'Mã hàng'), find.widgetWithText(TextField, 'Tên hàng *')]),
           GuideMark(3, [GuideMark.within(find.text('Nhóm hàng').first, 'Row')]),
           GuideMark(4, [find.widgetWithText(TextField, 'Giá vốn'), find.widgetWithText(TextField, 'Giá bán')]),

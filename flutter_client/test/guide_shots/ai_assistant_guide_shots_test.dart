@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:zkteco_flutter_client/screens/ai_action_log_screen.dart';
 import 'package:zkteco_flutter_client/screens/ai_settings_screen.dart';
+import 'package:zkteco_flutter_client/utils/landing_usage_guide.dart';
+import 'package:zkteco_flutter_client/utils/landing_usage_guide_hrm.dart';
 import 'package:zkteco_flutter_client/widgets/ai_assistant_sheet.dart';
 
 import 'guide_shot_kit.dart';
@@ -115,6 +117,17 @@ final _aiConfig = _ok({
   'keyStatus': const [],
 });
 
+final _memories = _ok({
+  'items': [
+    {'id': 'm1', 'phrase': 'cf sữa', 'meaning': 'Cà phê sữa đá', 'kind': 'alias', 'source': 'taught', 'status': 'active', 'useCount': 12, 'by': 'Nguyễn Văn Hùng'},
+    {'id': 'm2', 'phrase': 'nghỉ gấp', 'meaning': 'Báo quản lý trước 2 giờ, tính nghỉ không lương', 'kind': 'rule', 'source': 'manual', 'status': 'active', 'useCount': 3, 'by': 'Nguyễn Văn Hùng'},
+  ],
+  'wrong': <Object>[],
+  'good': 46,
+  'bad': 2,
+  'canEdit': true,
+});
+
 String _logTime(Duration ago) => DateTime.now().toUtc().subtract(ago).toIso8601String();
 
 final _actionLog = _ok({
@@ -123,27 +136,28 @@ final _actionLog = _ok({
       'id': 'a1', 'kind': 'reward', 'title': 'Phiếu thưởng — Trần Thị Lan 100.000đ', 'status': 'done',
       'createdAt': _logTime(const Duration(minutes: 8)), 'userName': 'Nguyễn Văn Hùng',
       'prompt': 'Thưởng 100 nghìn cho Trần Thị Lan vì làm tốt', 'resultMessage': 'Đã lưu phiếu thưởng',
-      'docNo': 'TP-0042', 'highRisk': false,
+      'docNo': 'TP-0042', 'risk': 'normal',
     },
     {
       'id': 'a2', 'kind': 'penalty', 'title': 'Phiếu phạt đi trễ — Lê Văn Minh 50.000đ', 'status': 'done',
       'createdAt': _logTime(const Duration(hours: 3)), 'userName': 'Nguyễn Văn Hùng',
       'prompt': 'Phạt Minh 50k đi trễ hôm nay', 'resultMessage': 'Đã lưu phiếu phạt',
-      'docNo': 'PP-0117', 'highRisk': false,
+      'docNo': 'PP-0117', 'risk': 'normal',
     },
     {
       'id': 'a3', 'kind': 'leave', 'title': 'Đơn nghỉ phép — Phạm Thị Hoa 15/11', 'status': 'undone',
       'createdAt': _logTime(const Duration(hours: 20)), 'userName': 'Phạm Thị Hoa',
       'prompt': 'Mai tôi xin nghỉ ca tối', 'resultMessage': 'Đã hoàn tác theo yêu cầu',
-      'docNo': '', 'highRisk': false,
+      'docNo': '', 'risk': 'normal',
     },
     {
       'id': 'a4', 'kind': 'cancel', 'title': 'Hủy đơn hàng HD-0391', 'status': 'discarded',
       'createdAt': _logTime(const Duration(days: 1, hours: 2)), 'userName': 'Nguyễn Văn Hùng',
       'prompt': 'Hủy đơn HD-0391', 'resultMessage': 'Người dùng bỏ thẻ, không ghi',
-      'docNo': 'HD-0391', 'highRisk': true,
+      'docNo': 'HD-0391', 'risk': 'high',
     },
   ],
+  'canSeeWholeStore': true,
 });
 
 MockClient _api() => MockClient((req) async {
@@ -156,6 +170,8 @@ MockClient _api() => MockClient((req) async {
         body = _next ?? _ok({'reply': '', 'provider': 'gemini'});
       } else if (p.contains('/api/ai/assistant/store-profile')) {
         body = _ok({'profile': ''});
+      } else if (p.endsWith('/api/ai/assistant/memories')) {
+        body = _memories;
       } else if (p.contains('/api/communications/ai/config')) {
         body = _aiConfig;
       } else if (p.contains('/api/ai/assistant/actions/recent')) {
@@ -243,6 +259,11 @@ Future<void> _ask(WidgetTester t, String ask, Map<String, Object?> reply) async 
 }
 
 void main() {
+  // App gắn bài hướng dẫn nhân sự lúc khởi động (installMainShellHooks); thiếu thì nút mở bài chỉ hiện mã bài.
+  hrmGuideBasicSteps = () => hrmBasicSteps;
+  hrmGuideAdvancedSteps = () => hrmAdvancedSteps;
+  hrmGuideKeywords = () => hrmAllKeywords;
+
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
     testWidgets('ai-assistant-1$suffix: mở trợ lý', (t) async {
       AiAssistantSheet.resetSession();
@@ -275,8 +296,8 @@ void main() {
         marks: [
           GuideMark(1, [find.textContaining('Tổng doanh thu')], pad: 8),
           // Cả khung biểu đồ: tiêu đề ở trên, cột cuối cùng ở dưới.
-          GuideMark(2, [find.text('Doanh thu 7 ngày qua'), find.text('14/11')], pad: 10),
-          GuideMark(3, [find.textContaining('Báo cáo POS')], pad: 6),
+          GuideMark(2, [GuideMark.box(find.text('Doanh thu 7 ngày qua'))], pad: 2),
+          GuideMark(3, [GuideMark.within(find.textContaining('Báo cáo POS'), 'ActionChip')], pad: 3),
         ],
       );
     });
@@ -293,8 +314,8 @@ void main() {
         act: (t) async => _ask(t, 'Thưởng 100 nghìn cho Trần Thị Lan vì làm tốt', _reward),
         marks: [
           // Cả thẻ chờ xác nhận: tên phiếu ở trên, dòng cuối cùng ở dưới.
-          GuideMark(1, [find.text('Phiếu thưởng'), find.text('tháng 11/2026')], pad: 10),
-          GuideMark(2, [find.text('Xác nhận'), find.text('Bỏ')], pad: 6),
+          GuideMark(1, [GuideMark.box(find.text('Phiếu thưởng'))], pad: 2),
+          GuideMark(2, [GuideMark.button(find.text('Xác nhận')), GuideMark.button(find.text('Bỏ'))], pad: 3),
         ],
       );
     });
@@ -309,8 +330,8 @@ void main() {
         crumbs: const ['Thiết lập SBOX', 'Trợ lý AI'],
         size: size,
         marks: [
-          GuideMark(1, [find.textContaining('khóa riêng của cửa hàng')], pad: 8),
-          GuideMark(2, [find.textContaining('Hồ sơ cửa hàng')], pad: 8),
+          GuideMark(1, [GuideMark.within(find.text('Trạng thái'), 'SettingsSection')], pad: 2),
+          GuideMark(2, [GuideMark.within(find.textContaining('Hồ sơ cửa hàng'), 'SettingsSection')], pad: 2),
         ],
       );
     });
@@ -324,9 +345,17 @@ void main() {
         api: _api(),
         crumbs: const ['Trợ lý ảo', 'Nhật ký thao tác AI'],
         size: size,
+        act: (t) async {
+          // Chủ cửa hàng bật «Cả cửa hàng» mới thấy tên người đã ra lệnh.
+          await t.tap(find.text('Cả cửa hàng'));
+          for (var i = 0; i < 4; i++) {
+            await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+            await t.pump(const Duration(milliseconds: 120));
+          }
+        },
         marks: [
-          GuideMark(1, [find.textContaining('Phiếu thưởng — Trần Thị Lan')], pad: 8),
-          GuideMark(2, [find.textContaining('Hủy đơn hàng')], pad: 8),
+          GuideMark(1, [GuideMark.box(find.textContaining('Phiếu thưởng — Trần Thị Lan'))], pad: 2),
+          GuideMark(2, [GuideMark.box(find.textContaining('Hủy đơn hàng'))], pad: 2),
         ],
       );
     });
@@ -343,7 +372,7 @@ void main() {
         act: (t) async => _ask(t, 'Cách kết nối máy chấm công ZKTeco?', _guide),
         marks: [
           GuideMark(1, [find.textContaining('Bước 1')], pad: 8),
-          GuideMark(2, [find.textContaining('Kết nối máy chấm công')], pad: 6),
+          GuideMark(2, [GuideMark.within(find.textContaining('Kết nối máy chấm công'), 'ActionChip')], pad: 2),
         ],
       );
     });

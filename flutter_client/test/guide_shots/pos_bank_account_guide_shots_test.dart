@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_payment_gateway_settings_screen.dart';
 
 import 'guide_shot_kit.dart';
@@ -27,18 +28,25 @@ final _vietQrBanks = [
   {'id': 4, 'code': 'ACB', 'bin': '970416', 'name': 'Ngân hàng TMCP Á Châu', 'shortName': 'ACB'},
 ];
 
-final _api = posGuideApi((req) {
+MockClient _apiWith({bool tingee = false, int credits = 0}) => posGuideApi((req) {
   final p = req.url.path;
   if (p.endsWith('/api/pos/sales/bank-accounts') || p.endsWith('/api/BankAccounts')) return _banks;
   if (p.endsWith('/api/BankAccounts/vietqr-banks')) return _vietQrBanks;
   if (p.contains('payment-gateway/settings')) {
-    return {'tingeeEnabled': false, 'defaultTransferProvider': 'VietQr', 'platformTingeeConfigured': true};
+    return {'tingeeEnabled': tingee, 'defaultTransferProvider': tingee ? 'Tingee' : 'VietQr', 'platformTingeeConfigured': true};
   }
-  if (p.contains('notification-credits') && !p.contains('packages') && !p.contains('purchases') &&
-      !p.contains('ledgers')) {
-    return {'remainingCount': 0};
+  if (p.endsWith('payment-gateway/credits')) return {'remainingCount': credits};
+  if (p.endsWith('tingee/status')) {
+    return {
+      'accounts': [
+        if (tingee)
+          {
+            'bankBin': '970436', 'accountName': 'NGUYEN VAN AN', 'accountNumber': '0071001234567',
+            'vaAccountNumber': 'TGE123456VCB', 'status': 'active',
+          },
+      ],
+    };
   }
-  if (p.contains('tingee/status')) return {'linkedAccounts': []};
   return null;
 });
 
@@ -51,14 +59,31 @@ void main() {
         t,
         name: 'pos-bank-account-1$suffix',
         screen: withPosPackage(const PosPaymentGatewaySettingsScreen()),
-        api: _api,
+        api: _apiWith(),
         crumbs: crumbs,
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Tài khoản ngân hàng cửa hàng'), alignment: 0.15),
         marks: [
-          GuideMark(1, [find.byType(DropdownButtonFormField<String?>)]),
-          GuideMark(2, [GuideMark.button(find.text('Thêm STK')), GuideMark.button(find.text('Sửa'))]),
-          GuideMark(3, [find.text('Tự báo có tiền (Tingee)')]),
+          GuideMark(1, [find.byType(DropdownButtonFormField<String?>)], pad: 2),
+          GuideMark(2, [GuideMark.button(find.text('Thêm STK')), GuideMark.button(find.text('Xóa'))], pad: 2),
+          GuideMark(3, [find.textContaining('1. Vietcombank'), GuideMark.button(find.text('Sắp xếp'))]),
+        ],
+      );
+    });
+
+    testWidgets('pos-bank-account-3$suffix: tự báo có tiền (Tingee)', (t) async {
+      await guideShot(
+        t,
+        name: 'pos-bank-account-3$suffix',
+        screen: withPosPackage(const PosPaymentGatewaySettingsScreen()),
+        api: _apiWith(tingee: true, credits: 320),
+        crumbs: crumbs,
+        size: size,
+        act: (t) async => guideScrollTo(t, find.text('Tự báo có tiền (Tingee)'), alignment: 0.02),
+        marks: [
+          GuideMark(1, [GuideMark.within(find.text('Bật tự báo CK'), 'SwitchListTile')], pad: 2, padX: 8),
+          GuideMark(2, [GuideMark.within(find.text('Lượt thông báo còn 320'), 'ListTile')], pad: 2, padX: 8),
+          GuideMark(3, [GuideMark.within(find.text('STK đã gắn Tingee (1)'), 'Card')], pad: 0),
         ],
       );
     });
@@ -68,7 +93,7 @@ void main() {
         t,
         name: 'pos-bank-account-2$suffix',
         screen: withPosPackage(const PosPaymentGatewaySettingsScreen()),
-        api: _api,
+        api: _apiWith(),
         crumbs: crumbs,
         size: size,
         act: (t) async {

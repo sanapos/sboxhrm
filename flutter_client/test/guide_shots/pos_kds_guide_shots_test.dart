@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_kds_screen.dart';
@@ -23,7 +22,7 @@ List<Map<String, Object?>> _tickets() => [
         'items': [
           _item('i1', 'Phở bò tái', 2, 'cooking', 14, note: 'Ít hành'),
           _item('i2', 'Cơm gà xối mỡ', 1, 'queued', 14),
-          _item('i3', 'Trà đá', 2, 'ready', 14),
+          _item('i3', 'Trà đá', 2, 'cooking', 14),
         ],
       },
       {
@@ -60,6 +59,7 @@ void main() {
   });
 
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
+    final mobile = suffix.isNotEmpty;
     const crumbs = ['POS', 'Màn hình bếp (KDS)'];
 
     testWidgets('pos-kds-1$suffix: gộp món', (t) async {
@@ -71,11 +71,14 @@ void main() {
         crumbs: crumbs,
         size: size,
         marks: [
-          GuideMark(1, [find.text('Gộp món').first, find.text('Theo bàn').first], pad: 10),
-          GuideMark(2, [find.textContaining('Tất cả').first, find.textContaining('Chờ làm').first]),
+          GuideMark(1, [GuideMark.button(find.text('Gộp món').first), GuideMark.button(find.text('Theo bàn').first)]),
+          // «Tất cả (N)»: cạnh đó có nút chọn trạm tên «Tất cả món». Điện thoại: nút lọc xuống hàng, khoanh hàng đầu.
+          GuideMark(2, [
+            GuideMark.button(find.textContaining('Tất cả (').first),
+            GuideMark.button(find.textContaining(mobile ? 'Chờ làm (' : 'Làm xong').first),
+          ]),
           GuideMark(3, [GuideMark.button(find.text('Ra món').first)]),
-          // Đơn có món đã ra thì nút đổi thành «Đã mang ra».
-          GuideMark(4, [GuideMark.button(find.byWidgetPredicate((w) => w is Text && (w.data == 'ĐÃ HOÀN THÀNH' || w.data == 'Đã mang ra')).first)]),
+          GuideMark(4, [GuideMark.button(find.byTooltip('Đã xong gần đây · gọi lại'))], pad: 0),
         ],
       );
     });
@@ -93,8 +96,9 @@ void main() {
           await t.pump(const Duration(milliseconds: 400));
         },
         marks: [
-          GuideMark(1, [find.text('Tầng 1 · Bàn 3'), find.text('5 món')]),
-          GuideMark(2, [find.text('Phở bò tái').first, find.text('14p').at(2)], pad: 10),
+          // «14p» đầu tiên là phút chờ của cả bàn, ở đầu thẻ.
+          GuideMark(1, [find.text('Tầng 1 · Bàn 3'), find.text('14p').first, find.textContaining('HD000231').first, find.text('5 món')], pad: 6, padX: 10),
+          GuideMark(2, [GuideMark.button(find.text('Phở bò tái').first), GuideMark.button(find.text('Trà đá').first)], pad: 3),
           GuideMark(3, [GuideMark.button(find.text('Bắt đầu làm').first), GuideMark.button(find.text('Ra món').first)]),
         ],
       );

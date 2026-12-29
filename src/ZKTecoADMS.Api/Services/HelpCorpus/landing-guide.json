@@ -403,7 +403,7 @@
     {
      "name": "shifts-3",
      "afterBullet": 3,
-     "caption": "① Miễn trễ và giới hạn đi trễ. ② Miễn về sớm và giới hạn về sớm. ③ Số phút ra sớm / về muộn mới tính tăng ca."
+     "caption": "① «Miễn trễ»: đến muộn trong khoảng này không tính đi trễ. ② Miễn về sớm và giới hạn về sớm. ③ Số phút vào sớm / ra muộn mới tính tăng ca."
     }
    ]
   },
@@ -417,7 +417,7 @@
    "bullets": [
     "Menu: Chấm công › Ca làm việc › tab «Bảng xếp ca» (máy tính: mở từ Trang chủ hoặc ô tìm chức năng)",
     "Chọn tuần, xem «Cả tuần» hoặc «Từng ngày», lọc «Bộ phận»; chạm ô ngày của nhân viên chưa có lịch",
-    "Chọn ca mẫu hoặc «Ngày nghỉ» (lưu ngay); «Thao tác nhanh» › «Sao chép lịch tuần trước» chỉ điền ô còn trống",
+    "Chọn ca mẫu hoặc «Ngày nghỉ» (lưu ngay); «Thao tác nhanh» (điện thoại: nút ⋮) › «Sao chép lịch tuần trước» chỉ điền ô còn trống",
     "Ca xoay (sáng – chiều – nghỉ luân phiên): chưa có mẫu tự xoay — xếp tay 1–2 tuần rồi dùng «Sao chép tuần» trong «Lịch làm việc (đầy đủ)» (tối đa 12 tuần)",
     "Xếp hàng loạt, sao chép tháng, xuất Excel: tab Thiết lập › «Lịch làm việc (đầy đủ)» — ở màn này lịch vào «Danh sách chờ gửi», phải bấm «Gửi đăng ký» rồi duyệt",
     "Nên phân ca trước đầu kỳ lương — tránh sửa lịch khi đã có phiếu phạt tự động"
@@ -443,7 +443,7 @@
     {
      "name": "work-schedule-3",
      "afterBullet": 3,
-     "caption": "① «Thao tác nhanh» → Sao chép lịch tuần trước khi lịch lặp lại hằng tuần."
+     "caption": "① «Thao tác nhanh» (điện thoại: nút ⋮) → «Sao chép lịch tuần trước» khi lịch lặp lại hằng tuần."
     }
    ]
   },
@@ -455,10 +455,10 @@
    "title": "Ca làm việc: lịch, đăng ký, nghỉ, đổi ca, định mức",
    "desc": "Một màn «Ca làm việc» cho mọi việc về ca: nhân viên xem lịch và gửi yêu cầu, quản lý xếp ca theo định mức và duyệt tập trung.",
    "bullets": [
-    "Lịch của tôi: xem ca tuần, bấm ⋮ trên từng ngày để Đăng ký ca (thấy số chỗ còn trống), Xin nghỉ phép, Đổi ca với đồng nghiệp",
+    "Lịch của tôi: xem ca tuần, bấm ⋮ trên từng ngày để đăng ký / đổi ca (thấy số chỗ còn trống), xin nghỉ phép, đổi ca với đồng nghiệp, xin bỏ ca. «Đăng ký cả tuần» gửi một lần cho nhiều ngày, «Yêu cầu của tôi» xem các phiếu đã gửi",
     "Đổi ca: chọn ngày và đồng nghiệp đang có ca → đồng nghiệp Đồng ý → quản lý duyệt → lịch 2 người tự hoán đổi",
     "Bảng xếp ca (quản lý): lưới nhân viên × ngày; bấm ô để xếp ca / ngày nghỉ / xoá, duyệt đăng ký ngay trên ô",
-    "Hàng «Định mức theo ca»: người có mặt (đã trừ nghỉ phép) / tối thiểu–tối đa; đỏ = thiếu, bấm để kêu gọi bổ sung",
+    "Hàng «Định mức theo ca» (điện thoại: chọn «Ngày», xem dưới tên ca): người có mặt (đã trừ nghỉ phép) / tối thiểu–tối đa; đỏ = thiếu, bấm để chọn người cho ca hoặc kêu gọi bổ sung",
     "Thao tác nhanh: Sao chép lịch tuần trước (chỉ điền ô trống), Nhắc NV chưa đăng ký lịch",
     "Cần duyệt: gom đăng ký ca, đơn nghỉ, đổi ca, ca theo giờ — chọn nhiều để duyệt / từ chối một lần",
     "Thiết lập: Ca mẫu, Định mức nhân sự; màn Lịch làm việc / Nghỉ phép đầy đủ vẫn mở được khi cần tính năng nâng cao"
@@ -473,12 +473,12 @@
     {
      "name": "schedule-hub-1",
      "afterBullet": 1,
-     "caption": "① Nút ba chấm trên từng ngày: đăng ký ca, xin nghỉ phép, đổi ca với đồng nghiệp. ② Đồng nghiệp xin đổi ca: bấm «Đồng ý» hoặc «Từ chối»."
+     "caption": "① Nút ba chấm trên từng ngày: đăng ký / đổi ca, xin nghỉ phép, đổi ca với đồng nghiệp, xin bỏ ca. ② Đồng nghiệp xin đổi ca: bấm «Đồng ý» hoặc «Từ chối»."
     },
     {
      "name": "schedule-hub-2",
      "afterBullet": 4,
-     "caption": "① Định mức theo ca: số người có mặt / tối thiểu–tối đa, ô đỏ là thiếu người. ② «Thao tác nhanh»: sao chép lịch tuần trước, nhắc nhân viên đăng ký lịch."
+     "caption": "① Định mức theo ca (điện thoại: chọn «Ngày», xem dưới tên ca): số người có mặt / tối thiểu–tối đa, ô đỏ là thiếu người. ② «Thao tác nhanh» (điện thoại: nút ⋮): sao chép lịch tuần trước, nhắc nhân viên đăng ký lịch."
     },
     {
      "name": "schedule-hub-3",
@@ -603,10 +603,10 @@
    "desc": "Đưa danh sách nhân viên xuống máy rồi đăng ký sinh trắc học. Chỉ khi mã NV khớp, log mới gắn đúng người.",
    "bullets": [
     "Menu: Chấm công › Nhân sự chấm công (máy tính: mở từ Trang chủ hoặc ô tìm chức năng)",
-    "«Tải hồ sơ NS» (điện thoại: trong nút «…») → chọn máy → tích nhân viên → «Tải N nhân viên»",
+    "Khung «Đồng bộ nhân viên với máy chấm công» → «Tải hồ sơ nhân sự xuống máy» → chọn máy → tích nhân viên → «Tải N nhân viên»",
     "Đăng ký từ xa: menu của nhân viên › «Quản lý vân tay» (chọn ngón → «Đăng ký», nhân viên đặt ngón lên máy 3 lần) hoặc «Quản lý khuôn mặt» (nhìn vào màn hình máy, cách 0,5–1 m); app chờ tối đa 2 phút",
-    "Máy báo «không hỗ trợ đăng ký từ xa» (máy đời cũ, LX35…): đăng ký ngay trên máy rồi bấm «Đồng bộ ngay» / «Tải từ máy»",
-    "PIN trên máy chỉ gồm số, tối đa 8 chữ số; tên xuống máy được bỏ dấu. Nhiều máy: «Copy sinh trắc» chép vân tay / khuôn mặt sang máy khác cùng cửa hàng",
+    "Máy báo «không hỗ trợ đăng ký vân tay từ xa» (máy đời cũ, LX35…): đăng ký ngay trên máy rồi bấm «Đồng bộ ngay» / «Tải từ máy về SBOX»",
+    "PIN trên máy chỉ gồm số, tối đa 8 chữ số; tên xuống máy được bỏ dấu. Nhiều máy: «Copy sinh trắc sang máy khác» chép vân tay / khuôn mặt giữa các máy cùng cửa hàng",
     "NV nghỉ việc: «Xóa người dùng» trên máy để tránh chấm nhầm"
    ],
    "tip": "Kết quả «Đã tải X nhân viên… Y thất bại» kèm PIN đã cấp. Log hiện PIN lạ: mã trên máy và mã trong hồ sơ không khớp.",
@@ -621,7 +621,7 @@
     {
      "name": "device-users-1",
      "afterBullet": 2,
-     "caption": "① Nút «Tải hồ sơ NS» (điện thoại: trong nút «…» góc dưới) đẩy nhân viên xuống máy. ② Thẻ «NV chưa có trên máy»: số nhân viên chưa đồng bộ. ③ Cột vân tay / khuôn mặt bằng 0 là chưa đăng ký, chưa chấm công được."
+     "caption": "① «Tải hồ sơ nhân sự xuống máy»: tạo trên máy chấm công những nhân viên chưa có. ② Thẻ «NV chưa có trên máy»: số nhân viên chưa đồng bộ. ③ Thẻ «Chưa có vân tay / mặt»: số người chưa đăng ký, chưa chấm công được."
     },
     {
      "name": "device-users-2",
@@ -721,16 +721,16 @@
    "title": "Kiểu chấm công (quan trọng)",
    "desc": "Mỗi nhân viên/mẫu lương có một chế độ chấm công. Chọn sai mode sẽ thấy «Thiếu chấm», không tính trễ, hoặc phạt quên chấm không đúng.",
    "bullets": [
-    "Chấm vào & Chấm ra (both): cần đủ cặp vào–ra theo ca; tính trễ và về sớm",
-    "Chấm vào đủ ca (checkin/once): 1 lần chấm = đủ ca; tính đi trễ; giờ ra = hết ca; không phạt quên chấm ra",
-    "Chấm ra đủ ca (checkout): 1 lần chấm = ra ca; giờ vào = đầu ca; tính về sớm",
-    "Chấm 2 lần bất kỳ trong ngày (free2): ≥2 lần chấm/ngày = 1 công; không tính trễ/sớm/OT theo ca",
-    "Ca nguyên ngày (fullday): vào ngày N → ra trước mốc sáng ngày N+1 = 1 công (ca ~24h)",
-    "Không chấm công (none): không bắt buộc chấm — tránh dùng nếu vẫn muốn phạt quên chấm",
+    "Chấm vào và ra: cần đủ cặp vào–ra theo ca; tính trễ, về sớm và tăng ca",
+    "Chỉ chấm vào: 1 lần chấm = đủ ca; tính đi trễ; giờ ra = hết ca; không phạt quên chấm ra",
+    "Chỉ chấm ra: 1 lần chấm = ra ca; giờ vào = đầu ca; tính về sớm. Chấm bất kỳ trong ca: có 1 lần chấm trong ca là đủ công",
+    "Chấm 2 lần trong ngày: ≥2 lần chấm/ngày = 1 công; không tính trễ/sớm/OT theo ca",
+    "Ca nguyên ngày: vào ngày N → ra trước mốc sáng ngày N+1 = 1 công (ca ~24h)",
+    "Không chấm công: không bắt buộc chấm — tránh dùng nếu vẫn muốn phạt quên chấm",
     "Cấu hình tại: Thiết lập lương → chọn NV → mục «Cách chấm công»",
     "Sau khi đổi mode: mở lại Tổng hợp theo ca để xem công/trễ cập nhật"
    ],
-   "tip": "Quán/cửa hàng chỉ chấm 1 lần trên máy (toàn bộ log là CheckIn): chọn «Chấm vào (đủ ca…)».",
+   "tip": "Quán/cửa hàng chỉ chấm 1 lần trên máy (toàn bộ log là CheckIn): chọn «Chỉ chấm vào».",
    "keywords": [
     "kiểu chấm công",
     "checkin",
@@ -956,7 +956,7 @@
    "bullets": [
     "Mở: ô «Tăng ca» trên Trang chủ hoặc nút «Mở quản lý tăng ca» trên Dashboard (chưa có trong menu)",
     "Nhân viên: «Đăng ký tăng ca» → chọn ngày (tối đa 90 ngày tới), giờ bắt đầu, giờ kết thúc (HH:mm), lý do → «Gửi yêu cầu»",
-    "Quản lý: tab «Chờ duyệt» → dấu ✓ để duyệt, ✗ để từ chối (ghi lý do)",
+    "Quản lý: tab «Chờ duyệt» → bấm «Duyệt» hoặc «Từ chối» (ghi lý do)",
     "Tiền tăng ca tính theo GIỜ CHẤM vượt ngưỡng «Tăng ca trước ca / Tăng ca sau ca» của ca, hoặc toàn bộ giờ của ca loại «Tăng ca» — đơn tăng ca chỉ để xin phép và theo dõi",
     "Hệ số tăng ca (ngày thường / nghỉ tuần / lễ): Thiết lập lương › «Chính sách lương»; cách trả (theo luật / cố định / không tính): khối «Tăng ca» của từng nhân viên",
     "Chỉ muốn trả tăng ca có kế hoạch: tạo ca loại «Tăng ca» và xếp ca đó cho người được duyệt; đặt ngưỡng «Tăng ca sau ca» của ca thường đủ lớn"
@@ -977,7 +977,7 @@
     {
      "name": "overtime-2",
      "afterBullet": 3,
-     "caption": "① Tab «Chờ duyệt». ② Dấu xanh để duyệt, dấu đỏ để từ chối."
+     "caption": "① Tab «Chờ duyệt». ② Bấm «Duyệt» hoặc «Từ chối» trên từng đơn."
     }
    ]
   },
@@ -1483,7 +1483,7 @@
    "desc": "Mọi báo cáo nhân sự nằm ở nhóm menu Báo cáo (sidebar web, hoặc tìm trên app). Chọn khoảng ngày → lọc phòng ban/NV → xem bảng → Xuất Excel nếu cần gửi kế toán.",
    "bullets": [
     "Bước 1 — Mở nhóm Báo cáo trên menu trái (web) hoặc ô tìm kiếm module (app)",
-    "Bước 2 — Chọn kỳ: hôm nay / tuần / tháng, hoặc tự chọn từ ngày–đến ngày",
+    "Bước 2 — Bấm thanh «Bộ lọc» để mở, chọn kỳ: hôm nay / tuần / tháng, hoặc tự chọn từ ngày–đến ngày",
     "Bước 3 — Lọc phòng ban hoặc nhân viên nếu chỉ cần một bộ phận",
     "Tổng hợp chấm công — công, phút công, ngày công theo NV",
     "Tổng hợp chấm công theo ca — công, đi trễ, về sớm, thiếu chấm theo từng ca",
@@ -1506,7 +1506,7 @@
     {
      "name": "reports-1",
      "afterBullet": 3,
-     "caption": "① Chọn kỳ: hôm nay, tuần, tháng hoặc tự chọn. ② Lọc trạng thái, tìm nhân viên. ③ Bấm «Áp dụng»."
+     "caption": "① Bấm «Bộ lọc» để mở / gập phần lọc. ② Chọn kỳ: hôm nay, tuần, tháng hoặc tự chọn. ③ Lọc trạng thái, tìm nhân viên. ④ Bấm «Áp dụng»."
     },
     {
      "name": "reports-2",
@@ -1527,7 +1527,7 @@
     "Bước 2 — Mở một báo cáo (vd «Tỷ lệ chuyên cần»): chọn kỳ (tháng / khoảng ngày / năm) ở góc trên",
     "Bước 3 — Xem thẻ tổng quan, biểu đồ xếp hạng theo nhân viên, bảng chi tiết (lọc theo tên, mã, phòng ban, sắp xếp từng cột); xuất Excel / ảnh PNG",
     "Bước 4 — «Báo cáo điều hành tháng»: nhân sự, chấm công, chi phí trong tháng trên một trang cho chủ cửa hàng",
-    "Bước 5 — Báo cáo nhân sự › Báo cáo đi đường: chọn kỳ (Hôm nay … Tháng trước, Tùy chọn khác), lọc Đủ cặp / Thiếu chấm, tìm nhân viên",
+    "Bước 5 — Báo cáo nhân sự › Báo cáo đi đường: bấm «Bộ lọc» để chọn kỳ (Hôm nay … Tháng trước, Tùy chọn khác), lọc Đủ cặp / Thiếu chấm, tìm nhân viên",
     "Bước 6 — Đọc thẻ: Chuyến đủ cặp, Tổng giờ (giờ tính lương chỉ gồm lượt đã duyệt), Thiếu chấm, Nhân viên; «Thêm đi đường» để nhập bù lượt đi đường"
    ],
    "tip": "Giờ đi đường chỉ tính lương khi cặp bắt đầu đi / đến điểm đã được duyệt — duyệt ở Chấm công › Duyệt chấm công.",
@@ -1553,7 +1553,7 @@
     {
      "name": "hr-analytics-3",
      "afterBullet": 5,
-     "caption": "① Chọn kỳ báo cáo. ② Tổng giờ di chuyển và giờ tính lương (đã duyệt). ③ Thêm lượt đi đường."
+     "caption": "① Bấm «Bộ lọc» để mở phần lọc. ② Chọn kỳ báo cáo. ③ Tổng giờ di chuyển và giờ tính lương (đã duyệt). ④ Thêm lượt đi đường."
     }
    ]
   },
@@ -1592,7 +1592,7 @@
    "desc": "Cách xử lý các trường hợp hay hỏi khi mới vận hành chấm công và lương.",
    "bullets": [
     "Đi trễ bị phạt dù vào sớm vài phút: tăng ân hạn trên Thiết lập ca, không sửa từng phiếu",
-    "Báo «Thiếu chấm» / không tính công: sai kiểu chấm công — cửa hàng chỉ chấm 1 lần chọn «Chấm vào (đủ ca»)",
+    "Báo «Thiếu chấm» / không tính công: sai kiểu chấm công — cửa hàng chỉ chấm 1 lần chọn «Chỉ chấm vào»",
     "NV quên chấm: bổ sung ở Tổng hợp chấm công theo ca (bấm ô thiếu) hoặc duyệt yêu cầu ở Duyệt chấm công; không xóa log máy",
     "Máy ZK Offline: kiểm tra mạng máy + SN ở Thiết lập SBOX › Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi",
     "Log hiện PIN lạ: mã trên máy ≠ mã hồ sơ — đồng bộ lại Nhân sự chấm công",
@@ -1689,7 +1689,7 @@
     {
      "name": "communication-3",
      "afterBullet": 4,
-     "caption": "① Nhân viên bấm «Tôi đã đọc và cam kết»; thanh bên dưới cho biết bao nhiêu người đã xác nhận. ② Khung «Cần bạn xử lý»: các bài bắt buộc đọc còn chờ."
+     "caption": "① Nhân viên bấm «Tôi đã đọc và cam kết»; thanh bên dưới cho biết bao nhiêu người đã xác nhận. ② Khung «Cần bạn xử lý» (điện thoại: ô «Cần đọc, xác nhận» đầu trang): các bài bắt buộc đọc còn chờ."
     }
    ]
   },
@@ -1858,7 +1858,7 @@
     {
      "name": "ai-assistant-5",
      "afterBullet": 10,
-     "caption": "① Bật / tắt trợ lý và khai khóa riêng của cửa hàng (nhiều khóa thì hết lượt tự chuyển). ② «Hồ sơ cửa hàng cho trợ lý»: giờ mở cửa, nội quy, tên gọi tắt của món."
+     "caption": "① Bật / tắt trợ lý; dòng bên dưới cho biết đang dùng khóa AI nào (khai khóa ở mục «Khóa AI riêng của cửa hàng»). ② «Hồ sơ cửa hàng cho trợ lý»: giờ mở cửa, nội quy, tên gọi tắt của món."
     },
     {
      "name": "ai-assistant-6",
@@ -1954,7 +1954,7 @@
     "A7 C20Lite / điện thoại / web: mở app HRM (sbox.sana.vn) → menu Bán hàng (POS nằm trong HRM)",
     "Có thể cài APK POS lên A7 chỉ để thử; luồng thật trên A7 vẫn là HRM → POS",
     "Đăng nhập cùng mã cửa hàng + tài khoản thu ngân đã được phân quyền PosSell",
-    "Cài đặt → Phân quyền: thu ngân cần xem/tạo Bán hàng; quản lý thêm Báo cáo POS, kho, mẫu in",
+    "Thiết lập SBOX → Phân quyền: thu ngân cần xem/tạo Bán hàng; quản lý thêm Báo cáo POS, kho, mẫu in",
     "Sau khi cài POS trên A6: rút USB/ADB trước khi kiểm tra màn hình phụ khách (USB debug hay làm trắng màn 7\")"
    ],
    "tip": "Mẫu in và máy in là theo từng cửa hàng — cấu hình một lần, A6 và A7 cùng store sẽ dùng chung catalog.",
@@ -1979,8 +1979,8 @@
     "Bước 1 — Thiết lập SBOX → Ngành hàng & cách bán: chọn retail / nhà hàng / salon / phòng…",
     "Bước 2 — Thiết lập SBOX → Thông tin cửa hàng: tên, địa chỉ, SĐT in trên hóa đơn. Thuế VAT khi bán đặt ở «Hóa đơn điện tử»; tài khoản VietQR ở «Tài khoản nhận tiền»",
     "Bước 3 — Menu Hàng hóa: danh mục + món/SP (mã, giá, đơn vị, ảnh)",
-    "Bước 4 — F&B: Cài đặt → Quản lý bàn / phòng: khu vực, bàn, sức chứa",
-    "Bước 5 — Cài đặt → Máy in + Mẫu in (xem bước Máy in bên dưới)",
+    "Bước 4 — F&B: Thiết lập SBOX → Sơ đồ bàn / ghế / phòng: khu vực, bàn, sức chứa",
+    "Bước 5 — Thiết lập SBOX → Máy in, rồi Mẫu in (xem bước Máy in bên dưới)",
     "Bước 6 — Phân quyền tài khoản thu ngân / quản kho / quản lý",
     "Bước 7 — Mở Bán hàng, tạo 1 đơn test, in thử, thanh toán 0đ hoặc hủy theo quyền"
    ],
@@ -2015,7 +2015,7 @@
    "bullets": [
     "Bước 1 — Thiết lập SBOX → Tài khoản nhận tiền → mục «Tài khoản ngân hàng cửa hàng» → «Thêm STK»",
     "Bước 2 — Chọn «Ngân hàng *», nhập «Tên chủ tài khoản *» (không dấu, đúng tên trên tài khoản) và «Số tài khoản *»; bật «Tài khoản mặc định VietQR» → Lưu",
-    "Bước 3 — Có nhiều tài khoản: chọn tài khoản dùng khi bán ở ô «STK nhận tiền»; «Sửa» để đổi thông tin",
+    "Bước 3 — Có nhiều tài khoản: chọn ở ô «STK nhận tiền»; mục «Ưu tiên nhận chuyển khoản trên màn bán» → «Sắp xếp» — tài khoản đứng đầu được chọn sẵn khi bấm «Chuyển khoản». «Sửa» để đổi thông tin",
     "Bước 4 — Khi thanh toán chọn «Chuyển khoản»: màn bán hiện QR VietQR kèm số tiền và nội dung; khách quét bằng app ngân hàng",
     "Bước 5 — VietQR thường không tự báo có tiền: thu ngân kiểm tra tiền về rồi bấm hoàn tất thanh toán",
     "Bước 6 — Muốn tiền về là đơn tự xong: mục «Tự báo có tiền (Tingee)» → bật «Bật tự báo CK», gắn ngân hàng với Tingee, mua lượt thông báo; nội dung CK phải giữ mã đơn trên QR"
@@ -2039,7 +2039,12 @@
     {
      "name": "pos-bank-account-1",
      "afterBullet": 3,
-     "caption": "① «STK nhận tiền» dùng khi khách chuyển khoản. ② «Thêm STK» / «Sửa». ③ «Tự báo có tiền (Tingee)»: tiền về là đơn tự xong."
+     "caption": "① «STK nhận tiền» dùng khi khách chuyển khoản. ② «Thêm STK», «Sửa», «Xóa». ③ Ưu tiên nhận chuyển khoản: tài khoản đứng đầu được chọn sẵn khi bán, bấm «Sắp xếp» để đổi."
+    },
+    {
+     "name": "pos-bank-account-3",
+     "afterBullet": 6,
+     "caption": "① Bật «Bật tự báo CK». ② Lượt thông báo còn lại: mỗi lần tiền về trừ 1 lượt. ③ Tài khoản đã gắn với Tingee; gắn thêm hoặc đổi ở khung ngay bên dưới."
     }
    ]
   },
@@ -2051,9 +2056,9 @@
    "title": "Máy in & mẫu in (K80 / tem)",
    "desc": "Mỗi cửa hàng chọn máy + mẫu mặc định riêng. Hóa đơn thường K80; tem ly/tem hàng khổ nhỏ; bếp dùng mẫu phiếu bếp.",
    "bullets": [
-    "Cài đặt → Máy in (thiết bị): thêm máy USB (A6/Agent), Bluetooth, LAN, hoặc in cloud",
+    "Thiết lập SBOX → Máy in: thêm máy USB (A6/Agent), Bluetooth, LAN, hoặc in cloud",
     "A6 Sunmi: in USB/TSPL qua Print Agent trên máy; HRM A7 thường Bluetooth/LAN/cloud",
-    "Cài đặt → Mẫu in: hóa đơn, phiếu bếp, tem — bấm mặc định cho đúng loại",
+    "Thiết lập SBOX → Mẫu in: hóa đơn, phiếu bếp, tem — bấm mặc định cho đúng loại",
     "Gán mẫu theo cửa hàng (không dùng chung mặc định nhầm store khác)",
     "In thử từ màn Mẫu in hoặc từ 1 đơn test trên Bán hàng",
     "Hóa đơn A4 / hợp đồng: «Tải file Word của bạn» (.docx) — giữ nguyên mẫu gốc, gắn trường dữ liệu ngay trên bản xem",
@@ -2074,7 +2079,7 @@
     {
      "name": "pos-printers-1",
      "afterBullet": 1,
-     "caption": "① Tab «Trên máy này» (máy USB / Bluetooth / LAN tại quầy) hoặc «Máy in cloud» (dùng chung cả cửa hàng). ② Bật «In hóa đơn khi thanh toán». ③ Chọn máy in hóa đơn. ④ Chọn mẫu in hóa đơn."
+     "caption": "① Tab «Trên máy này» (máy USB / Bluetooth / LAN tại quầy) hoặc «Máy in cloud» (dùng chung cả cửa hàng). ② Bật «In hóa đơn khi thanh toán». ③ «Máy nội bộ»: thêm máy in, bật vai trò Hóa đơn. ④ Chọn mẫu in hóa đơn."
     },
     {
      "name": "pos-printers-2",
@@ -2661,10 +2666,10 @@
    "title": "Bàn / phòng & đặt lịch",
    "desc": "Nhà hàng, quán: bán theo sơ đồ bàn. Salon / spa: dùng Đặt lịch. Retail thường bỏ qua bước này.",
    "bullets": [
-    "Cài đặt → Quản lý bàn / phòng: tạo khu (tầng 1, sân vườn…) rồi thêm bàn",
+    "Thiết lập SBOX → Sơ đồ bàn / ghế / phòng: tạo khu (tầng 1, sân vườn…) rồi thêm bàn",
     "Bán hàng: chọn bàn trống → thêm món → gửi bếp (nếu bật) → khách ngồi → thanh toán",
-    "Ghép / tách / chuyển bàn theo nút trên sơ đồ (đúng quyền)",
-    "Phòng tính giờ: chạm giữ ô phòng → Tạm dừng tính giờ / Chốt tiền giờ / Mở chốt giờ",
+    "Chuyển / tách / gộp bàn: trên sơ đồ lúc bán hàng, bấm nút «⋯» ở góc ô bàn đang dùng (đúng quyền)",
+    "Phòng tính giờ: bấm «⋯» trên ô phòng → Tạm dừng tính giờ / Chốt tiền giờ / Mở chốt giờ",
     "Menu Đặt lịch: tạo lịch theo ngày–giờ–dịch vụ–khách (salon, phòng)",
     "Đặt bàn F&B: chọn giờ, số khách, bàn — đổi trạng thái khi khách đến"
    ],
@@ -2680,12 +2685,12 @@
     {
      "name": "pos-tables-1",
      "afterBullet": 1,
-     "caption": "① Quản lý nhóm (khu: Tầng 1, Sân vườn…), tạo bàn nhanh, thêm bàn. ② Bàn đang dùng hiện số phút, tiền tạm tính, số khách."
+     "caption": "① «Sắp nhóm»: thêm, đổi tên, xếp thứ tự khu (Tầng 1, Sân vườn…). ② «Tạo bàn nhanh» (cả dãy bàn) hoặc «Thêm bàn» (từng bàn). ③ Bàn đang dùng hiện số phút, tiền tạm tính, số khách; ở màn này chạm vào bàn để sửa / xóa."
     },
     {
      "name": "pos-tables-2",
      "afterBullet": 3,
-     "caption": "① Chạm giữ bàn đang dùng: Chuyển bàn, Tách bàn, Gộp bàn vào đây."
+     "caption": "① Bấm «⋯» trên ô bàn đang dùng để mở menu. ② Chuyển bàn, Tách bàn, Gộp bàn vào đây."
     }
    ]
   },
@@ -2697,9 +2702,9 @@
    "title": "Gửi bếp & phiếu chế biến",
    "desc": "F&B: sau khi order, gửi bếp để in phiếu / hiện KDS. Phiếu bếp in giờ gọi một lần ở đầu phiếu.",
    "bullets": [
-    "Trên Bán hàng (bàn đang mở): thêm món → Gửi bếp / In bếp",
+    "Trên Bán hàng (bàn đang mở): thêm món → bấm «Báo bếp» (số trong ngoặc là số món chưa báo); ngành khác nút tên «Báo chế biến»",
     "Món đã gửi sẽ đánh dấu; thêm món sau thì gửi tiếp phần mới",
-    "Cài đặt mẫu Phiếu bếp / tem ly; máy in bếp (LAN/USB) khác máy hóa đơn nếu cần",
+    "Đặt mẫu Phiếu bếp / tem ly ở Thiết lập SBOX → Mẫu in; máy in bếp (LAN/USB) khác máy hóa đơn nếu cần",
     "Hủy món đã gửi: theo quyền hủy — bếp nhận phiếu hủy nếu được bật",
     "Không gửi bếp được: kiểm tra ngành hàng F&B + máy in bếp + mẫu phiếu bếp là mặc định"
    ],
@@ -2715,12 +2720,12 @@
     {
      "name": "pos-kitchen-1",
      "afterBullet": 1,
-     "caption": "① Chạm giữ bàn đang mở: xem số khách, tiền, số món. ② «Báo chế biến» gửi các món chưa báo xuống bếp / bar."
+     "caption": "Báo bếp ngay từ sơ đồ: ① Bấm «⋯» trên ô bàn đang mở. ② Xem số khách, thời gian, tiền, số món. ③ «Báo bếp» gửi các món chưa báo xuống bếp / bar."
     },
     {
      "name": "pos-kitchen-2",
      "afterBullet": 2,
-     "caption": "① Bàn còn món chưa báo bếp hiện số «bếp» ngay trên ô bàn."
+     "caption": "① Bàn còn món chưa gửi hiện «… chưa báo bếp» ngay trên ô bàn."
     }
    ]
   },
@@ -2730,17 +2735,18 @@
    "group": "pos_fnb",
    "stepId": "pos_kds",
    "title": "Màn hình bếp (KDS)",
-   "desc": "Màn hình cho bếp / bar thay phiếu in: món gửi bếp hiện ngay theo món hoặc theo bàn, có thời gian chờ, báo trễ, đọc tên món; bếp bấm «Đang làm» và «Ra món».",
+   "desc": "Màn hình cho bếp / bar thay phiếu in: món gửi bếp hiện ngay theo món hoặc theo bàn, có thời gian chờ, báo trễ, đọc tên món; bếp bấm «Bắt đầu làm» và «Ra món».",
    "bullets": [
     "Bước 1 — Mở POS → Màn hình bếp (KDS) trên tablet / màn hình đặt ở bếp. Món thu ngân gửi bếp (hoặc khách gọi qua QR) hiện ngay",
     "Bước 2 — Chọn cách xem: «Gộp món» (cùng món của nhiều bàn gom một thẻ — nấu một lần) hoặc «Theo bàn» (mỗi bàn một thẻ)",
-    "Bước 3 — Lọc «Trạng thái»: Tất cả / Đang làm / Chờ làm / Làm xong; thêm «Lâu nhất», «Trễ», «Bàn chưa làm món nào» để ưu tiên",
-    "Bước 4 — Bắt đầu nấu bấm «Đang làm»; nấu xong bấm «Ra món» — món chuyển «Làm xong», thu ngân / phục vụ thấy ngay",
+    "Bước 3 — Hàng nút lọc: «Tất cả», «Chờ làm», «Đang làm», «Làm xong»; thêm «Trễ», «Bàn chưa làm món nào» để ưu tiên. Món chờ lâu nhất xếp trước, đổi thứ tự ở nút ⋮",
+    "Bước 4 — Bắt đầu nấu bấm «Bắt đầu làm»; nấu xong bấm «Ra món» — món rời màn bếp, thu ngân / phục vụ thấy ngay. Bấm nhầm: nút đồng hồ «Đã xong gần đây · gọi lại»",
     "Bước 5 — Ghi chú món (Ít hành, Thêm rau…) hiện dưới tên món; số phút chờ chuyển đỏ khi quá ngưỡng «Báo trễ món»",
-    "Bước 6 — Nút loa: đọc món cần chế biến (chọn giọng, tốc độ, chuông trước khi đọc); nút màn hình to; menu «Thêm» → Máy in KDS để in phiếu khi bấm «Ra món»",
-    "Bước 7 — Món hủy hiện ở «Món hủy — Đồng ý từng dòng» để bếp xác nhận đã biết"
+    "Bước 6 — Nút loa: đọc món cần chế biến. Nút ⋮: «Chọn giọng và tốc độ», cỡ chữ, «Phóng toàn màn hình», «Máy in KDS · âm thanh» để in phiếu khi bấm «Ra món»",
+    "Bước 7 — Món hủy hiện ở «Món hủy — Đồng ý từng dòng» để bếp xác nhận đã biết",
+    "Bước 8 — Quán có người ra món riêng: nút ⋮ → «Máy in KDS · âm thanh» → bật «Dùng bước Ra món»: trạm bấm «Làm xong», người ra món bấm «Đã mang ra»"
    ],
-   "tip": "Bếp và bar dùng 2 máy: mỗi máy mở KDS riêng; món tự hiện theo phân trạm in bếp đã gán cho mặt hàng.",
+   "tip": "Bếp và bar dùng 2 máy: trên mỗi máy bấm nút «Tất cả món» rồi chọn trạm của máy đó (theo máy in bếp). Máy nhớ trạm, chỉ hiện món đã gán cho trạm.",
    "keywords": [
     "KDS",
     "màn hình bếp",
@@ -2755,12 +2761,12 @@
     {
      "name": "pos-kds-1",
      "afterBullet": 2,
-     "caption": "① «Gộp món» / «Theo bàn». ② Lọc trạng thái: tất cả, đang làm, chờ làm, làm xong. ③ «Ra món» khi nấu xong (bấm «Đang làm» lúc bắt đầu). ④ Món đã xong hiện «ĐÃ HOÀN THÀNH»."
+     "caption": "① «Gộp món» / «Theo bàn». ② Lọc trạng thái: tất cả, chờ làm, đang làm, làm xong. ③ «Ra món» khi nấu xong (bấm «Bắt đầu làm» lúc bắt đầu). ④ Nút đồng hồ: món đã xong gần đây, gọi lại món bấm nhầm."
     },
     {
      "name": "pos-kds-2",
      "afterBullet": 4,
-     "caption": "① Thẻ theo bàn: khu · bàn, số món. ② Từng món: số lượng, ghi chú, phút chờ (đỏ = trễ). ③ «Đang làm» / «Ra món» cho cả bàn."
+     "caption": "① Thẻ theo bàn: khu · bàn, số món. ② Từng món: số lượng, ghi chú, phút chờ (đỏ = trễ). ③ «Bắt đầu làm» / «Ra món» cho cả bàn."
     }
    ]
   },
@@ -2773,7 +2779,7 @@
    "desc": "Giữ bàn / phòng / ghế cho khách theo giờ, thu cọc, nhận khách khi đến; salon tự xếp thợ rảnh.",
    "bullets": [
     "Mở POS › Đặt lịch (màn «Đặt chỗ / lịch hẹn») → bấm «Thêm»; hoặc trên màn bán: Menu › «Đặt bàn» / «Đặt phòng» / «Đặt lịch» tùy ngành",
-    "Từ sơ đồ bàn: nhấn giữ (hoặc «⋯») bàn trống → «Đặt bàn — <bàn>» → «Ngày đến», «Giờ đến», «Số khách», «Tên khách *», «SĐT» → «Lưu Đặt bàn»",
+    "Từ sơ đồ bàn: bấm «⋯» trên ô bàn trống → «Đặt bàn — <bàn>» → «Ngày đến», «Giờ đến», «Số khách», «Tên khách *», «SĐT» → «Lưu Đặt bàn»",
     "Có thể chọn «Món đặt trước» và nhập «Cọc yêu cầu» (tích «Đã thu ngay» nếu khách đã chuyển)",
     "Salon / spa: chọn «Dịch vụ *» và «Thợ làm» — để «Tự xếp» thì hệ thống chọn thợ quen hoặc thợ ít việc nhất đang có ca",
     "Khách sạn: nhập «Số đêm»; phòng giờ / salon: nhập «Thời lượng»",
@@ -2909,7 +2915,7 @@
     "Menu: Khách hàng POS → Thêm khách (SĐT làm mã nhanh)",
     "Trên đơn: chọn khách trước khi thanh toán để cộng điểm / ghi nợ",
     "Công nợ: thanh toán một phần, thu nợ sau tại khách hoặc báo cáo Công nợ",
-    "Cài đặt ngành hàng: bật/tắt điểm, hạn mức nợ nếu cửa hàng dùng"
+    "Thiết lập SBOX → Tích điểm & đổi điểm: bật/tắt điểm; hạn mức nợ mặc định ở Ngành hàng & cách bán"
    ],
    "tip": "Không gắn khách thì đơn vẫn bán được — nhưng không tích điểm / không lên công nợ.",
    "keywords": [
@@ -3009,7 +3015,7 @@
     {
      "name": "pos-inventory-1",
      "afterBullet": 1,
-     "caption": "① Tạo phiếu nhập. ② Phiếu tạm: chưa cộng tồn. ③ «Nhập hàng vào kho» (điện thoại: «Hoàn thành nhập») mới cộng tồn và công nợ NCC."
+     "caption": "① «Tạo phiếu nhập» (điện thoại: ở danh sách phiếu). ② Phiếu tạm: chưa cộng tồn. ③ «Nhập hàng vào kho» (điện thoại: «Hoàn thành nhập») mới cộng tồn và công nợ NCC."
     }
    ]
   },
@@ -3089,12 +3095,12 @@
     {
      "name": "pos-stock-docs-1",
      "afterBullet": 2,
-     "caption": "① Phiếu trả: NCC, phiếu nhập gốc, trạng thái phiếu tạm. ② Hàng trả và số tiền NCC cần trả lại. ③ «Hoàn thành trả hàng» mới trừ tồn và giảm công nợ NCC."
+     "caption": "① Phiếu trả: NCC, phiếu nhập gốc, trạng thái phiếu tạm. ② Hàng trả và số tiền NCC cần trả lại. ③ «Hoàn thành trả hàng» (điện thoại: «Hoàn thành trả») mới trừ tồn và giảm công nợ NCC."
     },
     {
      "name": "pos-stock-docs-2",
      "afterBullet": 3,
-     "caption": "① Phiếu xuất hủy đang tạm (lý do: hết hạn / hư hỏng). ② Hàng hủy, số lượng, giá vốn, tổng giá trị. ③ «Hoàn thành xuất hủy» mới trừ tồn."
+     "caption": "① Phiếu xuất hủy đang tạm (lý do: hết hạn / hư hỏng). ② Hàng hủy, số lượng, giá vốn, tổng giá trị. ③ «Hoàn thành xuất hủy» (điện thoại: «Hoàn thành hủy») mới trừ tồn."
     },
     {
      "name": "pos-stock-docs-3",
@@ -3261,7 +3267,7 @@
    "group": "pos_einvoice_group",
    "stepId": "pos_einvoice_manage",
    "title": "Quản lý HĐĐT: xem, gửi, thay thế, hủy, đồng bộ",
-   "desc": "Mở từ Báo cáo POS → Hóa đơn điện tử, hoặc Cài đặt → Hóa đơn điện tử → Quản lý, hoặc menu HĐĐT của từng đơn trong Đơn hàng.",
+   "desc": "Mở từ Báo cáo POS → Hóa đơn điện tử, hoặc Thiết lập SBOX → Hóa đơn điện tử → Quản lý, hoặc menu HĐĐT của từng đơn trong Đơn hàng.",
    "bullets": [
     "Xem lại hóa đơn (PDF lấy trực tiếp từ hãng) → in / tải về",
     "Gửi HĐĐT qua ứng dụng khác (Zalo, Messenger, Gmail…): đính kèm PDF + ký hiệu, số, mã tra cứu, link tra cứu",
@@ -3369,7 +3375,7 @@
     {
      "name": "pos-eod-3",
      "afterBullet": 3,
-     "caption": "① Tiền mặt kỳ vọng = đầu ca + tiền mặt thu trong ca. ② Nhập tiền mặt đếm được. ③ Bấm «Đóng ca»."
+     "caption": "① Tiền mặt kỳ vọng = đầu ca + thu tiền mặt − chi tiền mặt trong ca. ② Nhập tiền mặt đếm được. ③ Bấm «Đóng ca»."
     }
    ]
   },
@@ -3381,7 +3387,7 @@
    "title": "Tình huống POS thường gặp",
    "desc": "Xử lý nhanh khi không in được, không thanh toán được, lệch tồn, HĐĐT lỗi.",
    "bullets": [
-    "Không in hóa đơn: máy in Online? Mẫu hóa đơn đã đặt mặc định cho cửa hàng? In thử từ Cài đặt → Mẫu in",
+    "Không in hóa đơn: máy in Online? Mẫu hóa đơn đã đặt mặc định cho cửa hàng? In thử từ Thiết lập SBOX → Mẫu in",
     "In được HĐ nhưng không in bếp: gán máy + mẫu phiếu bếp riêng; gửi bếp trước khi thanh toán",
     "A6 in khác A7: cùng cửa hàng — vào Mẫu in chọn lại mặc định (mẫu theo cửa hàng, không copy tay)",
     "Màn hình phụ A6 trắng: rút cáp ADB / USB debug rồi mở lại POS",
@@ -3518,12 +3524,12 @@
    "title": "Nhà hàng / Cafe / Trà sữa",
    "desc": "Bán theo bàn: mở bàn → gọi món → gửi bếp → tạm tính → thanh toán. Hỗ trợ topping, ghi chú nhanh, QR order tại bàn, màn hình bếp.",
    "bullets": [
-    "Tạo bàn: trên Sơ đồ bàn bấm Tạo bàn nhanh / Sửa bàn / phòng; chia khu vực (Tầng 1, Sân vườn…)",
+    "Tạo bàn: Thiết lập SBOX → Sơ đồ bàn / ghế / phòng → «Tạo bàn nhanh» hoặc «Thêm bàn», chia theo khu (Tầng 1, Sân vườn…); chạm vào bàn để sửa / xóa",
     "Thực đơn: món + nhóm món; món có topping (thêm trân châu, size…) và «Hàng thành phần — định lượng» để trừ kho nguyên liệu",
     "Mở bàn: chạm bàn trống → nhập Số khách (nếu bật hỏi số khách) → Vào chọn món / dịch vụ",
-    "Gửi bếp: sau khi gọi món bấm Gửi bếp / In bếp; gọi thêm chỉ gửi phần mới. Bếp xem trên Màn hình bếp (KDS): đang làm / sẵn sàng / xong",
+    "Báo bếp: gọi món xong bấm «Báo bếp»; gọi thêm chỉ gửi phần mới. Bếp xem trên Màn hình bếp (KDS): bắt đầu nấu bấm «Bắt đầu làm», xong bấm «Ra món»",
     "Tạm tính: in phiếu tạm tính cho khách xem trước khi trả tiền (cần bật «Cho phép tạm tính»)",
-    "Chuyển bàn, Gộp bàn vào đây, Tách bàn / Tách hóa đơn: chạm giữ bàn trên sơ đồ để mở menu thao tác",
+    "Chuyển bàn, Gộp bàn vào đây, Tách bàn / Tách hóa đơn: bấm «⋯» trên ô bàn để mở menu thao tác",
     "QR order tại bàn: khách quét QR trên bàn gọi món; tùy chọn chỉ gọi khi đã mở bàn, giới hạn GPS trong quán, xác nhận order, tự in phiếu bếp",
     "Kho: món đã gọi ở bàn chưa trừ kho, chỉ giữ chỗ (bàn khác không bán được phần đó); thanh toán bàn mới trừ nguyên liệu / hàng",
     "Thanh toán xong bàn tự về trống; «Trả về bàn trống» khi khách đi mà chưa gọi món"
@@ -3563,7 +3569,7 @@
    "bullets": [
     "Tạo dịch vụ tính giờ: Hàng hóa → Thêm dịch vụ → mục «Tính tiền theo thời gian (phòng / bàn)» → bật «Số lượng tính theo thời gian sử dụng?», chọn «Giá tính theo» Giờ / Phút; tính theo block thì bật «Giá bán được thiết lập cho từng block?» (karaoke / bi-a)",
     "Khai báo: giá mỗi giờ (hoặc block), Phí mở phòng + số phút đã gồm, block làm tròn (vd 15 phút), phút tối thiểu, ân hạn",
-    "Cài đặt → Ngành hàng: chọn «Dịch vụ tính giờ / block / ngày» mặc định → mở phòng là tự thêm dòng tiền giờ",
+    "Thiết lập SBOX → Ngành hàng & cách bán: chọn «Dịch vụ tính giờ / block / ngày» mặc định → mở phòng là tự thêm dòng tiền giờ",
     "Mở phòng: chạm phòng trống → đồng hồ bắt đầu chạy, ô phòng hiện thời gian đã dùng; tiền giờ tự cập nhật trên hóa đơn",
     "Tạm dừng tính giờ / Tiếp tục tính giờ: khách ra ngoài, mất điện… khoảng dừng không tính tiền",
     "Chốt tiền giờ: khách xin tính tiền nhưng còn ngồi — đồng hồ dừng tại giờ chốt, ô phòng hiện «Chốt hh:mm». «Mở chốt giờ» để tính tiếp (khoảng đã chốt không tính)",
@@ -3600,7 +3606,7 @@
     {
      "name": "ind-room-hourly-2",
      "afterBullet": 5,
-     "caption": "① Chạm giữ phòng → «Tạm dừng tính giờ» khi khách ra ngoài. ② «Chốt tiền giờ» khi khách xin tính tiền nhưng còn ngồi."
+     "caption": "① Bấm «⋯» trên ô phòng đang mở. ② «Chốt tiền giờ» khi khách xin tính tiền nhưng còn ngồi. ③ «Tạm dừng tính giờ» khi khách ra ngoài."
     }
    ]
   },
@@ -3612,12 +3618,12 @@
    "title": "Salon / Spa / Nail / Barber",
    "desc": "Sơ đồ ghế / giường, lịch hẹn, dịch vụ theo lần hoặc liệu trình nhiều buổi, chọn nhân viên làm để tính hoa hồng.",
    "bullets": [
-    "Ghế / giường: tạo trên Sơ đồ ghế (loại Ghế); Lịch hẹn: đặt theo ngày – giờ – dịch vụ – khách",
+    "Ghế / giường: tạo ở Thiết lập SBOX → Sơ đồ bàn / ghế / phòng (loại Ghế); Lịch hẹn: đặt theo ngày – giờ – dịch vụ – khách",
     "Dịch vụ lẻ: Cách tính «Giá cố định» (cắt, gội) hoặc tính giờ (massage theo giờ) — dịch vụ tính giờ có đồng hồ Bắt đầu / Dừng / Kết thúc trên từng dòng",
     "Gói liệu trình: dịch vụ chọn «Cách tính giá dịch vụ: Theo buổi / liệu trình», nhập «Số buổi trong gói» (vd 10) và «Hạn gói (ngày)». Bán gói có gắn khách → khách được cộng buổi",
     "Combo liệu trình: tạo Combo gồm nhiều dịch vụ (vd 10 buổi massage + 5 buổi đắp mặt) — mỗi thành phần có số buổi riêng",
     "Trừ buổi: trên màn bán bấm nút «Trừ buổi» → chọn khách → chọn gói → chọn NV làm buổi → xác nhận trừ 1 buổi",
-    "Chọn nhân viên: bấm giữ dòng dịch vụ → chọn NV; combo chọn NV cho từng dịch vụ thành phần. Bật «Bắt buộc chọn NV trên dịch vụ» nếu muốn bắt buộc",
+    "Chọn nhân viên: bấm «Chọn NV hoa hồng» dưới tên dịch vụ trên hóa đơn → chọn NV; combo chọn NV cho từng dịch vụ thành phần. Bật «Bắt buộc chọn NV trên dịch vụ» nếu muốn bắt buộc",
     "Tạm dừng / chốt giờ trên sơ đồ ghế có sẵn khi cửa hàng bật tính tiền giờ",
     "Xem hoa hồng: Báo cáo POS → Hoa hồng nhân viên (theo NV, theo dịch vụ, xuất Excel)"
    ],
@@ -3637,7 +3643,7 @@
     {
      "name": "ind-salon-1",
      "afterBullet": 1,
-     "caption": "① Tạo ghế / giường nhanh theo khu. ② Ghế đang phục vụ hiện thời gian làm và tiền tạm tính."
+     "caption": "① «Tạo ghế nhanh» (cả dãy theo khu) hoặc «Thêm ghế» (từng ghế / giường). ② Ghế đang phục vụ hiện thời gian làm và tiền tạm tính."
     },
     {
      "name": "ind-salon-2",
@@ -3743,7 +3749,7 @@
     {
      "name": "ind-hotel-2",
      "afterBullet": 4,
-     "caption": "① Chạm giữ phòng đang ở → «Khách lưu trú (tạm trú)» để lưu thông tin giấy tờ khách."
+     "caption": "① Bấm «⋯» trên ô phòng đang ở. ② «Khách lưu trú (tạm trú)» để lưu thông tin giấy tờ khách."
     }
    ]
   },

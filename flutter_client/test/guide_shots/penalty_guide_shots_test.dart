@@ -46,8 +46,8 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Vi phạm khác & cách thu'), alignment: 0.05),
         marks: [
-          GuideMark(1, [_tile('Quên chấm công'), _tile('Nghỉ không phép')], pad: 2),
-          GuideMark(2, [_tile('Cách thu tiền phạt'), _tile('Tự duyệt phạt sau kết ca')], pad: 2),
+          GuideMark(1, [_tile('Quên chấm công'), _tile('Nghỉ không phép')], pad: 2, padX: 8),
+          GuideMark(2, [_tile('Cách thu tiền phạt'), _tile('Tự duyệt phạt sau kết ca')], pad: 2, padX: 8),
         ],
       );
     });

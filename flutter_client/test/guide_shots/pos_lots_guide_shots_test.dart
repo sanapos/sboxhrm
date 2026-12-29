@@ -107,7 +107,7 @@ void main() {
           await scrollFormTo(t, find.text('Theo dõi lô / HSD'), alignment: 0.3);
         },
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Theo dõi lô / HSD'), 'SwitchListTile')]),
+          GuideMark(1, [GuideMark.within(find.text('Theo dõi lô / HSD'), 'SwitchListTile')], pad: 0, padX: 8),
           GuideMark(2, [find.widgetWithText(TextField, 'Cảnh báo trước HSD (ngày)')]),
         ],
       );
@@ -126,9 +126,10 @@ void main() {
           await scrollFormTo(t, find.text('Hàng gia công'));
         },
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Là hàng gia công'), 'SwitchListTile')]),
-          GuideMark(2, [GuideMark.within(find.text('Tính giá theo m²'), 'SwitchListTile')]),
-          if (!mobile) GuideMark(3, [find.widgetWithText(TextField, 'Giá tối thiểu mỗi bộ')]),
+          GuideMark(1, [GuideMark.within(find.text('Là hàng gia công'), 'SwitchListTile')], pad: 0, padX: 8),
+          // Ô «Giá tối thiểu mỗi bộ» nằm sát ngay dưới: thu đáy lại để không gạch ngang nhãn của ô.
+          GuideMark(2, [GuideMark.within(find.text('Tính giá theo m²'), 'SwitchListTile')], pad: -5, padX: 8),
+          GuideMark(3, [find.widgetWithText(TextField, 'Giá tối thiểu mỗi bộ')], pad: 3, padX: 8),
         ],
       );
     });
@@ -146,8 +147,8 @@ void main() {
           await scrollFormTo(t, find.widgetWithText(TextField, 'Mã lô'), alignment: 0.4);
         },
         marks: [
-          GuideMark(1, [find.widgetWithText(TextField, 'Mã lô')]),
-          GuideMark(2, [GuideMark.button(find.textContaining('NSX:')), GuideMark.button(find.textContaining('HSD:'))]),
+          GuideMark(1, [find.widgetWithText(TextField, 'Mã lô')], pad: 1),
+          GuideMark(2, [GuideMark.button(find.textContaining('NSX:')), GuideMark.button(find.textContaining('HSD:'))], pad: 3),
         ],
       );
     });

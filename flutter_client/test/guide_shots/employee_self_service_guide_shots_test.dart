@@ -129,9 +129,9 @@ void main() {
           await extrasSettle(t, 3);
         },
         marks: [
-          GuideMark(1, [find.text('Thu nhập'), find.text('9.600.000 đ')], pad: 10),
+          GuideMark(1, [find.text('Thu nhập'), find.text('Tổng thu nhập (Gross)'), find.text('9.600.000 đ')], pad: 10),
           GuideMark(2, [find.text('Khấu trừ'), find.text('Khấu trừ khác'), find.text('50.000 đ').last], pad: 10),
-          if (size.width >= 600) GuideMark(3, [GuideMark.button(find.text('Xem bảng chấm công kỳ lương'))], pad: 2),
+          GuideMark(3, [GuideMark.button(find.text('Xem bảng chấm công kỳ lương'))], pad: 2),
         ],
       );
     });
@@ -145,7 +145,7 @@ void main() {
         crumbs: const ['Ca làm việc'],
         size: size,
         marks: [
-          GuideMark(1, [find.textContaining('Hôm nay:')], pad: 10),
+          GuideMark(1, [GuideMark.box(find.textContaining('Hôm nay:'))], pad: 2),
           GuideMark(2, [find.textContaining('ca · ')], pad: 6),
           GuideMark(3, [GuideMark.button(find.byTooltip('Thao tác').first)], pad: 2),
         ],

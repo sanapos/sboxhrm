@@ -617,7 +617,7 @@ class _ShiftTemplateEditorPageState extends State<ShiftTemplateEditorPage> {
             InkWell(
               onTap: () => setState(() => _showPreview = !_showPreview),
               child: Row(children: [
-                const Icon(Icons.timeline_rounded, color: SboxColors.brand600, size: 20),
+                const Icon(Icons.timeline, color: SboxColors.brand600, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(tr('Minh họa chấm công'), style: const TextStyle(fontWeight: FontWeight.w800)),

@@ -10,6 +10,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Ghi nhật ký ra tệp thì Python in bằng bảng mã Windows, gặp chữ Việt là dừng giữa chừng.
+$env:PYTHONUTF8 = "1"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Client = Join-Path $RepoRoot "flutter_client"
 $OutDir = Join-Path $Client "web\images\guide"

@@ -550,7 +550,7 @@ class LandingUsageGuide {
         'A7 C20Lite / điện thoại / web: mở app HRM (sbox.sana.vn) → menu Bán hàng (POS nằm trong HRM)',
         'Có thể cài APK POS lên A7 chỉ để thử; luồng thật trên A7 vẫn là HRM → POS',
         'Đăng nhập cùng mã cửa hàng + tài khoản thu ngân đã được phân quyền PosSell',
-        'Cài đặt → Phân quyền: thu ngân cần xem/tạo Bán hàng; quản lý thêm Báo cáo POS, kho, mẫu in',
+        'Thiết lập SBOX → Phân quyền: thu ngân cần xem/tạo Bán hàng; quản lý thêm Báo cáo POS, kho, mẫu in',
         'Sau khi cài POS trên A6: rút USB/ADB trước khi kiểm tra màn hình phụ khách (USB debug hay làm trắng màn 7")',
       ],
       tip:
@@ -567,8 +567,8 @@ class LandingUsageGuide {
         'Bước 1 — Thiết lập SBOX → Ngành hàng & cách bán: chọn retail / nhà hàng / salon / phòng…',
         'Bước 2 — Thiết lập SBOX → Thông tin cửa hàng: tên, địa chỉ, SĐT in trên hóa đơn. Thuế VAT khi bán đặt ở «Hóa đơn điện tử»; tài khoản VietQR ở «Tài khoản nhận tiền»',
         'Bước 3 — Menu Hàng hóa: danh mục + món/SP (mã, giá, đơn vị, ảnh)',
-        'Bước 4 — F&B: Cài đặt → Quản lý bàn / phòng: khu vực, bàn, sức chứa',
-        'Bước 5 — Cài đặt → Máy in + Mẫu in (xem bước Máy in bên dưới)',
+        'Bước 4 — F&B: Thiết lập SBOX → Sơ đồ bàn / ghế / phòng: khu vực, bàn, sức chứa',
+        'Bước 5 — Thiết lập SBOX → Máy in, rồi Mẫu in (xem bước Máy in bên dưới)',
         'Bước 6 — Phân quyền tài khoản thu ngân / quản kho / quản lý',
         'Bước 7 — Mở Bán hàng, tạo 1 đơn test, in thử, thanh toán 0đ hoặc hủy theo quyền',
       ],
@@ -770,18 +770,18 @@ class LandingUsageGuide {
       desc:
           'Nhà hàng, quán: bán theo sơ đồ bàn. Salon / spa: dùng Đặt lịch. Retail thường bỏ qua bước này.',
       bullets: [
-        'Cài đặt → Quản lý bàn / phòng: tạo khu (tầng 1, sân vườn…) rồi thêm bàn',
+        'Thiết lập SBOX → Sơ đồ bàn / ghế / phòng: tạo khu (tầng 1, sân vườn…) rồi thêm bàn',
         'Bán hàng: chọn bàn trống → thêm món → gửi bếp (nếu bật) → khách ngồi → thanh toán',
-        'Ghép / tách / chuyển bàn theo nút trên sơ đồ (đúng quyền)',
-        'Phòng tính giờ: chạm giữ ô phòng → Tạm dừng tính giờ / Chốt tiền giờ / Mở chốt giờ',
+        'Chuyển / tách / gộp bàn: trên sơ đồ lúc bán hàng, bấm nút «⋯» ở góc ô bàn đang dùng (đúng quyền)',
+        'Phòng tính giờ: bấm «⋯» trên ô phòng → Tạm dừng tính giờ / Chốt tiền giờ / Mở chốt giờ',
         'Menu Đặt lịch: tạo lịch theo ngày–giờ–dịch vụ–khách (salon, phòng)',
         'Đặt bàn F&B: chọn giờ, số khách, bàn — đổi trạng thái khi khách đến',
       ],
       tip: 'Bàn «đang dùng» phải thanh toán hoặc trả bàn trước khi gán khách mới.',
       accent: Color(0xFF6A1B9A),
       shots: [
-        GuideShot('pos-tables-1', afterBullet: 1, caption: '① Quản lý nhóm (khu: Tầng 1, Sân vườn…), tạo bàn nhanh, thêm bàn. ② Bàn đang dùng hiện số phút, tiền tạm tính, số khách.'),
-        GuideShot('pos-tables-2', afterBullet: 3, caption: '① Chạm giữ bàn đang dùng: Chuyển bàn, Tách bàn, Gộp bàn vào đây.'),
+        GuideShot('pos-tables-1', afterBullet: 1, caption: '① «Sắp nhóm»: thêm, đổi tên, xếp thứ tự khu (Tầng 1, Sân vườn…). ② «Tạo bàn nhanh» (cả dãy bàn) hoặc «Thêm bàn» (từng bàn). ③ Bàn đang dùng hiện số phút, tiền tạm tính, số khách; ở màn này chạm vào bàn để sửa / xóa.'),
+        GuideShot('pos-tables-2', afterBullet: 3, caption: '① Bấm «⋯» trên ô bàn đang dùng để mở menu. ② Chuyển bàn, Tách bàn, Gộp bàn vào đây.'),
       ],
     ),
     LandingUsageGuideStep(
@@ -791,9 +791,9 @@ class LandingUsageGuide {
       desc:
           'Mỗi cửa hàng chọn máy + mẫu mặc định riêng. Hóa đơn thường K80; tem ly/tem hàng khổ nhỏ; bếp dùng mẫu phiếu bếp.',
       bullets: [
-        'Cài đặt → Máy in (thiết bị): thêm máy USB (A6/Agent), Bluetooth, LAN, hoặc in cloud',
+        'Thiết lập SBOX → Máy in: thêm máy USB (A6/Agent), Bluetooth, LAN, hoặc in cloud',
         'A6 Sunmi: in USB/TSPL qua Print Agent trên máy; HRM A7 thường Bluetooth/LAN/cloud',
-        'Cài đặt → Mẫu in: hóa đơn, phiếu bếp, tem — bấm mặc định cho đúng loại',
+        'Thiết lập SBOX → Mẫu in: hóa đơn, phiếu bếp, tem — bấm mặc định cho đúng loại',
         'Gán mẫu theo cửa hàng (không dùng chung mặc định nhầm store khác)',
         'In thử từ màn Mẫu in hoặc từ 1 đơn test trên Bán hàng',
         'Hóa đơn A4 / hợp đồng: «Tải file Word của bạn» (.docx) — giữ nguyên mẫu gốc, gắn trường dữ liệu ngay trên bản xem',
@@ -804,7 +804,7 @@ class LandingUsageGuide {
           'A6 và A7 cùng cửa hàng phải thấy cùng mẫu mặc định. Nếu lệch: vào Mẫu in, chọn lại mặc định của store — không copy tay từ máy khác.',
       accent: Color(0xFF0277BD),
       shots: [
-        GuideShot('pos-printers-1', afterBullet: 1, caption: '① Tab «Trên máy này» (máy USB / Bluetooth / LAN tại quầy) hoặc «Máy in cloud» (dùng chung cả cửa hàng). ② Bật «In hóa đơn khi thanh toán». ③ Chọn máy in hóa đơn. ④ Chọn mẫu in hóa đơn.'),
+        GuideShot('pos-printers-1', afterBullet: 1, caption: '① Tab «Trên máy này» (máy USB / Bluetooth / LAN tại quầy) hoặc «Máy in cloud» (dùng chung cả cửa hàng). ② Bật «In hóa đơn khi thanh toán». ③ «Máy nội bộ»: thêm máy in, bật vai trò Hóa đơn. ④ Chọn mẫu in hóa đơn.'),
         GuideShot('pos-printers-2', afterBullet: 3, caption: '① Chọn loại mẫu: hóa đơn, phiếu bếp («Báo chế biến»), tem. ② «Dùng mẫu này» để đặt làm mẫu mặc định. ③ In thử.'),
       ],
     ),
@@ -815,9 +815,9 @@ class LandingUsageGuide {
       desc:
           'F&B: sau khi order, gửi bếp để in phiếu / hiện KDS. Phiếu bếp in giờ gọi một lần ở đầu phiếu.',
       bullets: [
-        'Trên Bán hàng (bàn đang mở): thêm món → Gửi bếp / In bếp',
+        'Trên Bán hàng (bàn đang mở): thêm món → bấm «Báo bếp» (số trong ngoặc là số món chưa báo); ngành khác nút tên «Báo chế biến»',
         'Món đã gửi sẽ đánh dấu; thêm món sau thì gửi tiếp phần mới',
-        'Cài đặt mẫu Phiếu bếp / tem ly; máy in bếp (LAN/USB) khác máy hóa đơn nếu cần',
+        'Đặt mẫu Phiếu bếp / tem ly ở Thiết lập SBOX → Mẫu in; máy in bếp (LAN/USB) khác máy hóa đơn nếu cần',
         'Hủy món đã gửi: theo quyền hủy — bếp nhận phiếu hủy nếu được bật',
         'Không gửi bếp được: kiểm tra ngành hàng F&B + máy in bếp + mẫu phiếu bếp là mặc định',
       ],
@@ -825,8 +825,8 @@ class LandingUsageGuide {
           'In hóa đơn lúc thanh toán; in bếp lúc gọi món — đừng gán nhầm một mẫu cho cả hai.',
       accent: Color(0xFFC62828),
       shots: [
-        GuideShot('pos-kitchen-1', afterBullet: 1, caption: '① Chạm giữ bàn đang mở: xem số khách, tiền, số món. ② «Báo chế biến» gửi các món chưa báo xuống bếp / bar.'),
-        GuideShot('pos-kitchen-2', afterBullet: 2, caption: '① Bàn còn món chưa báo bếp hiện số «bếp» ngay trên ô bàn.'),
+        GuideShot('pos-kitchen-1', afterBullet: 1, caption: 'Báo bếp ngay từ sơ đồ: ① Bấm «⋯» trên ô bàn đang mở. ② Xem số khách, thời gian, tiền, số món. ③ «Báo bếp» gửi các món chưa báo xuống bếp / bar.'),
+        GuideShot('pos-kitchen-2', afterBullet: 2, caption: '① Bàn còn món chưa gửi hiện «… chưa báo bếp» ngay trên ô bàn.'),
       ],
     ),
     LandingUsageGuideStep(
@@ -938,7 +938,7 @@ class LandingUsageGuide {
         'Menu: Khách hàng POS → Thêm khách (SĐT làm mã nhanh)',
         'Trên đơn: chọn khách trước khi thanh toán để cộng điểm / ghi nợ',
         'Công nợ: thanh toán một phần, thu nợ sau tại khách hoặc báo cáo Công nợ',
-        'Cài đặt ngành hàng: bật/tắt điểm, hạn mức nợ nếu cửa hàng dùng',
+        'Thiết lập SBOX → Tích điểm & đổi điểm: bật/tắt điểm; hạn mức nợ mặc định ở Ngành hàng & cách bán',
       ],
       tip: 'Không gắn khách thì đơn vẫn bán được — nhưng không tích điểm / không lên công nợ.',
       accent: SboxColors.brand600,
@@ -966,7 +966,7 @@ class LandingUsageGuide {
       accent: Color(0xFF00897B),
       keywords: ['kho', 'kho hàng', 'nhập xuất tồn', 'chứng từ kho', 'giá vốn bình quân'],
       shots: [
-        GuideShot('pos-inventory-1', afterBullet: 1, caption: '① Tạo phiếu nhập. ② Phiếu tạm: chưa cộng tồn. ③ «Nhập hàng vào kho» (điện thoại: «Hoàn thành nhập») mới cộng tồn và công nợ NCC.'),
+        GuideShot('pos-inventory-1', afterBullet: 1, caption: '① «Tạo phiếu nhập» (điện thoại: ở danh sách phiếu). ② Phiếu tạm: chưa cộng tồn. ③ «Nhập hàng vào kho» (điện thoại: «Hoàn thành nhập») mới cộng tồn và công nợ NCC.'),
       ],
     ),
     LandingUsageGuideStep(
@@ -1013,8 +1013,8 @@ class LandingUsageGuide {
       accent: Color(0xFF00897B),
       keywords: ['trả hàng nhập', 'trả NCC', 'xuất hủy', 'hàng hỏng', 'hết hạn', 'xuất dùng nội bộ', 'hủy phiếu', 'phiếu kho'],
       shots: [
-        GuideShot('pos-stock-docs-1', afterBullet: 2, caption: '① Phiếu trả: NCC, phiếu nhập gốc, trạng thái phiếu tạm. ② Hàng trả và số tiền NCC cần trả lại. ③ «Hoàn thành trả hàng» mới trừ tồn và giảm công nợ NCC.'),
-        GuideShot('pos-stock-docs-2', afterBullet: 3, caption: '① Phiếu xuất hủy đang tạm (lý do: hết hạn / hư hỏng). ② Hàng hủy, số lượng, giá vốn, tổng giá trị. ③ «Hoàn thành xuất hủy» mới trừ tồn.'),
+        GuideShot('pos-stock-docs-1', afterBullet: 2, caption: '① Phiếu trả: NCC, phiếu nhập gốc, trạng thái phiếu tạm. ② Hàng trả và số tiền NCC cần trả lại. ③ «Hoàn thành trả hàng» (điện thoại: «Hoàn thành trả») mới trừ tồn và giảm công nợ NCC.'),
+        GuideShot('pos-stock-docs-2', afterBullet: 3, caption: '① Phiếu xuất hủy đang tạm (lý do: hết hạn / hư hỏng). ② Hàng hủy, số lượng, giá vốn, tổng giá trị. ③ «Hoàn thành xuất hủy» (điện thoại: «Hoàn thành hủy») mới trừ tồn.'),
         GuideShot('pos-stock-docs-3', afterBullet: 4, caption: '① Phiếu xuất dùng: người nhận (vd quầy bar). ② Nguyên liệu xuất, số lượng, giá vốn. ③ «Hoàn thành xuất» mới trừ tồn.'),
       ],
     ),
@@ -1121,7 +1121,7 @@ class LandingUsageGuide {
       icon: Icons.fact_check_rounded,
       title: 'Quản lý HĐĐT: xem, gửi, thay thế, hủy, đồng bộ',
       desc:
-          'Mở từ Báo cáo POS → Hóa đơn điện tử, hoặc Cài đặt → Hóa đơn điện tử → Quản lý, hoặc menu HĐĐT của từng đơn trong Đơn hàng.',
+          'Mở từ Báo cáo POS → Hóa đơn điện tử, hoặc Thiết lập SBOX → Hóa đơn điện tử → Quản lý, hoặc menu HĐĐT của từng đơn trong Đơn hàng.',
       bullets: [
         'Xem lại hóa đơn (PDF lấy trực tiếp từ hãng) → in / tải về',
         'Gửi HĐĐT qua ứng dụng khác (Zalo, Messenger, Gmail…): đính kèm PDF + ký hiệu, số, mã tra cứu, link tra cứu',
@@ -1172,7 +1172,7 @@ class LandingUsageGuide {
           'Giữ bàn / phòng / ghế cho khách theo giờ, thu cọc, nhận khách khi đến; salon tự xếp thợ rảnh.',
       bullets: [
         'Mở POS › Đặt lịch (màn «Đặt chỗ / lịch hẹn») → bấm «Thêm»; hoặc trên màn bán: Menu › «Đặt bàn» / «Đặt phòng» / «Đặt lịch» tùy ngành',
-        'Từ sơ đồ bàn: nhấn giữ (hoặc «⋯») bàn trống → «Đặt bàn — <bàn>» → «Ngày đến», «Giờ đến», «Số khách», «Tên khách *», «SĐT» → «Lưu Đặt bàn»',
+        'Từ sơ đồ bàn: bấm «⋯» trên ô bàn trống → «Đặt bàn — <bàn>» → «Ngày đến», «Giờ đến», «Số khách», «Tên khách *», «SĐT» → «Lưu Đặt bàn»',
         'Có thể chọn «Món đặt trước» và nhập «Cọc yêu cầu» (tích «Đã thu ngay» nếu khách đã chuyển)',
         'Salon / spa: chọn «Dịch vụ *» và «Thợ làm» — để «Tự xếp» thì hệ thống chọn thợ quen hoặc thợ ít việc nhất đang có ca',
         'Khách sạn: nhập «Số đêm»; phòng giờ / salon: nhập «Thời lượng»',
@@ -1253,23 +1253,24 @@ class LandingUsageGuide {
       icon: Icons.soup_kitchen_rounded,
       title: 'Màn hình bếp (KDS)',
       desc:
-          'Màn hình cho bếp / bar thay phiếu in: món gửi bếp hiện ngay theo món hoặc theo bàn, có thời gian chờ, báo trễ, đọc tên món; bếp bấm «Đang làm» và «Ra món».',
+          'Màn hình cho bếp / bar thay phiếu in: món gửi bếp hiện ngay theo món hoặc theo bàn, có thời gian chờ, báo trễ, đọc tên món; bếp bấm «Bắt đầu làm» và «Ra món».',
       bullets: [
         'Bước 1 — Mở POS → Màn hình bếp (KDS) trên tablet / màn hình đặt ở bếp. Món thu ngân gửi bếp (hoặc khách gọi qua QR) hiện ngay',
         'Bước 2 — Chọn cách xem: «Gộp món» (cùng món của nhiều bàn gom một thẻ — nấu một lần) hoặc «Theo bàn» (mỗi bàn một thẻ)',
-        'Bước 3 — Lọc «Trạng thái»: Tất cả / Đang làm / Chờ làm / Làm xong; thêm «Lâu nhất», «Trễ», «Bàn chưa làm món nào» để ưu tiên',
-        'Bước 4 — Bắt đầu nấu bấm «Đang làm»; nấu xong bấm «Ra món» — món chuyển «Làm xong», thu ngân / phục vụ thấy ngay',
+        'Bước 3 — Hàng nút lọc: «Tất cả», «Chờ làm», «Đang làm», «Làm xong»; thêm «Trễ», «Bàn chưa làm món nào» để ưu tiên. Món chờ lâu nhất xếp trước, đổi thứ tự ở nút ⋮',
+        'Bước 4 — Bắt đầu nấu bấm «Bắt đầu làm»; nấu xong bấm «Ra món» — món rời màn bếp, thu ngân / phục vụ thấy ngay. Bấm nhầm: nút đồng hồ «Đã xong gần đây · gọi lại»',
         'Bước 5 — Ghi chú món (Ít hành, Thêm rau…) hiện dưới tên món; số phút chờ chuyển đỏ khi quá ngưỡng «Báo trễ món»',
-        'Bước 6 — Nút loa: đọc món cần chế biến (chọn giọng, tốc độ, chuông trước khi đọc); nút màn hình to; menu «Thêm» → Máy in KDS để in phiếu khi bấm «Ra món»',
+        'Bước 6 — Nút loa: đọc món cần chế biến. Nút ⋮: «Chọn giọng và tốc độ», cỡ chữ, «Phóng toàn màn hình», «Máy in KDS · âm thanh» để in phiếu khi bấm «Ra món»',
         'Bước 7 — Món hủy hiện ở «Món hủy — Đồng ý từng dòng» để bếp xác nhận đã biết',
+        'Bước 8 — Quán có người ra món riêng: nút ⋮ → «Máy in KDS · âm thanh» → bật «Dùng bước Ra món»: trạm bấm «Làm xong», người ra món bấm «Đã mang ra»',
       ],
       tip:
-          'Bếp và bar dùng 2 máy: mỗi máy mở KDS riêng; món tự hiện theo phân trạm in bếp đã gán cho mặt hàng.',
+          'Bếp và bar dùng 2 máy: trên mỗi máy bấm nút «Tất cả món» rồi chọn trạm của máy đó (theo máy in bếp). Máy nhớ trạm, chỉ hiện món đã gán cho trạm.',
       accent: Color(0xFF00897B),
       keywords: ['KDS', 'màn hình bếp', 'bếp', 'bar', 'ra món', 'đang làm', 'món trễ', 'đọc món'],
       shots: [
-        GuideShot('pos-kds-1', afterBullet: 2, caption: '① «Gộp món» / «Theo bàn». ② Lọc trạng thái: tất cả, đang làm, chờ làm, làm xong. ③ «Ra món» khi nấu xong (bấm «Đang làm» lúc bắt đầu). ④ Món đã xong hiện «ĐÃ HOÀN THÀNH».'),
-        GuideShot('pos-kds-2', afterBullet: 4, caption: '① Thẻ theo bàn: khu · bàn, số món. ② Từng món: số lượng, ghi chú, phút chờ (đỏ = trễ). ③ «Đang làm» / «Ra món» cho cả bàn.'),
+        GuideShot('pos-kds-1', afterBullet: 2, caption: '① «Gộp món» / «Theo bàn». ② Lọc trạng thái: tất cả, chờ làm, đang làm, làm xong. ③ «Ra món» khi nấu xong (bấm «Bắt đầu làm» lúc bắt đầu). ④ Nút đồng hồ: món đã xong gần đây, gọi lại món bấm nhầm.'),
+        GuideShot('pos-kds-2', afterBullet: 4, caption: '① Thẻ theo bàn: khu · bàn, số món. ② Từng món: số lượng, ghi chú, phút chờ (đỏ = trễ). ③ «Bắt đầu làm» / «Ra món» cho cả bàn.'),
       ],
     ),
     LandingUsageGuideStep(
@@ -1307,7 +1308,7 @@ class LandingUsageGuide {
       bullets: [
         'Bước 1 — Thiết lập SBOX → Tài khoản nhận tiền → mục «Tài khoản ngân hàng cửa hàng» → «Thêm STK»',
         'Bước 2 — Chọn «Ngân hàng *», nhập «Tên chủ tài khoản *» (không dấu, đúng tên trên tài khoản) và «Số tài khoản *»; bật «Tài khoản mặc định VietQR» → Lưu',
-        'Bước 3 — Có nhiều tài khoản: chọn tài khoản dùng khi bán ở ô «STK nhận tiền»; «Sửa» để đổi thông tin',
+        'Bước 3 — Có nhiều tài khoản: chọn ở ô «STK nhận tiền»; mục «Ưu tiên nhận chuyển khoản trên màn bán» → «Sắp xếp» — tài khoản đứng đầu được chọn sẵn khi bấm «Chuyển khoản». «Sửa» để đổi thông tin',
         'Bước 4 — Khi thanh toán chọn «Chuyển khoản»: màn bán hiện QR VietQR kèm số tiền và nội dung; khách quét bằng app ngân hàng',
         'Bước 5 — VietQR thường không tự báo có tiền: thu ngân kiểm tra tiền về rồi bấm hoàn tất thanh toán',
         'Bước 6 — Muốn tiền về là đơn tự xong: mục «Tự báo có tiền (Tingee)» → bật «Bật tự báo CK», gắn ngân hàng với Tingee, mua lượt thông báo; nội dung CK phải giữ mã đơn trên QR',
@@ -1318,7 +1319,8 @@ class LandingUsageGuide {
       keywords: ['tài khoản nhận tiền', 'VietQR', 'QR chuyển khoản', 'số tài khoản', 'ngân hàng', 'Tingee', 'tự báo có tiền'],
       shots: [
         GuideShot('pos-bank-account-2', afterBullet: 2, caption: '① Chọn ngân hàng. ② Tên chủ tài khoản và số tài khoản. ③ «Tài khoản mặc định VietQR».'),
-        GuideShot('pos-bank-account-1', afterBullet: 3, caption: '① «STK nhận tiền» dùng khi khách chuyển khoản. ② «Thêm STK» / «Sửa». ③ «Tự báo có tiền (Tingee)»: tiền về là đơn tự xong.'),
+        GuideShot('pos-bank-account-1', afterBullet: 3, caption: '① «STK nhận tiền» dùng khi khách chuyển khoản. ② «Thêm STK», «Sửa», «Xóa». ③ Ưu tiên nhận chuyển khoản: tài khoản đứng đầu được chọn sẵn khi bán, bấm «Sắp xếp» để đổi.'),
+        GuideShot('pos-bank-account-3', afterBullet: 6, caption: '① Bật «Bật tự báo CK». ② Lượt thông báo còn lại: mỗi lần tiền về trừ 1 lượt. ③ Tài khoản đã gắn với Tingee; gắn thêm hoặc đổi ở khung ngay bên dưới.'),
       ],
     ),
     LandingUsageGuideStep(
@@ -1366,7 +1368,7 @@ class LandingUsageGuide {
       shots: [
         GuideShot('pos-eod-1', afterBullet: 1, caption: '① Bật «Ca thu ngân (mở ca / đóng két)» trong Ngành hàng & cách bán.'),
         GuideShot('pos-eod-2', afterBullet: 2, caption: '① Nhập tiền mặt đầu ca trong két. ② Bấm «Mở ca» — mở ca rồi mới thanh toán được.'),
-        GuideShot('pos-eod-3', afterBullet: 3, caption: '① Tiền mặt kỳ vọng = đầu ca + tiền mặt thu trong ca. ② Nhập tiền mặt đếm được. ③ Bấm «Đóng ca».'),
+        GuideShot('pos-eod-3', afterBullet: 3, caption: '① Tiền mặt kỳ vọng = đầu ca + thu tiền mặt − chi tiền mặt trong ca. ② Nhập tiền mặt đếm được. ③ Bấm «Đóng ca».'),
       ],
     ),
     LandingUsageGuideStep(
@@ -1376,7 +1378,7 @@ class LandingUsageGuide {
       desc:
           'Xử lý nhanh khi không in được, không thanh toán được, lệch tồn, HĐĐT lỗi.',
       bullets: [
-        'Không in hóa đơn: máy in Online? Mẫu hóa đơn đã đặt mặc định cho cửa hàng? In thử từ Cài đặt → Mẫu in',
+        'Không in hóa đơn: máy in Online? Mẫu hóa đơn đã đặt mặc định cho cửa hàng? In thử từ Thiết lập SBOX → Mẫu in',
         'In được HĐ nhưng không in bếp: gán máy + mẫu phiếu bếp riêng; gửi bếp trước khi thanh toán',
         'A6 in khác A7: cùng cửa hàng — vào Mẫu in chọn lại mặc định (mẫu theo cửa hàng, không copy tay)',
         'Màn hình phụ A6 trắng: rút cáp ADB / USB debug rồi mở lại POS',

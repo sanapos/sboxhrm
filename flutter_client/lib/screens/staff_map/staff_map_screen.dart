@@ -804,7 +804,7 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
             IconButton(
               tooltip: tr('Xem lộ trình'),
               onPressed: e['hasAccount'] == false ? null : () => _openRoute(e),
-              icon: const Icon(Icons.timeline_rounded, color: SboxColors.brand600),
+              icon: const Icon(Icons.timeline, color: SboxColors.brand600),
             ),
           ]),
         ),
@@ -829,7 +829,7 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
                 Navigator.pop(ctx);
                 _openRoute(e);
               },
-              icon: const Icon(Icons.timeline_rounded),
+              icon: const Icon(Icons.timeline),
               label: Text(tr('Xem lộ trình trong ca')),
             ),
           ),

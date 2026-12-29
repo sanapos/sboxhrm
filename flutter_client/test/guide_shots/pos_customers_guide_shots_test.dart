@@ -68,7 +68,7 @@ void main() {
         size: size,
         marks: [
           GuideMark(1, [mobile ? GuideMark.button(find.byIcon(Icons.person_add_alt_1_outlined)) : GuideMark.button(find.text('Thêm khách'))]),
-          GuideMark(2, [find.text('Công ty TNHH Minh Phát'), find.text('0283 822 1188'), if (mobile) find.textContaining('1.850.000')], pad: 10),
+          GuideMark(2, [GuideMark.box(find.text('Công ty TNHH Minh Phát'))], pad: 0),
         ],
       );
     });

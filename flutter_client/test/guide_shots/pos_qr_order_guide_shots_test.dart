@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_qr_online_orders_screen.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_qr_table_order_screen.dart';
@@ -88,10 +87,10 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.textContaining('In tất cả QR'), alignment: mobile ? 0.45 : 0.55),
         marks: [
-          if (!mobile) GuideMark(1, [find.text('Tự in phiếu bếp')]),
-          GuideMark(2, [find.text('Bật xác nhận order (QR)')]),
+          if (!mobile) GuideMark(1, [GuideMark.within(find.text('Tự in phiếu bếp'), 'SwitchListTile')], pad: 0),
+          GuideMark(2, [GuideMark.within(find.text('Bật xác nhận order (QR)'), 'SwitchListTile')], pad: 0),
           GuideMark(3, [GuideMark.button(find.textContaining('In tất cả QR'))]),
-          GuideMark(4, [find.text('Tầng 1 · Bàn 1'), find.byTooltip('In QR').first]),
+          GuideMark(4, [GuideMark.box(find.text('Tầng 1 · Bàn 1'))], pad: 2),
         ],
       );
     });
@@ -106,9 +105,12 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Đặt hàng online ngoài cửa hàng'), alignment: 0.08),
         marks: [
-          GuideMark(1, [find.text('Đặt hàng online ngoài cửa hàng'), find.textContaining('QR riêng cho khách ngoài quán')]),
-          GuideMark(2, [find.text('Quy tắc đơn online'), find.textContaining('Tối thiểu 50.000')]),
-          GuideMark(3, [find.text('Tự xác nhận đơn online'), find.text('Tự in bếp khi đơn online được xác nhận')]),
+          GuideMark(1, [GuideMark.within(find.text('Đặt hàng online ngoài cửa hàng'), 'SwitchListTile')], pad: 0),
+          GuideMark(2, [GuideMark.within(find.text('Quy tắc đơn online'), 'ListTile')], pad: 0),
+          GuideMark(3, [
+            GuideMark.within(find.text('Tự xác nhận đơn online'), 'SwitchListTile'),
+            GuideMark.within(find.text('Tự in bếp khi đơn online được xác nhận'), 'SwitchListTile'),
+          ], pad: 0),
         ],
       );
     });
@@ -129,9 +131,11 @@ void main() {
           }
         },
         marks: [
-          GuideMark(1, [find.text('Đơn ON000087')]),
+          GuideMark(1, [find.text('Đơn ON000087'), find.text('Chờ xác nhận').last], padX: 8),
           GuideMark(2, [find.textContaining('Cà phê sữa đá').last, find.text('Ít đá, giao trước 10h')]),
-          GuideMark(3, [GuideMark.button(find.text('In bếp')), GuideMark.button(find.text('Thanh toán'))]),
+          GuideMark(3, [
+            for (final b in ['In bếp', 'In tạm tính', 'Thanh toán']) GuideMark.button(find.text(b)),
+          ]),
           GuideMark(4, [GuideMark.button(find.text('Xác nhận đơn')), GuideMark.button(find.text('Hủy đơn'))]),
         ],
       );

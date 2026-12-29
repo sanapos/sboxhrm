@@ -344,7 +344,7 @@ class _EmployeeCareerV2ScreenState extends State<EmployeeCareerV2Screen> {
       return Padding(
         padding: const EdgeInsets.only(top: 24),
         child: SboxEmptyState(
-          icon: Icons.timeline_rounded,
+          icon: Icons.timeline,
           title: 'Chưa có ghi nhận',
           message: _canEdit ? 'Bấm «Điều chuyển / bổ nhiệm», «Khen thưởng» hoặc «Kỷ luật» để ghi nhận.' : null,
         ),

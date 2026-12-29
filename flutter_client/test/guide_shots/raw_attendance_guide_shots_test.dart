@@ -58,12 +58,9 @@ void main() {
         crumbs: const ['Chấm công', 'Chấm công thô'],
         size: size,
         marks: [
-          GuideMark(1, [find.text('Thời gian'), find.text('Chưa lọc')], pad: 18),
-          if (!mobile) ...[
-            GuideMark(2, [find.text('Kiểu xác thực').last, find.text('Khuôn mặt').at(1)], pad: 6),
-            GuideMark(3, [GuideMark.button(find.text('Chấm công thủ công'))], pad: 2),
-          ] else
-            GuideMark(2, [GuideMark.button(find.text('Chấm công thủ công'))], pad: 2),
+          GuideMark(1, [GuideMark.button(find.text('Thời gian')), GuideMark.button(find.text('Chưa lọc'))], pad: 3),
+          if (!mobile) GuideMark(2, [find.text('Kiểu xác thực').last, find.text('Khuôn mặt').at(1)], pad: 6),
+          GuideMark(3, [GuideMark.button(find.text('Chấm công thủ công'))], pad: 2),
         ],
       );
       // Màn mở SignalR; không có máy chủ → hẹn giờ kết nối lại. Dừng và cho hẹn giờ chạy hết.

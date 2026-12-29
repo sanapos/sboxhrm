@@ -89,13 +89,19 @@ void main() {
         api: _api,
         crumbs: _crumbs,
         size: size,
+        act: (t) async {
+          if (size.width >= 600) return;
+          // Điện thoại: danh sách nằm trong khung kéo lên từ dưới bản đồ.
+          await t.drag(find.text('Bản đồ nhân sự').last, const Offset(0, -700));
+          await extrasSettle(t, 4);
+        },
         marks: [
           GuideMark(1, [cardOf(find.text('Tổng NV')), cardOf(find.text('Chưa có vị trí'))], pad: 6),
           GuideMark(2, [
             find.ancestor(of: find.text('Tìm tên, mã NV, bộ phận'), matching: find.byType(TextField)).first,
             GuideMark.button(find.text('Tất cả bộ phận')),
           ]),
-          if (size.width >= 600) GuideMark(3, [find.byTooltip('Xem lộ trình').first], pad: 4),
+          GuideMark(3, [find.byTooltip('Xem lộ trình').first], pad: 4),
         ],
       );
     });
@@ -120,7 +126,7 @@ void main() {
         marks: [
           GuideMark(1, [GuideMark.button(find.text('Trong ca')), GuideMark.button(find.text('Cả ngày'))]),
           GuideMark(2, [cardOf(find.text('Quãng đường')), cardOf(find.textContaining('Chấm công').first)], pad: 6),
-          GuideMark(3, [find.text('Dòng thời gian'), find.text('Check-in khách hàng').first], pad: 12),
+          GuideMark(3, [find.text('Dòng thời gian'), find.text('Check-in khách hàng').first, find.text('Siêu thị Co.op Q1').first], pad: 8),
         ],
       );
     });
