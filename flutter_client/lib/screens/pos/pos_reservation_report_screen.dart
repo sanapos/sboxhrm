@@ -83,6 +83,8 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
     return p.resourceNoun.isEmpty ? 'bàn' : p.resourceNoun;
   }
 
+  String get _nounCap => _noun.isEmpty ? 'Bàn' : '${_noun[0].toUpperCase()}${_noun.substring(1)}';
+
   List<Map<String, dynamic>> _items() => ((_data?['items'] as List?) ?? [])
       .whereType<Map>()
       .map((e) => Map<String, dynamic>.from(e))
@@ -314,9 +316,7 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
         .where((r) => r['depositStatus'] == status)
         .fold<double>(0, (s, r) => s + _n(r['depositPaid']));
 
-    final resourceHeader = _noun.isEmpty
-        ? 'Bàn / phòng'
-        : '${_noun[0].toUpperCase()}${_noun.substring(1)}';
+    final resourceHeader = _noun.isEmpty ? 'Bàn / phòng' : _nounCap;
     await PosReportExport.excel(
       context: context,
       title: widget.title,
@@ -395,7 +395,7 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
           children: [
             Expanded(
               child: Text(
-                tr('${r['resourceName'] ?? r['resourceCode'] ?? 'Bàn'} · ${r['customerName'] ?? ''}'),
+                tr('${r['resourceName'] ?? r['resourceCode'] ?? _nounCap} · ${r['customerName'] ?? ''}'),
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),

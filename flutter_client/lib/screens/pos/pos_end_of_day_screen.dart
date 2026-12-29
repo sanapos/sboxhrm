@@ -18,6 +18,7 @@ import '../../utils/pos_report_export.dart';
 import 'pos_customer_debt_report_screen.dart';
 import '../../utils/pos_report_open.dart';
 import '../../utils/pos_kiot_time_range.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../utils/pos_sell_settings_helper.dart';
 import '../../utils/media_query_safe_padding.dart';
 import '../../utils/store_role_helper.dart';
@@ -871,7 +872,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                     r.depositHeld != 0 ||
                     r.depositApplied != 0) ...[
                   const Divider(height: 16),
-                  section('CỌC ĐẶT BÀN'),
+                  section(posBookingText('CỌC ĐẶT BÀN')),
                   _summaryLine('', 'Thu cọc hôm nay', _fmt(r.depositCollected), indent: true),
                   for (final p in r.depositByPayment)
                     _summaryLine('', p.paymentMethod, _fmt(p.total), indent: true),
@@ -879,7 +880,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                     _summaryLine('', 'Hoàn cọc', _fmt(r.depositRefunded), indent: true),
                   if (r.depositForfeited != 0)
                     _summaryLine('', 'Mất cọc (thu nhập)', _fmt(r.depositForfeited), indent: true),
-                  _summaryLine('', 'Đang giữ (chưa nhận bàn)', _fmt(r.depositHeld), indent: true),
+                  _summaryLine('', posStoreText('Đang giữ (chưa nhận bàn)'), _fmt(r.depositHeld), indent: true),
                   if (r.depositApplied != 0)
                     _summaryLine('', 'Đã trừ HĐ hôm nay', _fmt(r.depositApplied), indent: true),
                 ],

@@ -82,6 +82,7 @@ import '../utils/pos_store_printer_mapper.dart';
 import '../utils/pos_printer_transport.dart';
 import '../utils/pos_sale_order_print.dart';
 import '../utils/pos_sell_print_settings.dart';
+import '../utils/pos_sell_settings_helper.dart';
 import '../utils/pos_sell_stock_patch.dart';
 import '../utils/pos_device_identity.dart';
 import '../utils/pos_draft_open.dart';
@@ -165,6 +166,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
 import '../utils/pos_request_id.dart';
+import '../utils/pos_resource_words.dart';
 import '../utils/pos_server_clock.dart';
 const _kiotBlue = PosTheme.kiotBlue;
 /// Chữ, icon trên thanh trên màn bán hàng.
@@ -1844,7 +1846,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         final msg = (event['message'] ?? event['Message'] ?? '').toString();
         NotificationOverlayManager().showWarning(
           title: 'Phiếu bếp chưa in',
-          message: msg.isNotEmpty ? msg : tr('Có món chưa ra phiếu bếp — mở bàn và báo bếp lại'),
+          message: posResourceText(
+              msg.isNotEmpty ? msg : 'Có món chưa ra phiếu bếp — mở bàn và báo bếp lại', _nounFor(null, null)),
           relatedEntityType: kPosPrintNotifyKind,
           duration: const Duration(seconds: 12),
         );
@@ -2101,7 +2104,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (order.status != 'Draft') {
       NotificationOverlayManager().showInfo(
         title: tr('Đơn đã đóng'),
-        message: tr('Bàn này đã thanh toán hoặc đã hủy'),
+        message: posResourceText('Bàn này đã thanh toán hoặc đã hủy',
+            _nounFor(order.serviceResourceId, order.serviceResourceName)),
       );
       return;
     }
@@ -2220,6 +2224,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (res['isSuccess'] == true && res['data'] is Map) {
         industry = PosStoreSellSettingsDto.fromJson(
             Map<String, dynamic>.from(res['data'] as Map));
+        PosSellSettingsHelper.lastProfile = industry.sellProfile;
         switch (industry.defaultSellMode) {
           case 'normal':
             sellMode = _SellMode.normal;
@@ -3560,6 +3565,8 @@ class _PosSellScreenState extends State<_PosSellBody>
           )
         : dto;
 
+    PosSellSettingsHelper.lastProfile = effective.sellProfile;
+
     // Lưu bản mới làm bản mở màn lần sau (trước đây chỉ lúc mở màn mới ghi — máy khác đổi thiết lập thì lần mở
     // sau vẫn hiện bản cũ tới khi tải xong).
     unawaited(_writeCachedSellSettings(_storeId?.trim(), res));
@@ -4845,8 +4852,8 @@ class _PosSellScreenState extends State<_PosSellBody>
       }
       if (_tab.draftOrderId != orderId) {
         NotificationOverlayManager().showError(
-          title: 'Không vào được bàn',
-          message: tr('Đơn tạm chưa tải — vẫn ở sơ đồ bàn'),
+          title: _resText('Không vào được bàn'),
+          message: _resText('Đơn tạm chưa tải — vẫn ở sơ đồ bàn'),
         );
         setState(() {
           _tableAttachBusy = false;
@@ -4860,9 +4867,11 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (forceClaim && _tab.draftReadOnly) {
         NotificationOverlayManager().showError(
           title: 'Không lấy được quyền',
-          message: _tab.lockedByLabel != null
-              ? 'Bàn vẫn đang mở trên ${_tab.lockedByLabel} — chờ máy đó về sơ đồ'
-              : 'Máy kia vẫn đang giữ bàn — thử lại sau vài giây',
+          message: _resText(
+              _tab.lockedByLabel != null
+                  ? 'Bàn vẫn đang mở trên ${_tab.lockedByLabel} — chờ máy đó về sơ đồ'
+                  : 'Máy kia vẫn đang giữ bàn — thử lại sau vài giây',
+              keep: [_tab.lockedByLabel]),
         );
         setState(() {
           _tableAttachBusy = false;
@@ -4898,7 +4907,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (isSplitBill && _tab.cart.isEmpty) {
         NotificationOverlayManager().showWarning(
           title: 'Hóa đơn tách trống',
-          message: tr('Thêm món hoặc xóa hóa đơn này — bàn gốc vẫn giữ món còn lại'),
+          message: _resText('Thêm món hoặc xóa hóa đơn này — bàn gốc vẫn giữ món còn lại'),
         );
         unawaited(_onSelectedTabActivated());
       }
@@ -5026,7 +5035,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 keypadTitle: 'Số khách',
                 decoration: InputDecoration(
                   border: const OutlineInputBorder(),
-                  labelText: tr('Số khách đang dùng bàn'),
+                  labelText: _resText('Số khách đang dùng bàn'),
                   isDense: true,
                 ),
                 onChanged: (_) => setLocal(() {}),
@@ -5050,7 +5059,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     } else {
       NotificationOverlayManager().showError(
         title: 'Không lưu được',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: _resText(res['message']?.toString() ?? 'Lỗi'),
       );
     }
   }
@@ -5169,7 +5178,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Món chưa lưu lên máy chủ')),
-        content: Text(tr(canRetry
+        content: Text(_resText(canRetry
             ? 'Mạng chậm hoặc lưu bị lỗi. Rời bàn bây giờ thì món vừa thêm sẽ mất.'
             : 'Máy khác đang giữ quyền sửa bàn này. Món vừa thêm trên máy này chưa được lưu.')),
         actions: [
@@ -5177,7 +5186,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             onPressed: () => Navigator.pop(ctx, 'discard'),
             child: Text(tr('Bỏ món chưa lưu'), style: TextStyle(color: Colors.red.shade700)),
           ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Ở lại bàn'))),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_resText('Ở lại bàn'))),
           if (canRetry)
             FilledButton(onPressed: () => Navigator.pop(ctx, 'retry'), child: Text(tr('Thử lưu lại'))),
         ],
@@ -5482,8 +5491,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     final sid = sendTab.resourceSessionId;
     if (sid == null || sid.isEmpty) {
       NotificationOverlayManager().showWarning(
-        title: 'Chưa gắn bàn',
-        message: tr('Chọn bàn trước khi báo chế biến'),
+        title: _resText('Chưa gắn bàn', tab: sendTab),
+        message: _resText('Chọn bàn trước khi báo chế biến', tab: sendTab),
       );
       return;
     }
@@ -5537,17 +5546,17 @@ class _PosSellScreenState extends State<_PosSellBody>
     // Đổi sang bàn khác trong lúc báo hủy → không lưu / gửi bếp hộ bàn kia (các bước dưới chỉ làm được trên tab đang mở).
     if (!identical(sendTab, _tab)) {
       NotificationOverlayManager().showWarning(
-        title: 'Đã đổi bàn',
-        message: tr('Mở lại bàn vừa báo rồi bấm Báo bếp để gửi món mới'),
+        title: _resText('Đã đổi bàn', tab: sendTab),
+        message: _resText('Mở lại bàn vừa báo rồi bấm Báo bếp để gửi món mới', tab: sendTab),
       );
       return;
     }
     if (!await _ensureCanEditActiveDraft()) return;
     if (!await _ensureLockHeldForTableEdit(sendTab)) {
       NotificationOverlayManager().showError(
-        title: 'Không giữ được bàn',
+        title: _resText('Không giữ được bàn', tab: sendTab),
         message: sendTab.lockedByLabel != null
-            ? 'Bàn vẫn mở trên ${sendTab.lockedByLabel}'
+            ? _resText('Bàn vẫn mở trên ${sendTab.lockedByLabel}', tab: sendTab, keep: [sendTab.lockedByLabel])
             : 'Thử lại sau vài giây',
       );
       return;
@@ -5567,9 +5576,12 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (sendTab.draftReadOnly) {
       NotificationOverlayManager().showWarning(
         title: 'Chỉ xem',
-        message: sendTab.lockedByLabel != null
-            ? 'Bàn đang mở trên ${sendTab.lockedByLabel} — không báo bếp được'
-            : 'Máy khác đang mở bàn này — nhờ máy đó thoát về sơ đồ rồi mở lại',
+        message: _resText(
+            sendTab.lockedByLabel != null
+                ? 'Bàn đang mở trên ${sendTab.lockedByLabel} — không báo bếp được'
+                : 'Máy khác đang mở bàn này — nhờ máy đó thoát về sơ đồ rồi mở lại',
+            tab: sendTab,
+            keep: [sendTab.lockedByLabel]),
       );
       return;
     }
@@ -5588,7 +5600,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (!saved) {
       NotificationOverlayManager().showError(
         title: 'Chưa lưu được đơn',
-        message: tr('Không báo bếp được — kiểm tra máy đang giữ bàn'),
+        message: _resText('Không báo bếp được — kiểm tra máy đang giữ bàn', tab: sendTab),
       );
       return;
     }
@@ -5633,7 +5645,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không gửi được',
+        message: _resText(res['message']?.toString() ?? 'Không gửi được', tab: sendTab),
       );
       return;
     }
@@ -5800,9 +5812,9 @@ class _PosSellScreenState extends State<_PosSellBody>
     final n = _tab.cart.length;
     NotificationOverlayManager().showInfo(
       title: tr(n == 0 ? 'Chưa có món để báo' : 'Không còn món nào để báo'),
-      message: tr(n == 0
-          ? 'Thêm món vào bàn rồi bấm Thông báo'
-          : 'Cả $n món đã báo chế biến — gọi thêm món mới thì báo tiếp'),
+      message: n == 0
+          ? _resText('Thêm món vào bàn rồi bấm Thông báo')
+          : tr('Cả $n món đã báo chế biến — gọi thêm món mới thì báo tiếp'),
     );
   }
 
@@ -6270,7 +6282,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         NotificationOverlayManager().showWarning(
           title: 'Chưa lưu trạng thái tạm tính',
           message: tr(
-            'Đã tô màu ${_sellProfile.resourceNoun} tạm — kiểm tra lại nếu reload mất màu',
+            'Đã tô màu $_resNoun tạm — kiểm tra lại nếu reload mất màu',
           ),
         );
       }
@@ -6860,8 +6872,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (hasResource) return true;
     if (notify) {
       NotificationOverlayManager().showError(
-        title: 'Chưa chọn bàn/phòng',
-        message: tr('Hồ sơ ngành yêu cầu chọn bàn/phòng trước khi giữ đơn hoặc thanh toán'),
+        title: _resText('Chưa chọn bàn/phòng'),
+        message: _resText('Hồ sơ ngành yêu cầu chọn bàn/phòng trước khi giữ đơn hoặc thanh toán'),
       );
     }
     return false;
@@ -9777,10 +9789,10 @@ class _PosSellScreenState extends State<_PosSellBody>
       message: message ??
           (_tab.lockedByLabel != null
               ? _tab.isTableBound
-                  ? 'Bàn đang mở trên ${_tab.lockedByLabel} — không thể sửa'
+                  ? _resText('Bàn đang mở trên ${_tab.lockedByLabel} — không thể sửa', keep: [_tab.lockedByLabel])
                   : 'Đơn đang mở trên ${_tab.lockedByLabel} — bấm nhãn khóa ở đầu đơn để lấy quyền'
               : _tab.isTableBound
-                  ? 'Về sơ đồ bàn bấm «Lấy quyền» để sửa'
+                  ? _resText('Về sơ đồ bàn bấm «Lấy quyền» để sửa')
                   : 'Bấm «Tạm rời · bấm để mở lại» ở đầu đơn để sửa tiếp'),
     );
     return false;
@@ -9861,15 +9873,15 @@ class _PosSellScreenState extends State<_PosSellBody>
       }
       NotificationOverlayManager().showError(
         title: 'Không lấy được quyền',
-        message: res['message']?.toString() ??
-            'Máy kia vẫn đang trong đơn — nhờ thoát về sơ đồ rồi thử lại',
+        message: _resText(res['message']?.toString() ??
+            'Máy kia vẫn đang trong đơn — nhờ thoát về sơ đồ rồi thử lại'),
       );
       return null;
     }
 
     NotificationOverlayManager().showError(
       title: 'Không khóa được đơn',
-      message: res['message']?.toString() ?? 'Thử lại',
+      message: _resText(res['message']?.toString() ?? 'Thử lại'),
     );
     return null;
   }
@@ -9943,7 +9955,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         });
         NotificationOverlayManager().showWarning(
           title: 'Chỉ xem',
-          message: tr('Bàn đang mở trên ${_lockHolderLabel(data)} — không thể sửa'),
+          message: _resText('Bàn đang mở trên ${_lockHolderLabel(data)} — không thể sửa', keep: [_lockHolderLabel(data)]),
         );
         return false;
       }
@@ -9961,7 +9973,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (await _reconcileDraftTabAgainstServer(_tab) || !mounted) return false;
       NotificationOverlayManager().showError(
         title: 'Không sửa được',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: _resText(res['message']?.toString() ?? 'Thử lại'),
       );
       return false;
     }
@@ -10005,7 +10017,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       // Luôn nói máy nào đang giữ — trước đây giành khóa hụt chỉ báo «thử lại sau vài giây», thu ngân không biết vì sao.
       message: activelyHeld || holder.trim().isNotEmpty
           ? _tab.isTableBound
-              ? 'Bàn đang mở trên $holder — máy đó bấm «Thoát bàn» (hoặc về sơ đồ) rồi thử lại'
+              ? _resText('Bàn đang mở trên $holder — máy đó bấm «Thoát bàn» (hoặc về sơ đồ) rồi thử lại', keep: [holder])
               : 'Đơn đang mở trên $holder — máy đó thôi sửa khoảng 1 phút thì máy này lấy được'
           : 'Không lấy được quyền sửa — thử lại sau vài giây',
     );
@@ -10167,10 +10179,10 @@ class _PosSellScreenState extends State<_PosSellBody>
             );
         NotificationOverlayManager().showError(
           title: 'Không lấy được quyền',
-          message: res['message']?.toString() ??
+          message: _resText(res['message']?.toString() ??
               (activelyHeld
                   ? 'Máy kia vẫn đang trong đơn — chờ về sơ đồ bàn'
-                  : 'Thử lại sau vài giây'),
+                  : 'Thử lại sau vài giây')),
         );
       }
       return false;
@@ -10719,7 +10731,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (wasBlocked) {
             NotificationOverlayManager().showSuccess(
               title: 'Đã lưu giỏ ${_offlineCartPlace(tab)}',
-              message: tr('Máy kia đã thoát bàn — món thêm lúc mất mạng đã gửi lên máy chủ, gộp với món máy kia đã thêm.'),
+              message: _resText('Máy kia đã thoát bàn — món thêm lúc mất mạng đã gửi lên máy chủ, gộp với món máy kia đã thêm.', tab: tab),
             );
           }
         } else {
@@ -10773,11 +10785,14 @@ class _PosSellScreenState extends State<_PosSellBody>
       builder: (ctx) => AlertDialog(
         title: Text(tr('Giỏ chưa lưu lên máy chủ')),
         content: SingleChildScrollView(
-          child: Text(tr('$place đang mở trên $holder — máy chủ không cho lưu đè.\n\n'
+          child: Text(_resText(
+              '$place đang mở trên $holder — máy chủ không cho lưu đè.\n\n'
               'Chưa lưu (sửa lúc mất mạng): $unsavedText\n\n'
               'Trên máy chủ hiện có: $serverText\n\n'
               'Máy này tự gửi phần chưa lưu khi máy đó thoát bàn hoặc hết hạn giữ bàn — món hai máy cùng giữ, '
-              'không mất món.')),
+              'không mất món.',
+              tab: tab,
+              keep: [place, holder, unsavedText, serverText])),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đã hiểu'))),
@@ -10908,7 +10923,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     _scheduleCustomerDisplayPublish(delayMs: 50);
     NotificationOverlayManager().showSuccess(
       title: 'Đã mở lại ${formatPosTableLabel(areaName: tab.serviceAreaName, tableName: tab.serviceResourceName)}',
-      message: tr('Giỏ bàn mở lúc mất mạng khôi phục từ bản giữ trên máy (${tab.cart.length} món)'),
+      message: _resText('Giỏ bàn mở lúc mất mạng khôi phục từ bản giữ trên máy (${tab.cart.length} món)', tab: tab),
     );
     return true;
   }
@@ -11013,11 +11028,12 @@ class _PosSellScreenState extends State<_PosSellBody>
       return true;
     }
     final stashed = left != null && _canResumeLeftTab(left) ? left : null;
+    final noun = _nounFor(rid, result['resourceName']?.toString());
     if (!offlineOpen && stashed == null) {
       if (_serverReachable) return false;
       NotificationOverlayManager().showError(
-        title: 'Mất mạng — chưa mở được bàn này',
-        message: tr('Bàn đang có đơn trên máy chủ — cần có mạng để mở. Bàn trống vẫn mở được khi máy đã bật bán offline.'),
+        title: posResourceText('Mất mạng — chưa mở được bàn này', noun),
+        message: posResourceText('Bàn đang có đơn trên máy chủ — cần có mạng để mở. Bàn trống vẫn mở được khi máy đã bật bán offline.', noun),
       );
       return true;
     }
@@ -11030,8 +11046,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (await _restoreOfflineTableTab(rid, held, off.cartSnapshot(cartKey))) return true;
         if (!mounted) return true;
         NotificationOverlayManager().showWarning(
-          title: 'Bàn đang giữ trên máy',
-          message: tr('Bàn mở lúc mất mạng trước khi mở lại app — giỏ đã giữ trên máy, có mạng sẽ tự lưu lên máy chủ rồi mở lại bàn.'),
+          title: posResourceText('Bàn đang giữ trên máy', noun),
+          message: posResourceText('Bàn mở lúc mất mạng trước khi mở lại app — giỏ đã giữ trên máy, có mạng sẽ tự lưu lên máy chủ rồi mở lại bàn.', noun),
         );
         return true;
       }
@@ -11082,9 +11098,10 @@ class _PosSellScreenState extends State<_PosSellBody>
       'guests': guests,
       'cartKey': _tab.localKey,
     });
+    final label = formatPosTableLabel(areaName: _tab.serviceAreaName, tableName: _tab.serviceResourceName);
     NotificationOverlayManager().showWarning(
-      title: 'Mở bàn offline: ${formatPosTableLabel(areaName: _tab.serviceAreaName, tableName: _tab.serviceResourceName)}',
-      message: tr('Có mạng sẽ tự mở bàn trên máy chủ và lưu món. Mất mạng chỉ thu tiền mặt.'),
+      title: _resText('Mở bàn offline: $label', keep: [label]),
+      message: _resText('Có mạng sẽ tự mở bàn trên máy chủ và lưu món. Mất mạng chỉ thu tiền mặt.'),
     );
     _refreshTimedLineQtys();
     _scheduleCustomerDisplayPublish(delayMs: 50);
@@ -11109,6 +11126,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (!mounted || !_tabs.contains(tab) || PosOfflineService.shouldRetryLater(res)) return false;
       if (!PosOfflineService.isOfflineSession(tab.resourceSessionId)) return true;
       final label = formatPosTableLabel(areaName: tab.serviceAreaName, tableName: tab.serviceResourceName);
+      final noun = _nounOf(tab);
       if (res['isSuccess'] == true && res['data'] is Map) {
         final d = res['data'] as Map;
         setState(() {
@@ -11130,7 +11148,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         await off.clearTable(rid, opened: (session: tab.resourceSessionId ?? '', order: tab.draftOrderId));
         NotificationOverlayManager().showSuccess(
           title: 'Đã mở $label trên máy chủ',
-          message: tr('Bàn mở lúc mất mạng đã đồng bộ — đang lưu món'),
+          message: posResourceText('Bàn mở lúc mất mạng đã đồng bộ — đang lưu món', noun),
         );
         return true;
       }
@@ -11144,7 +11162,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (!PosOfflineService.isConnectionFailure(created)) {
             NotificationOverlayManager().showError(
               title: 'Không lưu được giỏ của $label',
-              message: created['message']?.toString() ?? 'Máy chủ từ chối',
+              message: posResourceText(created['message']?.toString() ?? 'Máy chủ từ chối', noun),
             );
           }
           return false;
@@ -11167,9 +11185,11 @@ class _PosSellScreenState extends State<_PosSellBody>
       final stuck = off.stuckSaleOf(rid);
       NotificationOverlayManager().showWarning(
         title: stuck == null ? '$label đã có khách ở máy khác' : '$label còn đơn ${stuck.offlineNo} chưa lên máy chủ',
-        message: tr(hadCart
-            ? 'Giỏ mở lúc mất mạng đã lưu thành hóa đơn tách của bàn (${orderNo ?? ''}) — mở bàn để chọn, thanh toán riêng'
-            : 'Bàn mở lúc mất mạng chưa có món — đã bỏ'),
+        message: posResourceText(
+            hadCart
+                ? 'Giỏ mở lúc mất mạng đã lưu thành hóa đơn tách của bàn (${orderNo ?? ''}) — mở bàn để chọn, thanh toán riêng'
+                : 'Bàn mở lúc mất mạng chưa có món — đã bỏ',
+            noun),
       );
       return false;
     } finally {
@@ -11508,9 +11528,9 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (!locked) {
         if (showLockError && mounted) {
           NotificationOverlayManager().showError(
-            title: 'Không giữ được bàn',
+            title: _resText('Không giữ được bàn', tab: tab),
             message: tab.lockedByLabel != null
-                ? 'Bàn vẫn mở trên ${tab.lockedByLabel}'
+                ? _resText('Bàn vẫn mở trên ${tab.lockedByLabel}', tab: tab, keep: [tab.lockedByLabel])
                 : 'Thử lại sau vài giây hoặc về sơ đồ bấm «Lấy quyền»',
           );
         }
@@ -11712,7 +11732,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (!mounted) return true;
         NotificationOverlayManager().showWarning(
           title: 'Giỏ vừa cập nhật từ máy khác',
-          message: tr('Đã giữ món máy khác / bếp vừa thêm vào bàn này — kiểm tra lại giỏ.'),
+          message: _resText('Đã giữ món máy khác / bếp vừa thêm vào bàn này — kiểm tra lại giỏ.', tab: tab),
         );
       }
       // Đã lên máy chủ → bỏ bản giữ trên máy.
@@ -12757,8 +12777,8 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (tellCashier && mounted) {
             _refreshMobilePay();
             NotificationOverlayManager().showWarning(
-              title: 'Bàn vừa có thay đổi',
-              message: tr('Món trên bàn vừa được sửa ở nơi khác — kiểm tra lại giỏ và tổng tiền.'),
+              title: _resText('Bàn vừa có thay đổi', tab: tab),
+              message: _resText('Món trên bàn vừa được sửa ở nơi khác — kiểm tra lại giỏ và tổng tiền.', tab: tab),
             );
           }
         }
@@ -12930,7 +12950,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     final paid = order.status == 'Completed';
     final no = order.orderNo.isNotEmpty ? order.orderNo : (tab.draftOrderNo ?? '');
     final unsaved = tab.localDirty && tab.isTableBound
-        ? tr('. Món vừa thêm chưa được lưu — khách còn gọi thì mở lại bàn')
+        ? _resText('. Món vừa thêm chưa được lưu — khách còn gọi thì mở lại bàn', tab: tab)
         : '';
     _invalidateStaleDraftTab(
       tab,
@@ -13012,8 +13032,7 @@ class _PosSellScreenState extends State<_PosSellBody>
   void _notifyLockConflict(Map<String, dynamic> res, {required String title}) {
     NotificationOverlayManager().showError(
       title: title,
-      message: res['message']?.toString() ??
-          'Đơn đang được máy khác giữ.',
+      message: _resText(res['message']?.toString() ?? 'Đơn đang được máy khác giữ.'),
     );
   }
 
@@ -13300,7 +13319,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           NotificationOverlayManager().showError(
             title: 'Không lấy được quyền',
             message: _tab.lockedByLabel != null
-                ? 'Bàn vẫn đang mở trên ${_tab.lockedByLabel}'
+                ? _resText('Bàn vẫn đang mở trên ${_tab.lockedByLabel}', keep: [_tab.lockedByLabel])
                 : 'Thử lại sau vài giây',
           );
         }
@@ -13314,7 +13333,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         _suspendDraftAutosave = false;
         NotificationOverlayManager().showError(
           title: 'Lỗi',
-          message: tr('Đã lấy quyền nhưng chưa tải lại được đơn — thử mở lại bàn'),
+          message: _resText('Đã lấy quyền nhưng chưa tải lại được đơn — thử mở lại bàn'),
         );
         return;
       }
@@ -15067,7 +15086,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         } else {
           NotificationOverlayManager().showError(
             title: 'Không giữ được đơn',
-            message: res['message']?.toString() ?? 'Lưu đơn tạm thất bại',
+            message: _resText(res['message']?.toString() ?? 'Lưu đơn tạm thất bại'),
           );
         }
         return false;
@@ -15112,7 +15131,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (sessionId == null || sessionId.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Không tách được',
-        message: tr('Mở bàn rồi mới tách bill'),
+        message: _resText('Mở bàn rồi mới tách bill'),
       );
       return;
     }
@@ -15127,7 +15146,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (oid == null || oid.isEmpty) {
         NotificationOverlayManager().showWarning(
           title: 'Không tách được',
-          message: tr('Đơn bàn chưa lưu — thử lại sau 1 giây'),
+          message: _resText('Đơn bàn chưa lưu — thử lại sau 1 giây'),
         );
         return;
       }
@@ -15184,6 +15203,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       final picks = await showPosSplitBillSheet(
         context: context,
         lines: lines,
+        noun: _resNoun,
       );
       if (!mounted || picks == null || picks.isEmpty) return;
 
@@ -15199,7 +15219,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
           title: 'Không tách được',
-          message: posSplitBillErrorMessage(res['message']?.toString()),
+          message: _resText(posSplitBillErrorMessage(res['message']?.toString())),
         );
         return;
       }
@@ -15208,7 +15228,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (newId == null || newId.isEmpty) return;
       NotificationOverlayManager().showSuccess(
         title: 'Đã tách bill',
-        message: tr('Thanh toán phần này — món còn lại giữ bàn'),
+        message: _resText('Thanh toán phần này — món còn lại giữ bàn'),
       );
       await _openDraftOrder(newId, silent: true, forceClaim: true);
       // _openDraftOrder(silent: true) chỉ nhả cờ tạm dừng tự lưu khi !silent (luồng gắn bàn tự nhả) — ở đây không
@@ -15228,7 +15248,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (openedEmpty) {
         NotificationOverlayManager().showWarning(
           title: 'Hóa đơn tách trống',
-          message: tr('Thêm món hoặc xóa hóa đơn này — bàn gốc vẫn giữ món còn lại'),
+          message: _resText('Thêm món hoặc xóa hóa đơn này — bàn gốc vẫn giữ món còn lại'),
         );
         unawaited(_onSelectedTabActivated());
       }
@@ -15238,8 +15258,18 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
-  /// Danh từ chỗ ngồi theo ngành (salon «ghế», karaoke / khách sạn «phòng») — mặc định «bàn».
-  String get _resNoun => _sellProfile.resourceNoun.isEmpty ? 'bàn' : _sellProfile.resourceNoun;
+  /// Chữ gọi ô của đơn đang mở: salon «ghế», karaoke / khách sạn «phòng», bàn bi-a vẫn là «bàn». Đơn chưa gắn ô nào thì
+  /// theo chữ gọi chung của quán.
+  String get _resNoun => _nounOf(_tab);
+
+  String _nounOf(_SellInvoiceTab tab) => _nounFor(tab.serviceResourceId, tab.serviceResourceName);
+
+  String _nounFor(String? resourceId, String? name) =>
+      _floorPaneKey.currentState?.nounForResource(resourceId, name: name) ?? posResourceNoun(_sellProfile, name: name);
+
+  /// Câu viết cho quán ăn («Mở bàn rồi mới tách bill») hiện theo chữ gọi ô của [tab], mặc định là đơn đang mở.
+  String _resText(String vietnamese, {_SellInvoiceTab? tab, List<String?> keep = const []}) =>
+      posResourceText(vietnamese, _nounOf(tab ?? _tab), keep: keep);
 
   /// Nút lịch đặt theo ngành — trước luôn «Đặt lịch» dù màn mở ra là «Lịch đặt bàn».
   String get _bookingLabel => switch (_sellProfile) {
@@ -15256,7 +15286,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         _grandTotal <= 0 &&
         (_floorPaneKey.currentState?.canFreeWithoutOwnerPassword(_tab.serviceResourceId) ?? false);
     if (!noPassword) {
-      if (!await confirmPosOwnerPassword(context)) return;
+      if (!await confirmPosOwnerPassword(context, noun: _resNoun)) return;
       if (!mounted) return;
     }
     if (_isSplitBill) {
@@ -15271,7 +15301,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('Trả về $_resNoun trống')),
-          content: Text(tr('Chọn $_resNoun hiện tại hoặc tất cả $_resNoun đang mở.')),
+          content: Text(tr('Chọn $_resNoun hiện tại hoặc tất cả ${_nounFor(null, null)} đang mở.')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -15320,7 +15350,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Xóa $name?')),
-        content: Text(tr(
+        content: Text(_resText(
           lineCount > 0
               ? 'Xóa hóa đơn tách ($lineCount món). Bàn gốc vẫn giữ món còn lại.'
               : 'Hóa đơn tách đang trống. Xóa hóa đơn này, bàn gốc không đổi.',
@@ -15384,7 +15414,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     });
     NotificationOverlayManager().showSuccess(
       title: 'Đã xóa hóa đơn tách',
-      message: tr('Bàn gốc vẫn giữ món còn lại'),
+      message: _resText('Bàn gốc vẫn giữ món còn lại'),
     );
   }
 
@@ -15396,13 +15426,13 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     if (!_isTableOrderMode) {
       NotificationOverlayManager().showWarning(
-        title: 'Chưa gắn bàn',
-        message: tr('Mở bàn rồi mới trả về trống'),
+        title: _resText('Chưa gắn bàn'),
+        message: _resText('Mở bàn rồi mới trả về trống'),
       );
       return;
     }
     final name = (_tab.serviceResourceName ?? '').trim().isEmpty
-        ? 'bàn'
+        ? _resNoun
         : _tab.serviceResourceName!;
     final lineCount = _tab.cart.length;
     final total = _grandTotal;
@@ -15412,7 +15442,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('Trả $name về trống?')),
-          content: Text(tr(
+          content: Text(_resText(
             'Bàn còn $lineCount món'
             '${total > 0 ? ' · ${_moneyFmt.format(total)} đ' : ''}.\n'
             'Xóa đơn tạm, không thu tiền, đóng phiên.',
@@ -15436,7 +15466,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     _draftAutosavePending.remove(_tab);
     _suspendDraftAutosave = true;
     if (!await _awaitDraftAutosaveIdle(
-        busyMessage: 'Đợi lưu xong rồi trả bàn')) {
+        busyMessage: _resText('Đợi lưu xong rồi trả bàn'))) {
       _suspendDraftAutosave = false;
       return;
     }
@@ -15452,8 +15482,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         _suspendDraftAutosave = false;
         NotificationOverlayManager().showError(
           title: 'Không xóa được đơn',
-          message: del['message']?.toString() ??
-              'Không trả được bàn còn món.',
+          message: _resText(del['message']?.toString() ?? 'Không trả được bàn còn món.'),
         );
         return;
       }
@@ -15875,12 +15904,14 @@ class _PosSellScreenState extends State<_PosSellBody>
       useRootNavigator: true,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.lock_outline_rounded, size: 32),
-        title: Text(tr('Bàn đang mở trên máy khác')),
-        content: Text(tr(holder != null
-            ? 'Bàn đang mở trên $holder — máy này chỉ xem, chưa thanh toán được.\n\n'
-                'Trên máy đó bấm «Thoát bàn» hoặc về sơ đồ bàn, rồi thanh toán lại ở đây.'
-            : 'Máy này đang chỉ xem bàn, chưa thanh toán được.\n\n'
-                'Máy đang giữ bàn cần «Thoát bàn» hoặc về sơ đồ bàn trước.')),
+        title: Text(_resText('Bàn đang mở trên máy khác')),
+        content: Text(_resText(
+            holder != null
+                ? 'Bàn đang mở trên $holder — máy này chỉ xem, chưa thanh toán được.\n\n'
+                    'Trên máy đó bấm «Thoát bàn» hoặc về sơ đồ bàn, rồi thanh toán lại ở đây.'
+                : 'Máy này đang chỉ xem bàn, chưa thanh toán được.\n\n'
+                    'Máy đang giữ bàn cần «Thoát bàn» hoặc về sơ đồ bàn trước.',
+            keep: [holder])),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
@@ -16074,7 +16105,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (mounted && _tab.cart.isNotEmpty) {
             NotificationOverlayManager().showWarning(
               title: 'Chưa thanh toán được',
-              message: tr('Bàn mở lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây'),
+              message: _resText('Bàn mở lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây'),
             );
           }
           return;
@@ -16182,9 +16213,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (!saved) await _reconcileDraftTabAgainstServer(_tab);
         if (!mounted) return;
         await _showBlockingPayDialog(
-          title: 'Bàn vừa có thay đổi',
-          message: 'Máy khác hoặc bếp vừa thêm / sửa món trên bàn này. Giỏ đã được cập nhật — '
-              'kiểm tra lại tổng tiền rồi bấm thanh toán lại.',
+          title: _resText('Bàn vừa có thay đổi'),
+          message: _resText('Máy khác hoặc bếp vừa thêm / sửa món trên bàn này. Giỏ đã được cập nhật — '
+              'kiểm tra lại tổng tiền rồi bấm thanh toán lại.'),
         );
         return;
       }
@@ -16206,7 +16237,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 : uncertain
                     ? 'Chưa rõ kết quả thanh toán'
                     : 'Không thanh toán được',
-            message: msg,
+            message: _resText(msg),
             actionLabel: shiftBlocked ? 'Mở ca' : null,
             onAction: shiftBlocked ? _openCashierShiftScreen : null,
           );
@@ -19283,7 +19314,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       return ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 200),
         child: Text(
-          tr(_tab.serviceResourceName ?? 'Đơn bàn'),
+          _tab.serviceResourceName != null ? tr(_tab.serviceResourceName!) : _resText('Đơn bàn'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
@@ -19501,7 +19532,7 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   Widget _buildMissingTimedServiceBanner() {
     if (!_missingTimedServiceWarning) return const SizedBox.shrink();
-    return const PosSellMissingTimedServiceBanner();
+    return PosSellMissingTimedServiceBanner(noun: _resNoun);
   }
 
   Widget _buildDraftReadOnlyBanner() {
@@ -21224,7 +21255,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         const SizedBox(height: 6),
         if (_tab.reservationDepositApplied > 0)
           _summaryRow(
-            'Cọc đặt bàn',
+            posResourceText('Cọc đặt bàn', posBookingNoun(_sellProfile, noun: _resNoun)),
             '-${_moneyFmt.format(_tab.reservationDepositApplied)}',
           ),
         // Điện thoại: số này ghim ngay trên nút «Hoàn thành» ([_phoneDueBar]).
@@ -22816,7 +22847,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                         ),
                         child: Text(
                           tr(_isTableOrderMode
-                              ? 'Thêm vào ${_sellProfile.resourceNoun}'
+                              ? 'Thêm vào $_resNoun'
                               : _sellProfile.pickCatalogLabel),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
@@ -23585,7 +23616,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       builder: (_, v, __) => PosFloorTotalsText(
         amount: _moneyFmt.format(v.$1),
         // Màn hẹp không đủ chỗ cho nút chọn chi nhánh → ghi tên chi nhánh ở đây (đổi trong Menu).
-        openLabel: '${v.$2} ${_sellProfile.resourceNounPlural}'
+        openLabel: '${v.$2} ${_nounFor(null, null)}'
             '${_topBarTight && BranchSession.instance.showSwitcher ? ' · ${BranchSession.instance.currentLabel}' : ''}',
         color: _barFg,
         compact: compact,
@@ -23625,7 +23656,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     final table = (_tab.serviceResourceName ?? '').trim();
     if (table.isNotEmpty) return table;
     if (_useFloorAsPrimary && _sellProfile.resourceNoun.isNotEmpty) {
-      return 'Đơn chưa gắn ${_sellProfile.resourceNoun}';
+      return 'Đơn chưa gắn $_resNoun';
     }
     return _sellProfile.invoiceTitle;
   }
@@ -23645,9 +23676,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         : (_useFloorAsPrimary && _sellProfile.resourceNoun.isNotEmpty
             ? (_tab.cart.isEmpty
                 ? (_floorMapVisible
-                    ? 'Chọn ${_sellProfile.resourceNoun} để bán'
+                    ? 'Chọn $_resNoun để bán'
                     : _sellProfile.invoiceTitle)
-                : 'Đơn chưa gắn ${_sellProfile.resourceNoun}')
+                : 'Đơn chưa gắn $_resNoun')
             : _sellProfile.invoiceTitle);
     return Container(
       height: 44,
@@ -23684,7 +23715,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           // Giỏ hẹp (tablet dọc): nút chỉ còn biểu tượng để tên bàn hiện đủ, khỏi thành «Tầng 1 · Bà…».
           if (_useFloorAsPrimary && _isTableOrderMode && _topBarTight && !_alreadyLeftTable)
             IconButton(
-              tooltip: tr(_sellProfile.resourceNoun.isEmpty ? 'Thoát' : 'Thoát ${_sellProfile.resourceNoun}'),
+              tooltip: tr(_sellProfile.resourceNoun.isEmpty ? 'Thoát' : 'Thoát $_resNoun'),
               onPressed: () => unawaited(_returnToFloorMap()),
               icon: const Icon(Icons.logout_outlined, size: 20, color: PosTheme.kiotBlue),
             )
@@ -23695,7 +23726,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               label: Text(
                 tr(_sellProfile.resourceNoun.isEmpty
                     ? 'Thoát'
-                    : 'Thoát ${_sellProfile.resourceNoun}'),
+                    : 'Thoát $_resNoun'),
                 style: const TextStyle(fontSize: 12),
               ),
               style: TextButton.styleFrom(
@@ -23816,8 +23847,8 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   void _promptTableForKitchen() {
     NotificationOverlayManager().showWarning(
-      title: 'Chưa gắn bàn',
-      message: tr('Chọn bàn trước khi báo chế biến'),
+      title: _resText('Chưa gắn bàn'),
+      message: _resText('Chọn bàn trước khi báo chế biến'),
     );
     // Giỏ có món thì ở lại — về sơ đồ chọn bàn khác sẽ thay giỏ đang bán.
     if (_tab.cart.isEmpty) unawaited(_returnToFloorMap());
@@ -23955,7 +23986,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (_tab.draftReadOnly) {
             _guardReadOnlyEdit(
               message: _tab.lockedByLabel != null
-                  ? tr('Bàn đang mở trên ${_tab.lockedByLabel} — không gửi thu ngân được')
+                  ? _resText('Bàn đang mở trên ${_tab.lockedByLabel} — không gửi thu ngân được', keep: [_tab.lockedByLabel])
                   : null,
             );
             return;
@@ -24001,7 +24032,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             // Nút xám vì bàn đang mở trên máy khác — ghi lý do ngay dưới nhãn.
             if (_tab.draftReadOnly && cartOk)
               Text(
-                tr(_tab.lockedByLabel != null ? 'Chỉ xem · bàn mở trên máy khác' : 'Chỉ xem'),
+                _resText(_tab.lockedByLabel != null ? 'Chỉ xem · bàn mở trên máy khác' : 'Chỉ xem'),
                 maxLines: 1,
                 style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 11),
               ),
@@ -24242,7 +24273,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 IconButton(
                   key: const ValueKey('pos-mobile-back-to-floor'),
                   constraints: _KiotLayout.topBarActionTap,
-                  tooltip: tr(tableMode ? 'Thoát bàn' : 'Về sơ đồ bàn'),
+                  tooltip: _resText(tableMode ? 'Thoát bàn' : 'Về sơ đồ bàn'),
                   icon: const Icon(Icons.arrow_back_ios_new,
                       color: onBlue ? SboxColors.onChrome : PosTheme.kiotBlue, size: 18),
                   onPressed: () => unawaited(_returnToFloorMap()),
@@ -24360,9 +24391,9 @@ class _PosSellScreenState extends State<_PosSellBody>
                                   color: PosTheme.kiotBlue, size: 18),
                               const SizedBox(width: 4),
                               Text(
-                                tr((_tab.serviceResourceName ?? '').isNotEmpty
-                                    ? _tab.serviceResourceName!
-                                    : 'Bàn'),
+                                (_tab.serviceResourceName ?? '').isNotEmpty
+                                    ? tr(_tab.serviceResourceName!)
+                                    : _resText('Bàn'),
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/api_service.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
@@ -284,7 +285,7 @@ class _PosCancelReturnHistoryScreenState
                         child: TextField(
                           controller: _searchCtrl,
                           decoration: InputDecoration(
-                            labelText: tr('Mã đơn / bàn / lý do'),
+                            labelText: posStoreText('Mã đơn / bàn / lý do'),
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),

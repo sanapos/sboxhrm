@@ -126,14 +126,21 @@ void main() {
   }
 
   /// Dựng sơ đồ lúc bán của ngành [profile] với các ô [resources].
+  /// [refuse]: máy chủ từ chối lệnh có đường dẫn kết thúc như vậy, kèm câu trả lời.
   Future<void> floor(WidgetTester t, PosSellProfile profile, List<Map<String, Object?>> resources, Future<void> Function() body,
-      {Size size = const Size(360, 760)}) async {
+      {Size size = const Size(360, 760), bool manage = false, Map<String, String> refuse = const {}}) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     PosSellSettingsHelper.lastProfile = profile;
     final client = MockClient((rq) async {
       final p = rq.url.path;
+      for (final MapEntry(key: end, value: message) in refuse.entries) {
+        if (p.endsWith(end)) {
+          return http.Response(jsonEncode({'isSuccess': false, 'message': message}), 400,
+              headers: {'content-type': 'application/json; charset=utf-8'});
+        }
+      }
       final Object data = p.endsWith('/api/pos/service-resources')
           ? resources
           : p.endsWith('/api/pos/service-areas')
@@ -162,7 +169,7 @@ void main() {
             supportedLocales: const [Locale('vi')],
             home: Scaffold(
               body: PosResourceFloorScreen(
-                  sellProfile: profile, embedded: true, showAppBar: false, manageMode: false, paneActive: true, onSelect: (_) {}),
+                  sellProfile: profile, embedded: true, showAppBar: false, manageMode: manage, paneActive: true, onSelect: (_) {}),
             ),
           ),
         ),
@@ -290,4 +297,98 @@ void main() {
       });
     });
   }
+
+  /// Chữ «bàn» đang hiện trên màn (chữ, gợi ý nút, thông báo).
+  Set<String> tableWords() {
+    final word = RegExp(r'(?<!\p{L})bàn(?!\p{L})', unicode: true, caseSensitive: false);
+    return {
+      for (final e in find.byType(RichText).evaluate()) (e.widget as RichText).text.toPlainText(),
+      for (final e in find.byType(Tooltip).evaluate()) (e.widget as Tooltip).message ?? '',
+      for (final n in NotificationOverlayManager().notifications) ...[n.title, n.message],
+    }.where(word.hasMatch).toSet();
+  }
+
+  for (final (profile, seat, booking, waiting) in [
+    (PosSellProfile.restaurant, 'bàn', 'bàn', 'Bàn chờ'),
+    (PosSellProfile.roomHourly, 'phòng', 'phòng', 'Thiếu SP giờ'),
+    (PosSellProfile.hotel, 'phòng', 'phòng', 'Có khách'),
+    (PosSellProfile.salon, 'ghế', 'lịch', 'Thiếu SP giờ'),
+  ]) {
+    testWidgets('Nhận khách, hủy đặt, máy chủ từ chối: ngành ${profile.name} gọi là $seat', (t) async {
+      final cap = '${seat[0].toUpperCase()}${seat.substring(1)}';
+      final say = NotificationOverlayManager();
+      await floor(t, profile, [
+        _res('$cap 3', status: 'Holding', guests: 2),
+        _res('$cap 5', status: 'Reserved', booked: true, at: _today(18, 30), customer: 'Chị Mai'),
+      ], refuse: {
+        '/seat': 'Không nhận bàn được. Thử lại.',
+        '/cancel': 'Đặt bàn không còn hiệu lực',
+      }, () async {
+        await shot(t, 'nhan-${profile.name}');
+        final chip = find.descendant(of: tile('$cap 3'), matching: find.text(waiting));
+        expect(chip, findsOneWidget);
+        expect(t.renderObject<RenderParagraph>(chip).didExceedMaxLines, isFalse, reason: 'nhãn «$waiting» bị cắt');
+
+        Future<void> open() async {
+          await t.tap(tile('$cap 5'));
+          await settle(t, 6);
+        }
+
+        await open();
+        await shot(t, 'dat-${profile.name}');
+        await t.tap(find.text('Nhận $seat'));
+        await settle(t, 6);
+        expect([for (final n in say.notifications) (n.title, n.message)],
+            [('Không nhận $seat', 'Không nhận $seat được. Thử lại.')]);
+
+        say.clear();
+        await open();
+        await t.tap(find.text('Hủy đặt'));
+        await settle(t, 6);
+        if (find.text('Mất cọc').evaluate().isNotEmpty) {
+          await t.tap(find.text('Mất cọc'));
+        } else {
+          expect(find.text('Hủy đặt $booking?'), findsOneWidget);
+          await t.tap(find.widgetWithText(FilledButton, 'Hủy đặt'));
+        }
+        await settle(t, 6);
+        expect([for (final n in say.notifications) n.message], ['Đặt $booking không còn hiệu lực']);
+        expect(tableWords().isEmpty, seat != 'bàn', reason: '${tableWords()}');
+      });
+    });
+
+    testWidgets('Quản lý sơ đồ: ngành ${profile.name} gọi là $seat', (t) async {
+      for (final list in [const <Map<String, Object?>>[], [_res('${seat[0].toUpperCase()}${seat.substring(1)} 3')]]) {
+        await floor(t, profile, list, manage: true, size: const Size(390, 844), () async {
+          await shot(t, 'quan-ly-${profile.name}-${list.length}');
+          final add = find.text('Tạo $seat nhanh').hitTestable();
+          expect(add, findsWidgets);
+          expect(tableWords().isEmpty, seat != 'bàn', reason: '${tableWords()}');
+          await t.tap(add.first);
+          await settle(t, 6);
+          await shot(t, 'tao-nhanh-${profile.name}-${list.length}');
+          expect(find.text('Tạo $seat nhanh'), findsWidgets);
+          expect(find.text('Số $seat trong nhóm'), findsOneWidget);
+          if (seat != 'bàn') expect(tableWords().difference({'Bàn'}), isEmpty); // «Bàn» là một loại ô trong danh sách chọn
+        });
+      }
+    });
+  }
+
+  testWidgets('Quán vừa karaoke vừa bi-a: mỗi ô gọi theo tên của nó', (t) async {
+    await floor(t, PosSellProfile.roomHourly, [
+      {..._res('Phòng 1', status: 'Occupied', guests: 2, subtotal: 100000, lines: 1), 'resourceKind': 'Room'},
+      _res('Bàn bi-a 1', status: 'Occupied', guests: 2, subtotal: 50000, lines: 1),
+    ], size: const Size(390, 844), () async {
+      for (final (name, noun, other) in [('Bàn bi-a 1', 'bàn', 'phòng'), ('Phòng 1', 'phòng', 'bàn')]) {
+        await openMenu(t, name);
+        await shot(t, 'lan-lon-$noun');
+        expect(find.text('Chuyển $noun', skipOffstage: false), findsOneWidget);
+        expect(find.text('Gộp $noun vào đây', skipOffstage: false), findsOneWidget);
+        expect(find.text('Chuyển $other', skipOffstage: false), findsNothing);
+        Navigator.of(t.element(find.byType(BottomSheet))).pop();
+        await settle(t, 6);
+      }
+    });
+  });
 }

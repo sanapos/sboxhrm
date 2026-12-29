@@ -5,6 +5,7 @@ import '../../l10n/app_tr.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../utils/permission_role_options.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_theme.dart';
 
@@ -305,12 +306,12 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        tr('Khu vực làm việc (sơ đồ bàn)'),
+                        posStoreText('Khu vực làm việc (sơ đồ bàn)'),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        tr(areas.isEmpty
+                        posStoreText(areas.isEmpty
                             ? 'Chưa có khu vực — thêm nhóm bàn ở sơ đồ POS. Không chọn = xem tất cả.'
                             : (selectedAreaIds.isEmpty
                                 ? 'Chưa chọn = xem tất cả khu vực'

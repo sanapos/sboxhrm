@@ -1,0 +1,169 @@
+import '../l10n/app_locale.dart';
+import '../l10n/app_tr.dart';
+import '../models/pos_sell_industry.dart';
+import 'pos_sell_settings_helper.dart';
+
+/// Gọi một ô trên sơ đồ là «bàn», «phòng» hay «ghế».
+///
+/// Karaoke, bi-a và phòng giờ chung một ngành nên không suy từ ngành được: «Bàn bi-a 1» là bàn, «Phòng VIP» là phòng.
+/// Theo tên chủ quán đặt, rồi tới loại ô, sau cùng mới theo ngành. Nhà hàng luôn là «bàn».
+String posResourceNoun(PosSellProfile profile, {String? name, PosResourceKind? kind}) {
+  final base = profile.resourceNoun.isEmpty ? 'bàn' : profile.resourceNoun;
+  if (profile == PosSellProfile.restaurant || !profile.usesFloorPlan) return base;
+  final n = (name ?? '').trim().toLowerCase();
+  for (final w in const ['bàn', 'phòng', 'ghế']) {
+    if (n == w || n.startsWith('$w ')) return w;
+  }
+  if (_billiards.hasMatch(n)) return 'bàn';
+  return switch (kind) {
+    PosResourceKind.room => 'phòng',
+    PosResourceKind.chair => 'ghế',
+    // Ô không ghi loại thì máy chủ trả về «Bàn», nên ở salon / khách sạn loại này không chắc do chủ quán chọn.
+    PosResourceKind.table when profile == PosSellProfile.roomHourly => 'bàn',
+    _ => base,
+  };
+}
+
+final RegExp _billiards = RegExp(r'(?<!\p{L})(bi[ -]?a|bida|billiards?)(?!\p{L})', unicode: true);
+
+/// Chữ gọi chung mọi ô của quán: các ô cùng một chữ thì theo chữ đó, lẫn lộn thì theo ngành.
+String posStoreResourceNoun(PosSellProfile profile, Iterable<PosServiceResourceDto> resources) {
+  if (profile != PosSellProfile.restaurant && profile.usesFloorPlan) {
+    final words = {for (final r in resources) posResourceNoun(profile, name: r.name, kind: r.resourceKind)};
+    if (words.length == 1) return words.first;
+  }
+  return posResourceNoun(profile);
+}
+
+/// Nhãn ô đã có khách mà chưa gọi món. «Phòng chờ» đọc thành phòng đợi, nên ngoài bàn thì ghi «Có khách».
+String posWaitingLabel(String noun) =>
+    tr(noun == 'bàn' ? 'Bàn chờ' : (AppLocale.languageCode == 'vi' ? 'Có khách' : 'Đang sử dụng'));
+
+/// Chữ đi sau «đặt»: salon hẹn giờ làm nên nói «đặt lịch», không nói «đặt ghế».
+String posBookingNoun(PosSellProfile profile, {String? noun}) => switch (profile) {
+      PosSellProfile.salon || PosSellProfile.gym => 'lịch',
+      _ => noun ?? posResourceNoun(profile),
+    };
+
+/// Tên một mục trong Thiết lập SBOX, không phải chữ gọi ô: câu chỉ đường tới mục này phải ghi đúng tên đang hiện ở đó.
+const _floorSetup = 'Sơ đồ bàn / ghế / phòng';
+
+/// Hiện câu viết cho quán ăn ([vietnamese], ghi «bàn») bằng chữ của ngành khác: [noun] là «phòng», «ghế» hoặc «lịch».
+///
+/// Dịch câu gốc trước rồi mới đổi chữ, nên mỗi câu chỉ cần một bản dịch. [keep] là tên máy, tên món, tên khách nằm trong
+/// câu: giữ nguyên dù có chữ «bàn».
+String posResourceText(String vietnamese, String noun, {List<String?> keep = const []}) {
+  final out = tr(vietnamese);
+  if (noun == 'bàn' || out.isEmpty) return out;
+  final names = [
+    if (vietnamese.contains(_floorSetup)) tr(_floorSetup),
+    for (final k in keep)
+      if (k != null && k.trim().isNotEmpty) k.trim(),
+  ]..sort((a, b) => b.length.compareTo(a.length));
+  if (names.isEmpty) return _swap(out, noun);
+  return out.splitMapJoin(
+    RegExp('(?<!\\p{L})(?:${names.map(RegExp.escape).join('|')})(?!\\p{L})', unicode: true),
+    onMatch: (m) => m[0]!,
+    onNonMatch: (s) => _swap(s, noun),
+  );
+}
+
+/// Ngành cho màn không tự biết (báo cáo, ca, phiếu in, bán lúc mất mạng): lần tải gần nhất, chưa tải thì như quán ăn.
+PosSellProfile get posLastProfile => PosSellSettingsHelper.lastProfile ?? PosSellProfile.restaurant;
+
+/// [posResourceText] theo [posLastProfile]. [place] là chỗ đang nói tới, vd «Tầng 1 · Bàn bi-a 2».
+String posStoreText(String vietnamese, {String? place, List<String?> keep = const []}) =>
+    posResourceText(vietnamese, posResourceNoun(posLastProfile, name: place?.split(' · ').last), keep: keep);
+
+/// Câu có «đặt bàn» («Thu cọc đặt bàn») theo [posLastProfile].
+String posBookingText(String vietnamese) => posResourceText(vietnamese, posBookingNoun(posLastProfile));
+
+/// «đặt bàn» / «đặt phòng» / «đặt lịch» cho phiếu in, luôn tiếng Việt.
+String get posBookingWord => 'đặt ${posBookingNoun(posLastProfile)}';
+
+String _swap(String s, String noun) {
+  var out = s;
+  for (final (pattern, words) in AppLocale.languageCode == 'vi' ? _vietnamese : _allWords) {
+    out = out.replaceAllMapped(pattern, (m) {
+      final word = words[noun];
+      return word == null ? m[0]! : _likeCase(word, m[0]!);
+    });
+  }
+  return noun == 'lịch' ? _dropTable(out) : out;
+}
+
+/// «Bàn 5» là tên bàn; «bàn chải», «khăn trải bàn», «bóng bàn» là tên hàng: không đổi.
+final List<(RegExp, Map<String, String>)> _vietnamese = [
+  // «đặt bàn» ở salon là «đặt lịch»: khách hẹn giờ làm chứ không giữ ghế.
+  (RegExp(r'(?<=(?<!\p{L})đặt )bàn(?![\p{L}/]| *\d)', unicode: true, caseSensitive: false), const {'ghế': 'lịch'}),
+  (
+    RegExp(r'(?<!\p{L})trên bàn(?: ?/ ?ghế)?(?: ?/ ?phòng)?(?![\p{L}/]| *\d)', unicode: true, caseSensitive: false),
+    const {'phòng': 'trong phòng', 'ghế': 'của ghế'},
+  ),
+  (
+    RegExp(r'(?<!\p{L})bàn(?: ?/ ?ghế ?/ ?phòng| ?/ ?phòng| ?/ ?ghế)(?![\p{L}/])', unicode: true, caseSensitive: false),
+    const {'phòng': 'phòng', 'ghế': 'ghế'},
+  ),
+  (
+    RegExp(
+      r'(?<![\p{L}/]|(?:bóng|trải|khăn|lau|đèn|chân|mặt|quạt) )bàn(?![\p{L}/]| *\d| (?:chải|ủi|là|phím|giao|ghế|cờ|tay|chân)(?!\p{L}))',
+      unicode: true,
+      caseSensitive: false,
+    ),
+    const {'phòng': 'phòng', 'ghế': 'ghế', 'lịch': 'lịch'},
+  ),
+];
+
+final List<(RegExp, Map<String, String>)> _allWords = [..._vietnamese, ..._foreign];
+
+/// Chữ chỉ bàn trong bốn bản dịch. Câu ghép riêng đứng trước chữ đơn.
+final List<(RegExp, Map<String, String>)> _foreign = [
+  // en
+  (_en('(?:tables|desks)(?: ?/ ?chairs)? ?/ ?rooms'), const {'phòng': 'rooms', 'ghế': 'chairs'}),
+  (_en('(?:table|desk)(?: ?/ ?chair)? ?/ ?room'), const {'phòng': 'room', 'ghế': 'chair'}),
+  (_en('stay on table'), const {'phòng': 'stay in room', 'ghế': 'stay on chair'}),
+  (_en('items on this table'), const {'phòng': 'items in this room', 'ghế': 'items on this chair'}),
+  (_en('single table'), const {'phòng': 'room order', 'ghế': 'chair order'}),
+  (_en('tables'), const {'phòng': 'rooms', 'ghế': 'chairs'}),
+  (_en('table|desk'), const {'phòng': 'room', 'ghế': 'chair'}),
+  // ko
+  (RegExp('테이블(?: ?/ ?좌석)? ?/ ?룸'), const {'phòng': '룸', 'ghế': '좌석'}),
+  (RegExp('테이블로'), const {'phòng': '룸으로', 'ghế': '좌석으로'}),
+  (RegExp('테이블'), const {'phòng': '룸', 'ghế': '좌석'}),
+  // ja
+  (RegExp('テーブル(?: ?[/／] ?席)? ?[/／] ?(?:ルーム|部屋)'), const {'phòng': 'ルーム', 'ghế': '席'}),
+  (RegExp('空席'), const {'phòng': '空室'}),
+  (RegExp('未着席'), const {'phòng': '未入室'}),
+  (RegExp('席(?=予約)'), const {'phòng': 'ルーム'}),
+  (RegExp('テーブル'), const {'phòng': 'ルーム', 'ghế': '席'}),
+  // zh
+  (RegExp('桌台(?: ?/ ?座位)? ?/ ?(?:包间|房间)'), const {'phòng': '房间', 'ghế': '座位'}),
+  (RegExp('开台状态'), const {'phòng': '打开状态', 'ghế': '打开状态'}),
+  (RegExp('(?<=上)开台'), const {'phòng': '打开', 'ghế': '打开'}),
+  (RegExp('开台'), const {'phòng': '打开房间', 'ghế': '打开座位'}),
+  (RegExp('(?<!预)订[台桌]'), const {'phòng': '订房', 'ghế': '预约'}),
+  (RegExp('退桌'), const {'phòng': '退房', 'ghế': '释放座位'}),
+  (RegExp('占桌'), const {'phòng': '占用', 'ghế': '占用'}),
+  (RegExp('整张桌台'), const {'phòng': '整个房间', 'ghế': '整个座位'}),
+  (RegExp('桌台上(?=还有)'), const {'phòng': '房间里', 'ghế': '座位上'}),
+  (RegExp('清台'), const {'phòng': '清空', 'ghế': '清空'}),
+  (RegExp('未入座'), const {'phòng': '未入住'}),
+  (RegExp('用餐人数'), const {'phòng': '房间人数', 'ghế': '座位人数'}),
+  (RegExp('桌台|餐桌|桌'), const {'phòng': '房间', 'ghế': '座位'}),
+];
+
+RegExp _en(String words) => RegExp('\\b(?:$words)\\b', caseSensitive: false);
+
+/// «đặt lịch»: bản dịch chỉ cần bỏ chữ bàn — «Table reservation deposit» thành «Reservation deposit».
+String _dropTable(String s) => s
+    .replaceAllMapped(RegExp(r'\btable (\w)', caseSensitive: false), (m) => _likeCase(m[1]!, m[0]![0]))
+    .replaceAll(' the table', '')
+    .replaceAll('테이블 ', '')
+    .replaceAll(RegExp('(?:テーブルを?|席)(?=予約)'), '')
+    .replaceAll(RegExp('(?<!预)订[台桌]'), '预约');
+
+/// [word] viết hoa như [like]: «Bàn» → «Phòng», «BÀN» → «PHÒNG».
+String _likeCase(String word, String like) {
+  if (like.length > 1 && like == like.toUpperCase() && like != like.toLowerCase()) return word.toUpperCase();
+  return like[0] == like[0].toUpperCase() ? '${word[0].toUpperCase()}${word.substring(1)}' : word;
+}

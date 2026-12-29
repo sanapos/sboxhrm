@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/api_datetime.dart';
 import '../../utils/pos_report_export.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/reports/pos_health_widgets.dart';
 import '../../widgets/pos/reports/pos_report_widgets.dart';
@@ -184,7 +185,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
       filePrefix: 'POS_NguyCoGianLan',
       periodLabel: _periodLabel,
       filterLabel: switch (_levelFilter) { 'high' => 'Mức: Nghiêm trọng', 'medium' => 'Mức: Cần xem', _ => null },
-      headers: const ['Mức', 'Lúc', 'Mã HĐ', 'Bàn', 'Nhân viên', 'Tiền cần soát', 'Tạm tính', 'Tổng đơn', 'Dấu hiệu', 'Cách kiểm tra'],
+      headers: ['Mức', 'Lúc', 'Mã HĐ', posStoreText('Bàn'), 'Nhân viên', 'Tiền cần soát', 'Tạm tính', 'Tổng đơn', 'Dấu hiệu', 'Cách kiểm tra'],
       rows: [
         for (final o in orders)
           [
@@ -233,7 +234,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
           icon: Icons.block),
       PosHealthKpi('Tiền mặt không in hóa đơn', '${noReceiptPct.toString().replaceAll('.', ',')}%',
           status: PosHealth.level(noReceiptPct, 10, 30),
-          hint: '${_n(s['noReceipt'])} đơn · tạm tính đã in: ${_n(s['provisionalBills'])} bàn', icon: Icons.receipt_long),
+          hint: posStoreText('${_n(s['noReceipt'])} đơn · tạm tính đã in: ${_n(s['provisionalBills'])} bàn'), icon: Icons.receipt_long),
     ];
     // Máy chủ kết luận theo đơn có dấu hiệu, không xét các ô chỉ số (vd. % không in hóa đơn) → banner xanh
     // cạnh ô đỏ. Banner lấy mức nặng nhất của cả hai.

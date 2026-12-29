@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/pos_offline_service.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/pos/pos_numeric_keypad.dart';
@@ -1029,7 +1030,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     final rows = <(String, double, bool)>[
       ('Tiền mặt bán hàng', v('saleCash'), true),
       ('Thu nợ khách', v('debtCash'), true),
-      ('Thu cọc đặt bàn', v('depositCash'), true),
+      (posBookingText('Thu cọc đặt bàn'), v('depositCash'), true),
       ('Thu khác', v('otherCashIn'), true),
       ('Hoàn tiền trả hàng', v('refundCash'), false),
       ('Hoàn cọc', v('depositRefundCash'), false),

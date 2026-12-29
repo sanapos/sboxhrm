@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/pos_device_identity.dart';
 import '../utils/pos_local_stock.dart';
 import '../utils/pos_offline_cart_lock.dart';
+import '../utils/pos_resource_words.dart';
 import 'api_service.dart';
 import 'pos_network_monitor.dart';
 import 'pos_sell_catalog_cache.dart';
@@ -1294,7 +1295,7 @@ class PosOfflineService {
           final stuck = stuckSaleOf(tableId);
           onCartNotice?.call(
             title: stuck == null ? '$place đã có khách ở máy khác' : '$place còn đơn ${stuck.offlineNo} chưa lên máy chủ',
-            message: 'Giỏ mở lúc mất mạng đã lưu thành hóa đơn tách của bàn (${data['orderNo'] ?? ''}) — mở bàn để chọn, thanh toán riêng',
+            message: posStoreText('Giỏ mở lúc mất mạng đã lưu thành hóa đơn tách của bàn (${data['orderNo'] ?? ''}) — mở bàn để chọn, thanh toán riêng', place: place),
           );
         }
       } else if (shouldRetryLater(res)) {

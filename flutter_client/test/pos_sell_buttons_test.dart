@@ -44,6 +44,9 @@ final _line = {
 List<Map<String, Object?>> _lines = [_line, _line2];
 List<Map<String, Object?>> _banks = [];
 String _profile = 'restaurant';
+
+/// Tên ô của đơn ot1: karaoke, khách sạn đặt «Phòng 1», salon đặt «Ghế 1».
+String _seat = 'Bàn 1';
 Map<String, Object?> _sellExtra = {};
 
 /// Máy khác vừa sửa đơn: app nạp lại giỏ liên tục, mọi dòng giỏ bị thay mới.
@@ -116,7 +119,7 @@ Map<String, Object?> _voucher = {'valid': false, 'message': 'Mã không tồn t�
 Map<String, Object?> get _order => {
   'id': 'ot1', 'orderNo': 'HD1', 'status': _orderStatus, 'lines': _lines, 'items': _lines, 'subTotal': 185000, 'total': 185000,
   'serviceResourceId': _movedTo.isEmpty ? 't1' : 't9', 'resourceSessionId': 'st1',
-  'serviceResourceName': _movedTo.isEmpty ? 'Bàn 1' : _movedTo, 'serviceAreaName': 'Tầng 1',
+  'serviceResourceName': _movedTo.isEmpty ? _seat : _movedTo, 'serviceAreaName': 'Tầng 1',
   'serviceStartedAt': _startedAt, 'lockVersion': _version,
   if (_heldElsewhere && _orderStatus == 'Draft') ..._otherLock,
 };
@@ -216,7 +219,7 @@ Object? _answer(http.Request req) {
   if (p.endsWith('/api/pos/service-resources')) {
     return [
       {
-        'id': 't1', 'name': 'Bàn 1', 'code': 'B1', 'areaId': 'a1', 'areaName': 'Tầng 1', 'sortOrder': 1, 'capacity': 4,
+        'id': 't1', 'name': _seat, 'code': 'B1', 'areaId': 'a1', 'areaName': 'Tầng 1', 'sortOrder': 1, 'capacity': 4,
         'isActive': true, 'resourceKind': 'Table', 'occupancyStatus': 'Occupied', 'openOrderId': 'ot1',
         'openSessionId': 'st1', 'orderNo': 'HD1', 'sessionStartedAt': _startedAt, 'lineCount': 1, 'subtotal': 50000,
         'pendingKitchenCount': 1, 'hasOpenSession': true,
@@ -339,6 +342,7 @@ void main() {
     _lines = [_line, _line2];
     _banks = [];
     _profile = 'restaurant';
+    _seat = 'Bàn 1';
     _sellExtra = {};
     _cartKeepsReloading = false;
     _heldElsewhere = false;
@@ -437,7 +441,7 @@ void main() {
 
   Future<void> openTable(WidgetTester t) async {
     await _settle(t);
-    await t.tap(find.text('Bàn 1').first);
+    await t.tap(find.text(_seat).first);
     await _settle(t);
   }
 
@@ -980,6 +984,71 @@ void main() {
         });
       }
     }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  /// Chữ «bàn» đang hiện trên màn: chữ, gợi ý nút, thông báo.
+  Set<String> tableWords() {
+    final word = RegExp(r'(?<!\p{L})bàn(?!\p{L}| phím)', unicode: true, caseSensitive: false);
+    return {
+      for (final e in find.byType(RichText).evaluate()) (e.widget as RichText).text.toPlainText(),
+      for (final e in find.byType(Tooltip).evaluate()) (e.widget as Tooltip).message ?? '',
+      for (final n in NotificationOverlayManager().notifications) ...[n.title, n.message],
+    }.where(word.hasMatch).toSet();
+  }
+
+  for (final (profile, seat) in [
+    ('roomHourly', 'Phòng 1'), ('hotel', 'Phòng 1'), ('salon', 'Ghế 1'),
+    ('restaurant', 'Bàn 1'), // đối chứng: đúng các màn này ở quán ăn có chữ «bàn»
+  ]) {
+    for (final (device, size) in [('T1', const Size(1280, 800)), ('điện thoại', const Size(360, 720))]) {
+      testWidgets('Gọi tên ô: ngành $profile trên $device, từ sơ đồ tới lúc máy khác giữ', (t) async {
+        _profile = profile;
+        _seat = seat;
+        final said = <String, Set<String>>{};
+        await run(t, size, 'goi-ten-$profile-${size.width.toInt()}', (visit, shot) async {
+          Future<void> look(String at) async {
+            await shot(at);
+            said[at] = tableWords();
+          }
+
+          await _settle(t);
+          await look('1-so-do');
+          await openTable(t);
+          await look('2-don');
+          await t.tap(find.byTooltip('Menu').hitTestable().first);
+          await _settle(t);
+          await look('3-menu');
+          Navigator.of(t.element(find.byTooltip('Menu').first), rootNavigator: true).maybePop();
+          await _settle(t);
+          _lines = [_line, _line2, one(9)];
+          _version = 2;
+          for (var i = 0; i < 11 && said['4-noi-khac-sua'] == null; i++) {
+            await t.pump(const Duration(seconds: 1));
+            await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+            if (NotificationOverlayManager().notifications.isNotEmpty) await look('4-noi-khac-sua');
+          }
+          expect(said['4-noi-khac-sua'], isNotNull, reason: 'phải báo đơn vừa đổi');
+          await _settle(t);
+
+          _heldElsewhere = true;
+          visit.value++;
+          await _settle(t);
+          visit.value++;
+          await openTable(t);
+          await look('5-chi-xem');
+          final chip = find.textContaining(size.width > 700 ? 'Đang mở trên máy khác' : 'Chỉ xem').hitTestable();
+          expect(chip, findsWidgets);
+          await t.tap(chip.first);
+          await _settle(t);
+          await look('6-hoi-may-khac');
+        });
+        if (profile == 'restaurant') {
+          expect([for (final e in said.entries) if (e.value.isEmpty) e.key], isEmpty, reason: 'mọi bước ở quán ăn đều có chữ «bàn»');
+        } else {
+          expect({for (final e in said.entries) if (e.value.isNotEmpty) e.key: e.value}, isEmpty);
+        }
+      }, timeout: const Timeout(Duration(seconds: 90)));
+    }
   }
 
   testWidgets('F9 mở thanh toán; F4 khi hộp thoại đang mở không mở chồng; voucher trống có nhắc', (t) async {

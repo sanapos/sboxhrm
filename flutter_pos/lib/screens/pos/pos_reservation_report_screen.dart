@@ -78,6 +78,8 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
     return p.resourceNoun.isEmpty ? 'bàn' : p.resourceNoun;
   }
 
+  String get _nounCap => _noun.isEmpty ? 'Bàn' : '${_noun[0].toUpperCase()}${_noun.substring(1)}';
+
   @override
   Widget build(BuildContext context) {
     final items = ((_data?['items'] as List?) ?? [])
@@ -231,7 +233,7 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
           children: [
             Expanded(
               child: Text(
-                tr('${r['resourceName'] ?? r['resourceCode'] ?? 'Bàn'} · ${r['customerName'] ?? ''}'),
+                tr('${r['resourceName'] ?? r['resourceCode'] ?? _nounCap} · ${r['customerName'] ?? ''}'),
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
