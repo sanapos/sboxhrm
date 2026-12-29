@@ -24,8 +24,8 @@ void main() {
         size: size,
         marks: [
           GuideMark(1, [GuideMark.button(find.text('Thêm NCC'))]),
-          GuideMark(2, [find.text('Đang nợ NCC'), find.textContaining('5.488.000')], pad: 10),
-          GuideMark(3, [find.text('Đại lý cà phê Tây Nguyên').first, find.textContaining('4.638.0', findRichText: true).first], pad: 8),
+          GuideMark(2, [GuideMark.button(find.text('Đang nợ NCC'))], pad: 4),
+          GuideMark(3, [GuideMark.box(find.text('Đại lý cà phê Tây Nguyên').first)], pad: 0),
         ],
       );
     });

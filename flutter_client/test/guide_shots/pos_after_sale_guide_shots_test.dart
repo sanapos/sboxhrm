@@ -89,6 +89,9 @@ void _mockPathProvider() {
       (_) async => Directory.systemTemp.createTempSync('sbox_guide').path);
 }
 
+/// Cả thẻ số liệu chứa chữ [f].
+Finder _kpi(Finder f) => GuideMark.within(f, 'SboxCard');
+
 void main() {
   setUp(_mockPathProvider);
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
@@ -101,10 +104,11 @@ void main() {
         api: _api,
         crumbs: const ['POS', 'Đơn hàng'],
         size: size,
+        shell: !mobile,
         marks: [
           GuideMark(1, mobile
-              ? [GuideMark.button(find.text('Lọc').first), find.text('Tháng này').first]
-              : [find.text('Trạng thái: ').first, find.text('Thanh toán: ').first], pad: 8),
+              ? [GuideMark.button(find.text('Lọc').first), GuideMark.button(find.text('Tháng này').first)]
+              : [GuideMark.button(find.text('Trạng thái: ').first), GuideMark.button(find.text('Thanh toán: ').first)]),
           GuideMark(2, [mobile ? GuideMark.button(find.text('HD000125')) : find.textContaining('HD000125').first], pad: mobile ? 2 : 10),
         ],
       );
@@ -118,6 +122,7 @@ void main() {
         api: _api,
         crumbs: const ['POS', 'Đơn hàng'],
         size: size,
+        shell: !mobile,
         act: (t) async {
           await t.tap(find.textContaining('HD000125').hitTestable().first);
           await _settle(t);
@@ -151,9 +156,9 @@ void main() {
         },
         marks: [
           GuideMark(1, mobile
-              ? [find.textContaining('Hủy đơn').hitTestable().first, find.textContaining('Trả hàng').hitTestable().first]
-              : [find.text('Hủy món bếp').first, find.text('Trả hàng').first], pad: 8),
-          GuideMark(2, [find.textContaining('Lý do: Khách đổi ý').first], pad: 8),
+              ? [_kpi(find.textContaining('Hủy đơn').hitTestable().first), _kpi(find.textContaining('Trả hàng').hitTestable().first)]
+              : [_kpi(find.text('Hủy món bếp').first), _kpi(find.text('Trả hàng').first)], pad: 3),
+          GuideMark(2, [GuideMark.within(find.textContaining('Lý do: Khách đổi ý').first, 'Material')], pad: 2),
         ],
       );
     }, timeout: const Timeout(Duration(seconds: 120)));

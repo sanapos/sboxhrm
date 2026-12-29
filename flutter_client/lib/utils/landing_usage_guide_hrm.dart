@@ -153,7 +153,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
       GuideShot('shifts-3',
           afterBullet: 3,
           caption:
-              '① Miễn trễ và giới hạn đi trễ. ② Miễn về sớm và giới hạn về sớm. ③ Số phút ra sớm / về muộn mới tính tăng ca.'),
+              '① «Miễn trễ»: đến muộn trong khoảng này không tính đi trễ. ② Miễn về sớm và giới hạn về sớm. ③ Số phút vào sớm / ra muộn mới tính tăng ca.'),
     ],
   ),
   const LandingUsageGuideStep(
@@ -214,7 +214,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
     bullets: [
       'Menu: Chấm công › Ca làm việc › tab «Bảng xếp ca» (máy tính: mở từ Trang chủ hoặc ô tìm chức năng)',
       'Chọn tuần, xem «Cả tuần» hoặc «Từng ngày», lọc «Bộ phận»; chạm ô ngày của nhân viên chưa có lịch',
-      'Chọn ca mẫu hoặc «Ngày nghỉ» (lưu ngay); «Thao tác nhanh» › «Sao chép lịch tuần trước» chỉ điền ô còn trống',
+      'Chọn ca mẫu hoặc «Ngày nghỉ» (lưu ngay); «Thao tác nhanh» (điện thoại: nút ⋮) › «Sao chép lịch tuần trước» chỉ điền ô còn trống',
       'Ca xoay (sáng – chiều – nghỉ luân phiên): chưa có mẫu tự xoay — xếp tay 1–2 tuần rồi dùng «Sao chép tuần» trong «Lịch làm việc (đầy đủ)» (tối đa 12 tuần)',
       'Xếp hàng loạt, sao chép tháng, xuất Excel: tab Thiết lập › «Lịch làm việc (đầy đủ)» — ở màn này lịch vào «Danh sách chờ gửi», phải bấm «Gửi đăng ký» rồi duyệt',
       'Nên phân ca trước đầu kỳ lương — tránh sửa lịch khi đã có phiếu phạt tự động',
@@ -225,7 +225,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
     shots: [
       GuideShot('work-schedule-1', afterBullet: 2, caption: '① Chọn tuần cần xếp lịch. ② Nhân viên chưa có lịch: chạm vào ô ngày để xếp ca.'),
       GuideShot('work-schedule-2', afterBullet: 3, caption: '① Chọn ca cho ngày đó (Ca sáng, Ca chiều, Hành chính…). ② Hoặc đánh dấu Ngày nghỉ.'),
-      GuideShot('work-schedule-3', afterBullet: 3, caption: '① «Thao tác nhanh» → Sao chép lịch tuần trước khi lịch lặp lại hằng tuần.'),
+      GuideShot('work-schedule-3', afterBullet: 3, caption: '① «Thao tác nhanh» (điện thoại: nút ⋮) → «Sao chép lịch tuần trước» khi lịch lặp lại hằng tuần.'),
     ],
   ),
   LandingUsageGuideStep(
@@ -260,17 +260,17 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
         'Đưa danh sách nhân viên xuống máy rồi đăng ký sinh trắc học. Chỉ khi mã NV khớp, log mới gắn đúng người.',
     bullets: [
       'Menu: Chấm công › Nhân sự chấm công (máy tính: mở từ Trang chủ hoặc ô tìm chức năng)',
-      '«Tải hồ sơ NS» (điện thoại: trong nút «…») → chọn máy → tích nhân viên → «Tải N nhân viên»',
+      'Khung «Đồng bộ nhân viên với máy chấm công» → «Tải hồ sơ nhân sự xuống máy» → chọn máy → tích nhân viên → «Tải N nhân viên»',
       'Đăng ký từ xa: menu của nhân viên › «Quản lý vân tay» (chọn ngón → «Đăng ký», nhân viên đặt ngón lên máy 3 lần) hoặc «Quản lý khuôn mặt» (nhìn vào màn hình máy, cách 0,5–1 m); app chờ tối đa 2 phút',
-      'Máy báo «không hỗ trợ đăng ký từ xa» (máy đời cũ, LX35…): đăng ký ngay trên máy rồi bấm «Đồng bộ ngay» / «Tải từ máy»',
-      'PIN trên máy chỉ gồm số, tối đa 8 chữ số; tên xuống máy được bỏ dấu. Nhiều máy: «Copy sinh trắc» chép vân tay / khuôn mặt sang máy khác cùng cửa hàng',
+      'Máy báo «không hỗ trợ đăng ký vân tay từ xa» (máy đời cũ, LX35…): đăng ký ngay trên máy rồi bấm «Đồng bộ ngay» / «Tải từ máy về SBOX»',
+      'PIN trên máy chỉ gồm số, tối đa 8 chữ số; tên xuống máy được bỏ dấu. Nhiều máy: «Copy sinh trắc sang máy khác» chép vân tay / khuôn mặt giữa các máy cùng cửa hàng',
       'NV nghỉ việc: «Xóa người dùng» trên máy để tránh chấm nhầm',
     ],
     tip:
         'Kết quả «Đã tải X nhân viên… Y thất bại» kèm PIN đã cấp. Log hiện PIN lạ: mã trên máy và mã trong hồ sơ không khớp.',
     accent: SboxColors.successText,
     shots: [
-      GuideShot('device-users-1', afterBullet: 2, caption: '① Nút «Tải hồ sơ NS» (điện thoại: trong nút «…» góc dưới) đẩy nhân viên xuống máy. ② Thẻ «NV chưa có trên máy»: số nhân viên chưa đồng bộ. ③ Cột vân tay / khuôn mặt bằng 0 là chưa đăng ký, chưa chấm công được.'),
+      GuideShot('device-users-1', afterBullet: 2, caption: '① «Tải hồ sơ nhân sự xuống máy»: tạo trên máy chấm công những nhân viên chưa có. ② Thẻ «NV chưa có trên máy»: số nhân viên chưa đồng bộ. ③ Thẻ «Chưa có vân tay / mặt»: số người chưa đăng ký, chưa chấm công được.'),
       GuideShot('device-users-2', afterBullet: 2, caption: '① Chọn máy chấm công. ② Tích chọn nhân viên cần tải xuống (hoặc «Chọn tất cả»). ③ Bấm «Tải N nhân viên».'),
       GuideShot('device-users-3', afterBullet: 3, caption: '① Số vân tay nhân viên đã đăng ký. ② Chọn ngón tay rồi bấm Đăng ký / Xóa. ③ Ngón màu xanh là đã có vân tay.'),
     ],
@@ -536,7 +536,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
         'Mọi báo cáo nhân sự nằm ở nhóm menu Báo cáo (sidebar web, hoặc tìm trên app). Chọn khoảng ngày → lọc phòng ban/NV → xem bảng → Xuất Excel nếu cần gửi kế toán.',
     bullets: [
       'Bước 1 — Mở nhóm Báo cáo trên menu trái (web) hoặc ô tìm kiếm module (app)',
-      'Bước 2 — Chọn kỳ: hôm nay / tuần / tháng, hoặc tự chọn từ ngày–đến ngày',
+      'Bước 2 — Bấm thanh «Bộ lọc» để mở, chọn kỳ: hôm nay / tuần / tháng, hoặc tự chọn từ ngày–đến ngày',
       'Bước 3 — Lọc phòng ban hoặc nhân viên nếu chỉ cần một bộ phận',
       'Tổng hợp chấm công — công, phút công, ngày công theo NV',
       'Tổng hợp chấm công theo ca — công, đi trễ, về sớm, thiếu chấm theo từng ca',
@@ -550,7 +550,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
         'Số liệu lệch: kiểm tra kiểu chấm công + lịch ca + ân hạn trước khi sửa tay. Báo cáo bán hàng nằm ở tab POS.',
     accent: SboxColors.brand600,
     shots: [
-      GuideShot('reports-1', afterBullet: 3, caption: '① Chọn kỳ: hôm nay, tuần, tháng hoặc tự chọn. ② Lọc trạng thái, tìm nhân viên. ③ Bấm «Áp dụng».'),
+      GuideShot('reports-1', afterBullet: 3, caption: '① Bấm «Bộ lọc» để mở / gập phần lọc. ② Chọn kỳ: hôm nay, tuần, tháng hoặc tự chọn. ③ Lọc trạng thái, tìm nhân viên. ④ Bấm «Áp dụng».'),
       GuideShot('reports-2', afterBullet: 10, caption: '① Xuất Excel (điện thoại: trong nút thao tác góc dưới). ② Chuyển xem «Chi tiết» hoặc «Theo NV». ③ Từng phiếu: nhân viên, ngày, loại, trạng thái.'),
     ],
   ),
@@ -565,7 +565,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
       'Bước 2 — Mở một báo cáo (vd «Tỷ lệ chuyên cần»): chọn kỳ (tháng / khoảng ngày / năm) ở góc trên',
       'Bước 3 — Xem thẻ tổng quan, biểu đồ xếp hạng theo nhân viên, bảng chi tiết (lọc theo tên, mã, phòng ban, sắp xếp từng cột); xuất Excel / ảnh PNG',
       'Bước 4 — «Báo cáo điều hành tháng»: nhân sự, chấm công, chi phí trong tháng trên một trang cho chủ cửa hàng',
-      'Bước 5 — Báo cáo nhân sự › Báo cáo đi đường: chọn kỳ (Hôm nay … Tháng trước, Tùy chọn khác), lọc Đủ cặp / Thiếu chấm, tìm nhân viên',
+      'Bước 5 — Báo cáo nhân sự › Báo cáo đi đường: bấm «Bộ lọc» để chọn kỳ (Hôm nay … Tháng trước, Tùy chọn khác), lọc Đủ cặp / Thiếu chấm, tìm nhân viên',
       'Bước 6 — Đọc thẻ: Chuyến đủ cặp, Tổng giờ (giờ tính lương chỉ gồm lượt đã duyệt), Thiếu chấm, Nhân viên; «Thêm đi đường» để nhập bù lượt đi đường',
     ],
     tip:
@@ -575,7 +575,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
     shots: [
       GuideShot('hr-analytics-1', afterBullet: 1, caption: '① Tìm nhanh báo cáo. ② Nhóm Chấm công — mở «Tỷ lệ chuyên cần». ③ Báo cáo điều hành tháng.'),
       GuideShot('hr-analytics-2', afterBullet: 3, caption: '① Chọn tháng báo cáo. ② Xếp hạng tỷ lệ chuyên cần theo nhân viên. ③ Bảng chi tiết: ngày có mặt, đi trễ, nghỉ phép, vắng.'),
-      GuideShot('hr-analytics-3', afterBullet: 5, caption: '① Chọn kỳ báo cáo. ② Tổng giờ di chuyển và giờ tính lương (đã duyệt). ③ Thêm lượt đi đường.'),
+      GuideShot('hr-analytics-3', afterBullet: 5, caption: '① Bấm «Bộ lọc» để mở phần lọc. ② Chọn kỳ báo cáo. ③ Tổng giờ di chuyển và giờ tính lương (đã duyệt). ④ Thêm lượt đi đường.'),
     ],
   ),
   const LandingUsageGuideStep(
@@ -605,7 +605,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
         'Cách xử lý các trường hợp hay hỏi khi mới vận hành chấm công và lương.',
     bullets: [
       'Đi trễ bị phạt dù vào sớm vài phút: tăng ân hạn trên Thiết lập ca, không sửa từng phiếu',
-      'Báo «Thiếu chấm» / không tính công: sai kiểu chấm công — cửa hàng chỉ chấm 1 lần chọn «Chấm vào (đủ ca»)',
+      'Báo «Thiếu chấm» / không tính công: sai kiểu chấm công — cửa hàng chỉ chấm 1 lần chọn «Chỉ chấm vào»',
       'NV quên chấm: bổ sung ở Tổng hợp chấm công theo ca (bấm ô thiếu) hoặc duyệt yêu cầu ở Duyệt chấm công; không xóa log máy',
       'Máy ZK Offline: kiểm tra mạng máy + SN ở Thiết lập SBOX › Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi',
       'Log hiện PIN lạ: mã trên máy ≠ mã hồ sơ — đồng bộ lại Nhân sự chấm công',
@@ -744,17 +744,17 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
     desc:
         'Mỗi nhân viên/mẫu lương có một chế độ chấm công. Chọn sai mode sẽ thấy «Thiếu chấm», không tính trễ, hoặc phạt quên chấm không đúng.',
     bullets: [
-      'Chấm vào & Chấm ra (both): cần đủ cặp vào–ra theo ca; tính trễ và về sớm',
-      'Chấm vào đủ ca (checkin/once): 1 lần chấm = đủ ca; tính đi trễ; giờ ra = hết ca; không phạt quên chấm ra',
-      'Chấm ra đủ ca (checkout): 1 lần chấm = ra ca; giờ vào = đầu ca; tính về sớm',
-      'Chấm 2 lần bất kỳ trong ngày (free2): ≥2 lần chấm/ngày = 1 công; không tính trễ/sớm/OT theo ca',
-      'Ca nguyên ngày (fullday): vào ngày N → ra trước mốc sáng ngày N+1 = 1 công (ca ~24h)',
-      'Không chấm công (none): không bắt buộc chấm — tránh dùng nếu vẫn muốn phạt quên chấm',
+      'Chấm vào và ra: cần đủ cặp vào–ra theo ca; tính trễ, về sớm và tăng ca',
+      'Chỉ chấm vào: 1 lần chấm = đủ ca; tính đi trễ; giờ ra = hết ca; không phạt quên chấm ra',
+      'Chỉ chấm ra: 1 lần chấm = ra ca; giờ vào = đầu ca; tính về sớm. Chấm bất kỳ trong ca: có 1 lần chấm trong ca là đủ công',
+      'Chấm 2 lần trong ngày: ≥2 lần chấm/ngày = 1 công; không tính trễ/sớm/OT theo ca',
+      'Ca nguyên ngày: vào ngày N → ra trước mốc sáng ngày N+1 = 1 công (ca ~24h)',
+      'Không chấm công: không bắt buộc chấm — tránh dùng nếu vẫn muốn phạt quên chấm',
       'Cấu hình tại: Thiết lập lương → chọn NV → mục «Cách chấm công»',
       'Sau khi đổi mode: mở lại Tổng hợp theo ca để xem công/trễ cập nhật',
     ],
     tip:
-        'Quán/cửa hàng chỉ chấm 1 lần trên máy (toàn bộ log là CheckIn): chọn «Chấm vào (đủ ca…)».',
+        'Quán/cửa hàng chỉ chấm 1 lần trên máy (toàn bộ log là CheckIn): chọn «Chỉ chấm vào».',
     accent: SboxColors.brand600,
     shots: [
       GuideShot('attendance-modes-2', afterBullet: 2, caption: '① Cửa hàng chỉ chấm 1 lần trên máy: chọn «Chỉ chấm vào» (giờ ra lấy hết ca, không phạt quên chấm ra). ② Ca áp dụng cho nhân viên.'),
@@ -768,10 +768,10 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
     desc:
         'Một màn «Ca làm việc» cho mọi việc về ca: nhân viên xem lịch và gửi yêu cầu, quản lý xếp ca theo định mức và duyệt tập trung.',
     bullets: [
-      'Lịch của tôi: xem ca tuần, bấm ⋮ trên từng ngày để Đăng ký ca (thấy số chỗ còn trống), Xin nghỉ phép, Đổi ca với đồng nghiệp',
+      'Lịch của tôi: xem ca tuần, bấm ⋮ trên từng ngày để đăng ký / đổi ca (thấy số chỗ còn trống), xin nghỉ phép, đổi ca với đồng nghiệp, xin bỏ ca. «Đăng ký cả tuần» gửi một lần cho nhiều ngày, «Yêu cầu của tôi» xem các phiếu đã gửi',
       'Đổi ca: chọn ngày và đồng nghiệp đang có ca → đồng nghiệp Đồng ý → quản lý duyệt → lịch 2 người tự hoán đổi',
       'Bảng xếp ca (quản lý): lưới nhân viên × ngày; bấm ô để xếp ca / ngày nghỉ / xoá, duyệt đăng ký ngay trên ô',
-      'Hàng «Định mức theo ca»: người có mặt (đã trừ nghỉ phép) / tối thiểu–tối đa; đỏ = thiếu, bấm để kêu gọi bổ sung',
+      'Hàng «Định mức theo ca» (điện thoại: chọn «Ngày», xem dưới tên ca): người có mặt (đã trừ nghỉ phép) / tối thiểu–tối đa; đỏ = thiếu, bấm để chọn người cho ca hoặc kêu gọi bổ sung',
       'Thao tác nhanh: Sao chép lịch tuần trước (chỉ điền ô trống), Nhắc NV chưa đăng ký lịch',
       'Cần duyệt: gom đăng ký ca, đơn nghỉ, đổi ca, ca theo giờ — chọn nhiều để duyệt / từ chối một lần',
       'Thiết lập: Ca mẫu, Định mức nhân sự; màn Lịch làm việc / Nghỉ phép đầy đủ vẫn mở được khi cần tính năng nâng cao',
@@ -779,8 +779,8 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
     tip: 'Phân ca trước đầu kỳ; hạn chế sửa lịch sau khi đã có nhiều phiếu phạt tự động.',
     accent: Color(0xFF6A1B9A),
     shots: [
-      GuideShot('schedule-hub-1', afterBullet: 1, caption: '① Nút ba chấm trên từng ngày: đăng ký ca, xin nghỉ phép, đổi ca với đồng nghiệp. ② Đồng nghiệp xin đổi ca: bấm «Đồng ý» hoặc «Từ chối».'),
-      GuideShot('schedule-hub-2', afterBullet: 4, caption: '① Định mức theo ca: số người có mặt / tối thiểu–tối đa, ô đỏ là thiếu người. ② «Thao tác nhanh»: sao chép lịch tuần trước, nhắc nhân viên đăng ký lịch.'),
+      GuideShot('schedule-hub-1', afterBullet: 1, caption: '① Nút ba chấm trên từng ngày: đăng ký / đổi ca, xin nghỉ phép, đổi ca với đồng nghiệp, xin bỏ ca. ② Đồng nghiệp xin đổi ca: bấm «Đồng ý» hoặc «Từ chối».'),
+      GuideShot('schedule-hub-2', afterBullet: 4, caption: '① Định mức theo ca (điện thoại: chọn «Ngày», xem dưới tên ca): số người có mặt / tối thiểu–tối đa, ô đỏ là thiếu người. ② «Thao tác nhanh» (điện thoại: nút ⋮): sao chép lịch tuần trước, nhắc nhân viên đăng ký lịch.'),
       GuideShot('schedule-hub-3', afterBullet: 6, caption: '① Lọc theo loại: đăng ký ca, đơn nghỉ, đổi ca, ca theo giờ. ② Tích chọn nhiều yêu cầu. ③ Bấm «Duyệt N» (hoặc «Từ chối») một lần cho tất cả.'),
     ],
   ),
@@ -813,7 +813,7 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
     bullets: [
       'Mở: ô «Tăng ca» trên Trang chủ hoặc nút «Mở quản lý tăng ca» trên Dashboard (chưa có trong menu)',
       'Nhân viên: «Đăng ký tăng ca» → chọn ngày (tối đa 90 ngày tới), giờ bắt đầu, giờ kết thúc (HH:mm), lý do → «Gửi yêu cầu»',
-      'Quản lý: tab «Chờ duyệt» → dấu ✓ để duyệt, ✗ để từ chối (ghi lý do)',
+      'Quản lý: tab «Chờ duyệt» → bấm «Duyệt» hoặc «Từ chối» (ghi lý do)',
       'Tiền tăng ca tính theo GIỜ CHẤM vượt ngưỡng «Tăng ca trước ca / Tăng ca sau ca» của ca, hoặc toàn bộ giờ của ca loại «Tăng ca» — đơn tăng ca chỉ để xin phép và theo dõi',
       'Hệ số tăng ca (ngày thường / nghỉ tuần / lễ): Thiết lập lương › «Chính sách lương»; cách trả (theo luật / cố định / không tính): khối «Tăng ca» của từng nhân viên',
       'Chỉ muốn trả tăng ca có kế hoạch: tạo ca loại «Tăng ca» và xếp ca đó cho người được duyệt; đặt ngưỡng «Tăng ca sau ca» của ca thường đủ lớn',
@@ -822,7 +822,7 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
     accent: Color(0xFFEF6C00),
     shots: [
       GuideShot('overtime-1', afterBullet: 2, caption: '① Chọn ngày tăng ca. ② Giờ bắt đầu và kết thúc (HH:mm). ③ Lý do. ④ Bấm «Gửi yêu cầu».'),
-      GuideShot('overtime-2', afterBullet: 3, caption: '① Tab «Chờ duyệt». ② Dấu xanh để duyệt, dấu đỏ để từ chối.'),
+      GuideShot('overtime-2', afterBullet: 3, caption: '① Tab «Chờ duyệt». ② Bấm «Duyệt» hoặc «Từ chối» trên từng đơn.'),
     ],
   ),
   LandingUsageGuideStep(
@@ -1087,7 +1087,7 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
     shots: [
       GuideShot('communication-1', afterBullet: 1, caption: '① Ô «Chia sẻ điều gì đó…» (điện thoại: nút bút góc dưới) để viết bài. ② Chọn kênh: Bảng tin, Thông báo, Nội quy & chính sách…'),
       GuideShot('communication-2', afterBullet: 2, caption: '① Người nhận: toàn công ty hoặc chọn nhóm / từng người. ② Bắt buộc đọc và xác nhận: xem được ai chưa đọc. ③ Ghim bài lên đầu bảng tin.'),
-      GuideShot('communication-3', afterBullet: 4, caption: '① Nhân viên bấm «Tôi đã đọc và cam kết»; thanh bên dưới cho biết bao nhiêu người đã xác nhận. ② Khung «Cần bạn xử lý»: các bài bắt buộc đọc còn chờ.'),
+      GuideShot('communication-3', afterBullet: 4, caption: '① Nhân viên bấm «Tôi đã đọc và cam kết»; thanh bên dưới cho biết bao nhiêu người đã xác nhận. ② Khung «Cần bạn xử lý» (điện thoại: ô «Cần đọc, xác nhận» đầu trang): các bài bắt buộc đọc còn chờ.'),
     ],
   ),
   LandingUsageGuideStep(
@@ -1180,7 +1180,7 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
       GuideShot('ai-assistant-2', afterBullet: 2, caption: '① Câu trả lời kèm số liệu và gợi ý hành động. ② Biểu đồ dựng từ báo cáo trợ lý vừa đọc. ③ Nút mở đúng màn báo cáo để xem chi tiết.'),
       GuideShot('ai-assistant-3', afterBullet: 3, caption: '① Thẻ chờ xác nhận: từng dòng của phiếu sắp lập. ② Bấm «Xác nhận» để lưu, «Bỏ» nếu sai.'),
       GuideShot('ai-assistant-4', afterBullet: 8, caption: '① Trợ lý trả lời theo đúng hướng dẫn sử dụng này. ② Nút mở thẳng bài hướng dẫn tương ứng.'),
-      GuideShot('ai-assistant-5', afterBullet: 10, caption: '① Bật / tắt trợ lý và khai khóa riêng của cửa hàng (nhiều khóa thì hết lượt tự chuyển). ② «Hồ sơ cửa hàng cho trợ lý»: giờ mở cửa, nội quy, tên gọi tắt của món.'),
+      GuideShot('ai-assistant-5', afterBullet: 10, caption: '① Bật / tắt trợ lý; dòng bên dưới cho biết đang dùng khóa AI nào (khai khóa ở mục «Khóa AI riêng của cửa hàng»). ② «Hồ sơ cửa hàng cho trợ lý»: giờ mở cửa, nội quy, tên gọi tắt của món.'),
       GuideShot('ai-assistant-6', afterBullet: 9, caption: '① Mọi phiếu trợ lý đã lưu: ai ra lệnh, lúc nào, kết quả. ② Việc rủi ro cao (xóa / hủy chứng từ) được đánh dấu riêng.'),
     ],
   ),

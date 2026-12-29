@@ -77,7 +77,7 @@ void main() {
         size: size,
         marks: [
           GuideMark(1, [GuideMark.within(find.text('Đang tập').first, '_StatGrid')], pad: 4),
-          GuideMark(2, [find.text('Võ Thanh Tùng'), find.textContaining('Thẻ hết hạn 28/10')], pad: 12),
+          GuideMark(2, [GuideMark.within(find.text('Võ Thanh Tùng'), '_Card')], pad: 0),
           GuideMark(3, [GuideMark.button(find.text('Check-in tại quầy'))]),
         ],
       );
@@ -106,10 +106,7 @@ void main() {
           }
         },
         marks: [
-          GuideMark(1, [
-            find.text('Trần Minh Khoa'), find.textContaining('HSD').first, find.text('Lấy vân tay').first,
-            find.text('Lấy khuôn mặt').first, find.text('Gỡ khỏi máy').first,
-          ], pad: 10),
+          GuideMark(1, [GuideMark.within(find.text('Trần Minh Khoa'), '_Card')], pad: 0),
           GuideMark(2, [GuideMark.button(find.textContaining('Cần nhắc gia hạn'))]),
           GuideMark(3, [GuideMark.button(find.text('Thêm hội viên lên máy'))]),
         ],
@@ -126,11 +123,11 @@ void main() {
         size: size,
         act: (t) => guideScrollTo(t, find.text('Tính tiền phòng theo đêm'), alignment: 0.2),
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Tính tiền phòng theo đêm'), 'SwitchListTile')]),
+          GuideMark(1, [GuideMark.within(find.text('Tính tiền phòng theo đêm'), 'SwitchListTile')], pad: 0, padX: 8),
           GuideMark(2, [
             GuideMark.within(find.text('Giờ nhận phòng'), 'ListTile'),
             GuideMark.within(find.text('Ân hạn (phút)'), 'ListTile'),
-          ]),
+          ], pad: 2, padX: 8),
         ],
       );
     });

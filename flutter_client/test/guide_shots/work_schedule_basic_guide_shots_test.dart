@@ -120,8 +120,8 @@ void main() {
         crumbs: _crumbs,
         size: size,
         marks: [
-          GuideMark(1, [_weekLabel(), if (mobile) find.text('Tuần này')], pad: 10),
-          GuideMark(2, [find.textContaining('Quốc Bảo'), _cellOf('Quốc Bảo', 7)], pad: 4),
+          GuideMark(1, mobile ? [_weekLabel(), find.text('Tuần này')] : [GuideMark.button(_weekLabel())], pad: mobile ? 6 : 0),
+          GuideMark(2, [find.textContaining('Quốc Bảo'), _cellOf('Quốc Bảo', 7)], pad: 4, padX: 8),
         ],
       );
     });
@@ -158,7 +158,7 @@ void main() {
           await t.pump(const Duration(milliseconds: 600));
         },
         marks: [
-          GuideMark(1, [find.text('Sao chép lịch tuần trước')], pad: 10),
+          GuideMark(1, [GuideMark.within(find.text('Sao chép lịch tuần trước'), 'InkWell')], pad: 0, padX: 4),
         ],
       );
     });

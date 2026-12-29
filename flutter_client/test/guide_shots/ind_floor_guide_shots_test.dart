@@ -116,10 +116,13 @@ final _hotel = _Floor(
   'Sơ đồ phòng',
 );
 
+/// [manage]: thiết lập sơ đồ — nhúng trong Thiết lập SBOX như lối vào thật (không có thanh tiêu đề riêng).
 Widget _screen(_Floor f, {bool manage = true, bool askGuests = false}) => withPosPackage(PosResourceFloorScreen(
       sellProfile: f.profile,
       autoRefreshSeconds: 0,
       manageMode: manage,
+      embedded: manage,
+      showAppBar: !manage,
       promptGuestCountOnOpen: askGuests,
     ));
 
@@ -131,7 +134,7 @@ Future<void> _shot(WidgetTester t, String name, _Floor f, Size size,
     name: name,
     screen: _screen(f, manage: manage, askGuests: askGuests),
     api: posGuideApi((req) => f.api(req.url.path)),
-    crumbs: ['POS', 'Bán hàng', f.crumb],
+    crumbs: manage ? const ['Thiết lập SBOX', 'Sơ đồ bàn / ghế / phòng'] : ['POS', 'Bán hàng', f.crumb],
     size: size,
     act: act,
     marks: marks,
@@ -149,17 +152,12 @@ Finder _menu(String label) => GuideMark.within(find.text(label), 'ListTile');
 
 Finder _inDialog(Type type) => find.descendant(of: find.byType(Dialog), matching: find.byType(type));
 
-Future<void> _longPress(WidgetTester t, String name) async {
-  await t.longPress(find.text(name).first);
-  await t.pump(const Duration(milliseconds: 600));
-}
-
 void main() {
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
     testWidgets('ind-restaurant-1$suffix: tạo bàn nhanh', (t) async {
       await _shot(t, 'ind-restaurant-1$suffix', _restaurant, size,
           act: (t) async {
-            await t.tap(find.byTooltip('Tạo bàn nhanh'));
+            await t.tap(find.text('Tạo bàn nhanh'));
             await t.pump(const Duration(milliseconds: 600));
             await t.enterText(_inDialog(TextField).first, 'Tầng 2');
             await t.pump(const Duration(milliseconds: 300));
@@ -193,16 +191,17 @@ void main() {
 
     testWidgets('ind-room-hourly-2$suffix: tạm dừng / chốt giờ', (t) async {
       await _shot(t, 'ind-room-hourly-2$suffix', _karaoke, size, manage: false,
-          act: (t) => _longPress(t, 'P.201'),
+          act: (t) => openTileMenu(t, 'P.201'),
           marks: [
-            GuideMark(1, [_menu('Tạm dừng tính giờ')], pad: 2),
+            GuideMark(1, [tileMenuButton('P.201')]),
             GuideMark(2, [_menu('Chốt tiền giờ')], pad: 2),
+            GuideMark(3, [_menu('Tạm dừng tính giờ')], pad: 2),
           ]);
     });
 
     testWidgets('ind-salon-1$suffix: sơ đồ ghế', (t) async {
       await _shot(t, 'ind-salon-1$suffix', _salon, size, marks: [
-        GuideMark(1, [GuideMark.button(find.byTooltip('Tạo ghế nhanh'))]),
+        GuideMark(1, [GuideMark.button(find.text('Tạo ghế nhanh')), GuideMark.button(find.text('Thêm ghế'))]),
         GuideMark(2, _tile('Ghế 3', '320.000'), pad: 8),
       ]);
     });
@@ -216,9 +215,10 @@ void main() {
 
     testWidgets('ind-hotel-2$suffix: khách lưu trú', (t) async {
       await _shot(t, 'ind-hotel-2$suffix', _hotel, size, manage: false,
-          act: (t) => _longPress(t, '303'),
+          act: (t) => openTileMenu(t, '303'),
           marks: [
-            GuideMark(1, [_menu('Khách lưu trú (tạm trú)')], pad: 2),
+            GuideMark(1, [tileMenuButton('303')]),
+            GuideMark(2, [_menu('Khách lưu trú (tạm trú)')], pad: 2),
           ]);
     });
   }

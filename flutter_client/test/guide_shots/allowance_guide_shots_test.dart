@@ -96,8 +96,8 @@ void main() {
           GuideMark(2, [
             GuideMark.within(inDialog(find.text('Tính vào thu nhập chịu thuế TNCN')), 'SwitchListTile'),
             GuideMark.within(inDialog(find.text('Tính vào lương đóng bảo hiểm')), 'SwitchListTile'),
-          ], pad: 4),
-          GuideMark(3, [GuideMark.within(inDialog(find.text('Áp dụng cho tất cả nhân viên')), 'SwitchListTile')], pad: 4),
+          ], pad: 0, padX: 8),
+          GuideMark(3, [GuideMark.within(inDialog(find.text('Áp dụng cho tất cả nhân viên')), 'SwitchListTile')], pad: 0, padX: 8),
         ],
       );
     });

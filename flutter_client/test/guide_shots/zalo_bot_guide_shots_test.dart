@@ -80,8 +80,8 @@ void main() {
           await t.enterText(find.byType(TextField).at(1), 'https://zalo.me/s/botcomganam');
         },
         marks: [
-          GuideMark(1, [find.textContaining('1. Vào bot.zapps.me')]),
-          GuideMark(2, [_tile('Token bot'), _tile('Link mở bot')], pad: 2),
+          GuideMark(1, [GuideMark.box(find.textContaining('1. Vào bot.zapps.me'))], pad: 4),
+          GuideMark(2, [_tile('Token bot'), _tile('Link mở bot')], pad: 2, padX: 8),
         ],
       );
     });
@@ -96,8 +96,8 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Nhận tin từ Zalo (webhook)'), alignment: 0.05),
         marks: [
-          GuideMark(1, [_tile('Nhận tin từ Zalo (webhook)')], pad: 2),
-          GuideMark(2, [_tile('Bật gửi qua Zalo'), GuideMark.within(find.text('Nhóm thông báo'), 'Column')], pad: 2),
+          GuideMark(1, [_tile('Nhận tin từ Zalo (webhook)')], pad: 2, padX: 8),
+          GuideMark(2, [_tile('Bật gửi qua Zalo'), GuideMark.within(find.text('Nhóm thông báo'), 'Column')], pad: 2, padX: 8),
         ],
       );
     });

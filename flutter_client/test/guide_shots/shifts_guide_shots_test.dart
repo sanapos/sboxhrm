@@ -97,9 +97,9 @@ void main() {
           await guideScrollTo(t, find.text('Miễn trễ'), alignment: 0.15);
         },
         marks: [
-          GuideMark(1, [_step('Miễn trễ')]),
-          GuideMark(2, [_step('Miễn về sớm'), _step('Giới hạn về sớm')]),
-          GuideMark(3, [_step('Tăng ca trước ca'), _step('Tăng ca sau ca')]),
+          GuideMark(1, [_step('Miễn trễ')], pad: 2, padX: 8),
+          GuideMark(2, [_step('Miễn về sớm'), _step('Giới hạn về sớm')], pad: 2, padX: 8),
+          GuideMark(3, [_step('Tăng ca trước ca'), _step('Tăng ca sau ca')], pad: 2, padX: 8),
         ],
       );
     });

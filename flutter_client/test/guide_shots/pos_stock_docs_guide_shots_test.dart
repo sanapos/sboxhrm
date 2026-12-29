@@ -87,13 +87,13 @@ void main() {
         act: (t) => _open(t, 'TH000014'),
         marks: mobile
             ? [
-                GuideMark(1, [find.text('Phiếu tạm').first, find.text('NCC còn phải hoàn')], pad: 8),
-                GuideMark(2, [find.text('Sữa tươi không đường 1L').last, _rich('SL: 6')], pad: 8),
+                GuideMark(1, [GuideMark.box(find.text('NCC còn phải hoàn'))], pad: 2),
+                GuideMark(2, [GuideMark.box(find.text('Sữa tươi không đường 1L').last)], pad: 2),
                 GuideMark(3, [GuideMark.button(find.text('Hoàn thành trả'))]),
               ]
             : [
-                GuideMark(1, [find.text('TH000014').first, _rich('Phiếu nhập gốc')], pad: 8),
-                GuideMark(2, [find.text('SUATUOI'), _rich('NCC cần trả: 192')], pad: 8),
+                GuideMark(1, [GuideMark.button(find.text('TH000014').first), _rich('Phiếu nhập gốc')], pad: 4, padX: 0),
+                GuideMark(2, [find.text('Mã hàng'), _rich('NCC đã trả: ')], pad: 6),
                 GuideMark(3, [GuideMark.button(find.text('Hoàn thành trả hàng'))]),
               ],
       );
@@ -110,13 +110,13 @@ void main() {
         act: (t) => _open(t, 'XH000021'),
         marks: mobile
             ? [
-                GuideMark(1, [find.text('Phiếu tạm').first, find.text('Hết hạn / hư hỏng')], pad: 8),
-                GuideMark(2, [find.text('Bánh tiramisu'), _rich('SL: 1 Hộp')], pad: 8),
+                GuideMark(1, [GuideMark.box(find.text('Hết hạn / hư hỏng'))], pad: 2),
+                GuideMark(2, [GuideMark.box(find.text('Bánh tiramisu')), GuideMark.box(_rich('SL: 1 Hộp'))], pad: 2),
                 GuideMark(3, [GuideMark.button(find.text('Hoàn thành hủy'))]),
               ]
             : [
-                GuideMark(1, [find.text('XH000021').first, find.text('Phiếu tạm').first], pad: 8),
-                GuideMark(2, [find.text('TIRA'), _rich('Tổng giá trị: 76')], pad: 8),
+                GuideMark(1, [GuideMark.button(find.text('XH000021').first)], pad: 0),
+                GuideMark(2, [find.text('Mã hàng'), _rich('Tổng giá trị: 76')], pad: 8),
                 GuideMark(3, [GuideMark.button(find.text('Hoàn thành xuất hủy'))]),
               ],
       );
@@ -133,13 +133,13 @@ void main() {
         act: (t) => _open(t, 'XD000009'),
         marks: mobile
             ? [
-                GuideMark(1, [find.text('Phiếu tạm').first, _rich('Quầy bar')], pad: 8),
-                GuideMark(2, [find.text('Hạt cà phê Robusta'), _rich('SL: 2 Hộp')], pad: 8),
+                GuideMark(1, [GuideMark.box(_rich('Quầy bar'))], pad: 2),
+                GuideMark(2, [GuideMark.box(find.text('Hạt cà phê Robusta')), GuideMark.box(_rich('SL: 2 Hộp'))], pad: 2),
                 GuideMark(3, [GuideMark.button(find.textContaining('Hoàn thành').last)]),
               ]
             : [
-                GuideMark(1, [find.text('XD000009').first, _rich('Người nhận: Quầy bar')], pad: 8),
-                GuideMark(2, [find.text('HATCF'), _rich('Tổng giá trị: 182')], pad: 8),
+                GuideMark(1, [GuideMark.button(find.text('XD000009').first), _rich('Người nhận: Quầy bar')], pad: 4, padX: 0),
+                GuideMark(2, [find.text('Mã hàng'), _rich('Tổng giá trị: 182')], pad: 8),
                 GuideMark(3, [GuideMark.button(find.text('Hoàn thành xuất'))]),
               ],
       );

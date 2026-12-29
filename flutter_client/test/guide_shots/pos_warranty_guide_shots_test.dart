@@ -86,8 +86,8 @@ void main() {
         crumbs: crumbs,
         size: size,
         marks: [
-          GuideMark(1, [find.text('Máy ở cửa hàng').first, find.text('Tất cả').first]),
-          GuideMark(2, [find.text('BH2610-003 · Nồi cơm điện Sharp 1.8L'), find.text('Sửa xong — chờ trả')]),
+          GuideMark(1, [GuideMark.button(find.text('Máy ở cửa hàng').first), GuideMark.button(find.text('Tất cả').first)], pad: 2),
+          GuideMark(2, [GuideMark.box(find.text('BH2610-003 · Nồi cơm điện Sharp 1.8L'))], pad: 2),
           GuideMark(3, [GuideMark.button(find.text('Trả khách')), GuideMark.button(find.text('In phiếu').first)]),
           if (!mobile)
             GuideMark(4, [GuideMark.button(find.text('Hoàn tất')), GuideMark.button(find.text('Từ chối'))]),
@@ -109,8 +109,12 @@ void main() {
           if (mobile) await guideScrollTo(t, find.text('SS55-CU7000-1209'), alignment: 0.05);
         },
         marks: [
-          if (!mobile) GuideMark(1, [find.textContaining('Tìm seri / IMEI'), find.text('Khách đã trả hàng')]),
-          GuideMark(2, [find.text('SS55-CU7000-1209'), find.textContaining('BH 24 tháng')]),
+          if (!mobile)
+            GuideMark(1, [
+              find.ancestor(of: find.textContaining('Tìm seri / IMEI'), matching: find.byType(TextField)).first,
+              GuideMark.button(find.text('Khách đã trả hàng')),
+            ], pad: 3),
+          GuideMark(2, [GuideMark.box(find.text('SS55-CU7000-1209'))], pad: 2),
           GuideMark(3, [GuideMark.button(find.text('Tiếp nhận BH').first)]),
           GuideMark(4, [GuideMark.button(find.text('Đổi máy').at(1))]),
         ],
@@ -136,9 +140,9 @@ void main() {
           }
         },
         marks: [
-          GuideMark(1, [find.text('Hiện tại'), find.textContaining('hết hạn trong 30 ngày')], pad: 10),
-          GuideMark(2, [find.text('Phí sửa đã thu'), find.textContaining('Chưa thu 150.000')], pad: 12),
-          if (!mobile) GuideMark(3, [find.text('Mặt hàng hay bảo hành'), find.text('Nồi cơm điện Sharp 1.8L').last]),
+          GuideMark(1, [find.text('Hiện tại'), GuideMark.box(find.textContaining('hết hạn trong 30 ngày'))], pad: 4),
+          GuideMark(2, [GuideMark.box(find.text('Phí sửa đã thu'))], pad: 2),
+          if (!mobile) GuideMark(3, [find.text('Mặt hàng hay bảo hành'), GuideMark.box(find.text('Nồi cơm điện Sharp 1.8L').last)], pad: 4),
         ],
       );
     });

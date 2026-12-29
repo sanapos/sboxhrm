@@ -108,13 +108,13 @@ void main() {
         },
         marks: mobile
             ? [
-                GuideMark(1, [find.text('Phiếu tạm').first, find.text('Đại lý cà phê Tây Nguyên').first, find.text('4.638.000 đ').first], pad: 10),
-                GuideMark(2, [find.textContaining('SL: 10'), find.text('Hạt cà phê Robusta'), find.text('768.000 đ')], pad: 10),
+                // Điện thoại: chạm phiếu là mở màn riêng, nút «Tạo phiếu nhập» ở lại danh sách.
+                GuideMark(2, [GuideMark.box(find.text('Đại lý cà phê Tây Nguyên').first)], pad: 2),
                 GuideMark(3, [GuideMark.button(find.text('Hoàn thành nhập'))]),
               ]
             : [
                 GuideMark(1, [GuideMark.button(find.text('Tạo phiếu nhập'))]),
-                GuideMark(2, [find.text('PN000128').first, find.text('Phiếu tạm').first], pad: 10),
+                GuideMark(2, [GuideMark.button(find.text('PN000128').first)], pad: 0),
                 GuideMark(3, [GuideMark.button(find.text('Nhập hàng vào kho'))]),
               ],
       );

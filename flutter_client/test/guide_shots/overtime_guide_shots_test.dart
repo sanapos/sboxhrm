@@ -80,7 +80,7 @@ void main() {
           GuideMark(2, [
             find.ancestor(of: find.byIcon(Icons.cancel).first, matching: find.byWidgetPredicate((w) => w is TextButton)),
             find.ancestor(of: find.byIcon(Icons.check_circle).first, matching: find.byWidgetPredicate((w) => w is FilledButton)),
-          ]),
+          ], pad: 1),
         ],
       );
     });

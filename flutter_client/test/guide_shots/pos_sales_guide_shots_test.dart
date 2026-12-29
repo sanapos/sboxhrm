@@ -223,9 +223,9 @@ void main() {
         size: size,
         act: _fillCart,
         marks: [
-          GuideMark(1, mobile ? [GuideMark.button(find.text('Quét mã'))] : [find.byIcon(Icons.search).first, find.textContaining('Tìm hàng')], pad: 10),
-          GuideMark(2, [mobile ? GuideMark.button(find.text('Chọn hàng')) : GuideMark.within(find.text('Cà phê sữa đá').first, 'GestureDetector')]),
-          GuideMark(3, [find.text('Cà phê sữa đá').last, find.textContaining('58.000'), if (mobile) find.byIcon(Icons.remove).last], pad: 10),
+          GuideMark(1, mobile ? [GuideMark.button(find.text('Quét mã'))] : [find.ancestor(of: find.textContaining('Tìm hàng'), matching: find.byType(TextField)).first], pad: 4),
+          GuideMark(2, [mobile ? GuideMark.button(find.text('Chọn hàng')) : GuideMark.within(find.text('Cà phê sữa đá').first, 'GestureDetector')], pad: 4),
+          GuideMark(3, [mobile ? GuideMark.box(find.text('Cà phê sữa đá').last) : GuideMark.within(find.text('Cà phê sữa đá').last, 'Material')], pad: 2),
           GuideMark(4, [GuideMark.button(find.textContaining('Thanh toán'))]),
         ],
       );
@@ -269,8 +269,8 @@ void main() {
           await _settle(t);
         },
         marks: [
-          GuideMark(1, [find.textContaining('HĐ 1').first, find.textContaining('HĐ 2').first], pad: 10),
-          GuideMark(2, [_addInvoiceBtn()], pad: 6),
+          GuideMark(1, [GuideMark.box(find.textContaining('HĐ 1').first), GuideMark.box(find.textContaining('HĐ 2').first)], pad: 3),
+          GuideMark(2, [GuideMark.within(_addInvoiceBtn(), 'Material')], pad: 3),
         ],
       );
     }, timeout: const Timeout(Duration(seconds: 120)));
@@ -292,9 +292,9 @@ void main() {
         },
         marks: mobile
             ? [
-                GuideMark(1, [GuideMark.button(find.text('Ghi chú').last)], pad: -3),
-                GuideMark(2, [GuideMark.button(find.text('Giá & chiết khấu').last)], pad: -3),
-                GuideMark(3, [GuideMark.button(find.text('Tách dòng').last), GuideMark.button(find.text('Gộp dòng').last)], pad: -3),
+                GuideMark(1, [GuideMark.button(find.text('Ghi chú').last)], pad: -3, padX: 8),
+                GuideMark(2, [GuideMark.button(find.text('Giá & chiết khấu').last)], pad: -3, padX: 8),
+                GuideMark(3, [GuideMark.button(find.text('Tách dòng').last), GuideMark.button(find.text('Gộp dòng').last)], pad: -3, padX: 8),
                 GuideMark(4, [GuideMark.button(find.text('Xóa khỏi hóa đơn').last)]),
               ]
             : [
@@ -328,8 +328,9 @@ void main() {
           await _settle(t);
         },
         marks: [
-          GuideMark(1, [find.text('Đơn giá').last, _onRow(find.byType(TextField), find.text('Đơn giá')).first], pad: 6),
-          GuideMark(2, [find.text('Chiết khấu').last, _onRow(find.byType(TextField), find.text('Chiết khấu')).first], pad: 6),
+          GuideMark(1, [find.text('Đơn giá').last, _onRow(find.byType(TextField), find.text('Đơn giá')).first], pad: 3, padX: 6),
+          // Từ dòng «Chiết khấu» tới hàng nút số tiền cuối cùng.
+          GuideMark(2, [find.text('Chiết khấu').last, GuideMark.button(find.text('20k').last), GuideMark.button(find.text('58k').last)], pad: 6),
           GuideMark(3, [GuideMark.button(find.text('Áp dụng').last)]),
         ],
       );
@@ -357,8 +358,8 @@ void main() {
           await t.pump(const Duration(milliseconds: 200));
         },
         marks: [
-          GuideMark(1, [find.text('Ít đá').last, find.text('Không đường').last, find.text('Mang đi').last], pad: 10),
-          GuideMark(2, [find.text('Tùy chọn thêm').last, find.textContaining('Kem cheese').last], pad: 8),
+          GuideMark(1, [GuideMark.within(find.text('Ít đá').last, 'InputChip'), GuideMark.within(find.text('Mang đi').last, 'InputChip')], pad: 0, padX: 3),
+          GuideMark(2, [find.text('Tùy chọn thêm').last, find.textContaining('+10.000').last], pad: 8),
           GuideMark(3, [GuideMark.button(find.text('Xong').last)]),
         ],
       );
@@ -408,8 +409,8 @@ void main() {
           await t.pump(const Duration(milliseconds: 200));
         },
         marks: [
-          GuideMark(1, [find.text('+1k').last, find.text('+500k').last], pad: 6),
-          GuideMark(2, [find.textContaining('200.000').last], pad: 8),
+          GuideMark(1, [GuideMark.button(find.text('+1k').last), GuideMark.button(find.text('+500k').last)], pad: 3),
+          GuideMark(2, [GuideMark.box(find.textContaining('200.000').last)], pad: 2),
           GuideMark(3, [GuideMark.button(find.text('Xong').last)]),
         ],
       );

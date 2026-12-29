@@ -79,9 +79,9 @@ void main() {
         size: size,
         act: (t) async => extrasSettle(t),
         marks: [
-          GuideMark(1, [find.textContaining('Tất cả (3)'), find.textContaining(mobile ? 'Sửa công (' : 'Sửa / bổ sung công (')], pad: 6),
+          GuideMark(1, [GuideMark.within(find.textContaining('Tất cả (3)'), '_Segment')], pad: 3),
           GuideMark(2, [cardOf(find.text('Trần Thị Lan').first)], pad: 2),
-          if (!mobile) GuideMark(3, [GuideMark.button(find.text('Duyệt 1 bản tin cậy'))], pad: 2),
+          GuideMark(3, [GuideMark.button(find.text('Duyệt 1 bản tin cậy'))], pad: 2),
         ],
       );
     });

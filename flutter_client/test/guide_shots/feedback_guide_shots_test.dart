@@ -115,7 +115,11 @@ void main() {
         crumbs: _crumbs,
         size: size,
         marks: [
-          GuideMark(1, [_chip('Đang mở'), _chip('Giao cho tôi')], pad: 4),
+          // Điện thoại: hàng nút lọc cuộn ngang, nút thứ ba «Quá hạn» là nút cuối còn thấy.
+          GuideMark(1, [
+            _chip('Đang mở'),
+            if (size.width < 600) find.byWidgetPredicate((w) => w is ChoiceChip || w is FilterChip).at(2) else _chip('Giao cho tôi'),
+          ], pad: 4),
           GuideMark(2, [cardOf(find.textContaining('Bị tính đi trễ'))]),
         ],
       );

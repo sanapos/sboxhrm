@@ -62,10 +62,10 @@ void main() {
           await t.pump(const Duration(milliseconds: 300));
         },
         marks: [
-          GuideMark(1, [find.text('Trên máy này').first, find.text('Máy in cloud').first], pad: 8),
+          GuideMark(1, [GuideMark.within(find.text('Trên máy này').first, 'Tab'), GuideMark.within(find.text('Máy in cloud').first, 'Tab')], pad: 4, padX: 10),
           GuideMark(2, [find.text('In hóa đơn khi thanh toán'), find.byType(Switch).first], pad: 10),
-          // ③ Máy in hóa đơn của thiết bị: «Máy nội bộ» → bật vai trò Hóa đơn (mục «Máy in hóa đơn cloud» đã bỏ).
-          GuideMark(3, [GuideMark.button(find.byTooltip('Máy in nội bộ'))]),
+          // ③ Máy in của thiết bị này: «Máy nội bộ» → thêm máy, bật vai trò Hóa đơn (mục «Máy in hóa đơn cloud» đã bỏ).
+          GuideMark(3, [GuideMark.button(find.text('Máy nội bộ'))]),
           GuideMark(4, [find.text('Mẫu in hóa đơn'), find.textContaining('Cà phê Mộc')], pad: 10),
         ],
       );
@@ -84,8 +84,8 @@ void main() {
               1,
               mobile
                   ? [find.text('Hóa đơn bán hàng').first, find.byIcon(Icons.arrow_drop_down).first]
-                  : [find.text('Hóa đơn bán hàng').first, find.textContaining('Tem thông số')],
-              pad: 8),
+                  : [GuideMark.within(find.text('Hóa đơn bán hàng').first, '_DocItem'), GuideMark.within(find.textContaining('Tem thông số'), '_DocItem')],
+              pad: mobile ? 4 : 0),
           GuideMark(2, [GuideMark.button(find.textContaining('Dùng mẫu'))]),
           GuideMark(3, [GuideMark.button(find.text('In thử'))]),
         ],

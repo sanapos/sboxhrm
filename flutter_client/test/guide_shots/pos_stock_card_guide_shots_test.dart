@@ -103,14 +103,18 @@ void main() {
         size: size,
         act: (t) async {
           await stockFrames(t, 4);
-          if (!mobile) await _expandMilk(t, 'Tồn kho');
+          if (!mobile) {
+            await _expandMilk(t, 'Tồn kho');
+            // Dòng hàng hết tồn nằm dưới khung chi tiết — kéo lên cho thấy trọn dòng.
+            await guideScrollTo(t, find.text('SUATUOI').first, alignment: .92);
+          }
         },
         marks: mobile
             ? [GuideMark(2, [find.text('Tồn kho').first, find.text('12 - 60')], pad: 10)]
             : [
                 GuideMark(1, [GuideMark.within(find.textContaining('Tồn kho:', findRichText: true).first, 'SboxFilterChip<PosStockFilter>')]),
                 GuideMark(2, [_panelRich('Tồn kho: 6'), _panelRich('Định mức tồn')], pad: 12),
-                GuideMark(3, [find.text('SUATUOI'), _redZero], pad: 6),
+                GuideMark(3, [find.text('SUATUOI'), find.text('Sữa tươi không đường 1L').last, find.text('Hộp').last, _redZero], pad: 4, padX: 8),
               ],
       );
     });

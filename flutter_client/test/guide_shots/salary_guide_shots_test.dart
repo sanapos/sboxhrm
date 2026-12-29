@@ -98,7 +98,7 @@ void main() {
           GuideMark(2, [
             GuideMark.within(find.text('Lương cơ bản'), 'SettingsTile'),
             GuideMark.within(find.text('Lương hoàn thành'), 'SettingsTile'),
-          ], pad: 0),
+          ], pad: 0, padX: 8),
         ],
       );
     });

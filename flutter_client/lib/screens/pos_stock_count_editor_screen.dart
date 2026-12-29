@@ -1241,14 +1241,19 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
                                 ),
                               )
                             else if (!_readOnly || _isBlind)
-                              SwitchListTile(
-                                value: _isBlind,
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(tr('Kiểm mù')),
-                                subtitle: Text(tr('Nhân viên đếm không thấy tồn kho, chênh lệch'),
-                                    style: const TextStyle(fontSize: 12)),
-                                onChanged: _readOnly || _saving ? null : _setBlind,
+                              // Cột bên phải là khung nền trắng: công tắc cần Material riêng, thiếu thì hiệu ứng
+                              // bấm / di chuột bị nền che mất.
+                              Material(
+                                type: MaterialType.transparency,
+                                child: SwitchListTile(
+                                  value: _isBlind,
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(tr('Kiểm mù')),
+                                  subtitle: Text(tr('Nhân viên đếm không thấy tồn kho, chênh lệch'),
+                                      style: const TextStyle(fontSize: 12)),
+                                  onChanged: _readOnly || _saving ? null : _setBlind,
+                                ),
                               ),
                             const Divider(height: 24),
                             _totalRow('Tổng SL thực tế (${_lines.length})',

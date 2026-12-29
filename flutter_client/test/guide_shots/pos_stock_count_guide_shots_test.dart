@@ -63,7 +63,9 @@ void main() {
         size: size,
         marks: [
           GuideMark(1, [mobile ? find.byType(FloatingActionButton) : GuideMark.button(find.text('Tạo phiếu kiểm kê'))]),
-          GuideMark(2, [find.text('KK000031').first, mobile ? find.textContaining('152.500', findRichText: true).first : find.text('Phiếu tạm').first], pad: 8),
+          GuideMark(2, mobile
+              ? [GuideMark.box(find.text('KK000031').first)]
+              : [GuideMark.button(find.text('KK000031').first)], pad: mobile ? 2 : 0),
         ],
       );
     });
@@ -80,7 +82,7 @@ void main() {
         marks: mobile
             ? [
                 GuideMark(1, [find.widgetWithText(TextField, 'Tìm hoặc quét mã hàng…')]),
-                GuideMark(2, [find.text('Hạt cà phê Robusta').first, find.textContaining('Lệch: -0,3', findRichText: true).first, find.text('8,2').first], pad: 8),
+                GuideMark(2, [find.text('Hạt cà phê Robusta').first, find.textContaining('Lệch: -0,3', findRichText: true).first, find.text('SL thực tế').first, find.text('8,2').first], pad: 8),
                 GuideMark(3, [GuideMark.button(find.text('Cân bằng kho'))]),
               ]
             : [

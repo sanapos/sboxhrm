@@ -45,6 +45,9 @@ MockClient _api() => guideApi({
 
 const _crumbs = ['Chấm công', 'Nhân sự chấm công'];
 
+/// Ô trong khung «Đồng bộ nhân viên với máy chấm công» (chạm được cả ô).
+Finder _syncTile(String title) => GuideMark.button(find.text(title));
+
 void main() {
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
     final mobile = size.width < 600;
@@ -57,10 +60,12 @@ void main() {
         api: _api(),
         crumbs: _crumbs,
         size: size,
+        // Điện thoại: kéo nhẹ để thẻ «NV chưa có trên máy» không nằm dưới nút góc màn.
+        act: mobile ? (t) => guideScrollTo(t, find.text('NV chưa có trên máy'), alignment: 0.82) : null,
         marks: [
-          GuideMark(1, [mobile ? find.byTooltip('Thao tác khác') : topActionBox('Tải hồ sơ NS', mobile: false)]),
-          GuideMark(2, [GuideMark.button(find.text('NV chưa có trên máy'))]),
-          if (!mobile) GuideMark(3, [find.text('Phạm Thị Hoa').first, find.text('0').last]),
+          GuideMark(1, [_syncTile('Tải hồ sơ nhân sự xuống máy')]),
+          GuideMark(2, [GuideMark.button(find.text('NV chưa có trên máy'))], pad: 2),
+          GuideMark(3, [GuideMark.button(find.text('Chưa có vân tay / mặt'))], pad: 2),
         ],
       );
     });
@@ -74,13 +79,7 @@ void main() {
         crumbs: _crumbs,
         size: size,
         act: (t) async {
-          if (mobile) {
-            await t.tap(find.byTooltip('Thao tác khác'));
-            await extrasSettle(t, 3);
-            await t.tap(find.text('Tải hồ sơ NS').last);
-          } else {
-            await t.tap(topAction('Tải hồ sơ NS'));
-          }
+          await t.tap(_syncTile('Tải hồ sơ nhân sự xuống máy'));
           await extrasSettle(t);
           await t.tap(find.text('Chọn thiết bị *').last);
           await extrasSettle(t, 3);
@@ -106,6 +105,8 @@ void main() {
         crumbs: _crumbs,
         size: size,
         act: (t) async {
+          // Điện thoại: khung đồng bộ nằm trên, danh sách nhân viên ở dưới màn hình đầu.
+          await guideScrollTo(t, find.text('Tran Thi Lan'));
           await t.tap(find.text('Tran Thi Lan').first);
           await extrasSettle(t, 3);
           await t.tap(find.text('Quản lý vân tay').last);

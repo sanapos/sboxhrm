@@ -45,8 +45,8 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Tỷ lệ đóng'), alignment: 0.05),
         marks: [
-          GuideMark(1, [_tile('BHXH'), _tile('BHTN')], pad: 2),
-          GuideMark(2, [find.textContaining('Tổng bắt buộc')], pad: 8),
+          GuideMark(1, [_tile('BHXH'), _tile('BHTN')], pad: 2, padX: 8),
+          GuideMark(2, [GuideMark.box(find.textContaining('Tổng bắt buộc'))], pad: 4),
         ],
       );
     });
@@ -61,8 +61,8 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Giảm trừ gia cảnh (mỗi tháng)'), alignment: 0.05),
         marks: [
-          GuideMark(1, [_tile('Bản thân người nộp thuế'), _tile('Mỗi người phụ thuộc')], pad: 2),
-          GuideMark(2, [find.text('Biểu thuế lũy tiến')], pad: 8),
+          GuideMark(1, [_tile('Bản thân người nộp thuế'), _tile('Mỗi người phụ thuộc')], pad: 2, padX: 8),
+          GuideMark(2, [GuideMark.within(find.text('Biểu thuế lũy tiến'), 'SettingsSection')], pad: 2),
         ],
       );
     });
@@ -77,8 +77,8 @@ void main() {
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Người phụ thuộc của nhân viên'), alignment: mobile ? 0.08 : 0.2),
         marks: [
-          GuideMark(1, [find.text('Người phụ thuộc của nhân viên')], pad: 8),
-          GuideMark(2, [GuideMark.within(find.text('Nguyễn Văn An'), 'ListTile')], pad: 4),
+          GuideMark(1, [find.text('Người phụ thuộc của nhân viên'), find.textContaining('nhân viên có đăng ký')], pad: 8),
+          GuideMark(2, [GuideMark.within(find.text('Nguyễn Văn An'), 'ListTile')], pad: 2, padX: 8),
         ],
       );
     });

@@ -53,8 +53,8 @@ void main() {
           await pumpFrames(t);
         },
         marks: [
-          GuideMark(1, [find.widgetWithText(TextField, 'Tên đơn vị cơ bản')]),
-          GuideMark(2, [find.widgetWithText(TextField, 'Lốc'), find.widgetWithText(TextField, mobile ? '105.000' : '395.000')]),
+          GuideMark(1, [find.widgetWithText(TextField, 'Tên đơn vị cơ bản')], pad: 3),
+          GuideMark(2, [find.widgetWithText(TextField, 'Lốc'), find.widgetWithText(TextField, mobile ? '105.000' : '395.000')], pad: 3),
           if (!mobile) ...[
             GuideMark(3, [GuideMark.button(find.text('Thêm đơn vị'))]),
             GuideMark(4, [find.text('Giá trị thuộc tính'), find.text('Tồn kho').last], pad: 10),
@@ -74,8 +74,8 @@ void main() {
         act: (t) async => pumpFrames(t),
         marks: [
           GuideMark(1, [GuideMark.button(find.text('Thêm bảng giá'))]),
-          GuideMark(2, [find.text('Khuyến mãi Tết'), find.textContaining('Mặc định ·')], pad: 10),
-          GuideMark(3, [find.byTooltip('Sao chép bảng giá').last, find.byTooltip('Cài mặc định / ngày').last], pad: 4),
+          GuideMark(2, [find.text('Khuyến mãi Tết'), find.textContaining('Mặc định ·')], pad: 8, padX: mobile ? 4 : 10),
+          GuideMark(3, [find.byTooltip('Sao chép bảng giá').last, find.byTooltip('Cài mặc định / ngày').last], pad: 2, padX: mobile ? -4 : 4),
         ],
       );
     });
@@ -95,8 +95,9 @@ void main() {
         },
         marks: [
           GuideMark(1, [find.byType(TextField).first, GuideMark.button(find.text('Thêm nhiều SP'))]),
-          GuideMark(2, [find.textContaining('TIGER330 · Thùng'), find.text('375.000')], pad: 8),
-          GuideMark(3, [find.text('Chiết khấu nhanh'), GuideMark.button(find.text('Nhiều hơn'))], pad: 6),
+          GuideMark(2, [GuideMark.box(find.textContaining('TIGER330 · Thùng'))], pad: 2),
+          // Điện thoại: hàng nút cuộn ngang, nút «-5.000đ» là nút cuối còn thấy trọn.
+          GuideMark(3, [find.text('Chiết khấu nhanh'), GuideMark.button(find.text(mobile ? '-5.000đ' : 'Nhiều hơn'))], pad: 6),
           GuideMark(4, [GuideMark.button(find.text('Lưu bảng giá'))]),
         ],
       );

@@ -167,32 +167,11 @@ void main() {
           await t.tap(_tab('Chờ duyệt').first);
           await _settle(t);
           _dump('pending');
+          // Máy tính: cột «Thao tác» nằm cuối bảng rộng — kéo ngang cho thấy cả «Duyệt» lẫn «Từ chối».
+          if (size.width >= 600) await guideScrollTo(t, GuideMark.button(_tab('Từ chối').first), alignment: 1);
         },
         marks: [
-          GuideMark(1, [_tab('Chờ duyệt').first]),
-          // Điện thoại: thẻ đơn không có nút — chạm thẻ mở chi tiết rồi mới Duyệt / Từ chối.
-          if (size.width < 600)
-            GuideMark(2, [GuideMark.button(find.text('Trần Thị Bình').last)])
-          else
-            GuideMark(2, [GuideMark.button(_tab('Duyệt').first), GuideMark.button(_tab('Từ chối').first)]),
-        ],
-      );
-    });
-    testWidgets('leave-3$suffix: quản lý duyệt đơn', (t) async {
-      await guideShot(
-        t,
-        name: 'leave-3$suffix',
-        screen: const LeaveScreen(),
-        api: _api(),
-        crumbs: _crumbs,
-        size: size,
-        act: (t) async {
-          await t.tap(_tab('Chờ duyệt').first);
-          await _settle(t);
-          _dump('pending');
-        },
-        marks: [
-          GuideMark(1, [_tab('Chờ duyệt').first]),
+          GuideMark(1, [GuideMark.within(_tab('Chờ duyệt').first, 'Tab')], pad: 2, padX: 8),
           // Điện thoại: thẻ đơn không có nút — chạm thẻ mở chi tiết rồi mới Duyệt / Từ chối.
           if (size.width < 600)
             GuideMark(2, [GuideMark.button(find.text('Trần Thị Bình').last)])

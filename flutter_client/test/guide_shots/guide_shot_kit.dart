@@ -16,6 +16,7 @@ import 'package:zkteco_flutter_client/models/user.dart';
 import 'package:zkteco_flutter_client/providers/auth_provider.dart';
 import 'package:zkteco_flutter_client/providers/permission_provider.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
+import 'package:zkteco_flutter_client/widgets/hrm_page_chrome.dart';
 import 'package:zkteco_flutter_client/widgets/page_top_actions.dart';
 
 /// Ảnh minh họa cho trang Hướng dẫn: dựng màn hình THẬT của app với dữ liệu mẫu (API giả),
@@ -51,6 +52,21 @@ Future<void> loadGuideFonts() async {
     if (icons.existsSync()) {
       await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.view(icons.readAsBytesSync().buffer)))).load();
     }
+    // Phông app không đóng gói (ô mã «monospace», phiếu in mẫu «Times New Roman»): máy thật thay bằng phông hệ thống
+    // (Roboto), còn bộ thử vẽ ô vuông đen → ảnh hướng dẫn có mảng đen. Tên phải đúng y chuỗi khai trong lib.
+    final dir = Directory('$root/bin/cache/artifacts/material_fonts');
+    final files = {
+      if (dir.existsSync())
+        for (final f in dir.listSync().whereType<File>()) f.uri.pathSegments.last.toLowerCase(): f,
+    };
+    for (final family in const ['Roboto', 'Arial', 'monospace', 'Consolas', 'Times New Roman', '"Times New Roman", Times, serif']) {
+      final loader = FontLoader(family);
+      for (final w in const ['regular', 'medium', 'bold', 'italic']) {
+        final f = files['roboto-$w.ttf'];
+        if (f != null) loader.addFont(Future.value(ByteData.view(f.readAsBytesSync().buffer)));
+      }
+      await loader.load();
+    }
   }
 }
 
@@ -71,16 +87,26 @@ MockClient guideApi(Map<String, Object?> routes) => MockClient((req) async {
 
 /// Một điểm đánh dấu: khung bao quanh (gộp) các phần tử [targets], số [n] ở góc.
 class GuideMark {
-  const GuideMark(this.n, this.targets, {this.pad = 6});
+  const GuideMark(this.n, this.targets, {this.pad = 6, double? padX}) : padX = padX ?? pad;
 
   final int n;
   final List<Finder> targets;
   final double pad;
 
+  /// Lề trái / phải khi khác [pad] — dòng thiết lập không có lề trong: chữ sát mép mà trên dưới lại kề dòng khác.
+  final double padX;
+
   /// Cả nút chứa [f] (khung bao trọn nút thay vì chỉ chữ trên nút).
   static Finder button(Finder f) => find
       .ancestor(of: f, matching: find.byWidgetPredicate((w) => w is ButtonStyleButton || w is InkResponse))
       .first;
+
+  /// Thẻ / ô có viền hoặc nền gần nhất chứa [f] — khung bao trọn thẻ thay vì cắt ngang chữ, biểu tượng trong thẻ.
+  static Finder box(Finder f) => find.ancestor(of: f, matching: find.byWidgetPredicate((w) {
+        if (w is Card) return true;
+        final d = w is DecoratedBox ? w.decoration : null;
+        return d is BoxDecoration && (d.border != null || d.gradient != null || (d.color?.a ?? 0) > 0);
+      })).first;
 
   /// Widget gần nhất tên [type] chứa [f] — dùng cho widget riêng (_MinuteStepper…) không import được.
   static Finder within(Finder f, String type) =>
@@ -148,11 +174,11 @@ class _MarksPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (marks.isEmpty) return;
     // Làm tối nhẹ phần còn lại để mắt dồn vào chỗ cần bấm.
-    final dim = Path()..addRect(Offset.zero & size);
+    var dim = Path()..addRect(Offset.zero & size);
     for (final m in marks) {
-      dim.addRRect(RRect.fromRectAndRadius(m.rect, const Radius.circular(10)));
+      // Trừ từng khung (không dùng evenOdd): hai khung chồng mép nhau thì phần chung vẫn sáng.
+      dim = Path.combine(PathOperation.difference, dim, Path()..addRRect(RRect.fromRectAndRadius(m.rect, const Radius.circular(10))));
     }
-    dim.fillType = PathFillType.evenOdd;
     canvas.drawPath(dim, Paint()..color = const Color(0x2E0F172A));
 
     final stroke = Paint()
@@ -185,9 +211,11 @@ class _MarksPainter extends CustomPainter {
 
 /// Khung giống app: thanh trên có đường dẫn menu (vd «Cài đặt › Thiết lập ca») và
 /// các nút trang đăng ký qua [RegisterPageTopActions]; điện thoại dùng FAB như app.
+/// Bọc [HrmShellChrome] như MainLayout: màn tự ẩn thanh tiêu đề riêng, nút «Thêm …» trên điện thoại thành nút nổi.
 class _GuideFrame extends StatelessWidget {
-  const _GuideFrame({required this.crumbs, required this.child});
+  const _GuideFrame({required this.crumbs, required this.shell, required this.child});
   final List<String> crumbs;
+  final bool shell;
   final Widget child;
 
   @override
@@ -230,11 +258,29 @@ class _GuideFrame extends StatelessWidget {
                 ),
             ]),
           ),
-          Expanded(child: child),
+          Expanded(child: HrmShellChrome(visible: shell, child: child)),
         ],
       ),
     );
   }
+}
+
+/// Chữ không khai phông (kiểu riêng của DropdownButton…): máy thật vẽ bằng phông hệ thống, bộ thử vẽ ô vuông đen
+/// và không nạp đè phông mặc định được → khai Roboto cho đoạn chữ đó trước khi đo khung và chụp.
+void _bareTextToRoboto(RenderObject o) {
+  if (o is RenderParagraph) {
+    final s = o.text;
+    if (s is TextSpan && s.style?.fontFamily == null) {
+      o.text = TextSpan(
+        text: s.text,
+        children: s.children,
+        style: (s.style ?? const TextStyle()).copyWith(fontFamily: 'Roboto'),
+        recognizer: s.recognizer,
+        semanticsLabel: s.semanticsLabel,
+      );
+    }
+  }
+  o.visitChildren(_bareTextToRoboto);
 }
 
 /// Finder .first ném StateError khi rỗng — coi như không thấy.
@@ -246,8 +292,27 @@ bool _found(Finder f) {
   }
 }
 
+/// Phần NHÌN THẤY của [f]: khung widget cắt theo các vùng cuộn chứa nó (rỗng = đã cuộn khuất).
+/// Ô nhập tính cả nhãn nhỏ nằm đè viền trên — nhãn nhô ra ngoài khung ô, không tính thì khung đỏ gạch ngang chữ.
+Rect _visibleRect(WidgetTester t, Finder f) {
+  Rect global(RenderObject o) => MatrixUtils.transformRect(o.getTransformTo(null), o.paintBounds);
+  var rect = t.getRect(f);
+  for (final d in find.descendant(of: f, matching: find.byType(InputDecorator), matchRoot: true).evaluate()) {
+    if (!rect.overlaps(global(d.renderObject!))) continue;
+    for (final l in find.descendant(of: find.byElementPredicate((e) => e == d), matching: find.byType(RichText)).evaluate()) {
+      final top = global(l.renderObject!).top;
+      if (top < rect.top) rect = Rect.fromLTRB(rect.left, top, rect.right, rect.bottom);
+    }
+  }
+  for (var v = RenderAbstractViewport.maybeOf(t.renderObject(f).parent); v != null; v = RenderAbstractViewport.maybeOf(v.parent)) {
+    rect = rect.intersect(global(v));
+  }
+  return rect;
+}
+
 /// Dựng [screen] trong khung app, chờ tải xong, chạy [act] (gõ chữ, bấm nút…),
 /// đánh dấu [marks] rồi lưu `<GUIDE_SHOT_DIR>/<name>.png` (nếu có biến môi trường).
+/// [shell] false: màn chạy ngoài khung chính — trên điện thoại là 3 màn Bán hàng, Hàng hóa, Đơn hàng.
 Future<void> guideShot(
   WidgetTester t, {
   required String name,
@@ -258,6 +323,28 @@ Future<void> guideShot(
   List<GuideMark> marks = const [],
   Future<void> Function(WidgetTester t)? act,
   bool plain = false,
+  bool shell = true,
+}) async {
+  // flutter_test thay bóng đổ bằng viền đen (nút nổi, menu, hộp thoại) — ảnh hướng dẫn cần bóng thật như trên máy.
+  debugDisableShadows = false;
+  try {
+    await _guideShot(t, name: name, screen: screen, api: api, crumbs: crumbs, size: size, marks: marks, act: act, plain: plain, shell: shell);
+  } finally {
+    debugDisableShadows = true;
+  }
+}
+
+Future<void> _guideShot(
+  WidgetTester t, {
+  required String name,
+  required Widget screen,
+  required MockClient api,
+  required List<String> crumbs,
+  required Size size,
+  required List<GuideMark> marks,
+  required Future<void> Function(WidgetTester t)? act,
+  required bool plain,
+  required bool shell,
 }) async {
   final clean = plain || _plainShots;
   await loadGuideFonts();
@@ -307,7 +394,7 @@ Future<void> guideShot(
               data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
               child: child!,
             ),
-            home: clean ? screen : _GuideFrame(crumbs: crumbs, child: screen),
+            home: clean ? screen : _GuideFrame(crumbs: crumbs, shell: shell, child: screen),
           ),
         ),
         Positioned.fill(
@@ -325,6 +412,8 @@ Future<void> guideShot(
       await act(t);
       await settle(6);
     }
+    _bareTextToRoboto(t.renderObject(find.byKey(boundary)));
+    await t.pump();
   }, () => api);
 
   final errors = <Object>[];
@@ -341,10 +430,11 @@ Future<void> guideShot(
     for (final (i, f) in m.targets.indexed) {
       // Không in "$f": finder dạng .first/.ancestor ném lỗi khi mô tả lúc rỗng, che mất lỗi thật.
       expect(_found(f), isTrue, reason: '$name: không thấy điểm đánh dấu ${m.n} (phần tử thứ ${i + 1})');
-      final rect = t.getRect(f.first).shift(-origin);
+      final rect = _visibleRect(t, f.first).shift(-origin);
+      expect(rect.width > 4 && rect.height > 4, isTrue, reason: '$name: điểm đánh dấu ${m.n} (phần tử thứ ${i + 1}) bị cuộn khuất');
       r = r == null ? rect : r.expandToInclude(rect);
     }
-    final box = r!.inflate(m.pad).intersect((Offset.zero & size).deflate(4));
+    final box = Rect.fromLTRB(r!.left - m.padX, r.top - m.pad, r.right + m.padX, r.bottom + m.pad).intersect((Offset.zero & size).deflate(4));
     expect(box.width > 0 && box.height > 0, isTrue, reason: '$name: điểm đánh dấu ${m.n} nằm ngoài khung ảnh');
     boxes.add(_MarkBox(m.n, box));
   }

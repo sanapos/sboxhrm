@@ -63,12 +63,12 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
     desc:
         'Bán theo bàn: mở bàn → gọi món → gửi bếp → tạm tính → thanh toán. Hỗ trợ topping, ghi chú nhanh, QR order tại bàn, màn hình bếp.',
     bullets: [
-      'Tạo bàn: trên Sơ đồ bàn bấm Tạo bàn nhanh / Sửa bàn / phòng; chia khu vực (Tầng 1, Sân vườn…)',
+      'Tạo bàn: Thiết lập SBOX → Sơ đồ bàn / ghế / phòng → «Tạo bàn nhanh» hoặc «Thêm bàn», chia theo khu (Tầng 1, Sân vườn…); chạm vào bàn để sửa / xóa',
       'Thực đơn: món + nhóm món; món có topping (thêm trân châu, size…) và «Hàng thành phần — định lượng» để trừ kho nguyên liệu',
       'Mở bàn: chạm bàn trống → nhập Số khách (nếu bật hỏi số khách) → Vào chọn món / dịch vụ',
-      'Gửi bếp: sau khi gọi món bấm Gửi bếp / In bếp; gọi thêm chỉ gửi phần mới. Bếp xem trên Màn hình bếp (KDS): đang làm / sẵn sàng / xong',
+      'Báo bếp: gọi món xong bấm «Báo bếp»; gọi thêm chỉ gửi phần mới. Bếp xem trên Màn hình bếp (KDS): bắt đầu nấu bấm «Bắt đầu làm», xong bấm «Ra món»',
       'Tạm tính: in phiếu tạm tính cho khách xem trước khi trả tiền (cần bật «Cho phép tạm tính»)',
-      'Chuyển bàn, Gộp bàn vào đây, Tách bàn / Tách hóa đơn: chạm giữ bàn trên sơ đồ để mở menu thao tác',
+      'Chuyển bàn, Gộp bàn vào đây, Tách bàn / Tách hóa đơn: bấm «⋯» trên ô bàn để mở menu thao tác',
       'QR order tại bàn: khách quét QR trên bàn gọi món; tùy chọn chỉ gọi khi đã mở bàn, giới hạn GPS trong quán, xác nhận order, tự in phiếu bếp',
       'Kho: món đã gọi ở bàn chưa trừ kho, chỉ giữ chỗ (bàn khác không bán được phần đó); thanh toán bàn mới trừ nguyên liệu / hàng',
       'Thanh toán xong bàn tự về trống; «Trả về bàn trống» khi khách đi mà chưa gọi món',
@@ -90,7 +90,7 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
     bullets: [
       'Tạo dịch vụ tính giờ: Hàng hóa → Thêm dịch vụ → mục «Tính tiền theo thời gian (phòng / bàn)» → bật «Số lượng tính theo thời gian sử dụng?», chọn «Giá tính theo» Giờ / Phút; tính theo block thì bật «Giá bán được thiết lập cho từng block?» (karaoke / bi-a)',
       'Khai báo: giá mỗi giờ (hoặc block), Phí mở phòng + số phút đã gồm, block làm tròn (vd 15 phút), phút tối thiểu, ân hạn',
-      'Cài đặt → Ngành hàng: chọn «Dịch vụ tính giờ / block / ngày» mặc định → mở phòng là tự thêm dòng tiền giờ',
+      'Thiết lập SBOX → Ngành hàng & cách bán: chọn «Dịch vụ tính giờ / block / ngày» mặc định → mở phòng là tự thêm dòng tiền giờ',
       'Mở phòng: chạm phòng trống → đồng hồ bắt đầu chạy, ô phòng hiện thời gian đã dùng; tiền giờ tự cập nhật trên hóa đơn',
       'Tạm dừng tính giờ / Tiếp tục tính giờ: khách ra ngoài, mất điện… khoảng dừng không tính tiền',
       'Chốt tiền giờ: khách xin tính tiền nhưng còn ngồi — đồng hồ dừng tại giờ chốt, ô phòng hiện «Chốt hh:mm». «Mở chốt giờ» để tính tiếp (khoảng đã chốt không tính)',
@@ -104,7 +104,7 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
     shots: [
       GuideShot('ind-room-hourly-3', afterBullet: 1, caption: '① Bật «Số lượng tính theo thời gian sử dụng?». ② Giá bán 1 giờ, tính theo giờ hoặc phút. ③ Block làm tròn (vd 15 phút) và số phút tính tối thiểu.'),
       GuideShot('ind-room-hourly-1', afterBullet: 4, caption: '① Phòng đang hát: đồng hồ chạy, tiền giờ tự cộng. ② Phòng đã chốt tiền giờ (tím): đồng hồ dừng ở giờ chốt. ③ Phòng tạm dừng tính giờ (vàng).'),
-      GuideShot('ind-room-hourly-2', afterBullet: 5, caption: '① Chạm giữ phòng → «Tạm dừng tính giờ» khi khách ra ngoài. ② «Chốt tiền giờ» khi khách xin tính tiền nhưng còn ngồi.'),
+      GuideShot('ind-room-hourly-2', afterBullet: 5, caption: '① Bấm «⋯» trên ô phòng đang mở. ② «Chốt tiền giờ» khi khách xin tính tiền nhưng còn ngồi. ③ «Tạm dừng tính giờ» khi khách ra ngoài.'),
     ],
   ),
   LandingUsageGuideStep(
@@ -114,12 +114,12 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
     desc:
         'Sơ đồ ghế / giường, lịch hẹn, dịch vụ theo lần hoặc liệu trình nhiều buổi, chọn nhân viên làm để tính hoa hồng.',
     bullets: [
-      'Ghế / giường: tạo trên Sơ đồ ghế (loại Ghế); Lịch hẹn: đặt theo ngày – giờ – dịch vụ – khách',
+      'Ghế / giường: tạo ở Thiết lập SBOX → Sơ đồ bàn / ghế / phòng (loại Ghế); Lịch hẹn: đặt theo ngày – giờ – dịch vụ – khách',
       'Dịch vụ lẻ: Cách tính «Giá cố định» (cắt, gội) hoặc tính giờ (massage theo giờ) — dịch vụ tính giờ có đồng hồ Bắt đầu / Dừng / Kết thúc trên từng dòng',
       'Gói liệu trình: dịch vụ chọn «Cách tính giá dịch vụ: Theo buổi / liệu trình», nhập «Số buổi trong gói» (vd 10) và «Hạn gói (ngày)». Bán gói có gắn khách → khách được cộng buổi',
       'Combo liệu trình: tạo Combo gồm nhiều dịch vụ (vd 10 buổi massage + 5 buổi đắp mặt) — mỗi thành phần có số buổi riêng',
       'Trừ buổi: trên màn bán bấm nút «Trừ buổi» → chọn khách → chọn gói → chọn NV làm buổi → xác nhận trừ 1 buổi',
-      'Chọn nhân viên: bấm giữ dòng dịch vụ → chọn NV; combo chọn NV cho từng dịch vụ thành phần. Bật «Bắt buộc chọn NV trên dịch vụ» nếu muốn bắt buộc',
+      'Chọn nhân viên: bấm «Chọn NV hoa hồng» dưới tên dịch vụ trên hóa đơn → chọn NV; combo chọn NV cho từng dịch vụ thành phần. Bật «Bắt buộc chọn NV trên dịch vụ» nếu muốn bắt buộc',
       'Tạm dừng / chốt giờ trên sơ đồ ghế có sẵn khi cửa hàng bật tính tiền giờ',
       'Xem hoa hồng: Báo cáo POS → Hoa hồng nhân viên (theo NV, theo dịch vụ, xuất Excel)',
     ],
@@ -127,7 +127,7 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
         'Khách mua gói phải được chọn trên hóa đơn — không có khách thì không cộng buổi được.',
     accent: Color(0xFFAD1457),
     shots: [
-      GuideShot('ind-salon-1', afterBullet: 1, caption: '① Tạo ghế / giường nhanh theo khu. ② Ghế đang phục vụ hiện thời gian làm và tiền tạm tính.'),
+      GuideShot('ind-salon-1', afterBullet: 1, caption: '① «Tạo ghế nhanh» (cả dãy theo khu) hoặc «Thêm ghế» (từng ghế / giường). ② Ghế đang phục vụ hiện thời gian làm và tiền tạm tính.'),
       GuideShot('ind-salon-2', afterBullet: 3, caption: '① Cách tính giá: «Theo buổi / liệu trình», nhập số buổi trong gói (vd 10). ② Hạn dùng gói (ngày).'),
     ],
   ),
@@ -206,7 +206,7 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
       GuideShot('ind-hotel-3', afterBullet: 1, caption: '① Dịch vụ tiền phòng: bật «Số lượng tính theo thời gian sử dụng?». ② Giá 1 đêm và «Giá tính theo: Ngày / đêm» — bảng xem trước cho biết ở bao lâu tính mấy đêm.'),
       GuideShot('ind-hotel-4', afterBullet: 2, caption: '① Bật «Tính tiền phòng theo đêm». ② Giờ nhận phòng, giờ trả phòng, trả muộn tính ½ đêm, ân hạn (phút).'),
       GuideShot('ind-hotel-1', afterBullet: 4, caption: '① Phòng trống — chạm để nhận phòng. ② Phòng đang có khách: thời gian ở, tiền phòng + dịch vụ, số khách.'),
-      GuideShot('ind-hotel-2', afterBullet: 4, caption: '① Chạm giữ phòng đang ở → «Khách lưu trú (tạm trú)» để lưu thông tin giấy tờ khách.'),
+      GuideShot('ind-hotel-2', afterBullet: 4, caption: '① Bấm «⋯» trên ô phòng đang ở. ② «Khách lưu trú (tạm trú)» để lưu thông tin giấy tờ khách.'),
     ],
   ),
   LandingUsageGuideStep(

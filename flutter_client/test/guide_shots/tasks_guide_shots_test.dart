@@ -116,7 +116,10 @@ void main() {
           await extrasSettle(t, 8);
         },
         marks: [
-          GuideMark(1, [find.text('Đang làm').first], pad: 10),
+          // Máy tính: đầu cả bốn cột trạng thái; điện thoại các cột xếp dọc nên khoanh đầu cột «Đang làm».
+          GuideMark(1, size.width < 600
+              ? [GuideMark.box(find.text('Đang làm').first)]
+              : [GuideMark.box(find.text('Chờ làm').first), GuideMark.box(find.text('Hoàn thành').first)], pad: 2),
           GuideMark(2, [GuideMark.button(find.text('Vệ sinh máy lạnh khu sân vườn').first)]),
         ],
       );

@@ -27,7 +27,7 @@ void main() {
         size: size,
         marks: [
           GuideMark(1, [_addButton]),
-          GuideMark(2, [find.text('Chi ứng lương — Võ Thị Mai')], pad: 10),
+          GuideMark(2, [size.width < 600 ? GuideMark.button(find.text('Chi ứng lương — Võ Thị Mai')) : GuideMark.box(find.text('Chi ứng lương — Võ Thị Mai'))], pad: 0),
         ],
       );
     });

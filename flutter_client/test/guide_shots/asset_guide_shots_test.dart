@@ -73,7 +73,7 @@ void main() {
         act: _openAssetsTab,
         marks: [
           GuideMark(1, [GuideMark.button(find.text('Thêm tài sản'))]),
-          GuideMark(2, [find.text('Đang sử dụng').first, find.text('Phạm Thị Hoa').first]),
+          GuideMark(2, [GuideMark.box(find.text('Đang sử dụng').first), find.text('Phạm Thị Hoa').first]),
         ],
       );
     });

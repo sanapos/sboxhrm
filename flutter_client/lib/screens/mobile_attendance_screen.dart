@@ -2726,7 +2726,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
                     borderRadius: BorderRadius.circular(10),
                     color: SboxColors.brand500.withValues(alpha: 0.12),
                   ),
-                  child: const Icon(Icons.timeline_rounded,
+                  child: const Icon(Icons.timeline,
                       size: 16, color: HrmPageChrome.primaryNavy),
                 ),
                 const SizedBox(width: 10),

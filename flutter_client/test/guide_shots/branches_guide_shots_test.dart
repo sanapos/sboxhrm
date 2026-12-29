@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:zkteco_flutter_client/screens/branch_management_screen.dart';
@@ -59,7 +58,7 @@ void main() {
         size: size,
         marks: [
           GuideMark(1, [GuideMark.button(find.text('Thêm mới'))]),
-          GuideMark(2, [find.text('Danh sách'), find.text('Thống kê')], pad: 10),
+          GuideMark(2, [GuideMark.within(find.text('Danh sách'), 'Tab'), GuideMark.within(find.text('Thống kê'), 'Tab')], pad: 4),
           GuideMark(3, [cardOf(find.text('Chi nhánh Quận 3'))], pad: 2),
         ],
       );

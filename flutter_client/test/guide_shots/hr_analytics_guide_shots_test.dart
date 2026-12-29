@@ -97,7 +97,7 @@ void main() {
         },
         marks: [
           GuideMark(1, [GuideMark.button(find.textContaining('Tháng ${_now.month}/'))], pad: 2),
-          GuideMark(2, [find.text('Xếp hạng tỷ lệ chuyên cần'), find.text('Trần Thị Lan').first], pad: 10),
+          GuideMark(2, [GuideMark.within(find.text('Xếp hạng tỷ lệ chuyên cần'), 'SboxChartCard')], pad: 2),
           if (size.width >= 600) GuideMark(3, [find.textContaining('Chi tiết ('), find.text('Ngày vắng')], pad: 8),
         ],
       );
@@ -111,11 +111,15 @@ void main() {
         api: _api,
         crumbs: const ['Báo cáo nhân sự', 'Báo cáo đi đường'],
         size: size,
-        act: (t) async => extrasSettle(t, 8),
+        act: (t) async {
+          await extrasSettle(t, 8);
+          await openReportFilter(t);
+        },
         marks: [
-          GuideMark(1, [GuideMark.button(find.text('Hôm nay')), GuideMark.button(find.text('Tùy chọn khác'))], pad: 4),
-          GuideMark(2, [find.text('Tổng giờ'), find.textContaining('Tính lương')], pad: 14),
-          GuideMark(3, [GuideMark.button(find.text('Thêm đi đường'))], pad: 2),
+          GuideMark(1, [reportFilterBar], pad: 2),
+          GuideMark(2, [GuideMark.button(find.text('Hôm nay')), GuideMark.button(find.text(size.width < 600 ? 'Tuần trước' : 'Tùy chọn khác'))], pad: 4),
+          GuideMark(3, [find.text('Tổng giờ'), find.textContaining('Tính lương')], pad: 14),
+          GuideMark(4, [GuideMark.button(find.text('Thêm đi đường'))], pad: 2),
         ],
       );
     });
