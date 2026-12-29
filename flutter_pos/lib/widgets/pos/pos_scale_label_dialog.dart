@@ -202,7 +202,7 @@ class _PosScaleLabelDialogState extends State<_PosScaleLabelDialog> {
                     'PLU tối đa ${encodeCfg.pluDigits} số')
                 : tr('Mã cân «thành tiền» chứa tối đa ${_money.format(encodeCfg.maxValue)}đ/tem '
                     '(PLU ${encodeCfg.pluDigits} số). Gói lớn hơn: chọn «Số chữ số PLU» = 4 (tối đa 999.999đ) '
-                    'hoặc «Cân in» = «Trọng lượng» ở Thiết lập ngành hàng'),
+                    'hoặc «Cân in» = «Trọng lượng» ở Thiết lập SBOX › Tồn kho & cân điện tử'),
           );
           return;
         }

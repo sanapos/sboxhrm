@@ -171,6 +171,40 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
+                // Hai lối vào duy nhất: «Thiết lập SBOX» (cấu hình cửa hàng) và «Cài đặt» (của tôi). Đặt trên cùng —
+                // trước nằm dưới mấy chục ô chức năng, khách không biết là có.
+                Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(children: [
+                    if (_canOpenSetup(perm)) ...[
+                      ListTile(
+                        leading: const Icon(Icons.tune_rounded, color: PosTheme.kiotBlue),
+                        title: Text(tr('Thiết lập SBOX'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                        // Máy Android 6 (chế độ gọn) không có tài khoản / phân quyền — làm trên web.
+                        subtitle: Text(tr(PosLiteMode.enabled
+                            ? 'Cửa hàng, bán hàng, thanh toán, máy in'
+                            : 'Cửa hàng, bán hàng, thanh toán, máy in, người dùng')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => const SettingsHubScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                    ],
+                    ListTile(
+                      leading: const Icon(Icons.person_outline, color: PosTheme.kiotBlue),
+                      title: Text(tr('Cài đặt'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(tr('Ngôn ngữ, phiên bản, cập nhật, điều khoản, đăng xuất')),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const PosAppSettingsScreen()),
+                      ),
+                    ),
+                  ]),
+                ),
                 // Nhóm và dòng phụ theo Trang chủ SBOX POS Android 7.
                 const SizedBox(height: 24),
                 _section(
@@ -189,7 +223,7 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
                         const PosQrMenuScreen(), visible: _qrOn, subtitle: 'Menu QR'),
                     _Item('Đơn online', Icons.delivery_dining_outlined, 'PosQrOrder',
                         const PosQrOnlineOrdersScreen(), visible: _qrOn, subtitle: 'QR online'),
-                    _Item('QR order bàn', Icons.qr_code_2, 'PosQrOrder',
+                    _Item('QR order tại bàn', Icons.qr_code_2, 'PosQrOrder',
                         const PosQrTableOrderScreen(), visible: _qrOn, subtitle: 'Gọi món tại bàn'),
                     _Item('Trả hàng bán', Icons.assignment_return_outlined, 'PosSaleReturns',
                         const PosSaleReturnListScreen(), subtitle: 'Trả hàng'),
@@ -280,37 +314,6 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                // Hai lối vào duy nhất: «Cài đặt» (của tôi) và «Thiết lập SBOX» (cấu hình cửa hàng).
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Column(children: [
-                    ListTile(
-                      leading: const Icon(Icons.person_outline, color: PosTheme.kiotBlue),
-                      title: Text(tr('Cài đặt'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(tr('Ngôn ngữ, phiên bản, cập nhật, điều khoản, đăng xuất')),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const PosAppSettingsScreen()),
-                      ),
-                    ),
-                    if (_canOpenSetup(perm)) ...[
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.tune_rounded, color: PosTheme.kiotBlue),
-                        title: Text(tr('Thiết lập SBOX'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                        // Máy Android 6 (chế độ gọn) không có tài khoản / phân quyền — làm trên web / SBOX HRM.
-                        subtitle: Text(tr(PosLiteMode.enabled
-                            ? 'Cửa hàng, bán hàng, thanh toán, máy in'
-                            : 'Cửa hàng, bán hàng, thanh toán, máy in, người dùng')),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(builder: (_) => const SettingsHubScreen()),
-                        ),
-                      ),
-                    ],
-                  ]),
-                ),
                 if (PermissionNavigation.canAccessModule(
                   'PosSalesReport',
                   allowedModules: auth.user?.allowedModules,

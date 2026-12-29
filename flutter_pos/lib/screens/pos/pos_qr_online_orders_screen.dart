@@ -516,7 +516,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
     if (_shippingCarriers.isEmpty) {
       _toastResult(
         'Chưa cấu hình',
-        tr('Bật hãng vận chuyển trong Cài đặt POS'),
+        tr('Bật hãng vận chuyển ở Thiết lập SBOX › Đơn vị giao hàng'),
         success: false,
       );
       return;

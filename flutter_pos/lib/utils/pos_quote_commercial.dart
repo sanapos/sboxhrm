@@ -149,7 +149,7 @@ Future<String?> askPosDocNo(
           TextField(
             controller: c,
             autofocus: true,
-            maxLength: PosDocNumberingInfo.maxNoLength,
+            maxLength: PosDocNumbering.maxNoLength,
             decoration: InputDecoration(labelText: tr(title), border: const OutlineInputBorder(), isDense: true),
             onSubmitted: (_) => Navigator.pop(ctx, true),
           ),

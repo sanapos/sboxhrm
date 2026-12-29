@@ -354,6 +354,7 @@ class _PosLoyaltySettingsScreenState extends State<PosLoyaltySettingsScreen> {
               control: _numField(_redeemCtrl, 'đ', '100'),
             ),
             SettingsTile(
+              anchor: 'loyaltyMaxPct',
               label: 'Đổi điểm tối đa ${_maxPct.toStringAsFixed(0)}% giá trị đơn',
               help: 'Tính sau khi trừ voucher',
               inline: false,

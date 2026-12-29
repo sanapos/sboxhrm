@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_sell_category_layout.dart';
+import '../settings/settings_anchor.dart';
+import '../settings/settings_page.dart';
 import 'pos_theme.dart';
 
-/// Mục «Vị trí nhóm sản phẩm» trong Thiết lập › Ngành hàng & cách bán. Lưu ngay trên máy, không gửi máy chủ.
+/// Mục «Vị trí nhóm sản phẩm» trong Thiết lập › Màn hình bán hàng. Lưu ngay trên máy, không gửi máy chủ.
 class PosSellCategoryLayoutSetting extends StatefulWidget {
   const PosSellCategoryLayoutSetting({super.key});
 
@@ -24,17 +26,22 @@ class _PosSellCategoryLayoutSettingState extends State<PosSellCategoryLayoutSett
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return SettingsAnchor(
+      'categoryLayout',
+      outset: 8,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(tr('Vị trí nhóm sản phẩm'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          const Divider(height: 1, color: SboxColors.divider),
+          const SizedBox(height: 12),
+          Text(tr('Vị trí nhóm sản phẩm'), style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate800)),
           const SizedBox(height: 2),
           Text(
-            tr('Áp dụng ngay cho màn bán hàng trên máy này. Màn hẹp như điện thoại cầm dọc luôn xếp nhóm hàng ngang.'),
-            style: const TextStyle(fontSize: 12, color: SboxColors.slate600),
+            tr('Màn hẹp như điện thoại cầm dọc luôn xếp nhóm hàng ngang.'),
+            style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500),
           ),
+          const SizedBox(height: 6),
+          const SettingsDeviceTag(),
           const SizedBox(height: 10),
           ValueListenableBuilder<PosSellCategoryLayout>(
             valueListenable: PosSellCategoryLayoutPrefs.current,
@@ -53,6 +60,7 @@ class _PosSellCategoryLayoutSettingState extends State<PosSellCategoryLayoutSett
               ),
             ),
           ),
+          const SizedBox(height: 12),
         ],
       ),
     );

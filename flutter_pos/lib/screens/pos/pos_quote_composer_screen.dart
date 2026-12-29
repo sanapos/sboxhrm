@@ -1942,7 +1942,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
           if (_manualNo) ...[
             TextField(
               controller: _quoteNoCtrl,
-              maxLength: PosDocNumberingInfo.maxNoLength,
+              maxLength: PosDocNumbering.maxNoLength,
               decoration: PosTheme.inputDecoration(label: 'Số báo giá', hint: 'Để trống: tự nhảy theo mẫu')
                   .copyWith(counterText: ''),
             ),

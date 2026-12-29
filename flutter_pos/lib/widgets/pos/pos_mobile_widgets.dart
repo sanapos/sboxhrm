@@ -1330,6 +1330,7 @@ class PosMobileKiotHeader extends StatelessWidget {
               if (showBack)
                 IconButton(
                   visualDensity: VisualDensity.compact,
+                  tooltip: tr('Quay lại'),
                   icon: const Icon(Icons.arrow_back),
                   onPressed: () => Navigator.maybePop(context),
                 ),

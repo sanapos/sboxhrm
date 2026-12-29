@@ -137,7 +137,7 @@ class PosPrinterAutoDetect {
         NotificationOverlayManager().showInfo(
           title: restored.contains(p.id) ? 'Đã khôi phục máy in' : 'Đã nhận máy in',
           message: '${p.name} — ${p.isLabel ? 'máy in tem ${_labelSize(p)}' : 'khổ ${p.paperSize}'}. '
-              'In: $roles. Đổi chức năng trong Thiết lập › Máy in.',
+              'In: $roles. Đổi chức năng ở Thiết lập SBOX › Máy in.',
         );
       }
       await _upgradeRoles(
@@ -159,7 +159,7 @@ class PosPrinterAutoDetect {
     NotificationOverlayManager().showInfo(
       title: 'Thấy máy in USB mới',
       message: '${PosUsbLabels.title(d)} — đã có máy in hóa đơn và máy in bếp nên chưa cài. '
-          'Muốn dùng máy này, thêm trong Thiết lập › Máy in.',
+          'Muốn dùng máy này, thêm ở Thiết lập SBOX › Máy in.',
     );
   }
 
@@ -286,7 +286,7 @@ class PosPrinterAutoDetect {
       NotificationOverlayManager().showInfo(
         title: 'Máy in nhận thêm chức năng',
         message: '${next.name} nay in thêm: $extra — vì chưa có máy in nào khác nhận. '
-            'Bỏ chức năng trong Thiết lập › Máy in nếu không cần.',
+            'Bỏ chức năng ở Thiết lập SBOX › Máy in nếu không cần.',
       );
     } catch (e) {
       debugPrint('PosPrinterAutoDetect.upgradeRoles: $e');

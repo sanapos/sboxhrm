@@ -252,7 +252,7 @@ class _PosStaticQrCardState extends State<PosStaticQrCard> {
           contentPadding: EdgeInsets.zero,
           dense: true,
           title: Text(tr('In mã QR trên hóa đơn (máy này)')),
-          subtitle: Text(tr('Cùng công tắc «In mã VietQR» trong thiết lập in của máy bán hàng')),
+          subtitle: Text(tr('Cùng công tắc «In mã VietQR trên hóa đơn» ở Thiết lập SBOX › Máy in')),
           value: _printOnReceipt,
           onChanged: _setPrintOnReceipt,
         ),

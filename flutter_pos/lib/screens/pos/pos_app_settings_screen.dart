@@ -145,6 +145,21 @@ class _PosAppSettingsScreenState extends State<PosAppSettingsScreen> {
               ),
             ],
           ),
+          // Khách hay vào «Cài đặt» để tìm máy in, thuế, ca… — trước lối này nằm gần cuối trang.
+          if (canPosHub) ...[
+            const SizedBox(height: 12),
+            _card(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.tune_rounded, color: PosTheme.kiotBlue),
+                  title: Text(tr('Thiết lập SBOX'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(tr('Cấu hình cửa hàng: bán hàng, thanh toán, máy in')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _openPosHub,
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           _card(
             children: [
@@ -159,7 +174,7 @@ class _PosAppSettingsScreenState extends State<PosAppSettingsScreen> {
               ListTile(
                 leading:
                     const Icon(Icons.system_update_alt, color: PosTheme.kiotBlue),
-                title: Text(tr('Phiên bản')),
+                title: Text(tr('Phiên bản & cập nhật')),
                 subtitle: Text(tr('SBOX POS $_versionLabel')),
                 trailing: TextButton(
                   onPressed: _checkUpdate,
@@ -196,21 +211,6 @@ class _PosAppSettingsScreenState extends State<PosAppSettingsScreen> {
               ),
             ],
           ),
-          if (canPosHub) ...[
-            const SizedBox(height: 12),
-            _card(
-              children: [
-                ListTile(
-                  leading:
-                      const Icon(Icons.tune_outlined, color: PosTheme.kiotBlue),
-                  title: Text(tr('Thiết lập SBOX')),
-                  subtitle: Text(tr('Cửa hàng, ngành hàng, máy in…')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _openPosHub,
-                ),
-              ],
-            ),
-          ],
           const SizedBox(height: 20),
           OutlinedButton.icon(
             onPressed: () => showPosLogoutDialog(context),

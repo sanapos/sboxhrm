@@ -872,7 +872,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
         if (!mounted) return;
         NotificationOverlayManager().showWarning(
           title: 'Chưa có máy in',
-          message: tr('Thêm máy in cửa hàng / máy in nội bộ trước khi in thử'),
+          message: tr('Thêm máy in ở Thiết lập SBOX › Máy in trước khi in thử'),
         );
         return;
       }

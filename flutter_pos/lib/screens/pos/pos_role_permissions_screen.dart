@@ -35,7 +35,7 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
     (code: 'PosSaleReturns', label: 'Trả hàng', group: 'Menu bán hàng'),
     (code: 'PosCashierShift', label: 'Ca thu ngân', group: 'Menu bán hàng'),
     (code: 'PosKds', label: 'Màn hình bếp (KDS)', group: 'Menu bán hàng'),
-    (code: 'PosQrOrder', label: 'QR order bàn', group: 'Menu bán hàng'),
+    (code: 'PosQrOrder', label: 'QR order tại bàn', group: 'Menu bán hàng'),
     (code: 'PosCustomers', label: 'Khách hàng', group: 'Menu bán hàng'),
     (code: 'PosQuotes', label: 'Báo giá (độc lập bán hàng)', group: 'Thương mại'),
     (code: 'PosContracts', label: 'Hợp đồng & thu tiền theo đợt', group: 'Thương mại'),
@@ -47,7 +47,7 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
     (code: 'PosInternalUseIssues', label: 'Dùng nội bộ', group: 'Kho'),
     (code: 'CashTransaction', label: 'Phiếu thu / phiếu chi', group: 'Menu bán hàng'),
     (code: 'PosSalesReport', label: 'Báo cáo POS / cuối ngày', group: 'Menu bán hàng'),
-    (code: 'SettingsHub', label: 'Trung tâm (ngành hàng, cửa hàng, sơ đồ bàn, cổng CK)', group: 'Thiết lập SBOX'),
+    (code: 'SettingsHub', label: 'Cửa hàng, cách bán, bàn phòng, thuế', group: 'Thiết lập SBOX'),
     (code: 'PosPrinters', label: 'Máy in thiết bị', group: 'Thiết lập SBOX'),
     (code: 'PosStorePrinters', label: 'Máy in cloud', group: 'Thiết lập SBOX'),
     (code: 'PosPrintTemplates', label: 'Mẫu in', group: 'Thiết lập SBOX'),
@@ -381,47 +381,73 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
     for (final m in _posModules) {
       groups.putIfAbsent(m.group, () => []).add(m);
     }
-    return ColoredBox(
-      color: PosTheme.background,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 260,
-            child: Material(
-              color: Colors.white,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return LayoutBuilder(builder: (context, c) {
+      final narrow = c.maxWidth < 640;
+      return ColoredBox(
+        color: PosTheme.background,
+        child: Flex(
+          direction: narrow ? Axis.vertical : Axis.horizontal,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (narrow) _rolePicker() else SizedBox(width: 260, child: _roleList()),
+            if (!narrow) const VerticalDivider(width: 1),
+            Expanded(child: _matrix(groups, narrow)),
+          ],
+        ),
+      );
+    });
+  }
+
+  /// Máy cầm tay: cột vai trò 260px chiếm gần hết màn, bảng quyền còn một dải — chọn vai trò bằng danh sách xổ xuống.
+  Widget _rolePicker() => Material(
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            value: _roles.any((r) => r.name == _role) ? _role : null,
+            decoration: InputDecoration(labelText: tr('Vai trò'), isDense: true, border: const OutlineInputBorder()),
+            items: [
+              for (final r in _roles) DropdownMenuItem(value: r.name, child: Text(tr(r.displayName))),
+            ],
+            onChanged: (v) {
+              if (v != null) _selectRole(v);
+            },
+          ),
+        ),
+      );
+
+  Widget _roleList() => Material(
+        color: Colors.white,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                tr('Vai trò'),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              ),
+            ),
+            Expanded(
+              child: ListView(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      tr('Vai trò'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                      ),
+                  for (final r in _roles)
+                    ListTile(
+                      selected: r.name == _role,
+                      selectedTileColor: PosTheme.kiotBlueLight,
+                      title: Text(tr(r.displayName)),
+                      onTap: () => _selectRole(r.name),
                     ),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      children: [
-                        for (final r in _roles)
-                          ListTile(
-                            selected: r.name == _role,
-                            selectedTileColor: PosTheme.kiotBlueLight,
-                            title: Text(tr(r.displayName)),
-                            onTap: () => _selectRole(r.name),
-                          ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: Material(
+          ],
+        ),
+      );
+
+  Widget _matrix(Map<String, List<({String code, String label, String group})>> groups, bool narrow) =>
+            Material(
               color: PosTheme.background,
               child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -517,16 +543,24 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
                                   ),
                                 ),
                               ),
-                              for (final m in g.value)
+                              for (final m in g.value) ...[
+                                // Hẹp: tên quyền một dòng riêng, hàng ô chọn ở dưới — không thì chữ còn vài chục px.
+                                if (narrow)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(tr(m.label), style: const TextStyle(fontSize: 13)),
+                                  ),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(vertical: 2),
                                   child: Row(
                                     children: [
                                       Expanded(
-                                        child: Text(
-                                          tr(m.label),
-                                          style: const TextStyle(fontSize: 13),
-                                        ),
+                                        child: narrow
+                                            ? const SizedBox.shrink()
+                                            : Text(
+                                                tr(m.label),
+                                                style: const TextStyle(fontSize: 13),
+                                              ),
                                       ),
                                       for (final col in _colActions)
                                         SizedBox(
@@ -538,16 +572,12 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
                                     ],
                                   ),
                                 ),
+                              ],
                             ],
                           ],
                         ),
                       ),
                     ],
                   ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+            );
 }

@@ -215,7 +215,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
   bool get _isFnB => _sellProfile == PosSellProfile.restaurant;
 
-  /// Cửa hàng bật nút «Báo chế biến» (mặc định chỉ nhà hàng; karaoke / salon bật trong Ngành hàng & cách bán).
+  /// Cửa hàng bật nút «Báo chế biến» (mặc định chỉ nhà hàng; karaoke / salon bật trong Thiết lập SBOX › Màn hình bán hàng).
   bool? _loadedKitchenOn;
   bool get _kitchenOn => _loadedKitchenOn ?? _isFnB;
 
@@ -5838,7 +5838,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                                   Text(
                                     tr(widget.manageMode
                                         ? 'Chưa có bàn/phòng.\nDùng «Tạo bàn nhanh» hoặc thêm từng bàn.'
-                                        : 'Chưa có bàn/phòng.\nVào Nhiều hơn → Quản lý bàn/phòng để thiết lập.'),
+                                        : 'Chưa có bàn/phòng.\nVào Thiết lập SBOX › Sơ đồ bàn / ghế / phòng để thêm.'),
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
                                         color: PosTheme.textSecondary),

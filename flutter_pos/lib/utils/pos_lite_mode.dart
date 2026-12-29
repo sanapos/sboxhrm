@@ -39,21 +39,11 @@ class PosLiteMode {
     'Bảo hành POS',
   };
 
-  /// Mục giữ lại trong «Thiết lập SBOX».
-  static const settingsItems = {
-    'Thông tin cửa hàng',
-    'Ngành hàng & cách bán',
-    'Bàn / phòng',
-    'Tài khoản nhận tiền',
-    'Máy in',
-    'Mẫu in',
-    'Màn hình phụ',
-  };
-
   static bool showMore(String label) => !enabled || !hiddenMoreItems.contains(label);
-  static bool showSetting(String label) => !enabled || settingsItems.contains(label);
+  static bool showSetting(int index) => !enabled || settingsIndexes.contains(index);
 
-  /// Mã mục Thiết lập SBOX giữ lại (theo [SettingsHubCatalog]): cửa hàng, ngành hàng, sơ đồ bàn,
-  /// tài khoản nhận tiền, máy in, mẫu in, màn hình phụ.
-  static const settingsIndexes = {17, 16, 19, 28, 18, 15, 23};
+  /// Mã mục Thiết lập SBOX giữ lại (`SettingsHubCatalog`): cửa hàng, ngành, bán hàng, bàn, QR, ca, hủy / trả, hoa hồng,
+  /// nhận tiền, thuế & phụ thu, máy in, mẫu in, màn hình phụ, tích điểm, tồn kho. Hóa đơn điện tử, giao hàng, tài khoản,
+  /// phân quyền làm trên web — ô tìm vẫn ra và chỉ sang đó.
+  static const settingsIndexes = {17, 16, 38, 39, 19, 32, 40, 34, 41, 28, 43, 18, 15, 23, 33, 44};
 }
