@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/vietnamese_font.dart';
 import '../widgets/auth/auth_field_helpers.dart';
 import 'package:http/http.dart' as http;
@@ -637,7 +638,7 @@ class _LoginScreenState extends State<LoginScreen>
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'Không thể kết nối đến server');
+        setState(() => _errorMessage = AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -1467,8 +1468,8 @@ class _LoginScreenState extends State<LoginScreen>
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi mở liên kết',
-          message: e.toString(),
+          title: 'Không mở được liên kết',
+          message: uri.toString(),
         );
       }
     }

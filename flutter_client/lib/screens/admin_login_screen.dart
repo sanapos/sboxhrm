@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
@@ -138,7 +139,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'Không thể kết nối đến server');
+        setState(() => _errorMessage = AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -180,7 +181,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'Không thể kết nối đến server');
+        setState(() => _errorMessage = AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);

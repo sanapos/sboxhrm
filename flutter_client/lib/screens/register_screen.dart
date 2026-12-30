@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/vietnam_provinces.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/web_route_parser.dart';
 import '../utils/agent_referral_prefs.dart';
 import '../utils/permission_navigation.dart';
@@ -511,7 +512,7 @@ class _RegisterScreenState extends State<RegisterScreen>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Không thể kết nối đến server';
+          _errorMessage = AppErrorUtils.userMessage(e);
         });
       }
     } finally {

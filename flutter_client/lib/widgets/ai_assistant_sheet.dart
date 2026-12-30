@@ -11,6 +11,7 @@ import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:intl/intl.dart';
 import '../config/sbox_app_variant.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/vi_speech_text.dart';
 import '../utils/image_source_picker.dart';
 import '../utils/ai_voice_commands.dart';
@@ -979,7 +980,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
       final result = await _chatWithStream(_historyForAi());
       _showChatResult(result, retryText: text);
     } catch (e) {
-      final msg = '${tr('Lỗi')}: $e';
+      final msg = tr(AppErrorUtils.userMessage(e));
       _messages.add(_ChatMsg('assistant', '⚠️ $msg', retryText: text));
       if (mounted) {
         setState(() {});
@@ -1184,7 +1185,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
       _showChatResult(result);
     } catch (e) {
       if (mounted) {
-        setState(() => _messages.add(_ChatMsg('assistant', '⚠️ ${tr('Lỗi')}: $e')));
+        setState(() => _messages.add(_ChatMsg('assistant', '⚠️ ${tr(AppErrorUtils.userMessage(e))}')));
       }
     } finally {
       if (mounted) {
@@ -1218,7 +1219,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                 try {
                   await run();
                 } catch (e) {
-                  NotificationOverlayManager().showError(title: tr('Xuất file'), message: tr('Không xuất được file: $e'));
+                  NotificationOverlayManager().showError(title: 'Không xuất được file', message: AppErrorUtils.userMessage(e));
                 } finally {
                   if (mounted) setState(() => _exporting = null);
                 }
@@ -1683,7 +1684,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _messages.add(_ChatMsg('assistant', '❌ Lỗi: $e'));
+          _messages.add(_ChatMsg('assistant', '⚠️ ${tr(AppErrorUtils.userMessage(e))}'));
         });
       }
     } finally {

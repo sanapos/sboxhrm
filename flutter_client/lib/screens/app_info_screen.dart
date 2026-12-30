@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/sbox_app_variant.dart';
 import '../content/app_legal_pages.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../theme/sbox_tokens.dart';
 import 'settings_hub_screen.dart';
 import '../widgets/hrm_page_chrome.dart';
@@ -402,7 +403,7 @@ class _BugReportFormState extends State<_BugReportForm> {
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Gửi thất bại: $e')), backgroundColor: Colors.red),
+        SnackBar(content: Text(tr(AppErrorUtils.userMessage(e))), backgroundColor: Colors.red),
       );
     }
   }

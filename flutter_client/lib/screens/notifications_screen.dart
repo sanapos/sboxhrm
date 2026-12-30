@@ -11,6 +11,7 @@ import '../widgets/loading_widget.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/notifications/notification_category_meta.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/notification_navigation.dart';
 import '../utils/admin_navigation.dart';
 import '../services/api_service.dart';
@@ -288,7 +289,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       debugPrint('Error loading notifications: $e');
       _failed = true;
       if (mounted && !silent) {
-        appNotification.showError(title: 'Lỗi', message: tr('Lỗi tải thông báo: $e'));
+        appNotification.showError(title: 'Không tải được thông báo', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted && seq == _loadSeq) setState(() => _isLoading = false);
@@ -347,7 +348,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (result['isSuccess'] != true) {
       final i = _notifications.indexWhere((x) => x.id == n.id);
       if (i != -1) setState(() => _applyRead(i, !read));
-      appNotification.showError(title: 'Lỗi', message: result['message']?.toString() ?? 'Không cập nhật được');
+      appNotification.showError(
+        title: read ? 'Không đánh dấu được là đã đọc' : 'Không đánh dấu được là chưa đọc',
+        message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
+      );
       return;
     }
     _dropUnmatched(n.id);
@@ -375,7 +379,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         );
       }
     } else if (mounted) {
-      appNotification.showError(title: 'Lỗi', message: result['message']?.toString() ?? '');
+      appNotification.showError(
+        title: 'Không đánh dấu được là đã đọc',
+        message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
+      );
     }
   }
 
@@ -388,7 +395,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       return true;
     } else {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: result['message'] ?? 'Không thể xóa');
+        appNotification.showError(title: 'Không xóa được thông báo', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
       return false;
     }
@@ -422,7 +429,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         appNotification.showSuccess(title: 'Thành công', message: tr('Đã xóa thông báo'));
       }
     } else if (mounted) {
-      appNotification.showError(title: 'Lỗi', message: result['message'] ?? 'Không thể xóa');
+      appNotification.showError(title: 'Không xóa được thông báo', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

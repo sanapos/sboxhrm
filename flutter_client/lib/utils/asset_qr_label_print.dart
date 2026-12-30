@@ -13,6 +13,7 @@ import '../l10n/app_tr.dart';
 import '../models/asset.dart';
 import '../models/pos_store_printer.dart';
 import '../widgets/notification_overlay.dart';
+import 'app_error_utils.dart';
 import 'file_saver.dart' as file_saver;
 import 'pos_label_printer_service.dart';
 import 'pos_label_renderer.dart';
@@ -417,7 +418,7 @@ class _AssetQrLabelPrintDialogState extends State<AssetQrLabelPrintDialog> {
     try {
       await action(items);
     } catch (e) {
-      NotificationOverlayManager().showError(title: 'Không in được', message: '$e');
+      NotificationOverlayManager().showError(title: 'Không in được', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

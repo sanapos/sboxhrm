@@ -321,7 +321,7 @@ class ApiService {
       debugPrint('Error submitting landing consultation: $e');
       return {
         'isSuccess': false,
-        'errors': ['Không thể gửi yêu cầu tư vấn: $e']
+        'errors': ['Không gửi được yêu cầu tư vấn. Kiểm tra mạng rồi thử lại.']
       };
     }
   }

@@ -8,6 +8,7 @@ import '../services/api_service.dart';
 import '../services/branch_session.dart';
 import '../services/fcm_service_stub.dart'
     if (dart.library.io) '../services/fcm_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/pending_notification_launch.dart';
 import '../utils/store_role_helper.dart';
 import '../services/global_location_reporter.dart';
@@ -373,7 +374,7 @@ class AuthProvider extends ChangeNotifier {
           return true;
         } else {
           debugPrint('❌ AuthProvider: No token in response');
-          _error = 'Không nhận được token từ server';
+          _error = 'Máy chủ chưa trả phiên đăng nhập. Thử lại sau ít phút.';
         }
       } else {
         _error = response['message'] ?? 'Đăng nhập thất bại';
@@ -385,7 +386,7 @@ class AuthProvider extends ChangeNotifier {
       return false;
     } catch (e) {
       debugPrint('❌ AuthProvider: Exception - $e');
-      _error = 'Không thể kết nối đến server: $e';
+      _error = AppErrorUtils.userMessage(e);
       _isLoading = false;
       notifyListeners();
       return false;

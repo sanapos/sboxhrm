@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -117,7 +118,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       }
     } catch (e) {
       setState(() {
-        _errorMessage = 'Không thể kết nối đến server';
+        _errorMessage = AppErrorUtils.userMessage(e);
       });
     } finally {
       if (mounted) {
@@ -161,7 +162,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       }
     } catch (e) {
       setState(() {
-        _errorMessage = 'Không thể kết nối đến server';
+        _errorMessage = AppErrorUtils.userMessage(e);
       });
     } finally {
       if (mounted) {

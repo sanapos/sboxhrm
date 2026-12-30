@@ -68,12 +68,7 @@ class _KdsPairDeviceDialogState extends State<_KdsPairDeviceDialog> {
     final err = auth.error;
     setState(() {
       _busy = false;
-      // Lỗi mạng của AuthProvider kèm nguyên văn exception → câu ngắn dễ hiểu; lỗi máy chủ thì dịch.
-      _error = err == null || err.isEmpty
-          ? tr('Ghép máy không thành công.')
-          : err.startsWith('Không thể kết nối đến server')
-              ? tr('Không kết nối được máy chủ — kiểm tra mạng rồi thử lại.')
-              : tr(err);
+      _error = tr(err == null || err.isEmpty ? 'Ghép máy không thành công.' : err);
     });
   }
 

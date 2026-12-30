@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../services/api_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/permission_role_options.dart';
 import '../../utils/pos_resource_words.dart';
 import '../../utils/store_role_helper.dart';
@@ -290,7 +291,7 @@ class _AcEditorState extends State<AcEditor> {
     } catch (e) {
       setState(() {
         _saving = false;
-        _error = 'Lỗi kết nối: $e';
+        _error = AppErrorUtils.userMessage(e);
       });
     }
   }

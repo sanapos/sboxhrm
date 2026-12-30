@@ -1,3 +1,4 @@
+import '../utils/app_error_utils.dart';
 import '../utils/sbox_app_variant.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -350,7 +351,7 @@ class _LoginScreenState extends State<LoginScreen>
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'Không thể kết nối đến server');
+        setState(() => _errorMessage = AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -990,8 +991,8 @@ class _LoginScreenState extends State<LoginScreen>
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi mở liên kết',
-          message: e.toString(),
+          title: 'Không mở được liên kết',
+          message: uri.toString(),
         );
       }
     }

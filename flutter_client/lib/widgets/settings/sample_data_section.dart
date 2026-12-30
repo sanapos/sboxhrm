@@ -75,7 +75,7 @@ class _SampleDataSectionState extends State<SampleDataSection> {
         _toast('${r['message'] ?? (seed ? 'Không cài được dữ liệu mẫu' : 'Không xóa được dữ liệu mẫu')}', error: true);
       }
     } catch (e) {
-      if (mounted) _toast('${seed ? 'Không cài được' : 'Không xóa được'} dữ liệu mẫu: $e', error: true);
+      if (mounted) _toast(seed ? 'Không cài được dữ liệu mẫu. Thử lại sau ít phút.' : 'Không xóa được dữ liệu mẫu. Thử lại sau ít phút.', error: true);
     } finally {
       if (mounted) setState(() => seed ? _seeding = false : _deleting = false);
     }

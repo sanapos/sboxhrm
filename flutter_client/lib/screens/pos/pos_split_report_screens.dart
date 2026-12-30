@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_payment_label.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -861,7 +862,7 @@ Future<void> _openDrill(
   try {
     d = await fetch();
   } catch (e) {
-    err = '$e'.replaceFirst('Exception: ', '');
+    err = AppErrorUtils.userMessage(e);
   }
   // Người dùng bấm quay lại khi đang tải → bỏ, không mở sheet.
   if (!open) return;
