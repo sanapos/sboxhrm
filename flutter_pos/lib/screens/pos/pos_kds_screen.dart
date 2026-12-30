@@ -342,7 +342,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       title: 'Thử loa',
       message: tr([
         if (music != null && max != null) 'Âm lượng loa: $music/$max',
-        if (vi == false) 'Máy chưa có giọng tiếng Việt — chỉ kêu bíp. Cài «Giọng nói Google» + gói tiếng Việt.',
+        if (vi == false) 'Chỉ kêu chuông, chưa đọc được món. ${PosQrOrderVoiceAlert.instance.guide}',
       ].join(' · ')),
       type: vi == false ? NotificationType.warning : NotificationType.info,
     );

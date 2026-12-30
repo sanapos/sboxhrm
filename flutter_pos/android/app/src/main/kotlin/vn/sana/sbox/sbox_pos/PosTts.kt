@@ -45,6 +45,7 @@ object PosTts {
             }
             "stop" -> {
                 tts?.stop()
+                PcmPlayer.stop()
                 result.success(true)
             }
             // Loa ngoài (STREAM_MUSIC) — T1 hay để 0 → KDS đọc / bíp không nghe thấy gì.
@@ -120,11 +121,58 @@ object PosTts {
                     }
                 }
             }
+            // Bộ đọc vẫn dùng từ trước (Google nếu có, không thì mặc định của máy) có tiếng Việt không.
+            "viReady" -> {
+                if (ready) {
+                    result.success(viAvailable() == true)
+                } else {
+                    pendingVi.add(result)
+                    if (tts == null && !binding) {
+                        bind(context, preferGoogle = hasPackage(context, GOOGLE))
+                    }
+                }
+            }
+            "ttsEngines" -> TtsProbe.probe(context) { result.success(it) }
+            // Chuyển hẳn sang bộ đọc khác của máy (bộ đang dùng không có tiếng Việt).
+            "useEngine" -> {
+                val pkg = call.argument<String>("engine") ?: ""
+                shutdown()
+                if (pkg.isBlank()) {
+                    result.success(false)
+                } else {
+                    pendingVi.add(result)
+                    bind(context, preferGoogle = false, engine = pkg)
+                }
+            }
+            // Bung giọng nén trong app ra tệp dùng được; trả đường dẫn, null = máy không bung được.
+            "voiceOpen" -> VoiceUnpack.open(
+                context,
+                call.argument<String>("asset") ?: "",
+                call.argument<String>("id") ?: "",
+                result,
+            )
+            "voiceProgress" -> result.success(VoiceUnpack.percent)
+            // Phát câu ghép từ gói giọng đóng sẵn trong app.
+            "playPcm" -> PcmPlayer.play(
+                call.argument<ByteArray>("pcm") ?: ByteArray(0),
+                call.argument<Int>("rate") ?: 16000,
+                (call.argument<Double>("speed") ?: 1.0).toFloat(),
+                result,
+            )
             else -> result.notImplemented()
         }
     }
 
+    private val pendingVi = ArrayList<MethodChannel.Result>()
+
+    private fun answerVi(ok: Boolean) {
+        val all = pendingVi.toList()
+        pendingVi.clear()
+        all.forEach { it.success(ok) }
+    }
+
     fun shutdown() {
+        answerVi(false)
         pending = null
         pendingList = null
         ready = false
@@ -163,7 +211,7 @@ object PosTts {
         }
     }
 
-    private fun bind(context: Context, preferGoogle: Boolean) {
+    private fun bind(context: Context, preferGoogle: Boolean, engine: String? = null) {
         binding = true
         val app = context.applicationContext
         val listener = TextToSpeech.OnInitListener { status ->
@@ -179,6 +227,7 @@ object PosTts {
                     return@OnInitListener
                 }
                 ready = false
+                answerVi(false)
                 pendingList?.error("tts", "init failed", null)
                 pendingList = null
                 // Không có engine TTS → vẫn báo hiệu bằng tiếng bíp.
@@ -191,11 +240,14 @@ object PosTts {
             applyVoiceAndRate()
             ready = true
             binding = false
+            answerVi(viAvailable() == true)
             pendingList?.success(voiceMaps())
             pendingList = null
             flushPending()
         }
-        tts = if (preferGoogle) {
+        tts = if (engine != null) {
+            TextToSpeech(app, listener, engine)
+        } else if (preferGoogle) {
             TextToSpeech(app, listener, GOOGLE)
         } else {
             TextToSpeech(app, listener)

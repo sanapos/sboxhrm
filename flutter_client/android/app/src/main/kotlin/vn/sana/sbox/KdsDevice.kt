@@ -64,6 +64,36 @@ object KdsDevice {
                     result.success(true)
                 }
             }
+            // Bung giọng nén trong app ra tệp dùng được; trả đường dẫn, null = máy không bung được.
+            "voiceOpen" -> VoiceUnpack.open(
+                activity,
+                call.argument<String>("asset") ?: "",
+                call.argument<String>("id") ?: "",
+                result,
+            )
+            "voiceProgress" -> result.success(VoiceUnpack.percent)
+            // Phát câu ghép từ gói giọng đóng sẵn trong app.
+            "playPcm" -> PcmPlayer.play(
+                call.argument<ByteArray>("pcm") ?: ByteArray(0),
+                call.argument<Int>("rate") ?: 16000,
+                (call.argument<Double>("speed") ?: 1.0).toFloat(),
+                result,
+            )
+            // Bộ đọc nào đang có trên máy, bộ nào biết tiếng Việt.
+            "ttsEngines" -> TtsProbe.probe(activity) { result.success(it) }
+            // Đọc bằng bộ đọc chỉ định. Trả lời khi đọc xong (true) hoặc không đọc được (false).
+            "ttsSpeak" -> KdsTts.speak(
+                activity,
+                call.argument<String>("engine") ?: "",
+                call.argument<String>("text") ?: "",
+                (call.argument<Double>("rate") ?: 1.0).toFloat(),
+                result,
+            )
+            "ttsStop" -> {
+                KdsTts.stop()
+                PcmPlayer.stop()
+                result.success(true)
+            }
             else -> result.notImplemented()
         }
     }

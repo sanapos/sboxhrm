@@ -74,6 +74,8 @@ flutter:
     - assets/certs/isrgrootx1.pem
     - assets/certs/isrg-root-yr.pem
     - assets/certs/lets-encrypt-yr2.pem
+    # Giọng Việt cho máy không có bộ đọc tiếng Việt (Sunmi D2, T2…). Giống các tệp ở flutter_client.
+    - assets/voice/
   fonts:
     - family: BeVietnamPro
       fonts:
