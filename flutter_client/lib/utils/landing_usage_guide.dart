@@ -590,7 +590,7 @@ class LandingUsageGuide {
           'Danh mục bán nằm ở menu POS → Hàng hóa. Mỗi mặt hàng có mã / mã vạch, nhóm, nhà cung cấp, giá vốn – giá bán và tồn kho. Giá trên hóa đơn lấy từ đây (hoặc bảng giá nếu cửa hàng dùng).',
       bullets: [
         'Bước 1 — Menu POS → Hàng hóa → «Tạo mới» (điện thoại: nút + góc dưới). Danh sách hiện mã, tên, giá bán, tồn; tìm theo mã hoặc tên',
-        'Bước 2 — Nhập «Tên hàng *», chọn «Nhóm hàng», chạm khung «Chụp hoặc chọn ảnh» để thêm ảnh, nhập «Giá vốn» và «Giá bán»',
+        'Bước 2 — Nhập «Tên hàng *», chọn «Nhóm hàng», chạm khung «Chụp hoặc chọn ảnh» để thêm ảnh, nhập «Giá vốn» và «Giá bán». Quán ăn có thêm ô «Đơn vị tính»: điền sẵn «Phần», bấm chọn nhanh Ly, Chai, Lon…',
         'Bước 3 — Bán lẻ: nhập «Mã hàng» và «Mã vạch» (gõ hoặc bấm biểu tượng quét), chọn «Nhà cung cấp». Không thấy ô nào thì bấm nút Tùy chọn hiển thị form (góc trên) để bật mục',
         'Bước 4 — Mục «Tồn kho»: ô «Tồn kho» là tồn đầu kỳ (ghi vào Thẻ kho); «Định mức tồn thấp nhất / cao nhất» để báo hàng sắp hết. Sau khi lưu, tồn chỉ đổi qua Nhập hàng / Kiểm kho / bán',
         'Bước 5 — Bấm «Lưu» (hoặc «Lưu & tạo thêm» để nhập liên tiếp). Bỏ tích «Bán trực tiếp» nếu hàng không hiện trên màn bán',
@@ -722,7 +722,7 @@ class LandingUsageGuide {
       desc:
           'Món pha chế / chế biến (trà sữa, cà phê, món ăn) bán ra sẽ trừ đúng lượng nguyên liệu đã khai, thay vì trừ món thành phẩm.',
       bullets: [
-        'Bước 1 — Hàng hóa → Tạo mới → Nguyên vật liệu: nhập «Tên hàng *», «Nhóm hàng» (vd Nguyên vật liệu), «Giá vốn» theo đơn vị nhỏ nhất (ml, g, cái) và «Tồn kho» ban đầu',
+        'Bước 1 — Hàng hóa → Tạo mới → Nguyên vật liệu: nhập «Tên hàng *», «Nhóm hàng» (vd Nguyên vật liệu), «Đơn vị tính» nhỏ nhất (ml, g, cái), «Giá vốn» của một đơn vị đó và «Tồn kho» ban đầu',
         'Bước 2 — Nguyên vật liệu không hiện trên màn bán (để trống «Bán trực tiếp»); nhập thêm qua Nhập hàng NCC như hàng hóa thường',
         'Bước 3 — Mở món bán (vd Trà sữa trân châu) → mục «Định lượng nguyên vật liệu» → ô «Thêm nguyên vật liệu», chọn từng NVL',
         'Bước 4 — Nhập «SL / 1 món» cho từng NVL theo ĐVT của NVL (vd 120 ml trà, 50 g trân châu, 1 cái ly)',
@@ -735,7 +735,7 @@ class LandingUsageGuide {
       accent: Color(0xFF00897B),
       keywords: ['nguyên vật liệu', 'nvl', 'định lượng', 'công thức', 'pha chế', 'trừ nguyên liệu', 'báo cáo nguyên vật liệu', 'sắp hết'],
       shots: [
-        GuideShot('pos-bom-1', afterBullet: 1, caption: '① Tên và nhóm của nguyên vật liệu. ② Giá vốn theo đơn vị nhỏ nhất (vd 32 đ/ml). ③ Tồn kho ban đầu.'),
+        GuideShot('pos-bom-1', afterBullet: 1, caption: '① Tên, nhóm và đơn vị tính của nguyên vật liệu. ② Giá vốn theo đơn vị nhỏ nhất (vd 32 đ/ml). ③ Tồn kho ban đầu.'),
         GuideShot('pos-bom-2', afterBullet: 4, caption: '① Thêm nguyên vật liệu vào món. ② Lượng dùng cho 1 món theo ĐVT của từng NVL.'),
         GuideShot('pos-bom-3', afterBullet: 6, caption: '① NVL hết / sắp hết và cần nhập trong tuần. ② Món bán ra mà chưa khai định lượng (không trừ nguyên liệu).'),
       ],

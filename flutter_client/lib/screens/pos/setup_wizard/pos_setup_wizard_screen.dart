@@ -123,6 +123,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
   final _productName = TextEditingController();
   final _productPrice = TextEditingController();
   final _areaName = TextEditingController();
+  final _tableName = TextEditingController();
   int _tableCount = 10;
 
   String get _storeKey => PosSetupWizardScreen._storeKey(context) ?? 'store';
@@ -141,6 +142,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
     _productName.dispose();
     _productPrice.dispose();
     _areaName.dispose();
+    _tableName.dispose();
     super.dispose();
   }
 
@@ -735,6 +737,18 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
         ),
       ]),
       const SizedBox(height: 10),
+      TextField(
+        controller: _tableName,
+        maxLength: 40,
+        decoration: InputDecoration(
+            labelText: posResourceText('Tên bàn', noun),
+            helperText: tr('Gõ VIP thì ra VIP 1, VIP 2… Để trống thì tự đặt tên.'),
+            helperMaxLines: 2,
+            counterText: '',
+            isDense: true,
+            border: const OutlineInputBorder()),
+      ),
+      const SizedBox(height: 10),
       Text(posResourceText(trAs('Số bàn', 'Số lượng bàn'), noun), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
       Wrap(spacing: 6, runSpacing: 6, children: [
@@ -762,8 +776,13 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
         final s = _status!;
         final kind = PosSetupQuickTables.kindFor(s.profile);
         final r = await PosSetupQuickTables.create(_api,
-            areaName: _areaName.text, count: _tableCount, kind: kind, capacity: kind == PosResourceKind.chair ? 1 : 4);
+            areaName: _areaName.text,
+            count: _tableCount,
+            kind: kind,
+            naming: _tableName.text,
+            capacity: kind == PosResourceKind.chair ? 1 : 4);
         if (r.created > 0) {
+          _tableName.clear();
           NotificationOverlayManager().showSuccess(
               title: 'Đã tạo',
               message: posResourceText('Khu «${_areaName.text.trim()}»: đã tạo ${r.created} bàn', _noun(),

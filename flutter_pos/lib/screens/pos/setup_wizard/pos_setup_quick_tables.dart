@@ -33,24 +33,46 @@ abstract final class PosSetupQuickTables {
         PosResourceKind.table => 'Bàn',
       };
 
-  /// Mã / tên kế tiếp không trùng [usedCodes] (không phân biệt hoa thường).
+  /// Mã / tên kế tiếp, không trùng [usedCodes] của cửa hàng và [usedNames] trong khu (không phân biệt hoa thường).
+  ///
+  /// [naming] là chữ quán tự đặt: «VIP» → VIP 1, VIP 2; «A» → A1, A2; gõ sẵn số thì đếm tiếp từ số đó
+  /// («Phòng 101» → Phòng 101, Phòng 102). Trước đây tên luôn là Bàn / Phòng / Ghế / Ô + số, muốn đặt khác phải sửa
+  /// từng bàn sau khi tạo.
   static List<({String code, String name})> plan({
     required String areaName,
     required int count,
     required PosResourceKind kind,
     required Set<String> usedCodes,
+    Set<String> usedNames = const {},
+    String naming = '',
     int startNo = 1,
   }) {
-    final prefix = codePrefix(areaName);
+    final typed = naming.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final own = typed.isNotEmpty;
+    final numbered = RegExp(r'^(.*?)(\d{1,4})$').firstMatch(typed);
+    // Chữ đứng trước số: chữ cái lẻ («A», «Bàn A») và dấu («B-») viết liền số, còn lại cách ra.
+    final head = numbered?.group(1) ??
+        (!own
+            ? '${kindLabel(kind)} '
+            : RegExp(r'(^|\s)\p{L}$|[^\p{L}\p{N}]$', unicode: true).hasMatch(typed)
+                ? typed
+                : '$typed ');
+    final digits = numbered?.group(2) ?? '';
+    // Tên riêng có dãy mã riêng: «Tầng 1» đã có T101…T108 thì VIP vẫn đếm từ 1, không nhảy sang VIP 9.
+    final prefix = codePrefix(own ? '$areaName $head' : areaName);
     final used = {for (final c in usedCodes) c.trim().toUpperCase()};
+    final names = {for (final n in usedNames) n.trim().toLowerCase()};
+    String codeOf(int n) => '$prefix${n.toString().padLeft(2, '0')}';
     final out = <({String code, String name})>[];
-    var no = startNo < 1 ? 1 : startNo;
-    var guard = 0;
-    while (out.length < count && guard < 1000) {
-      guard++;
-      final code = '$prefix${no.toString().padLeft(2, '0')}';
-      if (used.add(code.toUpperCase())) out.add((code: code, name: '${kindLabel(kind)} $no'));
-      no++;
+    var no = digits.isNotEmpty && startNo <= 1 ? int.parse(digits) : (startNo < 1 ? 1 : startNo);
+    for (var guard = 0; out.length < count && guard < 1000; guard++, no++) {
+      final name = '$head${no.toString().padLeft(digits.length, '0')}';
+      if (names.contains(name.toLowerCase())) continue;
+      var codeNo = no;
+      while (own && used.contains(codeOf(codeNo).toUpperCase())) {
+        codeNo++;
+      }
+      if (used.add(codeOf(codeNo).toUpperCase())) out.add((code: codeOf(codeNo), name: name));
     }
     return out;
   }
@@ -61,6 +83,7 @@ abstract final class PosSetupQuickTables {
     required String areaName,
     required int count,
     required PosResourceKind kind,
+    String naming = '',
     int capacity = 4,
   }) async {
     final name = areaName.trim();
@@ -90,15 +113,19 @@ abstract final class PosSetupQuickTables {
       if (resRes['data'] is List) ...(resRes['data'] as List).whereType<Map>(),
     ];
     final used = {for (final r in existing) '${r['code'] ?? r['Code'] ?? ''}'};
-    final inArea = existing.where((r) => '${r['areaId'] ?? r['AreaId'] ?? ''}' == areaId).length;
-    var items = plan(areaName: name, count: count, kind: kind, usedCodes: used);
+    final inArea = [
+      for (final r in existing)
+        if ('${r['areaId'] ?? r['AreaId'] ?? ''}' == areaId) '${r['name'] ?? r['Name'] ?? ''}',
+    ];
+    var items = plan(
+        areaName: name, count: count, kind: kind, usedCodes: used, usedNames: inArea.toSet(), naming: naming);
 
     const tileW = 120.0, tileH = 100.0, gap = 16.0;
     var created = 0;
     String? lastErr;
     var retries = 0;
     for (var i = 0; i < items.length; i++) {
-      final slot = inArea + i;
+      final slot = inArea.length + i;
       final body = <String, dynamic>{
         'areaId': areaId,
         'code': items[i].code,
@@ -113,11 +140,14 @@ abstract final class PosSetupQuickTables {
         'layoutH': tileH,
       };
       var r = await api.createPosServiceResource(body);
-      // Mã trùng với bàn không xem được / máy khác vừa tạo → lấy số kế tiếp.
+      // Mã trùng với bàn không xem được / máy khác vừa tạo → lấy số kế tiếp (tên riêng thì giữ tên, đổi mã).
       while (r['isSuccess'] != true && '${r['message'] ?? ''}'.contains('đã tồn tại') && retries < 100) {
         retries++;
         used.addAll(items.map((e) => e.code));
-        final next = plan(areaName: name, count: 1, kind: kind, usedCodes: used).first;
+        final others = [...items.take(i), ...items.skip(i + 1)];
+        final next = plan(
+            areaName: name, count: 1, kind: kind, usedCodes: used, naming: naming,
+            usedNames: {...inArea, for (final e in others) e.name}).first;
         items = [...items.take(i), next, ...items.skip(i + 1)];
         body['code'] = next.code;
         body['name'] = next.name;

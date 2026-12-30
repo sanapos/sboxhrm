@@ -838,6 +838,9 @@ String _expandStages(String html, Map<String, String> data) {
   return html.replaceRange(begin, end + _stageEnd.length, sb.toString());
 }
 
+/// Chữ «Phụ thu» ghi sẵn ngay trước ô tiền phụ thu (giữa hai bên chỉ có dấu hai chấm và thẻ HTML).
+final _surchargeLabel = RegExp(r'Phụ thu(?=(?:\s|:|<[^>]*>)*\{Phu_Thu\})');
+
 /// Render HTML mẫu in — thay token + lặp khối dòng hàng.
 ///
 /// [wrapDocument] = false khi nhúng vào iframe soạn thảo (đã có html/body).
@@ -849,6 +852,10 @@ String renderPosPrintTemplateHtml(
   String paperSize = 'K80',
 }) {
   var html = ensurePosPrintItemLoop(templateHtml);
+  // Mẫu cửa hàng đã lưu cũng ghi cứng «Phụ thu» nên thay tên ở đây, không sửa từng mẫu.
+  if (data['Ten_Phu_Thu'] case final name?) {
+    html = html.replaceAllMapped(_surchargeLabel, (_) => _escapeHtml(name));
+  }
   html = _expandStages(html, data);
   final begin = html.indexOf(_itemBegin);
   final end = html.indexOf(_itemEnd);

@@ -405,6 +405,8 @@ class _SellCartLine {
   String kitchenPrepStatus = 'none';
   /// Số phần đã in tem ly (1 phần = 1 tem; không in lại phần đã in).
   double cupLabelPrintedQty = 0;
+  /// Topping + ghi chú món trên các tem đã in; null = không rõ (coi như chưa đổi).
+  String? cupLabelContent;
   /// SL hủy đã ghi nhưng chưa in (legacy / chờ Báo bếp). Hủy mới in ngay, không dùng field này.
   double kitchenCancelPendingQty = 0;
   List<PosProductUnitView> unitViews;
@@ -568,9 +570,27 @@ class _SellCartLine {
     ];
   }
 
-  /// SL còn chưa in tem ly.
+  String get cupContentNow => posLineContentKey(
+        toppings.map((t) => PosSaleLineTopping(id: t.id, name: t.name, price: t.price, qty: t.safeQty)),
+        lineNote,
+      );
+
+  CupPrinted get cupPrinted => (qty: cupLabelPrintedQty, content: cupLabelContent);
+  set cupPrinted(CupPrinted v) {
+    cupLabelPrintedQty = v.qty;
+    cupLabelContent = v.content;
+  }
+
+  /// Số tem đang dán mang ghi chú / topping cũ — phải in lại. Trước đây thêm «Ít đá» sau khi báo bếp thì phiếu bếp
+  /// báo bổ sung còn tem vẫn là tem cũ.
+  double get cupLabelStaleQty =>
+      cupLabelPrintedQty > 0 && cupLabelContent != null && cupLabelContent != cupContentNow
+          ? cupLabelPrintedQty
+          : 0;
+
+  /// SL còn phải in tem ly: phần chưa in và phần in lại vì đổi ghi chú / topping.
   double get cupLabelPendingQty =>
-      (qty - cupLabelPrintedQty).clamp(0.0, double.infinity);
+      (qty - cupLabelPrintedQty + cupLabelStaleQty).clamp(0.0, double.infinity);
 
   bool get kitchenFullySent => !_neverToKitchen && kitchenPendingQty <= 0 && !kitchenContentChanged && qty > 0;
 
@@ -5521,6 +5541,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       tableName: src.serviceResourceName,
     );
     final hangOrderNo = src.draftOrderNo;
+    final hangNote = src.note ?? '';
     final hangSender = _kitchenSenderName();
     if (shouldPrint) {
       var enqueuedPerPrinterFail = false;
@@ -5625,6 +5646,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         pendingLines,
         tableLabelOverride: hangTable,
         orderNoOverride: hangOrderNo ?? '',
+        orderNoteOverride: hangNote,
         showFeedback: false,
       );
     }
@@ -6276,6 +6298,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     List<_SellCartLine> lines, {
     String? tableLabelOverride,
     String? orderNoOverride,
+    String? orderNoteOverride,
     bool showFeedback = true,
   }) async {
     if (lines.isEmpty) return;
@@ -6289,14 +6312,21 @@ class _PosSellScreenState extends State<_PosSellBody>
     // Giỏ / đơn chứa các dòng lúc gửi — in xong ghi số tem vào đúng giỏ dù giỏ đã được dựng lại.
     final ownerTab = _tabs.where((t) => t.cart.contains(lines.first)).firstOrNull;
     final ownerOrderId = ownerTab?.draftOrderId;
+    final orderNote = orderNoteOverride ?? ownerTab?.note;
     final tickets = <CupLabelTicket>[];
+    // Số tem và nội dung LÚC IN: trong lúc tem đang ra mà thu ngân bấm thêm phần hoặc sửa ghi chú thì phần đó còn
+    // phải in.
+    final done = <_SellCartLine, CupPrinted>{};
     for (final l in lines) {
       final pending = l.cupLabelPendingQty;
       if (pending <= 0) continue;
+      done[l] = (qty: l.qty, content: l.cupContentNow);
+      final redo = l.cupLabelStaleQty;
+      final name = l.product.name;
       final toppings = l.toppings
           .map((t) => posToppingNameWithQty(t.name, t.safeQty))
           .join(', ');
-      final noteOnly = (l.lineNote ?? '').trim();
+      final note = cupLabelNote(lineNote: l.lineNote, orderNote: orderNote);
       final whole = pending == pending.roundToDouble();
       final copies = whole ? pending.round().clamp(1, 99) : 1;
       final unit = l.unitLabel.trim();
@@ -6304,10 +6334,10 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (whole && copies > 1) {
         for (var i = 0; i < copies; i++) {
           tickets.add(CupLabelTicket(
-            productName: l.product.name,
+            productName: i < redo ? '$posCupRedoPrefix$name' : name,
             productId: l.product.id,
             toppings: toppings.isEmpty ? null : toppings,
-            note: noteOnly.isEmpty ? null : noteOnly,
+            note: note,
             qtyLabel: '${i + 1}/$copies',
             tableLabel: table.isEmpty ? null : table,
             orderNo: orderNo.isEmpty ? null : orderNo,
@@ -6319,10 +6349,10 @@ class _PosSellScreenState extends State<_PosSellBody>
         }
       } else {
         tickets.add(CupLabelTicket(
-          productName: l.product.name,
+          productName: redo > 0 ? '$posCupRedoPrefix$name' : name,
           productId: l.product.id,
           toppings: toppings.isEmpty ? null : toppings,
-          note: noteOnly.isEmpty ? null : noteOnly,
+          note: note,
           qtyLabel: _qtyFmt.format(pending),
           tableLabel: table.isEmpty ? null : table,
           orderNo: orderNo.isEmpty ? null : orderNo,
@@ -6380,11 +6410,11 @@ class _PosSellScreenState extends State<_PosSellBody>
               : lastCupLabelFailure ?? 'In tem ly thất bại',
         ),
       );
-      _markCupLabelsPrinted(lines, ownerTab, ownerOrderId);
+      _markCupLabelsPrinted(done, ownerTab, ownerOrderId);
       if (mounted) setState(() {});
       return;
     }
-    _markCupLabelsPrinted(lines, ownerTab, ownerOrderId);
+    _markCupLabelsPrinted(done, ownerTab, ownerOrderId);
     if (mounted) {
       setState(() {
         // Xóa phiếu tem treo CÙNG MÃ ĐƠN — tránh in lại chồng sau khi đã OK. Không xóa theo bàn: mọi
@@ -6410,30 +6440,37 @@ class _PosSellScreenState extends State<_PosSellBody>
         unitLabel: l.unitLabel,
       );
 
+  static ({String sig, double printed}) _cupPrintedOf(_SellCartLine l) => (
+        sig: cupPrintedKey(_cupSig(l), l.cupLabelContent ?? l.cupContentNow),
+        printed: l.cupLabelPrintedQty,
+      );
+
   /// Ghi số tem đã in cho các dòng vừa in. Giỏ có thể đã được dựng lại trong lúc in (đồng bộ / tải lại đơn sau báo
   /// bếp — in chậm khi vừa đổi máy in của món): dòng cũ không còn trong giỏ → chuyển số tem sang dòng mới cùng
   /// khóa và vẫn lưu theo đơn lúc gửi. Trước đây số tem ghi lên dòng cũ rồi mất, lần báo sau in lại tem cũ.
-  void _markCupLabelsPrinted(List<_SellCartLine> lines, _SellInvoiceTab? tab, String? orderIdAtSend) {
-    for (final l in lines) {
-      l.cupLabelPrintedQty = l.qty;
-    }
+  void _markCupLabelsPrinted(Map<_SellCartLine, CupPrinted> done, _SellInvoiceTab? tab, String? orderIdAtSend) {
+    done.forEach((l, printed) {
+      l.cupPrinted = (qty: math.min(printed.qty, l.qty), content: printed.content);
+    });
     if (tab == null || !_tabs.contains(tab)) return;
     final atSend = (orderIdAtSend ?? '').trim();
     final now = (tab.draftOrderId ?? '').trim();
     // Tab đã chuyển sang đơn khác (bàn khác) trong lúc in → không mang số tem sang giỏ đó.
     final sameOrder = atSend.isEmpty || atSend.toLowerCase() == now.toLowerCase();
     final staleTotals = aggregateCupPrinted([
-      for (final l in lines)
-        if (!sameOrder || !tab.cart.contains(l)) (sig: _cupSig(l), printed: l.cupLabelPrintedQty),
+      for (final l in done.keys)
+        if (!sameOrder || !tab.cart.contains(l)) _cupPrintedOf(l),
     ]);
     if (sameOrder && staleTotals.isNotEmpty) {
       final cur = tab.cart;
       final next = carryCupPrinted(
-        current: [for (final c in cur) (sig: _cupSig(c), qty: c.qty, printed: c.cupLabelPrintedQty)],
+        current: [
+          for (final c in cur) (sig: _cupSig(c), content: c.cupContentNow, qty: c.qty, printed: c.cupPrinted),
+        ],
         printedTotals: staleTotals,
       );
       for (var i = 0; i < cur.length; i++) {
-        cur[i].cupLabelPrintedQty = next[i];
+        cur[i].cupPrinted = next[i];
       }
     }
     final orderId = sameOrder && now.isNotEmpty ? now : atSend;
@@ -6442,9 +6479,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       // Giỏ hiện tại là nguồn đúng (SL giảm thì số tem giảm theo) — như trước.
       unawaited(PosCupLabelPrintedStore.save(
         orderId,
-        aggregateCupPrinted([
-          for (final l in tab.cart) (sig: _cupSig(l), printed: l.cupLabelPrintedQty),
-        ]),
+        aggregateCupPrinted(tab.cart.map(_cupPrintedOf)),
       ));
       return;
     }
@@ -11663,22 +11698,24 @@ class _PosSellScreenState extends State<_PosSellBody>
     final cupMem = prevOrderId.toLowerCase() != order.id.toLowerCase()
         ? const <String, double>{}
         : aggregateCupPrinted([
-            for (final c in preserve.isNotEmpty ? preserve : tab.cart)
-              (sig: _cupSig(c), printed: c.cupLabelPrintedQty),
+            for (final c in preserve.isNotEmpty ? preserve : tab.cart) _cupPrintedOf(c),
           ]);
     final cupTotals = {...cupSaved};
     cupMem.forEach((k, v) {
       if (v > (cupTotals[k] ?? 0)) cupTotals[k] = v;
     });
-    final cupDist = distributeCupPrinted(
+    final cupDist = matchCupPrinted(
       cupTotals,
-      [for (final c in cartLines) (sig: _cupSig(c), qty: c.qty)],
+      [for (final c in cartLines) (sig: _cupSig(c), content: c.cupContentNow, qty: c.qty)],
     );
     for (var i = 0; i < cartLines.length; i++) {
-      cartLines[i].cupLabelPrintedQty = restoredCupPrintedQty(
-        qty: cartLines[i].qty,
+      final c = cartLines[i];
+      c.cupPrinted = restoredCupPrinted(
+        qty: c.qty,
+        content: c.cupContentNow,
         saved: cupDist[i],
-        kitchenSentQty: cartLines[i].kitchenSentQty,
+        kitchenSentQty: c.kitchenSentQty,
+        kitchenContent: posKitchenContentKey(c.kitchenSentContent),
         cupPrintedWithKitchen: _printSettings.shouldPrintCupOnKitchenSend,
       );
     }
@@ -15813,6 +15850,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         tableName: printTableName,
       );
       final cupOrderNo = orderNo.isNotEmpty ? orderNo : _tab.draftOrderNo;
+      // Lấy trước khi xóa giỏ: tem in sau hóa đơn.
+      final cupNote = _tab.note ?? '';
       final paidSlot = _tab.invoiceSlot;
       // Khách đưa / tiền thối cho hóa đơn in ngay sau thanh toán (máy chủ cắt phần đưa dư) — lấy trước khi xóa giỏ.
       final printCash = _cashTenderedForPrint(_tab);
@@ -15866,6 +15905,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           cupLabelLines,
           tableLabelOverride: cupTableLabel,
           orderNoOverride: cupOrderNo,
+          orderNoteOverride: cupNote,
           showFeedback: false,
         ));
       }
@@ -24564,6 +24604,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       line.kitchenSentQty -= cloned.kitchenSentQty;
       cloned.cupLabelPrintedQty = moveOver(line.cupLabelPrintedQty);
       line.cupLabelPrintedQty -= cloned.cupLabelPrintedQty;
+      cloned.cupLabelContent = line.cupLabelContent;
       cloned.warehouseSlipPrintedQty = moveOver(line.warehouseSlipPrintedQty);
       line.warehouseSlipPrintedQty -= cloned.warehouseSlipPrintedQty;
       if (cloned.kitchenSentQty > 0) {
@@ -24625,7 +24666,11 @@ class _PosSellScreenState extends State<_PosSellBody>
         // Cộng cả phần đã báo bếp / in tem / in kho — không thì phần đó bị báo lại lần nữa.
         line.kitchenSentQty += other.kitchenSentQty;
         line.kitchenSentContent ??= other.kitchenSentContent;
-        line.cupLabelPrintedQty += other.cupLabelPrintedQty;
+        // Hai dòng giờ cùng ghi chú / topping: chỉ cộng tem in đúng nội dung này, tem cũ của dòng nào cũng in lại.
+        line.cupPrinted = (
+          qty: line.cupLabelPrintedQty - line.cupLabelStaleQty + other.cupLabelPrintedQty - other.cupLabelStaleQty,
+          content: line.cupContentNow,
+        );
         line.warehouseSlipPrintedQty += other.warehouseSlipPrintedQty;
         if (line.kitchenRound == 0 && other.kitchenRound > 0) {
           line.kitchenRound = other.kitchenRound;

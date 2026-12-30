@@ -151,6 +151,23 @@ _KitchenSentParsed? _parseKitchenSent(String sentContent) {
   return parsed;
 }
 
+String _contentKey(Map<String, ({String name, int qty})> toppings, String note) {
+  final picks = [for (final e in toppings.entries) '${e.key}x${e.value.qty}']..sort();
+  return picks.isEmpty && note.isEmpty ? '' : '${picks.join(',')}|$note';
+}
+
+/// Topping + ghi chú món gọn thành một chuỗi để so hai lần in tem. Không phụ thuộc thứ tự chọn và giá topping;
+/// không có gì → rỗng.
+String posLineContentKey(Iterable<PosSaleLineTopping> toppings, String? lineNote) =>
+    _contentKey(_groupKitchenToppings(toppings), (lineNote ?? '').trim());
+
+/// [posLineContentKey] của mốc báo bếp đã lưu; null = dòng chưa có mốc (báo bếp từ bản cũ).
+String? posKitchenContentKey(String? sentContent) {
+  if (sentContent == null || sentContent.trim().isEmpty) return null;
+  final sent = _parseKitchenSent(sentContent);
+  return sent == null ? null : _contentKey(sent.toppings, sent.note);
+}
+
 /// Phần chênh lệch so với lúc báo bếp, để in phiếu bổ sung: `+ Trân châu x2`, `- Bỏ thạch`, ghi chú mới.
 /// Trước đây đổi topping là báo lại cả món — bếp làm thêm một phần. Chưa có mốc / không đổi → rỗng.
 List<String> posKitchenChangeLines({

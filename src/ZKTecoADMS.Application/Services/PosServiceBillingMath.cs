@@ -238,7 +238,7 @@ public static class PosServiceBillingMath
 
     // ─── Đơn vị tính khi bán ──────────────────────────────────────────
 
-    static readonly string[] AutoUnitNames = ["", "cái", "chiếc", "giờ", "phút", "block", "ngày", "lượt"];
+    static readonly string[] AutoUnitNames = ["", "cái", "chiếc", "phần", "lần", "giờ", "phút", "block", "ngày", "lượt"];
 
     /// <summary>
     /// ĐVT của dịch vụ tính giờ theo cách tính: số lượng là giờ / phút / block / ngày nên không được hiện «cái».

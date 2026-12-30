@@ -246,4 +246,74 @@ public class PosQrOnlineKitchenTests(PosPgFixture fx)
             Assert.Equal("- 2 Cà phê", note);
         }
     }
+
+    /// <summary>
+    /// Tem dán ly của đơn online in cả ghi chú khách gõ cho cả đơn, không in câu máy chủ tự ghi. Trước đây tem chỉ có
+    /// ghi chú từng món.
+    /// </summary>
+    [Fact]
+    public async Task Online_cup_labels_print_the_guest_order_note_without_system_text()
+    {
+        if (NoDb) return;
+        var store = await fx.NewStoreAsync();
+        var label = Guid.NewGuid();
+        var tea = await fx.AddProductAsync(store, "Trà sữa", PosProductType.Goods, 10, 0, 30000);
+        var milk = await fx.AddProductAsync(store, "Sữa tươi", PosProductType.Goods, 10, 0, 30000);
+        var order = Guid.NewGuid();
+        await using (var db = fx.NewDb())
+        {
+            db.PosStorePrinters.Add(new PosStorePrinter
+            {
+                Id = label, StoreId = store, Name = "Máy tem", ConnectionType = PosPrinterConnectionType.Lan,
+                LanHost = "10.5.0.1", IsActive = true,
+            });
+            db.PosPrinterDocumentRoutes.Add(new PosPrinterDocumentRoute
+            {
+                Id = Guid.NewGuid(), StoreId = store, PrinterId = label,
+                DocumentType = PosPrintDocumentType.KitchenLabel, IsActive = true,
+            });
+            db.PosPrintAgents.Add(new PosPrintAgent
+            {
+                Id = Guid.NewGuid(), StoreId = store, DeviceId = "agent-l", AssignedPrinterIdsJson = $"[\"{label}\"]",
+                IsOnline = true, LastHeartbeatAt = DateTime.UtcNow, IsActive = true,
+            });
+            var set = await db.PosStoreSellSettings.AsTracking().FirstOrDefaultAsync(x => x.StoreId == store);
+            if (set == null)
+            {
+                set = new PosStoreSellSettings { Id = Guid.NewGuid(), StoreId = store, IsActive = true };
+                db.PosStoreSellSettings.Add(set);
+            }
+            set.ExtraJson = """{"cupLabel":{"mode":"withKitchen"}}""";
+            db.PosSaleOrders.Add(new PosSaleOrder
+            {
+                Id = order, StoreId = store, OrderNo = "ON" + order.ToString("N")[..6], Status = PosSaleOrderStatus.Draft,
+                SalesChannel = QrOnlineOrderStatuses.Channel, DeliveryStatus = QrOnlineOrderStatuses.Confirmed,
+                Note = "QR online — quán gọi lại xác nhận. Giao trước 10 giờ · GPS 10.77123,106.70123", IsActive = true,
+            });
+            foreach (var (p, note, top) in new[] { (tea, "Ít đá", """[{"id":"t1","name":"Trân châu","price":5000,"qty":1}]"""), (milk, (string?)null, (string?)null) })
+                db.PosSaleOrderLines.Add(new PosSaleOrderLine
+                {
+                    Id = Guid.NewGuid(), StoreId = store, SaleOrderId = order, ProductId = p.Id, ProductName = p.Name,
+                    Qty = 1, UnitPrice = 30000, LineTotal = 30000, LineNote = note, ToppingsJson = top,
+                });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fx.NewDb())
+            await Qr(db, store, Dispatch(db)).PrintOnlineOrderKitchen(order, null);
+
+        await using (var db = fx.NewDb())
+        {
+            var job = await db.PosPrintJobs.AsNoTracking().SingleAsync(j =>
+                j.StoreId == store && j.ReferenceId == order && j.DocumentType == PosPrintDocumentType.KitchenLabel);
+            var tickets = JsonDocument.Parse(job.Payload!).RootElement.GetProperty("tickets").EnumerateArray()
+                .ToDictionary(t => t.GetProperty("productName").GetString()!);
+            Assert.Equal("Ít đá · Giao trước 10 giờ", tickets["Trà sữa"].GetProperty("lineNote").GetString());
+            Assert.Equal("Giao trước 10 giờ", tickets["Sữa tươi"].GetProperty("lineNote").GetString());
+            // Agent bản cũ chỉ đọc «note»: topping và cả hai ghi chú gộp một ô.
+            var merged = tickets["Trà sữa"].GetProperty("note").GetString()!;
+            Assert.Contains("Trân châu", merged);
+            Assert.EndsWith("Ít đá · Giao trước 10 giờ", merged);
+        }
+    }
 }

@@ -67,7 +67,7 @@ public static class PosSampleStoreSeeder
             var categoryId = EnsureCategory(db, storeId, sample.CategoryName, categories);
             var brandId = EnsureBrand(db, storeId, sample.BrandName, brands);
             var type = Enum.IsDefined(sample.ProductType) ? sample.ProductType : PosProductType.Goods;
-            var unit = string.IsNullOrWhiteSpace(sample.UnitName) ? "Cái" : sample.UnitName.Trim();
+            var unit = string.IsNullOrWhiteSpace(sample.UnitName) ? PosUnitDefaults.For(profile, type) : sample.UnitName.Trim();
             var isDirect = type is PosProductType.Goods or PosProductType.Service;
             if (type is PosProductType.Topping or PosProductType.Material)
                 isDirect = false;

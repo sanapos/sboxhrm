@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using ZKTecoADMS.Application.DTOs.Permissions;
 using ZKTecoADMS.Application.Helpers;
+using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
@@ -236,7 +237,7 @@ public sealed partial class AiAssistantActions(
                 ["name"] = ("STRING", "Tên hàng"),
                 ["price"] = ("NUMBER", "Giá bán VNĐ"),
                 ["cost"] = ("NUMBER", "Giá vốn VNĐ"),
-                ["unit"] = ("STRING", "Đơn vị tính (Cái, Lon, Kg, Ly…)"),
+                ["unit"] = ("STRING", "Đơn vị tính theo lời người dùng hoặc rõ từ tên hàng (nước pha: Ly; lon, chai: Lon, Chai; cân ký: Kg). Không rõ thì bỏ trống"),
                 ["category"] = ("STRING", "Tên nhóm hàng (chưa có thì tạo mới)"),
                 ["type"] = ("STRING", "goods (hàng hóa, có tồn kho) | service (dịch vụ)"),
                 ["stock"] = ("NUMBER", "Tồn kho ban đầu"),
@@ -557,7 +558,7 @@ public sealed partial class AiAssistantActions(
                 "propose_overtime" => await OvertimeAsync(c, a, ct),
                 "propose_attendance_fix" => await AttendanceFixAsync(c, a, ct),
                 "propose_sale_order" => await SaleAsync(c, a, ct),
-                "propose_product" => ProductProposal(c, a),
+                "propose_product" => await ProductAsync(c, a, ct),
                 "propose_customer" => ContactProposal(c, a, "customer", "Khách hàng mới", "/api/pos/customers", "PosCustomers"),
                 "propose_supplier" => ContactProposal(c, a, "supplier", "Nhà cung cấp mới", "/api/pos/purchase/suppliers", "PosSuppliers"),
                 "propose_purchase_receipt" => await PurchaseReceiptAsync(c, a, ct),
@@ -1204,14 +1205,21 @@ public sealed partial class AiAssistantActions(
         ], "POST", path, new { name, phone = S(a, "phone"), email = S(a, "email"), address = S(a, "address"), note = S(a, "note") }, module);
     }
 
-    Pending ProductProposal(Ctx c, Dictionary<string, object?> a)
+    async Task<Pending> ProductAsync(Ctx c, Dictionary<string, object?> a, CancellationToken ct)
     {
         var name = S(a, "name") ?? throw new ActionError("Thiếu tên hàng.");
         var price = ParseMoney(S(a, "price")) ?? throw new ActionError("Giá bán không hợp lệ.");
         var cost = ParseMoney(S(a, "cost")) ?? 0;
         var service = (S(a, "type") ?? "").ToLowerInvariant().StartsWith("serv") || (S(a, "type") ?? "").Contains("dịch vụ");
         var stock = service ? 0 : ParseMoney(S(a, "stock")) ?? 0;
-        var unit = S(a, "unit") ?? (service ? "Lần" : "Cái");
+        var unit = S(a, "unit");
+        if (unit == null)
+        {
+            var profile = await db.PosStoreSellSettings.AsNoTracking()
+                .Where(s => s.StoreId == c.StoreId && s.Deleted == null).Select(s => (PosSellProfile?)s.SellProfile).FirstOrDefaultAsync(ct);
+            // Quán ăn hay khai món pha chế là dịch vụ (không giữ tồn) nên vẫn tính theo phần.
+            unit = service && profile != PosSellProfile.Restaurant ? "Lần" : PosUnitDefaults.For(profile, PosProductType.Goods);
+        }
         return New(c, "product", service ? "Dịch vụ mới" : "Hàng hóa mới",
         [
             new("Tên", name), new("Giá bán", Vnd(price)),
