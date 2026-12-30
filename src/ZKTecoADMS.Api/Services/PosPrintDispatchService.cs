@@ -2133,7 +2133,7 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.Status, PosPrintJobStatus.Cancelled)
                 .SetProperty(j => j.ErrorCode, StuckClaimed)
                 .SetProperty(j => j.ErrorMessage,
-                    "Agent nhận lệnh nhưng chưa bắt đầu in (mất kết nối?) — phiếu CHƯA in, in lại được")
+                    "Máy in hộ đã nhận phiếu nhưng chưa in (mất kết nối?) — phiếu CHƯA in, in lại được")
                 .SetProperty(j => j.CompletedAt, now)
                 .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
         stuckCancelled += stuckIds.Count == 0 ? 0 : await db.PosPrintJobs
@@ -2170,7 +2170,7 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.Status, PosPrintJobStatus.Cancelled)
                 .SetProperty(j => j.ErrorCode, "STALE_QUEUED")
                 .SetProperty(j => j.ErrorMessage,
-                    $"Job quá hạn hàng đợi (>{StaleQueuedCancelAfter.TotalMinutes:0} phút) — không có Agent online")
+                    $"Quá {StaleQueuedCancelAfter.TotalMinutes:0} phút chưa có máy nào nhận in phiếu này")
                 .SetProperty(j => j.CompletedAt, now)
                 .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
         if (cancelled > 0) cancelledIds.AddRange(staleIds);

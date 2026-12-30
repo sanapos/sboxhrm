@@ -22,6 +22,7 @@ import '../../utils/pos_floor_realtime.dart';
 import '../../utils/pos_usb_printer.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_kds_alert.dart';
+import '../../utils/pos_kds_note.dart';
 import '../../utils/pos_kds_press.dart';
 import '../../utils/pos_kitchen_direct_connect.dart';
 import '../../utils/pos_print_orchestrator.dart';
@@ -711,7 +712,10 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
 
   /// Sau SL món: «thêm topping A số lượng 1, B số lượng 1. Khách hàng báo: …».
   String _extrasSpeak(String? note) {
-    final raw = (note ?? '').trim();
+    final split = kdsSplitNote(note);
+    // Món khách đổi sau khi báo bếp: chỉ đọc phần đổi. Trước đọc thêm cả cách làm đầy đủ nên topping vừa thêm bị đọc hai lần.
+    if (split.change.isNotEmpty) return 'Bổ sung. ${_extrasSpeak(split.change)}';
+    final raw = split.full;
     if (raw.isEmpty) return '';
     final tops = <String>[];
     final notes = <String>[];
@@ -2564,15 +2568,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
-  static String _displayNote(_KdsItem i) {
-    final n = (i.note ?? '').trim();
-    if (n.isEmpty || i.components.isEmpty) return n;
-    return n
-        .split('\n')
-        .where((l) => !l.trimLeft().startsWith('- '))
-        .join('\n')
-        .trim();
-  }
+  static String _displayNote(_KdsItem i) => kdsNoteText(i.note, hideParts: i.components.isNotEmpty);
 
   /// Cách làm một phần: topping, ghi chú món, rồi ghi chú cả đơn (gõ trùng ở hai ô thì hiện một lần).
   static String _wayText(_KdsHit h) {
