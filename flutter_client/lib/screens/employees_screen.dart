@@ -4168,7 +4168,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
               Icons.info_outline, 'Trạng thái', employee.workStatusDisplay),
           if (employee.managerName != null)
             _buildDetailItem(
-                Icons.supervisor_account, 'Quản lý', employee.managerName!),
+                Icons.supervisor_account, trRole('Quản lý'), employee.managerName!),
           _buildDetailItem(
             Icons.calendar_today,
             'Ngày vào làm',

@@ -301,7 +301,7 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
                           for (final r in _roleOptions)
                             DropdownMenuItem(
                               value: r.name,
-                              child: Text(trLabel(r.displayName)),
+                              child: Text(trRole(r.displayName)),
                             ),
                         ],
                         onChanged: (v) {
@@ -628,7 +628,7 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
                               subtitle: Text(
                                 [
                                   email,
-                                  _roleLabel(role),
+                                  trRole(_roleLabel(role)),
                                   if (!active) tr('ngừng'),
                                   if (mine) tr('đang đăng nhập'),
                                 ]

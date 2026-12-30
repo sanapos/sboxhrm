@@ -514,7 +514,7 @@ class _BossMoreScreenState extends State<_BossMoreScreen> {
                 Text(user.email, style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
             ),
-            SboxStatusChip(label: _roleLabel(user.role), tone: SboxTone.brand),
+            SboxStatusChip(label: trRole(_roleLabel(user.role)), tone: SboxTone.brand),
           ]),
         ),
         const SizedBox(height: SboxSpace.md),

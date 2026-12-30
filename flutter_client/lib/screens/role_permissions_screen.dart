@@ -810,7 +810,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
       _filledIn.removeAll(rows.map((p) => p['module'])); // từ đây bỏ tick cũng phải gửi lên
       appNotification.showSuccess(
         title: 'Thành công',
-        message: 'Đã lưu phân quyền cho ${_selectedRolePermissions!['roleDisplayName']}',
+        message: 'Đã lưu phân quyền cho ${trRole(_selectedRolePermissions!['roleDisplayName'] ?? '')}',
       );
       _loadData(); // Reload to update permission count
     } catch (e) {
@@ -1770,7 +1770,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               if (!HrmPageChrome.isEmbedded) const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  trLabel(_selectedRolePermissions!['roleDisplayName'] ?? ''),
+                  trRole(_selectedRolePermissions!['roleDisplayName'] ?? ''),
                   style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -1790,7 +1790,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               TextButton.icon(
                 onPressed: _deselectAllPermissions,
                 icon: const Icon(Icons.check_box_outline_blank, size: 16),
-                label: Text(tr('Bỏ'), style: TextStyle(fontSize: 12)),
+                label: Text(trAs('Bỏ', 'Không có'), style: TextStyle(fontSize: 12)), // cặp với «Tất cả»: All / None
                 style: TextButton.styleFrom(
                   foregroundColor: SboxColors.danger,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1993,7 +1993,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
         _perm.canDelete('Role') && !defaultRoles.contains(roleName);
 
     return HrmSettingsEntityTile(
-      title: role['roleDisplayName'] ?? roleName,
+      title: trRole(role['roleDisplayName'] ?? roleName),
       subtitle: defaultRoles.contains(roleName) ? 'Chức danh mặc định' : 'Chức danh tự tạo',
       meta: '$moduleCount chức năng được xem',
       icon: _getRoleIcon(roleName),
@@ -2058,7 +2058,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
           ),
         ),
         title: Text(
-          trLabel(role['roleDisplayName'] ?? role['roleName']),
+          trRole(role['roleDisplayName'] ?? role['roleName']),
           style: TextStyle(
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             color:
@@ -2155,7 +2155,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr('Phân quyền cho: ${_selectedRolePermissions!['roleDisplayName']}'),
+                    Text(tr('Phân quyền cho: ${trRole(_selectedRolePermissions!['roleDisplayName'] ?? '')}'),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,

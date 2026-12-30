@@ -71,9 +71,13 @@ String trGender(String gender) =>
 /// Translated only when all of it is a known label («Khác», «Ca sáng»), so «Sửa xe» never becomes «Edit xe».
 String trLabel(String text) => AppLocale.isEnglish ? _english.lookup(text) ?? text : text;
 
+/// The name of a role or a job title, as [trLabel]: «Quản lý» is a person there (Manager), on a button
+/// it is to manage.
+String trRole(String name) => name == 'Quản lý' ? trAs(name, 'Người quản lý') : trLabel(name);
+
 /// A person's name, as [trLabel] («Khách lẻ», «Chưa có quản lý»). A single word is a first
 /// name, though «Thu», «Chi», «Trang» are labels too.
-String trName(String name) => name.contains(' ') ? trLabel(name) : name;
+String trName(String name) => name.contains(' ') ? trRole(name) : name;
 
 /// Null-preserving [tr] for optional labels (hintText, errorText, ...).
 String? trN(String? vietnamese) =>

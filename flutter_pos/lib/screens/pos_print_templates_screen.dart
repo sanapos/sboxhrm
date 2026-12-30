@@ -389,7 +389,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
         content: Text(tr('Mẫu in đang chỉnh sửa chưa lưu. Bỏ thay đổi?')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Bỏ'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(trAs('Bỏ', 'Bỏ thay đổi'))),
         ],
       ),
     );

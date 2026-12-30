@@ -1138,7 +1138,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
               if (branch.taxCode != null)
                 _detailRow(Icons.receipt, 'MST', branch.taxCode!),
               if (branch.managerName != null)
-                _detailRow(Icons.person, 'Quản lý', branch.managerName!),
+                _detailRow(Icons.person, trRole('Quản lý'), branch.managerName!),
               if (branch.parentBranchName != null)
                 _detailRow(Icons.account_tree, 'Chi nhánh cha',
                     branch.parentBranchName!),
@@ -1283,7 +1283,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                     if (branch.taxCode != null)
                       _detailRow(Icons.receipt, 'MST', branch.taxCode!),
                     if (branch.managerName != null)
-                      _detailRow(Icons.person, 'Quản lý', branch.managerName!),
+                      _detailRow(Icons.person, trRole('Quản lý'), branch.managerName!),
                     if (branch.parentBranchName != null)
                       _detailRow(Icons.account_tree, 'Chi nhánh cha',
                           branch.parentBranchName!),

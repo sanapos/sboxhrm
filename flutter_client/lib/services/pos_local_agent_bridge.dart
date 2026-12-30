@@ -155,7 +155,7 @@ class PosLocalAgentBridge {
       if (body['fallback'] == true) return null;
       return {
         'isSuccess': false,
-        'message': body['error']?.toString() ?? 'In thẳng qua Agent không thành công',
+        'message': body['error']?.toString() ?? 'Máy in nối với máy tính này không in được',
       };
     }
 

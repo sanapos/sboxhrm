@@ -801,7 +801,7 @@ class _PosAiAssistantSheetState extends State<PosAiAssistantSheet> {
                     unawaited(_api.discardAiAction(c.id));
                     setState(() => c.state = 'discarded');
                   },
-                  child: Text(tr('Bỏ')),
+                  child: Text(trAs('Bỏ', 'Bỏ thẻ này')),
                 ),
               ]),
             ]),

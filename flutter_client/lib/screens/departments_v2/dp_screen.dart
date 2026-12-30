@@ -591,7 +591,7 @@ class _DeptDetailState extends State<_DeptDetail> {
           if (m['probation'] == true) const SboxStatusChip(label: 'Thử việc', tone: SboxTone.violet),
           if (m['onLeave'] == true) const SboxStatusChip(label: 'Tạm nghỉ', tone: SboxTone.warning),
           if ('${widget.tree.byId[widget.id]?.managerName}' == '${m['name']}')
-            const Padding(padding: EdgeInsets.only(left: 6), child: SboxStatusChip(label: 'Quản lý', tone: SboxTone.brand)),
+            Padding(padding: const EdgeInsets.only(left: 6), child: SboxStatusChip(label: trRole('Quản lý'), tone: SboxTone.brand)),
         ]),
       ),
     );

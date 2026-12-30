@@ -127,7 +127,7 @@ class RolePolicy {
 
   String titleName(String code, [List<PermissionRoleOption> options = const []]) {
     for (final t in titles) {
-      if (t.code.toLowerCase() == code.toLowerCase()) return t.name;
+      if (t.code.toLowerCase() == code.toLowerCase()) return trRole(t.name);
     }
     return roleLabel(code, options);
   }
@@ -156,9 +156,9 @@ class RolePolicy {
 /// Tên + màu vai trò.
 String roleLabel(String role, [List<PermissionRoleOption> options = const []]) {
   for (final r in options) {
-    if (r.name.toLowerCase() == role.toLowerCase()) return r.displayName;
+    if (r.name.toLowerCase() == role.toLowerCase()) return trRole(r.displayName);
   }
-  return PermissionRoleOptions.displayNameOf(role);
+  return trRole(PermissionRoleOptions.displayNameOf(role));
 }
 
 SboxTone roleTone(String role) => switch (role) {

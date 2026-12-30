@@ -1,11 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/models/user.dart';
 import 'package:zkteco_flutter_client/providers/auth_provider.dart';
 import 'package:zkteco_flutter_client/providers/permission_provider.dart';
@@ -60,9 +62,11 @@ Future<Map<String, Map>> _saveCashier(WidgetTester t, Size size, List<Map<String
   return {for (final p in sent!.cast<Map>()) '${p['module']}': p};
 }
 
-/// Mở vai trò Thu ngân trên trang rồi làm [act]; [onSave] nhận bảng quyền gửi lên.
+const _cashier = {'roleName': 'Cashier', 'roleDisplayName': 'Thu ngân'};
+
+/// Mở vai trò [role] trên trang rồi làm [act]; [onSave] nhận bảng quyền gửi lên.
 Future<void> _openCashier(WidgetTester t, Size size, List<Map<String, dynamic>> rows, Future<void> Function() act,
-    {double menus = 0, bool editable = true, void Function(List<dynamic>)? onSave}) async {
+    {double menus = 0, bool editable = true, Map<String, String> role = _cashier, void Function(List<dynamic>)? onSave}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -75,15 +79,15 @@ Future<void> _openCashier(WidgetTester t, Size size, List<Map<String, dynamic>> 
       child: MaterialApp(theme: ThemeProvider().lightTheme, home: Scaffold(body: Row(children: [SizedBox(width: menus), const Expanded(child: RolePermissionsScreen())]))),
     ));
     await _settle(t);
-    await t.tap(find.text('Thu ngân'));
+    await t.tap(find.text(trRole(role['roleDisplayName']!)));
     await _settle(t);
     await act();
   }, () => MockClient((r) async {
         final path = r.url.path;
         Object? data = const [];
-        if (path.endsWith('/all')) data = [{'roleName': 'Cashier', 'roleDisplayName': 'Thu ngân', 'permissions': rows}];
+        if (path.endsWith('/all')) data = [{...role, 'permissions': rows}];
         if (path.endsWith('/modules')) data = [for (final m in rows) {'id': m['permissionId'], 'module': m['module'], 'moduleDisplayName': m['module'], 'displayOrder': 1}];
-        if (path.endsWith('/by-role')) data = {'roleName': 'Cashier', 'roleDisplayName': 'Thu ngân', 'permissions': rows};
+        if (path.endsWith('/by-role')) data = {...role, 'permissions': rows};
         if (r.method == 'PUT') {
           onSave?.call(jsonDecode(r.body) as List);
           data = true;
@@ -187,6 +191,27 @@ void main() {
         expect(on.evaluate().length, before);
         expect(find.text('Lưu thay đổi'), findsNothing);
       }, menus: menus, editable: false);
+    });
+  }
+
+  // «Quản lý» ở đây là người: trước đây trang hiện như nút «Quản lý» (Manage), còn mức «Toàn quyền» thành Governor.
+  for (final (lang, person, button) in const [
+    ('en', 'Manager', 'Manage'), ('ko', '매니저', '관리'), ('ja', 'マネージャー', '管理'), ('zh', '经理', '管理'), //
+  ]) {
+    testWidgets('Tieng nuoc ngoai ($lang): ten chuc danh dung nghia, bang khong tran', (t) async {
+      SharedPreferences.setMockInitialValues({'languageCode': lang}); // lúc mở, app đọc lại ngôn ngữ đã lưu
+      await t.runAsync(() => trUseLanguage(lang));
+      addTearDown(() => trUseLanguage('vi'));
+      for (final (size, menus) in const [(Size(1500, 2600), 0.0), (Size(1366, 6000), 541.0), (Size(390, 4200), 0.0)]) {
+        await _openCashier(t, size, full, () async {
+          expect(find.textContaining(person), findsWidgets, reason: '$size');
+          expect(find.text(button), findsNothing, reason: '$size');
+          if (menus == 0 && size.width > 1000) {
+            final all = t.renderObject<RenderParagraph>(find.text(tr('Toàn quyền')).first);
+            expect(all.didExceedMaxLines, isFalse, reason: 'tên cột bị cắt');
+          }
+        }, menus: menus, role: const {'roleName': 'Manager', 'roleDisplayName': 'Quản lý'});
+      }
     });
   }
 }

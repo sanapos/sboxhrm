@@ -144,7 +144,7 @@ class _NotificationRulesScreenState extends State<NotificationRulesScreen> {
         icon: Icons.badge_outlined,
         children: [
           _row(book, const NotifTarget.everyone(), 'Mọi nhân viên', '${here.length} người'),
-          for (final r in book.roles) _row(book, NotifTarget.role(r.key), r.name, '${count(r.key)} người'),
+          for (final r in book.roles) _row(book, NotifTarget.role(r.key), trRole(r.name), '${count(r.key)} người'),
         ],
       ),
       SettingsSection(
@@ -172,7 +172,7 @@ class _NotificationRulesScreenState extends State<NotificationRulesScreen> {
               NotifTarget.person(p.id, p.roleKey),
               p.name,
               [
-                tr(roleNames[p.roleKey.toLowerCase()] ?? p.roleKey),
+                trRole(roleNames[p.roleKey.toLowerCase()] ?? p.roleKey),
                 if (branchNames[p.branchId] != null) branchNames[p.branchId]!,
               ].join(' · '),
             ),

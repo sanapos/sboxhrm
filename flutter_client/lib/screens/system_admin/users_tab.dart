@@ -880,7 +880,7 @@ class UsersTabState extends State<UsersTab> {
                           : SboxColors.slate500,
                       size: 20,
                     ),
-                    title: Text(tr(opt.display),
+                    title: Text(trRole(opt.display),
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: _roleColor(role),

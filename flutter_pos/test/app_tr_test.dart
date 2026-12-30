@@ -4,6 +4,7 @@ import 'package:sbox_pos/l10n/app_locale.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 import 'package:sbox_pos/l10n/en_ui_map.g.dart';
 import 'package:sbox_pos/l10n/en_ui_more.g.dart';
+import 'package:sbox_pos/utils/permission_role_options.dart';
 import 'package:sbox_pos/widgets/sbox/sbox_report.dart';
 
 /// Bản tiếng Anh của app Android 6. Bộ ghép câu chép từ app chính (`tr_pack.dart`), app chính thử kỹ hơn.
@@ -62,6 +63,19 @@ void main() {
       expect(trName(s), s);
     }
     expect((trName('Khách lẻ'), trGender('Nam'), trGender('Nữ')), ('Walk-in customer', 'Male', 'Female'));
+  });
+
+  test('Tên chức danh: «Quản lý» là người, nút «Quản lý» là việc; không hai chức danh nào trùng tên', () {
+    expect((trRole('Quản lý'), trName('Quản lý'), tr('Quản lý'), trRole('Giám đốc')), ('Manager', 'Manager', 'Manage', 'Director'));
+    final names = [for (final r in PermissionRoleOptions.fallback) trRole(r.displayName)];
+    expect(names.toSet(), hasLength(names.length), reason: '$names');
+    expect(trRole('Quản lý ca tối'), 'Quản lý ca tối'); // chức danh quán tự đặt
+    AppLocale.setLanguageCode('vi');
+    expect((trRole('Quản lý'), trName('Quản lý')), ('Quản lý', 'Quản lý'));
+  });
+
+  test('Nút «Bỏ» không trùng tên với «Hủy» của cùng hộp thoại', () {
+    expect((tr('Hủy'), tr('Bỏ'), trAs('Bỏ', 'Bỏ thay đổi'), trAs('Bỏ', 'Bỏ thẻ này')), ('Cancel', 'Remove', 'Discard changes', 'Discard'));
   });
 
   test('Tên món trong câu ghép không bị dịch dở', () {

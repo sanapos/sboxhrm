@@ -8,6 +8,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/l10n/en_ui_map.g.dart';
 import 'package:zkteco_flutter_client/l10n/tr_pack.dart';
 import 'package:zkteco_flutter_client/utils/landing_usage_guide.dart';
+import 'package:zkteco_flutter_client/utils/permission_role_options.dart';
 import 'package:zkteco_flutter_client/widgets/sbox/sbox_report.dart';
 
 /// Chữ tiếng Việt có dấu, trừ ký hiệu tiền «đ».
@@ -55,6 +56,46 @@ void main() {
       await trUseLanguage(lang);
       expect(trAs('Trễ', 'Món làm trễ'), dish, reason: lang);
       expect(tr('Đi trễ'), staff, reason: lang);
+    }
+  });
+
+  test('Tên chức danh: «Quản lý» là người, nút «Quản lý» là việc; không hai chức danh nào trùng tên', () async {
+    await trUseLanguage('vi');
+    expect((trRole('Quản lý'), trRole('Giám đốc'), trName('Quản lý')), ('Quản lý', 'Giám đốc', 'Quản lý'));
+    for (final (lang, person, button) in const [
+      ('en', 'Manager', 'Manage'), ('ko', '매니저', '관리'), ('ja', 'マネージャー', '管理'), ('zh', '经理', '管理'), //
+    ]) {
+      await trUseLanguage(lang);
+      expect((trRole('Quản lý'), trName('Quản lý'), tr('Quản lý')), (person, person, button), reason: lang);
+      // Tên đã dịch đi tiếp qua [tr] (nhãn trạng thái, câu ghép) vẫn giữ nguyên.
+      expect(tr(person), person, reason: lang);
+      expect(tr('Phân quyền cho: $person'), allOf(contains(person), isNot(contains('Phân quyền'))), reason: lang);
+      final names = [for (final r in PermissionRoleOptions.fallback) trRole(r.displayName)];
+      expect(names.toSet(), hasLength(names.length), reason: '$lang: $names');
+      expect(names.where(_vietnamese.hasMatch), isEmpty, reason: lang);
+      // Chức danh quán tự đặt thì giữ nguyên.
+      expect(trRole('Quản lý ca tối'), 'Quản lý ca tối', reason: lang);
+    }
+  });
+
+  test('Tiếng Anh: các mức quyền và nút của trang Phân quyền đúng nghĩa', () {
+    expect([for (final s in const ['Tắt', 'Chỉ xem', 'Vận hành', 'Toàn quyền']) tr(s)],
+        ['Off', 'View only', 'Operations', 'Full access']);
+    expect([for (final s in const ['Tắt hết', 'Chỉ xem', 'Vận hành', 'Toàn quyền']) tr('Nhóm: $s')],
+        ['Group: All off', 'Group: View only', 'Group: Operations', 'Group: Full access']);
+    expect((tr('Chọn tất cả'), tr('Bỏ tất cả'), tr('Chọn để phân quyền')),
+        ('Select all', 'Deselect all', 'Select to set permissions'));
+  });
+
+  test('Nút «Bỏ» không trùng tên với «Hủy» của cùng hộp thoại', () async {
+    // Trước đây tiếng Anh gọi cả hai là «Cancel»: hộp «Bỏ thay đổi?», «Bỏ khỏi máy in?» có hai nút giống hệt nhau.
+    for (final lang in _others) {
+      await trUseLanguage(lang);
+      final keep = {tr('Hủy'), tr('Không'), tr('Đóng')};
+      for (final drop in [tr('Bỏ'), trAs('Bỏ', 'Bỏ thay đổi'), trAs('Bỏ', 'Bỏ thẻ này'), trAs('Bỏ', 'Không có')]) {
+        expect(keep, isNot(contains(drop)), reason: lang);
+        expect(drop, isNot(contains('Bỏ')), reason: lang);
+      }
     }
   });
 

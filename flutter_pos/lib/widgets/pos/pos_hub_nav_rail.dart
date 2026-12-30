@@ -282,7 +282,7 @@ class _PosHubSidebar extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2B3437))),
-                        Text(tr(PermissionRoleOptions.displayNameOf(user?.role ?? 'Employee')),
+                        Text(trRole(PermissionRoleOptions.displayNameOf(user?.role ?? 'Employee')),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 11, color: SboxColors.slate600)),
