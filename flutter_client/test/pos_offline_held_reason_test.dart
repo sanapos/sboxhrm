@@ -19,12 +19,15 @@ import 'package:zkteco_flutter_client/services/pos_network_monitor.dart';
 import 'package:zkteco_flutter_client/services/pos_offline_service.dart';
 import 'package:zkteco_flutter_client/widgets/pos/pos_offline_banner.dart';
 
+import 'fixtures/store_disk.dart';
+
 /// Đơn offline bị giữ (tài khoản không có quyền ở chi nhánh đã bán): thanh báo mời «bấm để xem lý do» → mở ra phải thấy
 /// lý do ngay, không phải tự mở mục đang gập. Đặt SBOX_SHOT_DIR để lưu ảnh duyệt giao diện.
 const _why = 'Đơn bán ở Chi nhánh B — tài khoản này không có quyền ở đó. '
     'Đăng nhập tài khoản của Chi nhánh B hoặc chủ cửa hàng trên máy này để gửi.';
 
 void main() {
+  waitForStoreDisk();
   final off = PosOfflineService.instance;
   final mon = PosNetworkMonitor.instance;
 

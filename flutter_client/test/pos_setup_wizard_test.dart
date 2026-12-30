@@ -27,6 +27,7 @@ import 'package:zkteco_flutter_client/utils/settings_hub_catalog.dart';
 import 'package:zkteco_flutter_client/widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/widgets/sbox/sbox_ui.dart';
 
+import 'fixtures/store_disk.dart';
 import 'guide_shots/guide_shot_kit.dart';
 import 'guide_shots/pos_guide_common.dart';
 
@@ -137,6 +138,7 @@ Future<void> _shot(WidgetTester t, String name) async {
 }
 
 void main() {
+  waitForStoreDisk();
   test('Bước «Bàn» chỉ hiện với ngành có sơ đồ', () {
     expect(PosSetupRules.visibleSteps(_st()), contains(PosSetupStep.tables));
     expect(PosSetupRules.visibleSteps(_st(profile: PosSellProfile.retail, usesFloor: false)),

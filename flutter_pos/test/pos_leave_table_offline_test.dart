@@ -32,6 +32,8 @@ import 'package:sbox_pos/utils/pos_sell_settings_helper.dart';
 import 'package:sbox_pos/utils/pos_sell_stock_patch.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 
+import 'fixtures/store_disk.dart';
+
 /// Phục vụ rời bàn lúc mất mạng rồi sang bàn khác: món của bàn nào ở lại bàn đó, không hỏi «món sẽ mất», có mạng thì gửi đúng một
 /// lần và nhả bàn cho máy khác. Đặt SBOX_SHOT_DIR để lưu ảnh từng bước.
 
@@ -325,6 +327,7 @@ Future<void> _settle(WidgetTester t, [int n = 14]) async {
 }
 
 void main() {
+  waitForStoreDisk();
   final off = PosOfflineService.instance;
   final mon = PosNetworkMonitor.instance;
   late _Server srv;
@@ -358,13 +361,11 @@ void main() {
   });
 
   /// Gọi kho offline trong test giao diện: theo đồng hồ giả như app, vừa chờ vừa cho đồng hồ thật chạy (đọc ghi tệp).
-  /// Ổ đĩa bận có lúc đứng cả chục giây nên giới hạn để rộng; [tick] là bước của đồng hồ giả sau mỗi 25 ms thật.
-  Future<void> act(WidgetTester t, Future<void> Function() fn, {int tick = 120}) async {
+  Future<void> act(WidgetTester t, Future<void> Function() fn) async {
     var done = false;
     unawaited(fn().whenComplete(() => done = true));
-    for (var i = 0; i < 1200 && !done; i++) {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      await t.pump(Duration(milliseconds: tick));
+    for (var i = 0; i < 240 && !done; i++) {
+      await _settle(t, 1);
     }
     expect(done, isTrue, reason: 'kho offline không trả lời');
   }
@@ -423,8 +424,7 @@ void main() {
       restart = () async {
         await t.pumpWidget(const SizedBox());
         await act(t, off.onLogout);
-        // Kho chờ lượt ghi cũ tối đa 3 giây: đồng hồ giả chạy nhanh hơn thật thì hết giờ sớm, nạp phải bản cũ.
-        await act(t, () => off.init(store), tick: 20);
+        await act(t, () => off.init(store));
         await show();
         await _settle(t);
       };

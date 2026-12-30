@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/services/pos_network_monitor.dart';
 import 'package:zkteco_flutter_client/services/pos_offline_service.dart';
 
+import '../fixtures/store_disk.dart';
 import 'guide_shot_kit.dart';
 import 'pos_guide_common.dart';
 
@@ -195,6 +196,7 @@ Future<void> _openPay(WidgetTester t) async {
 }
 
 void main() {
+  waitForStoreDisk();
   setUp(() async {
     _mockDeviceChannels();
     // Giỏ bài trước bỏ lại bị dịch vụ nền gửi lên, máy chủ giả từ chối → hộp nhắc bật lên che màn bán của bài này.
