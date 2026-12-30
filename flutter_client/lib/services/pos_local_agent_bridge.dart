@@ -45,7 +45,11 @@ class PosLocalAgentBridge {
 
   /// Agent chỉ có bản Windows → chỉ trình duyệt trên Windows mới dò 127.0.0.1. Điện thoại / máy tính bảng
   /// mở POS web không bị trình duyệt hỏi quyền mạng cục bộ vô ích.
-  bool get _supported => kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+  bool get _supported => debugSupported ?? (kIsWeb && defaultTargetPlatform == TargetPlatform.windows);
+
+  /// Bài thử chạy ngoài trình duyệt.
+  @visibleForTesting
+  static bool? debugSupported;
 
   /// Lệnh đã in thẳng xong (jobId do [tryPrint] trả về) — bộ điều phối coi là xong ngay, không chờ Agent.
   bool isLocalDone(String jobId) => _doneJobIds.contains(jobId);
@@ -92,7 +96,11 @@ class PosLocalAgentBridge {
       clientRequestId: clientRequestId,
       referenceNo: referenceNo,
       referenceId: referenceId,
-    ).whenComplete(() => _inFlight.remove(key));
+    ).whenComplete(() {
+      // Khối { } chứ không «=>»: remove() trả về chính Future này, whenComplete sẽ chờ nó mãi — phiếu không bao giờ
+      // sang được đường máy chủ, in thẳng xong cũng không báo «Đã in».
+      _inFlight.remove(key);
+    });
   }
 
   Future<Map<String, dynamic>?> _tryPrintNow({
