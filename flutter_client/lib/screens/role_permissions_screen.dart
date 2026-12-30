@@ -6,6 +6,7 @@ import '../providers/permission_provider.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import '../services/api_service.dart';
 import '../screens/settings_hub_screen.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/dashboard_permission_modules.dart';
 import '../utils/permission_module_catalog.dart';
 import '../utils/permission_module_labels.dart';
@@ -815,8 +816,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
       _loadData(); // Reload to update permission count
     } catch (e) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: tr('Không thể lưu phân quyền: $e'),
+        title: 'Không lưu được phân quyền',
+        message: AppErrorUtils.userMessage(e),
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -1244,17 +1245,16 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               if (nameController.text.isEmpty ||
                   displayNameController.text.isEmpty) {
                 appNotification.showWarning(
-                    title: 'Cảnh báo',
-                    message: tr('Vui lòng nhập đầy đủ thông tin'));
+                    title: 'Thiếu mã hoặc tên chức danh',
+                    message: 'Nhập đủ cả hai rồi lưu lại.');
                 return;
               }
               // Mã nằm trong đường dẫn API + so khớp vai trò: chỉ chữ không dấu / số / gạch dưới.
               if (!RegExp(r'^[A-Za-z][A-Za-z0-9_]{1,39}$')
                   .hasMatch(nameController.text)) {
                 appNotification.showWarning(
-                    title: 'Cảnh báo',
-                    message: tr(
-                        'Mã chức danh chỉ gồm chữ không dấu, số và dấu gạch dưới, bắt đầu bằng chữ, 2–40 ký tự.'));
+                    title: 'Mã chức danh chưa đúng',
+                    message: 'Chỉ dùng chữ không dấu, số và dấu gạch dưới, bắt đầu bằng chữ, dài 2–40 ký tự.');
                 return;
               }
 
@@ -1265,8 +1265,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                   _systemRoleCodes.any((r) => r.toLowerCase() == code);
               if (exists) {
                 appNotification.showWarning(
-                    title: 'Cảnh báo',
-                    message: tr('Chức danh "${nameController.text}" đã tồn tại'));
+                    title: 'Mã chức danh đã có',
+                    message: '«${nameController.text}» đang được dùng. Nhập mã khác.');
                 return;
               }
 
@@ -1323,8 +1323,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                     message: tr('Đã tạo chức danh "${displayNameController.text}"'));
               } else {
                 appNotification.showError(
-                    title: 'Lỗi',
-                    message: result['message'] ?? 'Không thể tạo chức danh');
+                    title: 'Không tạo được chức danh',
+                    message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
               }
             },
             style: FilledButton.styleFrom(
@@ -1403,14 +1403,14 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
         });
       } else {
         appNotification.showError(
-          title: 'Lỗi',
-          message: result['message'] ?? 'Không thể xóa chức danh',
+          title: 'Không xóa được chức danh',
+          message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: tr('Không thể xóa chức danh: $e'),
+        title: 'Không xóa được chức danh',
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }

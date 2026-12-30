@@ -410,11 +410,11 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
 
   void _next() {
     if (_step == 0 && _category == null) {
-      _toast('Chọn nhóm loại nghỉ', error: true);
+      _missing('Chưa chọn nhóm loại nghỉ', 'Chạm vào một nhóm rồi bấm Tiếp.');
       return;
     }
     if (_step == 1 && _entry == null) {
-      _toast('Chọn loại nghỉ cụ thể', error: true);
+      _missing('Chưa chọn loại nghỉ', 'Chọn một loại nghỉ trong danh sách.');
       return;
     }
     if (_step < _totalSteps - 1) _goStep(_step + 1);
@@ -424,11 +424,8 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
     if (_step > 0) _goStep(_step - 1);
   }
 
-  void _toast(String msg, {bool error = false}) {
-    if (error) {
-      NotificationOverlayManager().showError(title: 'Thiếu thông tin', message: msg);
-    }
-  }
+  void _missing(String title, String message) =>
+      NotificationOverlayManager().showWarning(title: title, message: message);
 
   @override
   Widget build(BuildContext context) {
@@ -1192,30 +1189,34 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
               )
             : null);
     if (entry == null) {
-      _toast('Chọn loại nghỉ', error: true);
+      _missing('Chưa chọn loại nghỉ', 'Chọn một loại nghỉ trong danh sách.');
       return;
     }
     if (widget.isManager && !_isEditMode && _selectedEmployeeId == null) {
-      _toast('Chọn nhân viên', error: true);
+      _missing('Chưa chọn nhân viên', 'Chọn nhân viên xin nghỉ.');
       return;
     }
     if (!_formKey.currentState!.validate()) {
       // Ô lý do nằm cuối form, thường khuất dưới nút «Gửi đơn» — trước bấm gửi không thấy gì xảy ra.
-      _toast(_reasonController.text.trim().isEmpty ? 'Vui lòng nhập lý do' : 'Bắt buộc với chế độ BHXH', error: true);
+      if (_reasonController.text.trim().isEmpty) {
+        _missing('Chưa nhập lý do', 'Nhập lý do để người duyệt xem xét.');
+      } else {
+        _missing('Chưa nhập giấy nghỉ BHXH', 'Nhập số seri giấy nghỉ hoặc mã hồ sơ BHXH.');
+      }
       return;
     }
     if (entry.usesAnnualBalance &&
         !_countAsWork &&
         _annualBalanceRemaining != null &&
         _daysNeeded > _annualBalanceRemaining!) {
-      _toast(
-        'Không đủ phép năm (còn ${_annualBalanceRemaining!.toStringAsFixed(1)}, cần ${_daysNeeded.toStringAsFixed(1)})',
-        error: true,
+      _missing(
+        'Không đủ phép năm',
+        'Còn ${_annualBalanceRemaining!.toStringAsFixed(1)} ngày, đơn này cần ${_daysNeeded.toStringAsFixed(1)} ngày. Bớt ngày nghỉ hoặc chọn loại nghỉ khác.',
       );
       return;
     }
     if (_selectedShiftIds.isEmpty) {
-      _toast('Chọn ít nhất một ca', error: true);
+      _missing('Chưa chọn ca', 'Chọn ít nhất một ca để nghỉ.');
       return;
     }
 
@@ -1266,8 +1267,8 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
         Navigator.pop(context, true);
       } else {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: result['message']?.toString() ?? 'Không rõ nguyên nhân',
+          title: _isEditMode ? 'Không lưu được đơn nghỉ' : 'Không gửi được đơn nghỉ',
+          message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } finally {

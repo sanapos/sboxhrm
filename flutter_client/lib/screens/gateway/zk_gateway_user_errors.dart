@@ -1,6 +1,7 @@
 import '../../models/zk_gateway.dart';
 import '../../services/zk_gateway_client.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import '../../utils/app_error_utils.dart';
 
 /// Thông báo lỗi gateway kèm hướng dẫn xử lý cho người dùng cửa hàng.
 class ZkGatewayUserError {
@@ -24,10 +25,7 @@ class ZkGatewayUserError {
       );
     }
 
-    final raw = error is ZkGatewayException
-        ? error.message
-        : error.toString().replaceFirst('Exception: ', '');
-    final lower = raw.toLowerCase();
+    final lower = error.toString().toLowerCase();
 
     if (lower.contains('timeout') ||
         lower.contains('timed out') ||
@@ -35,8 +33,7 @@ class ZkGatewayUserError {
       return ZkGatewayUserError(
         title: fallbackTitle,
         message: tr('Gateway không trả lời kịp.\n\n'
-            '$connectionChecklist\n\n'
-            'Chi tiết: $raw'),
+            '${tr(connectionChecklist)}'),
       );
     }
 
@@ -52,8 +49,7 @@ class ZkGatewayUserError {
       return ZkGatewayUserError(
         title: fallbackTitle,
         message: tr('Điện thoại không tới được địa chỉ gateway.\n\n'
-            '$connectionChecklist\n\n'
-            'Chi tiết: $raw'),
+            '${tr(connectionChecklist)}'),
       );
     }
 
@@ -69,7 +65,7 @@ class ZkGatewayUserError {
 
     return ZkGatewayUserError(
       title: fallbackTitle,
-      message: '$raw\n\n$connectionChecklist',
+      message: '${AppErrorUtils.userMessage(error)}\n\n${tr(connectionChecklist)}',
     );
   }
 

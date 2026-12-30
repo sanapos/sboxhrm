@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../services/app_permission_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/site_photo_watermark.dart';
 import '../widgets/hrm_page_chrome.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -97,7 +98,7 @@ class _SitePhotoCaptureScreenState extends State<SitePhotoCaptureScreen> {
       });
     } catch (e) {
       setState(() {
-        _error = 'Không mở được camera: $e';
+        _error = AppErrorUtils.cameraMessage(e);
         _initializing = false;
       });
     }
@@ -141,7 +142,7 @@ class _SitePhotoCaptureScreenState extends State<SitePhotoCaptureScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Chụp ảnh thất bại: $e'))),
+          SnackBar(content: Text(tr('Chưa chụp được ảnh. ${AppErrorUtils.cameraMessage(e)}'))),
         );
       }
     } finally {

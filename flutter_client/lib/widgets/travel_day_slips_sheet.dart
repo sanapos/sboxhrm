@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../models/mobile_attendance.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/travel_hours_calculator.dart';
 import 'hrm_page_chrome.dart';
 import 'manual_travel_dialog.dart';
@@ -209,7 +210,7 @@ class _TravelDaySlipsBodyState extends State<_TravelDaySlipsBody> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e.toString();
+        _error = 'Không tải được phiếu đi đường. ${AppErrorUtils.userMessage(e)}';
         _slips = [];
       });
     }
@@ -338,8 +339,8 @@ class _TravelDaySlipsBodyState extends State<_TravelDaySlipsBody> {
       await _load();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không sửa được giờ',
+        title: 'Không sửa được giờ đi đường',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -373,8 +374,8 @@ class _TravelDaySlipsBodyState extends State<_TravelDaySlipsBody> {
       await _load();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu đi đường',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -421,8 +422,8 @@ class _TravelDaySlipsBodyState extends State<_TravelDaySlipsBody> {
       await _load();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: lastError ?? 'Không xóa được cặp đi đường',
+        title: failed < ids.length ? 'Mới xóa được một phần cặp đi đường' : 'Không xóa được cặp đi đường',
+        message: lastError ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       if (failed < ids.length) {
         widget.onChanged();

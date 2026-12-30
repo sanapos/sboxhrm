@@ -89,7 +89,7 @@ class _ZaloLinkSheetState extends State<ZaloLinkSheet> {
       _poll?.cancel();
       _poll = Timer.periodic(const Duration(seconds: 4), (_) => _refresh());
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: (r['message'] ?? 'Không lấy được mã').toString());
+      NotificationOverlayManager().showError(title: 'Không lấy được mã liên kết', message: (r['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString());
     }
   }
 
@@ -103,7 +103,7 @@ class _ZaloLinkSheetState extends State<ZaloLinkSheet> {
       await _refresh();
       NotificationOverlayManager().showSuccess(title: 'Xong', message: 'Đã hủy liên kết Zalo');
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: (r['message'] ?? 'Không thực hiện được').toString());
+      NotificationOverlayManager().showError(title: 'Không hủy được liên kết Zalo', message: (r['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString());
     }
   }
 

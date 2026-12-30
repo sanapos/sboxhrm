@@ -8,6 +8,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/l10n/app_ui_locale.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 
+import '../utils/app_error_utils.dart';
 import '../utils/vietnamese_font.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
@@ -214,7 +215,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
       debugPrint('Load product data error: $e');
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Không thể tải dữ liệu sản phẩm'));
+            .showError(title: 'Không tải được danh sách sản phẩm', message: 'Kiểm tra kết nối rồi thử lại.');
       }
     }
     _loadEntries();
@@ -245,14 +246,14 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
         _entries = [];
         _total = 0;
         NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: res['message']?.toString() ?? tr('Không thể tải dữ liệu sản lượng'));
+            title: 'Không tải được sản lượng',
+            message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
       debugPrint('Load entries error: $e');
       if (mounted && seq == _entriesSeq) {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: tr('Không thể tải dữ liệu sản lượng'));
+            title: 'Không tải được sản lượng', message: 'Kiểm tra kết nối rồi thử lại.');
       }
     }
     if (!mounted || seq != _entriesSeq) return;
@@ -293,14 +294,14 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
       } else {
         _summaries = [];
         NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: res['message']?.toString() ?? tr('Không thể tải tổng hợp sản lượng'));
+            title: 'Không tải được tổng hợp sản lượng',
+            message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
       debugPrint('Load summary error: $e');
       if (mounted && seq == _summarySeq) {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: tr('Không thể tải tổng hợp sản lượng'));
+            title: 'Không tải được tổng hợp sản lượng', message: 'Kiểm tra kết nối rồi thử lại.');
       }
     }
     if (!mounted || seq != _summarySeq) return;
@@ -859,15 +860,15 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
       );
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không thể xuất dữ liệu',
+          title: 'Không xuất được Excel',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         return;
       }
       final raw = res['data'];
       if (raw is! List || raw.isEmpty) {
-        NotificationOverlayManager().showError(
-            title: 'Thông báo', message: tr('Không có dữ liệu để xuất'));
+        NotificationOverlayManager().showWarning(
+            title: 'Chưa có dữ liệu để xuất', message: 'Chọn khoảng ngày khác hoặc bỏ bớt bộ lọc.');
         return;
       }
       final fmt = DateFormat('dd/MM/yyyy');
@@ -884,8 +885,8 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
         return _employeeInBranch(employeeCode: e['employeeCode']?.toString());
       }).toList();
       if (list.isEmpty) {
-        NotificationOverlayManager().showError(
-            title: 'Thông báo', message: tr('Không có dữ liệu để xuất'));
+        NotificationOverlayManager().showWarning(
+            title: 'Chưa có dữ liệu để xuất', message: 'Chọn khoảng ngày khác hoặc bỏ bớt bộ lọc.');
         return;
       }
       final rows = <List<dynamic>>[];
@@ -947,7 +948,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
       );
     } catch (e) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+          title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
@@ -1259,9 +1260,9 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                 if (codeCtl.text.trim().isEmpty ||
                     nameCtl.text.trim().isEmpty ||
                     selectedGroupId == null) {
-                  NotificationOverlayManager().showError(
-                    title: 'Thiếu thông tin',
-                    message: tr('Vui lòng nhập mã, tên và chọn nhóm sản phẩm'),
+                  NotificationOverlayManager().showWarning(
+                    title: 'Sản phẩm chưa đủ thông tin',
+                    message: 'Nhập mã, tên và chọn nhóm sản phẩm.',
                   );
                   return;
                 }
@@ -1290,8 +1291,8 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                   await _reloadProductCatalog();
                 } else {
                   NotificationOverlayManager().showError(
-                    title: 'Lỗi',
-                    message: res['message']?.toString() ?? 'Không thể thêm SP',
+                    title: 'Không thêm được sản phẩm',
+                    message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
                   );
                 }
               },
@@ -1342,8 +1343,8 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                 if (andThenAddProduct && mounted) _showAddProductDialog();
               } else {
                 NotificationOverlayManager().showError(
-                  title: 'Lỗi',
-                  message: res['message']?.toString() ?? 'Không thể thêm nhóm',
+                  title: 'Không thêm được nhóm sản phẩm',
+                  message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
                 );
               }
             },
@@ -2095,18 +2096,18 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
 
     Future<void> onSubmit() async {
       if (selEmployeeId == null) {
-        appNotification.showError(title: 'Thiếu thông tin', message: tr('Vui lòng chọn nhân viên'));
+        appNotification.showWarning(title: 'Chưa chọn nhân viên', message: 'Chọn nhân viên làm ra sản lượng này.');
         return;
       }
       final validLines = lines.where(
           (l) => l.productItemId != null && l.qtyCtl.text.trim().isNotEmpty);
       if (validLines.isEmpty) {
-        appNotification.showError(title: 'Thiếu thông tin', message: tr('Chọn sản phẩm và nhập số lượng'));
+        appNotification.showWarning(title: 'Chưa nhập sản lượng', message: tr('Chọn sản phẩm và nhập số lượng'));
         return;
       }
       // Kiểm tra trước khi đóng form để không mất dữ liệu đã nhập.
       if (validLines.any((l) => (double.tryParse(l.qtyCtl.text.trim()) ?? 0) <= 0)) {
-        appNotification.showError(title: 'Lỗi', message: tr('Số lượng phải lớn hơn 0'));
+        appNotification.showWarning(title: 'Số lượng chưa đúng', message: 'Nhập số lượng lớn hơn 0.');
         return;
       }
       Navigator.pop(context);
@@ -2126,7 +2127,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
           _reloadCurrentTab();
         } else {
           appNotification.showError(
-              title: 'Lỗi', message: res['message'] ?? 'Lỗi');
+              title: 'Không thêm được sản lượng', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       } else {
         final entries = validLines
@@ -2146,7 +2147,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
           _reloadCurrentTab();
         } else {
           appNotification.showError(
-              title: 'Lỗi', message: res['message'] ?? 'Lỗi');
+              title: 'Không thêm được sản lượng', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     }
@@ -2302,7 +2303,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
         _reloadCurrentTab();
       } else {
         appNotification.showError(
-            title: 'Lỗi', message: res['message'] ?? 'Lỗi');
+            title: 'Không lưu được sản lượng', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     }
 
@@ -2413,7 +2414,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
       }
     } catch (e) {
       appNotification.showError(
-          title: 'Lỗi', message: tr('Không thể tạo file mẫu: $e'));
+          title: 'Không tạo được tệp mẫu', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -2446,7 +2447,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
               _reloadCurrentTab();
             } else {
               appNotification.showError(
-                  title: 'Lỗi import', message: res['message'] ?? 'Lỗi');
+                  title: 'Không nhập được từ Excel', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           }
 
@@ -2551,8 +2552,8 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                       });
                     } catch (e) {
                       appNotification.showError(
-                          title: 'Lỗi',
-                          message: tr('Không đọc được file Excel: $e'));
+                          title: 'Không đọc được tệp Excel',
+                          message: 'Tệp có thể không đúng mẫu. Tải tệp mẫu về, điền lại rồi chọn.');
                     }
                   },
                   icon: const Icon(Icons.upload_file),
@@ -2802,7 +2803,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
               _reloadCurrentTab();
             } else {
               appNotification.showError(
-                  title: 'Lỗi đồng bộ', message: res['message'] ?? 'Lỗi');
+                  title: 'Không đồng bộ được từ Google Sheet', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           }
 
@@ -2895,9 +2896,9 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                                 isTesting = false;
                               });
                               appNotification.showError(
-                                  title: 'Lỗi kết nối',
+                                  title: 'Không kết nối được Google Sheet',
                                   message: res['message'] ??
-                                      'Không thể kết nối Google Sheet');
+                                      'Kiểm tra kết nối rồi thử lại.');
                             }
                           },
                         ),
@@ -3132,8 +3133,8 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
         _reloadCurrentTab();
       } else {
         appNotification.showError(
-            title: 'Lỗi xóa',
-            message: res['message'] ?? 'Không thể xóa bản ghi');
+            title: 'Không xóa được sản lượng',
+            message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     }
   }

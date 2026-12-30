@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import 'app_error_utils.dart';
 import 'pos_scale_reader.dart';
 import 'pos_scale_transport.dart';
 
@@ -45,7 +46,7 @@ class PosScaleAndroidUsbTransport implements PosScaleTransport {
       } else if (e is Map && e['error'] != null) {
         onError('${e['error']}');
       }
-    }, onError: (Object e) => onError('$e'));
+    }, onError: (Object e) => onError(AppErrorUtils.userMessage(e)));
     try {
       await _ch.invokeMethod<bool>('open', {
         'key': s.port.split(' · ').first.trim(),

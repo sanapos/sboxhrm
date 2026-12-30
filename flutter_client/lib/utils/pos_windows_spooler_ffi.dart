@@ -107,8 +107,8 @@ class PosWindowsSpooler {
       return r;
     } catch (e) {
       debugPrint('PosWindowsSpooler.printRaw: $e');
-      lastError = '$e';
-      return PosWinPrintResult(PosWinPrintOutcome.maybePrinted, '$e');
+      lastError = 'Máy in báo lỗi trong Windows';
+      return PosWinPrintResult(PosWinPrintOutcome.maybePrinted, lastError);
     }
   }
 }

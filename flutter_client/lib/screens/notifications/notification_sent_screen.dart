@@ -5,6 +5,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/api_datetime.dart';
+import '../../utils/app_error_utils.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/notifications/notification_category_meta.dart';
 
@@ -36,7 +37,7 @@ class _NotificationSentScreenState extends State<NotificationSentScreen> {
       _load();
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Không hủy được', message: r['message']?.toString() ?? '');
+          .showError(title: 'Không hủy được', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -100,7 +101,7 @@ class _NotificationSentScreenState extends State<NotificationSentScreen> {
                 0 => '${_when(x['sendAt'])} · ${x['recipientCount']} người',
                 1 => 'Đang gửi…',
                 2 => 'Đã gửi lúc ${_when(x['sentAt'])}',
-                3 => 'Lỗi: ${x['error'] ?? ''}',
+                3 => AppErrorUtils.isPlainVietnamese('${x['error'] ?? ''}') ? 'Chưa gửi được. ${x['error']}' : 'Chưa gửi được. Tạo lại thông báo rồi gửi.',
                 _ => 'Đã hủy',
               })),
               trailing: ((x['status'] as num?)?.toInt() ?? 0) == 0
@@ -246,7 +247,7 @@ class _SentDetailScreenState extends State<_SentDetailScreen> {
           title: 'Đã nhắc', message: tr('Đã gửi nhắc cho ${(r['data'] as Map?)?['reminded'] ?? 0} người chưa đọc'));
       _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Chưa nhắc được', message: r['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Chưa nhắc được', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -273,7 +274,7 @@ class _SentDetailScreenState extends State<_SentDetailScreen> {
           title: 'Đã thu hồi', message: tr('Đã gỡ khỏi ${(r['data'] as Map?)?['recalled'] ?? 0} người chưa đọc'));
       _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Không thu hồi được', message: r['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không thu hồi được', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

@@ -6,6 +6,7 @@ import '../models/mobile_attendance.dart';
 import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/attendance_correction_privilege.dart';
 import '../utils/report_access_utils.dart';
 import '../utils/report_screen_helpers.dart';
@@ -204,7 +205,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
       if (!mounted || gen != _loadGen) return;
       setState(() {
         _loading = false;
-        _loadError = e.toString();
+        _loadError = 'Không tải được báo cáo giờ công tác. ${AppErrorUtils.userMessage(e)}';
         _trips = [];
       });
     }

@@ -126,14 +126,14 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
       if (widget.isManager) _loadManagerData();
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không lưu được');
+          title: 'Không lưu được đăng ký cơm', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
   void _showQrSheet() {
     if (!widget.canCreate) {
-      NotificationOverlayManager().showError(
-          title: 'Quyền', message: tr('Bạn không có quyền chấm cơm'));
+      NotificationOverlayManager().showWarning(
+          title: 'Chưa có quyền chấm cơm', message: 'Nhờ quản lý cấp quyền cho tài khoản này.');
       return;
     }
     showAppSheet(
@@ -219,8 +219,8 @@ class _MealRegistrationTabState extends State<MealRegistrationTab> {
                   _loadManagerData();
                 } else {
                   NotificationOverlayManager().showError(
-                      title: 'Lỗi',
-                      message: res['message']?.toString() ?? 'Thất bại');
+                      title: 'Không đăng ký được suất ăn',
+                      message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               },
               child: Text(tr('Lưu')),
@@ -501,7 +501,7 @@ class _MealQrCheckInSheetState extends State<_MealQrCheckInSheet> {
       Navigator.pop(context);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Thất bại');
+          title: 'Chưa chấm cơm được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

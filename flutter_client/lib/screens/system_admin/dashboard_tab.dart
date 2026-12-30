@@ -125,7 +125,7 @@ class DashboardTabState extends State<DashboardTab> {
                     AdminHelpers.extractList(results[1]['data']),
               });
         } else {
-          AdminHelpers.showApiError(context, results[0]);
+          AdminHelpers.showApiError(context, results[0], 'Không tải được số liệu tổng quan');
         }
         if (results[2]['isSuccess'] == true && results[2]['data'] is Map) {
           setState(() =>
@@ -156,7 +156,7 @@ class DashboardTabState extends State<DashboardTab> {
           }
           setState(() => _dashboard = data);
         } else {
-          AdminHelpers.showApiError(context, results[0]);
+          AdminHelpers.showApiError(context, results[0], 'Không tải được số liệu tổng quan');
         }
         if (results[1]['isSuccess'] == true) {
           setState(() => _health = results[1]['data']);

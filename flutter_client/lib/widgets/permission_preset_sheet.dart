@@ -152,7 +152,7 @@ class _PermissionPresetSheetState extends State<PermissionPresetSheet> {
       data['roleName'] = role;
       Navigator.pop(context, PermissionPresetResult.preview(role, data));
     } else {
-      NotificationOverlayManager().showError(title: 'Không xem trước được', message: r['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không xem trước được', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -185,7 +185,7 @@ class _PermissionPresetSheetState extends State<PermissionPresetSheet> {
       );
       Navigator.pop(context, const PermissionPresetResult.applied());
     } else {
-      NotificationOverlayManager().showError(title: 'Không áp dụng được', message: r['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không áp dụng được', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

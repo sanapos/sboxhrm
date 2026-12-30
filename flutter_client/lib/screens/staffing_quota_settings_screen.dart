@@ -107,7 +107,7 @@ class _StaffingQuotaSettingsScreenState
       await _load();
     } else {
       appNotification.showError(
-          title: 'Lỗi', message: result['message']?.toString() ?? 'Không thể xóa');
+          title: 'Không xóa được định mức', message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -313,9 +313,9 @@ class _StaffingQuotaSettingsScreenState
                         await _load();
                       } else {
                         appNotification.showError(
-                            title: 'Lỗi',
+                            title: 'Không lưu được định mức',
                             message:
-                                result['message']?.toString() ?? 'Không thể lưu');
+                                result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
                     },
               icon: saving

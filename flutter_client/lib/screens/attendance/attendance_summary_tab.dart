@@ -1,4 +1,5 @@
 import '../../widgets/attendance/punch_cells.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/vietnamese_font.dart';
 import '../../utils/attendance_correction_privilege.dart';
 import '../../utils/export_permission_guard.dart';
@@ -3430,7 +3431,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+            .showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -3854,13 +3855,13 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
               message: tr('Đã lưu ${orderedIds.length} nhân viên vào Ảnh/SBOX HRM: $fileName'));
         } else if (mounted) {
           NotificationOverlayManager()
-              .showError(title: 'Lỗi', message: tr('Không thể xuất PNG'));
+              .showError(title: 'Không xuất được ảnh PNG', message: 'Thử lại, hoặc chọn khoảng ngày ngắn hơn.');
         }
       }
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi xuất PNG: $e'));
+            .showError(title: 'Không xuất được ảnh PNG', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -6044,8 +6045,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     final live = _liveSummaryForDetail(summary);
     if (live.employeeGuid == null || live.employeeGuid!.isEmpty) {
       appNotification.showError(
-          title: 'Lỗi',
-          message: tr('Không tìm thấy hồ sơ nhân viên. Hãy chọn lại chi nhánh để tải danh sách NV, hoặc liên kết PIN máy với hồ sơ HR.'));
+          title: 'Không thêm được giờ chấm công',
+          message: 'Chưa thấy hồ sơ của nhân viên này. Chọn lại chi nhánh để tải danh sách, hoặc liên kết mã PIN trên máy chấm công với hồ sơ nhân viên.');
       return false;
     }
     final day = sg.nextDay ? live.date.add(const Duration(days: 1)) : live.date;
@@ -6078,7 +6079,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     final punchRef = _attendancePunchRef(live, punchIndex);
     if (punchRef == null) {
       appNotification.showError(
-          title: 'Lỗi', message: tr('Không tìm thấy bản ghi chấm công. Vui lòng tải lại dữ liệu.'));
+          title: 'Không sửa được giờ chấm công', message: 'Không tìm thấy giờ chấm này. Tải lại dữ liệu rồi thử lại.');
       return false;
     }
     final requested = DateTime(live.date.year, live.date.month, live.date.day, t.hour, t.minute);
@@ -6353,15 +6354,15 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
               OutlinedButton.icon(
                 onPressed: () async {
                   if (reasonController.text.trim().isEmpty) {
-                    appNotification.showError(
-                        title: 'Lỗi', message: tr('Vui lòng nhập lý do'));
+                    appNotification.showWarning(
+                        title: 'Chưa nhập lý do', message: 'Nhập lý do bổ sung chấm công.');
                     return;
                   }
                   if (live.employeeGuid == null ||
                       live.employeeGuid!.isEmpty) {
                     appNotification.showError(
-                        title: 'Lỗi',
-                        message: tr('Không tìm thấy hồ sơ nhân viên. Hãy chọn lại chi nhánh để tải danh sách NV, hoặc liên kết PIN máy với hồ sơ HR.'));
+                        title: 'Không bổ sung được chấm công',
+                        message: 'Chưa thấy hồ sơ của nhân viên này. Chọn lại chi nhánh để tải danh sách, hoặc liên kết mã PIN trên máy chấm công với hồ sơ nhân viên.');
                     return;
                   }
 
@@ -6382,8 +6383,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                   Navigator.pop(dialogCtx);
                   if (result['isSuccess'] != true) {
                     appNotification.showError(
-                        title: 'Lỗi',
-                        message: result['message'] ?? 'Có lỗi xảy ra');
+                        title: 'Không bổ sung được chấm công',
+                        message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                     return;
                   }
                   _notifyDataChanged();
@@ -6413,15 +6414,15 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
             FilledButton.icon(
               onPressed: () async {
                 if (reasonController.text.trim().isEmpty) {
-                  appNotification.showError(
-                      title: 'Lỗi', message: tr('Vui lòng nhập lý do'));
+                  appNotification.showWarning(
+                      title: 'Chưa nhập lý do', message: 'Nhập lý do bổ sung chấm công.');
                   return;
                 }
                 if (live.employeeGuid == null ||
                     live.employeeGuid!.isEmpty) {
                   appNotification.showError(
-                      title: 'Lỗi',
-                      message: tr('Không tìm thấy hồ sơ nhân viên. Hãy chọn lại chi nhánh để tải danh sách NV, hoặc liên kết PIN máy với hồ sơ HR.'));
+                      title: 'Không bổ sung được chấm công',
+                      message: 'Chưa thấy hồ sơ của nhân viên này. Chọn lại chi nhánh để tải danh sách, hoặc liên kết mã PIN trên máy chấm công với hồ sơ nhân viên.');
                   return;
                 }
 
@@ -6499,7 +6500,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
       if (createResult['isSuccess'] != true) {
         appNotification.showWarning(
             title: 'Không tạo được phiếu phạt',
-            message: createResult['message'] ?? 'Có lỗi xảy ra');
+            message: createResult['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         return false;
       }
 
@@ -6513,7 +6514,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
       return true;
     } catch (e) {
       appNotification.showWarning(
-          title: 'Không tạo được phiếu phạt', message: e.toString());
+          title: 'Không tạo được phiếu phạt', message: AppErrorUtils.userMessage(e));
       return false;
     }
   }
@@ -6668,8 +6669,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
             FilledButton.icon(
               onPressed: () async {
                 if (reasonController.text.trim().isEmpty) {
-                  appNotification.showError(
-                      title: 'Lỗi', message: tr('Vui lòng nhập lý do'));
+                  appNotification.showWarning(
+                      title: 'Chưa nhập lý do', message: 'Nhập lý do sửa giờ chấm công.');
                   return;
                 }
 
@@ -6684,8 +6685,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                 final punchRef = _attendancePunchRef(live, punchIndex);
                 if (punchRef == null) {
                   appNotification.showError(
-                    title: 'Lỗi',
-                    message: tr('Không tìm thấy bản ghi chấm công. Vui lòng tải lại dữ liệu.'),
+                    title: 'Không sửa được giờ chấm công',
+                    message: 'Không tìm thấy giờ chấm này. Tải lại dữ liệu rồi thử lại.',
                   );
                   return;
                 }
@@ -6747,8 +6748,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     final punchRef = _attendancePunchRef(live, punchIndex);
     if (punchRef == null) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: tr('Không tìm thấy bản ghi chấm công trên server. Vui lòng tải lại dữ liệu.'),
+        title: 'Không xóa được giờ chấm công',
+        message: 'Không tìm thấy giờ chấm này. Tải lại dữ liệu rồi thử lại.',
       );
       return;
     }

@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_error_utils.dart';
 import 'pos_scale_transport.dart';
 import 'pos_scale_transport_stub.dart'
     if (dart.library.html) 'pos_scale_transport_web.dart'
@@ -309,7 +310,7 @@ class PosScaleReader extends ChangeNotifier {
       _startPolling();
     } catch (e) {
       connected = false;
-      error = '$e'.replaceFirst('Exception: ', '');
+      error = AppErrorUtils.userMessage(e);
       if (!silent) debugPrint('PosScaleReader.connect: $e');
     }
     connecting = false;

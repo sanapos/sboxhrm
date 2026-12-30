@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/paged_load_utils.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_responsive_dialog.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/hrm_fab_clearance.dart';
+import 'system_admin/admin_dialog_submit.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
@@ -489,7 +491,12 @@ class _HrDocumentsScreenState extends State<HrDocumentsScreen>
     );
     if (confirm != true) return;
     try {
-      await _apiService.deleteHrDocument(doc['id']?.toString() ?? '');
+      final res = await _apiService.deleteHrDocument(doc['id']?.toString() ?? '');
+      if (res['isSuccess'] != true) {
+        appNotification.showError(
+            title: 'Không xóa được tài liệu',
+            message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
+      }
       _loadData();
     } catch (e) {
       debugPrint('Error deleting document: $e');
@@ -561,8 +568,8 @@ class _HrDocumentsScreenState extends State<HrDocumentsScreen>
         onConfirm: () async {
           if (nameCtrl.text.trim().isEmpty) {
             appNotification.showWarning(
-                title: 'Thiếu thông tin',
-                message: tr('Vui lòng nhập tên tài liệu'));
+                title: 'Chưa nhập tên tài liệu',
+                message: 'Nhập tên rồi lưu lại.');
             return;
           }
           final data = {
@@ -578,29 +585,29 @@ class _HrDocumentsScreenState extends State<HrDocumentsScreen>
           };
           final navigator = Navigator.of(context);
           try {
-            if (isEdit) {
-              await _apiService.updateHrDocument(
-                  doc['id']?.toString() ?? '', data);
-            } else {
-              await _apiService.createHrDocument(data);
+            final res = isEdit
+                ? await _apiService.updateHrDocument(
+                    doc['id']?.toString() ?? '', data)
+                : await _apiService.createHrDocument(data);
+            // Máy chủ từ chối thì giữ bảng để không mất phần đã nhập.
+            if (res['isSuccess'] != true) {
+              appNotification.showError(
+                  title: 'Không lưu được tài liệu',
+                  message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
+              return;
             }
             navigator.pop();
             _loadData();
           } catch (e) {
             if (context.mounted) {
               appNotification.showError(
-                  title: 'Lỗi', message: tr('Không thể lưu tài liệu: $e'));
+                  title: 'Không lưu được tài liệu', message: AppErrorUtils.userMessage(e));
             }
           }
         },
         confirmLabel: isEdit ? 'Cập nhật' : 'Tạo',
         confirmIcon: isEdit ? Icons.save : Icons.add,
       ),
-    ).then((_) {
-      nameCtrl.dispose();
-      typeCtrl.dispose();
-      numberCtrl.dispose();
-      noteCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([nameCtrl, typeCtrl, numberCtrl, noteCtrl]));
   }
 }

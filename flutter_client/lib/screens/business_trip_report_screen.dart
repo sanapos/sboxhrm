@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/app_error_utils.dart';
 import '../utils/vietnamese_font.dart';
 import '../utils/api_datetime.dart';
 import '../providers/auth_provider.dart';
@@ -215,7 +216,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
       }
     } catch (e) {
       if (mounted && gen == _loadGen) {
-        setState(() => _loadError = 'Không tải được báo cáo công tác phí: $e');
+        setState(() => _loadError = 'Không tải được báo cáo công tác phí. ${AppErrorUtils.userMessage(e)}');
       }
     } finally {
       if (mounted && gen == _loadGen) setState(() => _loading = false);

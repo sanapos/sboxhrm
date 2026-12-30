@@ -8,8 +8,10 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/providers/auth_provider.dart';
 import 'package:zkteco_flutter_client/providers/permission_provider.dart';
+import 'package:zkteco_flutter_client/screens/hr_documents_screen.dart';
 import 'package:zkteco_flutter_client/screens/system_admin/admin_dialog_submit.dart';
 import 'package:zkteco_flutter_client/screens/system_admin/users_tab.dart';
+import 'package:zkteco_flutter_client/widgets/notification_overlay.dart';
 
 /// 25/12/2026: tạo Super Admin bị máy chủ từ chối thì bảng nhập phải còn nguyên dữ liệu và hiện lỗi ngay trong bảng.
 class _FullAccess extends PermissionProvider {
@@ -101,6 +103,50 @@ void main() {
       }, () => client);
     });
   }
+
+  testWidgets('Tài liệu nhân sự: máy chủ từ chối thì báo và giữ bảng, trước đây đóng bảng im lặng', (t) async {
+    t.view.physicalSize = const Size(1400, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <String>[];
+    final client = MockClient((req) async {
+      final post = req.method == 'POST' && req.url.path.endsWith('/api/hr-documents');
+      if (post) sent.add((jsonDecode(req.body) as Map)['title'] as String);
+      final refused = post && sent.length == 1;
+      return http.Response.bytes(
+          utf8.encode(jsonEncode(refused
+              ? {'isSuccess': false, 'message': 'Nhân viên này nằm ngoài phạm vi của bạn.'}
+              : {'isSuccess': true, 'data': []})),
+          refused ? 403 : 200,
+          headers: {'content-type': 'application/json; charset=utf-8'});
+    });
+    NotificationOverlayManager().clear();
+    await http.runWithClient(() async {
+      await t.pumpWidget(ChangeNotifierProvider<PermissionProvider>(
+        create: (_) => _FullAccess(),
+        child: const MaterialApp(home: HrDocumentsScreen()),
+      ));
+      await settle(t);
+      await t.tap(find.text('Thêm tài liệu'));
+      await settle(t);
+      final name = find.widgetWithText(TextField, 'Tên tài liệu *');
+      await t.enterText(name, 'Hợp đồng An');
+      final submit = find.text('Tạo');
+      await t.tap(submit);
+      await settle(t);
+      expect(t.widget<TextField>(name).controller!.text, 'Hợp đồng An', reason: 'bảng còn mở, chữ còn nguyên');
+      final shown = NotificationOverlayManager().notifications.single;
+      expect((shown.title, shown.message), ('Không lưu được tài liệu', 'Nhân viên này nằm ngoài phạm vi của bạn.'));
+
+      await t.tap(submit);
+      await settle(t);
+      expect(name, findsNothing);
+      expect(sent, ['Hợp đồng An', 'Hợp đồng An']);
+      NotificationOverlayManager().clear();
+      await t.pump(const Duration(seconds: 12)); // hẹn giờ của thông báo nổi
+      expect(t.takeException(), isNull);
+    }, () => client);
+  });
 
   testWidgets('Mất mạng (lời gọi ném lỗi): bảng còn mở và bấm lại được', (t) async {
     var calls = 0, saved = 0;

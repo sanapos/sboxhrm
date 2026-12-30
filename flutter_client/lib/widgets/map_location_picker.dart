@@ -94,25 +94,20 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
     } catch (e) {
       if (mounted) {
         setState(() => _locating = false);
+        const byHand = 'Bật định vị rồi thử lại, hoặc nhấn vào bản đồ để chọn vị trí.';
         String msg;
         if (e is GeoError) {
           switch (e.code) {
             case 1:
-              msg = 'Bạn đã từ chối quyền truy cập vị trí.\nVui lòng cho phép trong cài đặt trình duyệt.';
-              break;
-            case 2:
-              msg = 'Không thể xác định vị trí.\nVui lòng thử lại.';
-              break;
-            case 3:
-              msg = 'Hết thời gian chờ xác định vị trí.\nVui lòng thử lại.';
+              msg = 'Trình duyệt đang chặn quyền vị trí. Cho phép trong cài đặt trình duyệt rồi thử lại.';
               break;
             default:
-              msg = 'Lỗi: ${e.message}';
+              msg = byHand;
           }
         } else {
-          msg = 'Lỗi: $e';
+          msg = byHand;
         }
-        NotificationOverlayManager().showError(title: 'Lỗi vị trí', message: msg);
+        NotificationOverlayManager().showError(title: 'Không lấy được vị trí hiện tại', message: msg);
       }
     }
   }

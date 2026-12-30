@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_tr.dart';
 import '../../models/zk_gateway.dart';
 import '../../services/zk_gateway_client.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/file_saver.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
@@ -108,7 +109,7 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
       if (!mounted) return;
       setState(() {
         _loadingUsers = false;
-        _usersError = e is ZkGatewayException ? e.message : e.toString();
+        _usersError = AppErrorUtils.userMessage(e);
       });
     }
   }
@@ -135,7 +136,7 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
       if (!mounted) return;
       setState(() {
         _loadingAttlog = false;
-        _attlogError = e is ZkGatewayException ? e.message : e.toString();
+        _attlogError = AppErrorUtils.userMessage(e);
       });
     }
   }
@@ -187,7 +188,7 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
     final pin = pinCtrl.text.trim();
     final name = nameCtrl.text.trim();
     if (pin.isEmpty) {
-      appNotification.showError(title: tr('Thiếu PIN'), message: tr('Nhập mã PIN'));
+      appNotification.showWarning(title: tr('Chưa nhập mã PIN'), message: tr('Nhập mã PIN của nhân viên trên máy.'));
       return;
     }
 
@@ -271,7 +272,7 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
   Future<void> _startEnroll() async {
     final pin = _enrollPin;
     if (pin == null || pin.isEmpty) {
-      appNotification.showError(
+      appNotification.showWarning(
         title: tr('Chưa chọn nhân viên'),
         message: tr('Chọn PIN trước khi đăng ký vân tay'),
       );
@@ -303,7 +304,7 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
       if (!mounted) return;
       setState(() {
         _enrolling = false;
-        _enrollMsg = e is ZkGatewayException ? e.message : e.toString();
+        _enrollMsg = AppErrorUtils.userMessage(e);
       });
       return;
     }
@@ -325,9 +326,10 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
           setState(() {
             _enrolling = false;
             _enrollProgress = 1;
-            _enrollMsg = s.message.isNotEmpty
-                ? s.message
-                : (s.success ? tr('Thành công') : tr('Thất bại'));
+            // Câu của mạch gateway không có dấu, app tự nói theo kết quả.
+            _enrollMsg = s.success
+                ? tr('Đã lưu vân tay trên máy chấm công.')
+                : tr('Đặt ngón tay ngay ngắn, quét đủ 3 lần rồi đăng ký lại.');
           });
           if (s.success) {
             appNotification.showSuccess(
@@ -336,7 +338,7 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
             );
           } else if (s.failed) {
             appNotification.showError(
-              title: tr('Đăng ký thất bại'),
+              title: tr('Chưa đăng ký được vân tay'),
               message: _enrollMsg,
             );
           }
@@ -348,7 +350,7 @@ class _ZkGatewayDeviceScreenState extends State<ZkGatewayDeviceScreen>
           if (!mounted) return;
           setState(() {
             _enrolling = false;
-            _enrollMsg = tr('Hết thời gian chờ phản hồi');
+            _enrollMsg = tr('Máy chấm công chưa trả lời. Kiểm tra máy còn điện rồi đăng ký lại.');
           });
         }
       }

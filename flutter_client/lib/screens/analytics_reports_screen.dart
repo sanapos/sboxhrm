@@ -307,7 +307,7 @@ class _AnalyticsReportViewerState extends State<AnalyticsReportViewer> {
     if (!mounted) return;
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-          title: 'Không xuất được Excel', message: res['message']?.toString() ?? '');
+          title: 'Không xuất được Excel', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
     await saveAndOpenFileBytes(

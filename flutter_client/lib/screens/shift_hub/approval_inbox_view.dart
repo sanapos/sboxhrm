@@ -283,7 +283,10 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
       NotificationOverlayManager().showSuccess(title: 'Duyệt', message: '${approve ? 'Đã duyệt' : 'Đã từ chối'} $ok yêu cầu');
     } else {
       NotificationOverlayManager().showWarning(
-          title: 'Duyệt', message: 'Thành công $ok, lỗi ${errors.length}: ${errors.take(3).join('; ')}');
+          title: ok > 0
+              ? (approve ? 'Mới duyệt được một phần' : 'Mới từ chối được một phần')
+              : (approve ? 'Không duyệt được yêu cầu' : 'Không từ chối được yêu cầu'),
+          message: 'Xong $ok, còn ${errors.length} chưa xong: ${errors.take(3).join('; ')}');
     }
     await _load();
     widget.onChanged?.call();

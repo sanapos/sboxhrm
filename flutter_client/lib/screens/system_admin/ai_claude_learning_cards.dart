@@ -83,7 +83,7 @@ class _SystemClaudeConfigCardState extends State<SystemClaudeConfigCard> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, remove ? tr('Đã xóa khóa Claude') : tr('Đã lưu cấu hình Claude'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lưu được cấu hình Claude');
     }
   }
 
@@ -102,7 +102,7 @@ class _SystemClaudeConfigCardState extends State<SystemClaudeConfigCard> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, tr('Kết nối Claude thành công ($_model)'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không kết nối được Claude');
     }
   }
 
@@ -271,7 +271,7 @@ class _SystemAiLearningCardState extends State<SystemAiLearningCard> {
       AdminHelpers.showSuccess(
           context, tr('AI đã soạn ${d['drafted'] ?? 0} bài · ${d['needsInfo'] ?? 0} câu cần bổ sung tài liệu'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'AI chưa soạn được bài nháp');
     }
     await _load();
   }
@@ -284,7 +284,7 @@ class _SystemAiLearningCardState extends State<SystemAiLearningCard> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, ok);
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lưu được thay đổi');
     }
     await _load();
   }

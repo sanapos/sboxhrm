@@ -221,7 +221,7 @@ class PosShippingLabelPrinter {
     try {
       final resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 40));
       if (resp.statusCode != 200) {
-        return (raster: null, url: url, error: 'Hãng trả lỗi ${resp.statusCode}', selfLabel: false);
+        return (raster: null, url: url, error: 'Hãng vận chuyển chưa trả tem. Thử lại sau ít phút.', selfLabel: false);
       }
       final bytes = resp.bodyBytes;
       Uint8List? pdf;

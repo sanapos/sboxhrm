@@ -138,7 +138,7 @@ void saToast(BuildContext context, String message, {bool error = false}) {
 
 bool saOk(BuildContext context, Map<String, dynamic> r, String okMessage) {
   final ok = r['isSuccess'] == true;
-  if (context.mounted) saToast(context, ok ? okMessage : '${r['message'] ?? 'Không thực hiện được'}', error: !ok);
+  if (context.mounted) saToast(context, ok ? okMessage : '${r['message'] ?? 'Chưa lưu được. Kiểm tra kết nối rồi thử lại.'}', error: !ok);
   return ok;
 }
 

@@ -12,6 +12,7 @@ import '../../widgets/quill_a11y.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'comm_common.dart';
 import '../../theme/sbox_tokens.dart';
+import '../../utils/app_error_utils.dart';
 
 const _kDocExts = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'jpg', 'jpeg', 'png', 'webp'];
 const _kImageExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
@@ -353,7 +354,7 @@ class _CommEditorPageState extends State<CommEditorPage> {
     try {
       r = await _api.saveCommPost(data, id: widget.post?.id);
     } catch (e) {
-      r = {'isSuccess': false, 'message': 'Không lưu được: $e'};
+      r = {'isSuccess': false, 'message': AppErrorUtils.userMessage(e)};
     }
     if (!mounted) return;
     if (r['isSuccess'] == true) {
@@ -376,7 +377,7 @@ class _CommEditorPageState extends State<CommEditorPage> {
       ));
     } else {
       setState(() => _saving = false);
-      commToast(context, '${r['message'] ?? 'Không lưu được'}', error: true);
+      commToast(context, 'Chưa lưu được bài. ${r['message'] ?? 'Kiểm tra kết nối rồi thử lại.'}', error: true);
     }
   }
 

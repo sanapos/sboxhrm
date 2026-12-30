@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../services/api_service.dart';
 import '../models/hrm.dart';
 import '../models/employee.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/branch_filter_helper.dart';
 import '../widgets/loading_widget.dart';
@@ -128,7 +129,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
       if (mounted) {
         appNotification.showError(
             title: 'Không tải được dữ liệu',
-            message: e.toString().replaceFirst('Exception: ', ''));
+            message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -2594,12 +2595,12 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
               message: tr('Đã gửi thông báo đến $count nhân viên yêu cầu đăng ký lịch'));
         } else {
           appNotification.showError(
-              title: 'Lỗi',
-              message: result['message'] ?? 'Không thể gửi nhắc nhở');
+              title: 'Không gửi được lời nhắc',
+              message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không gửi được lời nhắc', message: AppErrorUtils.userMessage(e));
     } finally {
       setState(() => _isLoading = false);
     }
@@ -2628,12 +2629,12 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
               title: 'Đã gửi', message: tr('Đã gửi nhắc nhở đến ${emp.fullName}'));
         } else {
           appNotification.showError(
-              title: 'Lỗi',
-              message: result['message'] ?? 'Không thể gửi nhắc nhở');
+              title: 'Không gửi được lời nhắc',
+              message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không gửi được lời nhắc', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -3205,11 +3206,11 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
         await Future.wait([_loadSchedules(), _loadRegistrations()]);
       } else {
         appNotification.showError(
-            title: 'Không thể duyệt',
-            message: result['message']?.toString() ?? 'Duyệt thất bại');
+            title: 'Không duyệt được đăng ký',
+            message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không duyệt được đăng ký', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -3271,11 +3272,11 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
         await Future.wait([_loadSchedules(), _loadRegistrations()]);
       } else {
         appNotification.showError(
-            title: 'Không thể từ chối',
-            message: result['message']?.toString() ?? 'Từ chối thất bại');
+            title: 'Không từ chối được đăng ký',
+            message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không từ chối được đăng ký', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -3293,11 +3294,11 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
         await Future.wait([_loadSchedules(), _loadRegistrations()]);
       } else {
         appNotification.showError(
-            title: 'Lỗi',
-            message: result['message'] ?? 'Không thể hoàn duyệt');
+            title: 'Không hoàn duyệt được đăng ký',
+            message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không hoàn duyệt được đăng ký', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -3316,13 +3317,13 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
               title: 'Xóa đăng ký', message: tr('Đã xóa đăng ký thành công'));
         } else {
           appNotification.showError(
-              title: 'Lỗi',
-              message: result['message'] ?? 'Không thể xóa đăng ký');
+              title: 'Không xóa được đăng ký',
+              message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
       await Future.wait([_loadSchedules(), _loadRegistrations()]);
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không xóa được đăng ký', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -3359,8 +3360,8 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
             title: 'Duyệt hàng loạt', message: tr('Đã duyệt $ok đăng ký'));
       } else if (ok == 0) {
         appNotification.showError(
-            title: 'Duyệt hàng loạt thất bại',
-            message: lastError ?? 'Không duyệt được đăng ký nào');
+            title: 'Không duyệt được đăng ký nào',
+            message: lastError ?? 'Kiểm tra kết nối rồi thử lại.');
       } else {
         appNotification.showWarning(
             title: 'Duyệt một phần',
@@ -3368,7 +3369,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
       }
       await Future.wait([_loadSchedules(), _loadRegistrations()]);
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không duyệt được đăng ký', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -3406,8 +3407,8 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
             title: 'Từ chối hàng loạt', message: tr('Đã từ chối $ok đăng ký'));
       } else if (ok == 0) {
         appNotification.showError(
-            title: 'Từ chối hàng loạt thất bại',
-            message: lastError ?? 'Không từ chối được đăng ký nào');
+            title: 'Không từ chối được đăng ký nào',
+            message: lastError ?? 'Kiểm tra kết nối rồi thử lại.');
       } else {
         appNotification.showWarning(
             title: 'Từ chối một phần',
@@ -3415,7 +3416,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
       }
       await Future.wait([_loadSchedules(), _loadRegistrations()]);
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không từ chối được đăng ký', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -3453,7 +3454,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
       }
       await Future.wait([_loadSchedules(), _loadRegistrations()]);
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không hoàn duyệt được đăng ký', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -3490,7 +3491,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
       }
       await Future.wait([_loadSchedules(), _loadRegistrations()]);
     } catch (e) {
-      if (mounted) appNotification.showError(title: 'Lỗi', message: '$e');
+      if (mounted) appNotification.showError(title: 'Không xóa được đăng ký', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

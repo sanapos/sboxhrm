@@ -5,6 +5,7 @@ import 'admin_login_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/app_error_utils.dart';
 class AgentRegisterScreen extends StatefulWidget {
   const AgentRegisterScreen({super.key, required this.token});
 
@@ -56,10 +57,10 @@ class _AgentRegisterScreenState extends State<AgentRegisterScreen> {
         _agentInfo = data;
         _nameCtrl.text = data['agentName']?.toString() ?? '';
       } else {
-        _error = res['message']?.toString() ?? 'Token không hợp lệ';
+        _error = res['message']?.toString() ?? 'Link đăng ký không đúng hoặc đã hết hạn. Xin link mới từ người gửi.';
       }
     } catch (e) {
-      _error = 'Không thể tải thông tin đăng ký: $e';
+      _error = 'Không tải được thông tin đăng ký. ${AppErrorUtils.userMessage(e)}';
     }
     if (mounted) setState(() => _loadingInfo = false);
   }
@@ -103,10 +104,10 @@ class _AgentRegisterScreenState extends State<AgentRegisterScreen> {
           ),
         );
       } else {
-        setState(() => _error = res['message']?.toString() ?? 'Đăng ký thất bại');
+        setState(() => _error = res['message']?.toString() ?? 'Chưa đăng ký được. Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
-      setState(() => _error = 'Lỗi: $e');
+      setState(() => _error = 'Chưa đăng ký được. ${AppErrorUtils.userMessage(e)}');
     }
     if (mounted) setState(() => _submitting = false);
   }

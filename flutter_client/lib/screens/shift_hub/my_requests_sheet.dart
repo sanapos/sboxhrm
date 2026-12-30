@@ -204,7 +204,7 @@ class _MyRequestsState extends State<_MyRequests> {
       NotificationOverlayManager().showSuccess(title: 'Yêu cầu của tôi', message: 'Đã huỷ');
       _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Yêu cầu của tôi', message: r['message']?.toString() ?? 'Không huỷ được');
+      NotificationOverlayManager().showError(title: 'Không hủy được yêu cầu', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

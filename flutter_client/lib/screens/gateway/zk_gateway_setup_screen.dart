@@ -14,6 +14,7 @@ import 'zk_gateway_user_errors.dart';
 import 'zk_gateway_widgets.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../utils/app_error_utils.dart';
 /// Trình hướng dẫn thêm gateway mới, theo lối các app thiết bị thông minh:
 /// nối điện thoại vào sóng của thiết bị -> chọn WiFi nhà -> chờ nó lên mạng.
 ///
@@ -159,7 +160,7 @@ class _ZkGatewaySetupScreenState extends State<ZkGatewaySetupScreen> {
           if (!mounted) return;
           setState(() {
             _busy = false;
-            _bleHint = e.toString();
+            _bleHint = AppErrorUtils.userMessage(e);
           });
         },
         onDone: () {
@@ -179,9 +180,9 @@ class _ZkGatewaySetupScreenState extends State<ZkGatewaySetupScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _bleHint = e.toString();
+        _bleHint = AppErrorUtils.userMessage(e);
       });
-      _fail('Bluetooth', e);
+      _fail('Không dò được gateway qua Bluetooth', e);
     }
   }
 
@@ -214,7 +215,7 @@ class _ZkGatewaySetupScreenState extends State<ZkGatewaySetupScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _fail('Kết nối BLE thất bại', e);
+      _fail('Không nối được gateway qua Bluetooth', e);
     }
   }
 
@@ -242,7 +243,7 @@ class _ZkGatewaySetupScreenState extends State<ZkGatewaySetupScreen> {
       await _prefillFromDevice();
       await _scanWifi();
     } catch (e) {
-      _fail('Chưa thấy thiết bị', e);
+      _fail('Chưa thấy gateway', e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -265,7 +266,7 @@ class _ZkGatewaySetupScreenState extends State<ZkGatewaySetupScreen> {
         );
       }
     } catch (e) {
-      _fail('Quét WiFi thất bại', e);
+      _fail('Không quét được WiFi', e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -371,7 +372,9 @@ class _ZkGatewaySetupScreenState extends State<ZkGatewaySetupScreen> {
           if (last.isFailed) {
             await sub.cancel();
             throw ZkBleException(
-              last.message.isNotEmpty ? last.message : 'BLE config failed',
+              AppErrorUtils.isPlainVietnamese(last.message)
+                  ? last.message
+                  : 'Gateway chưa nhận cấu hình. Kiểm tra tên và mật khẩu WiFi rồi gửi lại.',
             );
           }
           if (last.isConnected) break;
@@ -402,7 +405,7 @@ class _ZkGatewaySetupScreenState extends State<ZkGatewaySetupScreen> {
         _busy = false;
         _step = 2;
       });
-      _fail('Lưu cấu hình thất bại', e);
+      _fail('Không lưu được cấu hình gateway', e);
       return;
     }
 

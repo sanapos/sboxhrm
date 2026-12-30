@@ -106,7 +106,7 @@ String _mapLegacyAttendanceError(String msg) {
   }
   if (lower.contains('saving the entity changes') ||
       lower.contains('dbupdateexception')) {
-    return 'Lỗi lưu dữ liệu khi xóa chấm công (còn liên kết ca/ăn/phạt). Tải lại trang và thử lại.';
+    return 'Lượt chấm này còn gắn với ca, suất ăn hoặc phiếu phạt. Tải lại dữ liệu rồi xóa lại.';
   }
   return msg;
 }
@@ -122,7 +122,7 @@ String attendanceCorrectionErrorMessage(Map<String, dynamic> result) {
       errors.map((e) => e.toString()).join('; '),
     );
   }
-  return 'Gửi yêu cầu thất bại. Vui lòng thử lại.';
+  return 'Kiểm tra kết nối rồi thử lại.';
 }
 
 /// Duyệt tab Chấm công Mobile (gộp trong màn Duyệt chấm công).

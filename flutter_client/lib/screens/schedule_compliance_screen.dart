@@ -1,5 +1,6 @@
 import '../widgets/export_file_icon.dart';
 import 'package:flutter/material.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/export_permission_guard.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -193,7 +194,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
       if (!mounted || seq != _loadSeq) return;
       setState(() {
         _loading = false;
-        _error = 'Không tải được dữ liệu: $e';
+        _error = 'Không tải được dữ liệu xếp ca. ${AppErrorUtils.userMessage(e)}';
       });
     }
   }

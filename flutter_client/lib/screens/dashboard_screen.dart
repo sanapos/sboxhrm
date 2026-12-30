@@ -15,6 +15,7 @@ import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../utils/api_datetime.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/attendance_load_utils.dart';
 import '../utils/attendance_date_range_presets.dart';
 import '../utils/salary_profile_load_utils.dart';
@@ -3749,7 +3750,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(tr(ok
                 ? (approve ? 'Đã duyệt thành công' : 'Đã từ chối')
-                : (result['message'] ?? 'Thao tác thất bại').toString())),
+                : (result['message'] ??
+                        (approve
+                            ? 'Chưa duyệt được. Kiểm tra kết nối rồi thử lại.'
+                            : 'Chưa từ chối được. Kiểm tra kết nối rồi thử lại.'))
+                    .toString())),
             backgroundColor:
                 ok ? SboxColors.success : SboxColors.danger,
             duration: const Duration(seconds: 2),
@@ -3759,7 +3764,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(tr('Lỗi: $e')),
+            content: Text(tr(approve
+                ? 'Chưa duyệt được. ${AppErrorUtils.userMessage(e)}'
+                : 'Chưa từ chối được. ${AppErrorUtils.userMessage(e)}')),
             backgroundColor: SboxColors.danger,
           ));
         }
@@ -4272,7 +4279,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                         content: Text(tr(ok
                             ? (approve ? 'Đã duyệt thành công' : 'Đã từ chối')
-                            : (result['message'] ?? 'Thao tác thất bại')
+                            : (result['message'] ??
+                                    (approve
+                                        ? 'Chưa duyệt được. Kiểm tra kết nối rồi thử lại.'
+                                        : 'Chưa từ chối được. Kiểm tra kết nối rồi thử lại.'))
                                 .toString())),
                         backgroundColor: ok
                             ? SboxColors.success
@@ -4292,7 +4302,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   } catch (e) {
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content: Text(tr('Lỗi: $e')),
+                        content: Text(tr(approve
+                ? 'Chưa duyệt được. ${AppErrorUtils.userMessage(e)}'
+                : 'Chưa từ chối được. ${AppErrorUtils.userMessage(e)}')),
                         backgroundColor: SboxColors.danger,
                       ));
                     }

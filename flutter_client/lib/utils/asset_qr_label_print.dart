@@ -308,7 +308,10 @@ Future<bool> printAssetQrLabelsToLabelPrinter(
       message: '${items.length} tem · ${printer.name}',
     );
   } else {
-    NotificationOverlayManager().showError(title: 'In tem thất bại', message: printer.name);
+    NotificationOverlayManager().showError(
+      title: 'Không in được tem tài sản',
+      message: 'Máy in ${printer.name} chưa in được. Kiểm tra máy in đã bật, còn giấy.',
+    );
   }
   return ok;
 }
@@ -418,7 +421,7 @@ class _AssetQrLabelPrintDialogState extends State<AssetQrLabelPrintDialog> {
     try {
       await action(items);
     } catch (e) {
-      NotificationOverlayManager().showError(title: 'Không in được', message: AppErrorUtils.userMessage(e));
+      NotificationOverlayManager().showError(title: 'Không in được tem tài sản', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

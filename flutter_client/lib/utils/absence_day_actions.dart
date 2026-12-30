@@ -171,8 +171,8 @@ class AbsenceDayActions {
   }) async {
     if (hrEmployeeId == null || hrEmployeeId.isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Không tìm thấy nhân viên trên hệ thống HR'),
+        title: 'Không tạo được đơn nghỉ',
+        message: 'Chưa thấy hồ sơ của nhân viên này. Tải lại dữ liệu rồi thử lại.',
       );
       return;
     }
@@ -262,8 +262,8 @@ class AbsenceDayActions {
   }) async {
     if (hrEmployeeId == null || hrEmployeeId.isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Không tìm thấy nhân viên để tạo phiếu phạt'),
+        title: 'Không tạo được phiếu phạt',
+        message: 'Chưa thấy hồ sơ của nhân viên này. Tải lại dữ liệu rồi thử lại.',
       );
       return;
     }
@@ -342,9 +342,9 @@ class AbsenceDayActions {
 
     final amount = double.tryParse(amountText.replaceAll(',', ''));
     if (amount == null || amount <= 0) {
-      NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Số tiền phạt không hợp lệ'),
+      NotificationOverlayManager().showWarning(
+        title: 'Số tiền phạt chưa đúng',
+        message: 'Nhập số tiền phạt lớn hơn 0.',
       );
       return;
     }
@@ -368,8 +368,8 @@ class AbsenceDayActions {
       onCompleted?.call();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result['message']?.toString() ?? 'Tạo phiếu phạt thất bại',
+        title: 'Không tạo được phiếu phạt',
+        message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

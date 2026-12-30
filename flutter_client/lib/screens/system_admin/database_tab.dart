@@ -5,6 +5,7 @@ import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../utils/app_error_utils.dart';
 class DatabaseTab extends StatefulWidget {
   final List<Map<String, dynamic>> stores;
 
@@ -431,11 +432,12 @@ class DatabaseTabState extends State<DatabaseTab> {
           loadData();
         } else {
           AdminHelpers.showError(context,
-              'Backup thất bại: ${res['message'] ?? res['errors']?.toString() ?? 'Unknown error'}');
+              'Không sao lưu được dữ liệu',
+              res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không sao lưu được dữ liệu', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _isBackingUp = false);
   }
@@ -491,7 +493,8 @@ class DatabaseTabState extends State<DatabaseTab> {
                       context, 'Restore thành công!');
                 } else {
                   AdminHelpers.showError(context,
-                      'Restore thất bại: ${res['message'] ?? 'Unknown'}');
+                      'Không khôi phục được dữ liệu',
+                      res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               }
               if (mounted) setState(() => _isBackingUp = false);
@@ -570,7 +573,8 @@ class DatabaseTabState extends State<DatabaseTab> {
                                       'Đã xóa dữ liệu ${s['name']}');
                                 } else {
                                   AdminHelpers.showError(context,
-                                      'Lỗi: ${res['message'] ?? 'Unknown'}');
+                                      'Không xóa được dữ liệu cửa hàng',
+                                      res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
                                 }
                                 loadData();
                               }
@@ -648,8 +652,7 @@ class DatabaseTabState extends State<DatabaseTab> {
           FilledButton(
             onPressed: () async {
               if (confirmCtrl.text != 'CONFIRM_DELETE_ALL') {
-                AdminHelpers.showError(
-                    ctx, 'Mã xác nhận không đúng');
+                AdminHelpers.showWarning(ctx, 'Mã xác nhận chưa đúng', 'Gõ đúng CONFIRM_DELETE_ALL rồi bấm lại.');
                 return;
               }
               Navigator.pop(ctx);
@@ -661,7 +664,8 @@ class DatabaseTabState extends State<DatabaseTab> {
                       context, 'Đã xóa dữ liệu vận hành!');
                 } else {
                   AdminHelpers.showError(context,
-                      'Lỗi: ${res['message'] ?? 'Unknown'}');
+                      'Không xóa được dữ liệu vận hành',
+                      res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
                 loadData();
               }

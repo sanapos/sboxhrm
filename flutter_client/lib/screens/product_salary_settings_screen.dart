@@ -525,7 +525,7 @@ class _ProductSalarySettingsScreenState
                 appNotification.showSuccess(title: 'Thành công', message: tr('Đã thêm nhóm sản phẩm'));
                 _loadData();
               } else {
-                appNotification.showError(title: 'Lỗi', message: res['message'] ?? 'Lỗi');
+                appNotification.showError(title: 'Không thêm được nhóm sản phẩm', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
               }
             },
             child: Text(tr('Thêm')),
@@ -702,7 +702,7 @@ class _ProductSalarySettingsScreenState
         _loadData();
       } else {
         appNotification.showError(
-            title: 'Lỗi', message: res['message'] ?? 'Lỗi');
+            title: isEdit ? 'Không lưu được sản phẩm' : 'Không thêm được sản phẩm', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     }
 

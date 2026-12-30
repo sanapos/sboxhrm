@@ -391,7 +391,7 @@ class _WorkSettingsPageState extends State<WorkSettingsPage> with WidgetsBinding
         _load();
       }
     } else {
-      workToast(context, '${r['message'] ?? 'Không thực hiện được'}', error: true);
+      workToast(context, '${r['message'] ?? 'Chưa lưu được. Kiểm tra kết nối rồi thử lại.'}', error: true);
     }
   }
 

@@ -8,6 +8,7 @@ import '../services/record_news.dart';
 import '../widgets/auth_cached_image.dart';
 import '../models/task.dart';
 import '../models/employee.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/branch_filter_helper.dart';
 import '../widgets/app_button.dart';
@@ -281,9 +282,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
       await _loadDetail(task.id);
       _loadTasks();
       _loadStats();
-      _snack(context, 'Đã xác nhận nhận việc', HrmPageChrome.primaryNavy);
+      _done('Đã xác nhận nhận việc');
     } else {
-      _snack(context, r['message'] ?? 'Lỗi', Colors.red);
+      _fail('Không nhận được việc', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -327,9 +328,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
       setState(() => _detailTask = null);
       _loadTasks();
       _loadStats();
-      _snack(context, 'Đã từ chối công việc', Colors.orange);
+      _done('Đã từ chối công việc');
     } else {
-      _snack(context, r['message'] ?? 'Lỗi', Colors.red);
+      _fail('Không từ chối được việc', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -505,10 +506,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
         });
       }
     } else if (mounted) {
-      _snack(
-          context,
-          (r['message'] ?? 'Không tải được danh sách công việc').toString(),
-          Colors.red);
+      _fail('Không tải được danh sách công việc', r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -522,7 +520,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
     if (r['isSuccess'] == true && r['data'] != null && mounted) {
       setState(() => _kanban = KanbanBoard.fromJson(r['data']));
     } else if (mounted && r['isSuccess'] != true) {
-      _snack(context, (r['message'] ?? 'Không tải Kanban').toString(), Colors.red);
+      _fail('Không tải được bảng Kanban', r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -535,14 +533,14 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
     if (r['isSuccess'] == true && r['data'] != null && mounted) {
       setState(() => _stats = TaskStatistics.fromJson(r['data']));
     } else if (mounted && r['isSuccess'] != true) {
-      _snack(context, (r['message'] ?? 'Không tải thống kê').toString(), Colors.red);
+      _fail('Không tải được thống kê công việc', r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
   Future<void> _loadDetail(String taskId, {bool quiet = false}) async {
     if (taskId.isEmpty) {
       if (mounted) {
-        _snack(context, 'Không tìm thấy ID công việc', Colors.red);
+        _fail('Không mở được công việc', 'Công việc này không còn trong danh sách. Tải lại rồi thử lại.');
       }
       return;
     }
@@ -578,10 +576,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
           _detailLoading = false;
           _evaluations = [];
         });
-        _snack(
-            context,
-            (r['message'] ?? 'Không tải được chi tiết công việc').toString(),
-            Colors.red);
+        _fail('Không mở được công việc', r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     }
   }
@@ -3019,8 +3014,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                               _loadTasks();
                               _loadStats();
                             } else {
-                              _snack(context,
-                                  r['message'] ?? 'Lỗi cập nhật tiến độ', Colors.red);
+                              _fail('Không cập nhật được tiến độ', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                             }
                           },
                         ),
@@ -3608,7 +3602,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(tr('Không thể mở link: $e')),
+              content: Text(tr('Không mở được liên kết. Kiểm tra lại địa chỉ.')),
               backgroundColor: Colors.red),
         );
       }
@@ -3851,7 +3845,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                   ? null
                   : () async {
                       if (titleCtrl.text.trim().isEmpty) {
-                        _snack(ctx, 'Vui lòng nhập tiêu đề', Colors.red);
+                        _missing('Chưa nhập tiêu đề', 'Nhập tiêu đề công việc.');
                         return;
                       }
                       ss(() => saving = true);
@@ -3877,12 +3871,11 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                       if (r['isSuccess'] == true) {
                         Navigator.pop(ctx);
                         if (!mounted) return;
-                        _snack(context, 'Tạo công việc thành công',
-                            HrmPageChrome.primaryNavy);
+                        _done('Tạo công việc thành công');
                         _loadTasks();
                         _loadStats();
                       } else {
-                        _snack(ctx, r['message'] ?? 'Lỗi', Colors.red);
+                        _fail('Không tạo được công việc', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
                     };
               final saveChild = saving
@@ -4169,7 +4162,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                   ? null
                   : () async {
                       if (titleCtrl.text.trim().isEmpty) {
-                        _snack(ctx, 'Vui lòng nhập tiêu đề', Colors.red);
+                        _missing('Chưa nhập tiêu đề', 'Nhập tiêu đề công việc.');
                         return;
                       }
                       ss(() => saving = true);
@@ -4197,12 +4190,12 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                       if (r['isSuccess'] == true) {
                         Navigator.pop(ctx);
                         if (!mounted) return;
-                        _snack(context, 'Đã cập nhật', HrmPageChrome.primaryNavy);
+                        _done('Đã cập nhật');
                         _loadDetail(task.id);
                         _loadTasks();
                         _loadStats();
                       } else {
-                        _snack(ctx, r['message'] ?? 'Lỗi', Colors.red);
+                        _fail('Không lưu được công việc', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
                     };
               final saveChild = saving
@@ -4371,7 +4364,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                   ? null
                   : () async {
                       if (msgCtrl.text.trim().isEmpty) {
-                        _snack(ctx, 'Nhập nội dung đốc thúc', Colors.red);
+                        _missing('Chưa nhập nội dung đốc thúc', 'Nhập lời nhắn cho người nhận việc.');
                         return;
                       }
                       ss(() => sending = true);
@@ -4384,11 +4377,10 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                       if (r['isSuccess'] == true) {
                         Navigator.pop(ctx);
                         if (!mounted) return;
-                        _snack(context, 'Đã gửi đốc thúc',
-                            HrmPageChrome.chipLight);
+                        _done('Đã gửi đốc thúc');
                         _loadDetail(task.id);
                       } else {
-                        _snack(ctx, r['message'] ?? 'Lỗi', Colors.red);
+                        _fail('Không gửi được đốc thúc', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
                     };
               final sendIcon = sending
@@ -4542,10 +4534,10 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                       if (r['isSuccess'] == true) {
                         Navigator.pop(ctx);
                         if (!mounted) return;
-                        _snack(context, 'Đã đánh giá', HrmPageChrome.primaryNavy);
+                        _done('Đã đánh giá');
                         _loadDetail(task.id);
                       } else {
-                        _snack(ctx, r['message'] ?? 'Lỗi', Colors.red);
+                        _fail('Không gửi được đánh giá', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
                     };
               final saveIcon = saving
@@ -4731,13 +4723,13 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
     final r = await _api.updateTaskStatus(taskId, status.index);
     if (!mounted) return;
     if (r['isSuccess'] == true) {
-      _snack(context, 'Đã cập nhật trạng thái', HrmPageChrome.primaryNavy);
+      _done('Đã cập nhật trạng thái');
       _loadTasks();
       _loadKanban();
       _loadStats();
       if (_detailTask?.id == taskId) _loadDetail(taskId);
     } else {
-      _snack(context, r['message'] ?? 'Lỗi', Colors.red);
+      _fail('Không đổi được trạng thái', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -4759,10 +4751,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
       _loadTasks();
       _loadStats();
       if (_detailTask?.id == taskId) _loadDetail(taskId);
-      _snack(context, 'Đã cập nhật tiến độ ${result['progress']}%',
-          HrmPageChrome.primaryNavy);
+      _done('Đã cập nhật tiến độ ${result['progress']}%');
     } else {
-      _snack(context, r['message'] ?? 'Lỗi cập nhật tiến độ', Colors.red);
+      _fail('Không cập nhật được tiến độ', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -4778,9 +4769,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
     if (r['isSuccess'] == true) {
       _commentCtrl.clear();
       _loadDetail(_detailTask!.id);
-      _snack(context, 'Đã thêm bình luận', HrmPageChrome.primaryNavy);
+      _done('Đã thêm bình luận');
     } else {
-      _snack(context, r['message'] ?? 'Lỗi', Colors.red);
+      _fail('Không gửi được bình luận', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -4794,10 +4785,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
       });
       _loadTasks();
       _loadStats();
-      _snack(context, 'Đã cập nhật ${r['data']} công việc',
-          HrmPageChrome.primaryNavy);
+      _done('Đã cập nhật ${r['data']} công việc');
     } else {
-      _snack(context, r['message'] ?? 'Lỗi', Colors.red);
+      _fail('Không đổi được trạng thái', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -4823,8 +4813,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                           _selectMode = false;
                         });
                         _loadTasks();
-                        _snack(
-                            context, 'Đã giao việc', HrmPageChrome.chipMid);
+                        _done('Đã giao việc');
+                      } else {
+                        _fail('Không giao được việc', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
                     }
                   },
@@ -4887,7 +4878,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                       });
                       _loadTasks();
                       _loadStats();
-                      _snack(context, 'Đã xóa', HrmPageChrome.primaryNavy);
+                      _done('Đã xóa');
+                    } else if (mounted) {
+                      _fail('Không xóa được công việc', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                     }
                   },
                 ),
@@ -4896,21 +4889,16 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
   }
 
   // ======================== HELPERS ========================
-  void _snack(BuildContext ctx, String msg, Color c) {
-    if (PermissionNavigation.isPackageRestrictionMessage(msg)) {
-      return;
-    }
-    if (c == Colors.red || c == SboxColors.danger) {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: msg);
-    } else if (c == HrmPageChrome.chipLight) {
-      NotificationOverlayManager()
-          .showWarning(title: 'Thông báo', message: msg);
-    } else if (c == HrmPageChrome.chipMid) {
-      NotificationOverlayManager().showInfo(title: 'Thông báo', message: msg);
-    } else {
-      NotificationOverlayManager()
-          .showSuccess(title: 'Thành công', message: msg);
-    }
+  void _done(String message) =>
+      NotificationOverlayManager().showSuccess(title: 'Thành công', message: message);
+
+  void _missing(String title, String message) =>
+      NotificationOverlayManager().showWarning(title: title, message: message);
+
+  /// Bỏ qua lời từ chối vì gói dịch vụ: phần này đã ẩn khỏi menu nên không cần báo.
+  void _fail(String title, String message) {
+    if (PermissionNavigation.isPackageRestrictionMessage(message)) return;
+    NotificationOverlayManager().showError(title: title, message: message);
   }
 
   Widget _statusBadge(WorkTaskStatus s) => Container(
@@ -5022,10 +5010,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                       setState(() => _detailTask = null);
                       _loadTasks();
                       _loadStats();
-                      _snack(
-                          context, 'Đã xóa công việc', HrmPageChrome.primaryNavy);
+                      _done('Đã xóa công việc');
                     } else if (mounted) {
-                      _snack(context, r['message'] ?? 'Lỗi xóa', Colors.red);
+                      _fail('Không xóa được công việc', r['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                     }
                   },
                 ),
@@ -5229,7 +5216,7 @@ class _ProgressUpdatePageState extends State<_ProgressUpdatePage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(tr('Lỗi chọn ảnh: $e')), backgroundColor: Colors.red),
+              content: Text(tr('Không đọc được ảnh. Chọn ảnh khác rồi thử lại.')), backgroundColor: Colors.red),
         );
       }
     }
@@ -5266,7 +5253,7 @@ class _ProgressUpdatePageState extends State<_ProgressUpdatePage> {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                    content: Text(tr('Lỗi tải ảnh ${i + 1}: ${r['message'] ?? 'Unknown'}')),
+                    content: Text(tr('Chưa tải lên được ảnh ${i + 1}. ${r['message'] ?? 'Kiểm tra kết nối rồi thử lại.'}')),
                     backgroundColor: Colors.orange),
               );
             }
@@ -5275,7 +5262,7 @@ class _ProgressUpdatePageState extends State<_ProgressUpdatePage> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                  content: Text(tr('Lỗi tải ảnh ${i + 1}: $e')),
+                  content: Text(tr('Chưa tải lên được ảnh ${i + 1}. ${AppErrorUtils.userMessage(e)}')),
                   backgroundColor: Colors.red),
             );
           }

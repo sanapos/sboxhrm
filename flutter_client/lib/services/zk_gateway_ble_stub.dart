@@ -6,7 +6,7 @@ class _UnsupportedBle implements ZkGatewayBle {
 
   @override
   Future<void> ensureReady() async {
-    throw UnsupportedError('BLE không hỗ trợ trên nền tảng này');
+    throw const ZkBleException('Máy này không hỗ trợ Bluetooth. Dùng cách nối WiFi.');
   }
 
   @override
@@ -18,7 +18,7 @@ class _UnsupportedBle implements ZkGatewayBle {
 
   @override
   Future<void> connect(String deviceId) async {
-    throw UnsupportedError('BLE không hỗ trợ trên nền tảng này');
+    throw const ZkBleException('Máy này không hỗ trợ Bluetooth. Dùng cách nối WiFi.');
   }
 
   @override
@@ -36,7 +36,7 @@ class _UnsupportedBle implements ZkGatewayBle {
 
   @override
   Future<void> writeConfig(Map<String, dynamic> payload) async {
-    throw UnsupportedError('BLE không hỗ trợ trên nền tảng này');
+    throw const ZkBleException('Máy này không hỗ trợ Bluetooth. Dùng cách nối WiFi.');
   }
 
   @override

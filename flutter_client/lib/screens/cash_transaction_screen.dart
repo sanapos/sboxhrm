@@ -1,3 +1,4 @@
+import '../utils/app_error_utils.dart';
 import '../utils/pos_bank_account_number.dart';
 import '../utils/file_saver.dart' as file_saver;
 import 'package:excel/excel.dart' as excel_lib;
@@ -444,8 +445,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
   void _showVietQRDialog(CashTransaction transaction) {
     if (_bankAccounts.isEmpty) {
       appNotification.showWarning(
-        title: 'Cảnh báo',
-        message: tr('Vui lòng thêm tài khoản ngân hàng trước'),
+        title: 'Chưa có tài khoản ngân hàng',
+        message: 'Thêm tài khoản nhận tiền trước, rồi mở lại mã QR.',
       );
       return;
     }
@@ -494,7 +495,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
         _loadSummary();
         _loadInlineSummary();
       } else if (mounted) {
-        appNotification.showError(title: 'Không xóa được', message: tr(result['message']?.toString() ?? 'Có lỗi xảy ra'));
+        appNotification.showError(title: 'Không xóa được phiếu thu chi', message: tr(result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.'));
       }
     }
   }
@@ -780,7 +781,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
         pageSize: 2000,
       );
       if (result['isSuccess'] != true) {
-        appNotification.showError(title: 'Lỗi', message: tr('Không thể xuất Excel: ${result['message'] ?? ''}'));
+        appNotification.showError(title: 'Không xuất được Excel', message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         return;
       }
       final data = [
@@ -789,7 +790,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
       ];
 
       if (data.isEmpty) {
-        appNotification.showError(title: 'Lỗi', message: tr('Không có dữ liệu để xuất'));
+        appNotification.showWarning(title: 'Chưa có dữ liệu để xuất', message: 'Chọn khoảng ngày khác hoặc bỏ bớt bộ lọc.');
         return;
       }
 
@@ -873,7 +874,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
         appNotification.showSuccess(title: 'Thành công', message: tr('Đã xuất file Excel (${data.length} phiếu)'));
       }
     } catch (e) {
-      appNotification.showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+      appNotification.showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -1264,7 +1265,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
       _loadFundTransfers();
       _loadFundBalances();
     } else if (mounted) {
-      appNotification.showError(title: 'Lỗi', message: result['message'] ?? 'Không thể xóa');
+      appNotification.showError(title: 'Không xóa được phiếu chuyển quỹ', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -1712,8 +1713,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
       _loadSummary();
     } else if (mounted) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: result['message'] ?? 'Có lỗi xảy ra',
+        title: isIncome ? 'Không ghi được khoản thu' : 'Không ghi được khoản chi',
+        message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -1844,8 +1845,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
       _loadInlineSummary();
     } else if (mounted) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: result['message'] ?? 'Có lỗi xảy ra',
+        title: 'Không đổi được trạng thái phiếu',
+        message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -2277,8 +2278,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
       _loadCategories();
     } else if (mounted) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: result['message']?.toString() ?? 'Không thể xóa danh mục',
+        title: 'Không xóa được danh mục',
+        message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -2557,8 +2558,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                     final res = await _apiService.setDefaultBankAccount(account.id);
                     if (res['isSuccess'] != true && mounted) {
                       appNotification.showError(
-                        title: 'Lỗi',
-                        message: res['message']?.toString() ?? tr('Không đặt được tài khoản mặc định'),
+                        title: 'Không đặt được tài khoản mặc định',
+                        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
                       );
                     }
                     _loadBankAccounts();
@@ -2609,8 +2610,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
         _loadBankAccounts();
       } else {
         appNotification.showError(
-          title: 'Lỗi',
-          message: result['message']?.toString() ?? tr('Không xóa được tài khoản'),
+          title: 'Không xóa được tài khoản',
+          message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     }
@@ -2884,13 +2885,13 @@ class _TransactionFormDialogState extends State<_TransactionFormDialog> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_categoryId == null) {
-      appNotification.showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng chọn danh mục'));
+      appNotification.showWarning(title: 'Chưa chọn danh mục', message: 'Chọn danh mục thu chi cho phiếu này.');
       return;
     }
     if (_needsBankAccount(_paymentMethod) && _bankAccountId == null) {
       appNotification.showWarning(
-        title: 'Thiếu thông tin',
-        message: tr('Vui lòng chọn tài khoản ngân hàng'),
+        title: 'Chưa chọn tài khoản ngân hàng',
+        message: 'Chọn tài khoản nhận tiền hoặc chi tiền.',
       );
       return;
     }
@@ -2926,8 +2927,8 @@ class _TransactionFormDialogState extends State<_TransactionFormDialog> {
       );
     } else if (mounted) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: result['message'] ?? 'Có lỗi xảy ra',
+        title: 'Không lưu được phiếu thu chi',
+        message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -3293,8 +3294,8 @@ class _CategoryFormDialogState extends State<_CategoryFormDialog> {
       );
     } else if (mounted) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: result['message'] ?? 'Có lỗi xảy ra',
+        title: 'Không lưu được danh mục',
+        message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -3357,8 +3358,8 @@ class _CategoryFormDialogState extends State<_CategoryFormDialog> {
       );
     } else if (mounted) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: result['message']?.toString() ?? 'Không thể xóa danh mục',
+        title: 'Không xóa được danh mục',
+        message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -3567,7 +3568,7 @@ class _BankAccountFormDialogState extends State<_BankAccountFormDialog> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedBankCode == null) {
-      appNotification.showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng chọn ngân hàng'));
+      appNotification.showWarning(title: 'Chưa chọn ngân hàng', message: 'Chọn ngân hàng của tài khoản này.');
       return;
     }
 
@@ -3604,8 +3605,8 @@ class _BankAccountFormDialogState extends State<_BankAccountFormDialog> {
       );
     } else if (mounted) {
       appNotification.showError(
-        title: 'Lỗi',
-        message: result['message'] ?? 'Có lỗi xảy ra',
+        title: 'Không lưu được tài khoản ngân hàng',
+        message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -3997,13 +3998,13 @@ class _FundTransferFormDialogState extends State<_FundTransferFormDialog> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_fromFund == _toFund) {
-      appNotification.showError(title: 'Lỗi', message: tr('Quỹ nguồn và quỹ đích phải khác nhau'));
+      appNotification.showWarning(title: 'Hai quỹ đang trùng nhau', message: 'Chọn quỹ nguồn và quỹ đích khác nhau.');
       return;
     }
 
     final amount = double.tryParse(_amountController.text.replaceAll('.', '')) ?? 0;
     if (amount <= 0) {
-      appNotification.showError(title: 'Lỗi', message: tr('Số tiền phải lớn hơn 0'));
+      appNotification.showWarning(title: 'Số tiền chưa đúng', message: 'Nhập số tiền chuyển lớn hơn 0.');
       return;
     }
 
@@ -4026,7 +4027,7 @@ class _FundTransferFormDialogState extends State<_FundTransferFormDialog> {
       widget.onSaved();
       appNotification.showSuccess(title: 'Thành công', message: tr('Đã tạo phiếu chuyển quỹ'));
     } else if (mounted) {
-      appNotification.showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+      appNotification.showError(title: 'Không tạo được phiếu chuyển quỹ', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

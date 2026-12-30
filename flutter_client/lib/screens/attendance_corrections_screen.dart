@@ -4,6 +4,7 @@ import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/attendance_correction_privilege.dart';
 import '../widgets/safe_layout_widgets.dart';
 import '../widgets/hrm_fab_clearance.dart';
@@ -92,7 +93,7 @@ class _AttendanceCorrectionsScreenState
       debugPrint('Error loading correction requests: $e');
       if (mounted && !quiet) {
         appNotification.showError(
-            title: 'Lỗi', message: tr('Không thể tải dữ liệu'));
+            title: 'Không tải được yêu cầu chấm công', message: 'Kiểm tra kết nối rồi thử lại.');
       }
     } finally {
       if (mounted) {
@@ -300,7 +301,7 @@ class _AttendanceCorrectionsScreenState
             final reason = reasonController.text.trim();
             if (reason.isEmpty) {
               appNotification.showWarning(
-                  title: 'Cảnh báo', message: tr('Vui lòng nhập lý do'));
+                  title: 'Chưa nhập lý do', message: 'Nhập lý do để người duyệt xem xét.');
               return;
             }
             final missing = switch (selectedAction) {
@@ -315,7 +316,7 @@ class _AttendanceCorrectionsScreenState
             };
             if (missing != null) {
               appNotification.showWarning(
-                  title: 'Cảnh báo', message: tr(missing));
+                  title: 'Chưa chọn giờ', message: tr(missing));
               return;
             }
 
@@ -374,14 +375,14 @@ class _AttendanceCorrectionsScreenState
                 }
               }
             } catch (e) {
-              failed = {'message': tr('Lỗi kết nối: $e')};
+              failed = {'message': AppErrorUtils.userMessage(e)};
             }
             if (!context.mounted) return;
             setDialogState(() => submitting = false);
 
             if (lastOk == null) {
               appNotification.showError(
-                  title: 'Lỗi',
+                  title: 'Không gửi được yêu cầu',
                   message: attendanceCorrectionErrorMessage(failed ?? {}));
               return;
             }
@@ -396,9 +397,8 @@ class _AttendanceCorrectionsScreenState
             if (failed != null) {
               // Chỉ xảy ra khi thêm cả vào lẫn ra: phiếu vào đã gửi, phiếu ra lỗi.
               appNotification.showError(
-                  title: 'Lỗi',
-                  message: tr('Đã gửi giờ vào, chưa gửi được giờ ra: ') +
-                      attendanceCorrectionErrorMessage(failed));
+                  title: 'Mới gửi được giờ vào, chưa gửi được giờ ra',
+                  message: attendanceCorrectionErrorMessage(failed));
             } else {
               appNotification.showSuccess(
                   title: 'Thành công',

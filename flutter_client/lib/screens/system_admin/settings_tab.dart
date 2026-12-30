@@ -50,7 +50,7 @@ class SettingsTabState extends State<SettingsTab> {
         setState(() =>
             _settings = List<Map<String, dynamic>>.from(res['data'] ?? []));
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không tải được thiết lập hệ thống');
       }
     } catch (e) {
       debugPrint('SettingsTab error: $e');
@@ -192,7 +192,7 @@ class SettingsTabState extends State<SettingsTab> {
                       AdminHelpers.showSuccess(
                           context, 'Đã khởi tạo settings mặc định');
                     } else {
-                      AdminHelpers.showApiError(context, res);
+                      AdminHelpers.showApiError(context, res, 'Không khởi tạo được thiết lập');
                     }
                   },
                   icon: const Icon(Icons.auto_fix_high, size: 18),
@@ -249,7 +249,7 @@ class SettingsTabState extends State<SettingsTab> {
                   AdminHelpers.showSuccess(
                       context, 'Đã khởi tạo settings mặc định');
                 } else {
-                  AdminHelpers.showApiError(context, res);
+                  AdminHelpers.showApiError(context, res, 'Không khởi tạo được thiết lập');
                 }
               },
               icon: const Icon(Icons.auto_fix_high, size: 18),

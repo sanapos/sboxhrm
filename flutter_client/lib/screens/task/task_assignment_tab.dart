@@ -4,6 +4,7 @@ import '../../models/task.dart';
 import '../../services/api_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/hrm_page_chrome.dart';
+import '../../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
@@ -81,9 +82,7 @@ class _TaskAssignmentTabState extends State<TaskAssignmentTab> {
         SnackBar(content: Text(tr('Đã xác nhận nhận việc'))),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr(r['message'] ?? 'Lỗi'))),
-      );
+      _fail('Không nhận được việc', r);
     }
   }
 
@@ -124,11 +123,12 @@ class _TaskAssignmentTabState extends State<TaskAssignmentTab> {
       await _load();
       widget.onRefreshParent?.call();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr(r['message'] ?? 'Lỗi'))),
-      );
+      _fail('Không từ chối được việc', r);
     }
   }
+
+  void _fail(String title, Map<String, dynamic> r) => NotificationOverlayManager()
+      .showError(title: title, message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
 
   @override
   Widget build(BuildContext context) {

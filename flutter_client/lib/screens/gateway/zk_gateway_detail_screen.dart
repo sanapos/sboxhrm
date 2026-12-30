@@ -16,6 +16,7 @@ import 'zk_gateway_user_errors.dart';
 import 'zk_gateway_widgets.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../utils/app_error_utils.dart';
 /// Trang chi tiết một gateway: trạng thái đồng bộ, các thao tác điều khiển
 /// và đổi tên. Mọi lệnh gọi thẳng vào IP LAN của thiết bị.
 class ZkGatewayDetailScreen extends StatefulWidget {
@@ -88,14 +89,14 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
           _serverNotes = null;
           _serverBytes = null;
           _serverReleaseError =
-              res['message']?.toString() ?? tr('Chưa có firmware trên máy chủ');
+              res['message']?.toString() ?? tr('Chưa có bản mới cho gateway.');
           _otaChecking = false;
         });
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _serverReleaseError = tr('Không kiểm tra được bản mới');
+        _serverReleaseError = tr('Không kiểm tra được bản mới. Kiểm tra kết nối rồi thử lại.');
         _otaChecking = false;
       });
     }
@@ -126,8 +127,8 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       if (!mounted) return;
       if (_serverVersion == null) {
         appNotification.showError(
-          title: tr('Cập nhật firmware'),
-          message: tr(_serverReleaseError ?? 'Chưa có firmware trên máy chủ'),
+          title: tr('Chưa cập nhật được gateway'),
+          message: tr(_serverReleaseError ?? 'Chưa có bản mới cho gateway.'),
         );
         return;
       }
@@ -163,7 +164,7 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       final dl = await ApiService().downloadZkGatewayFirmware();
       if (dl['isSuccess'] != true || dl['data'] is! List<int>) {
         throw ZkGatewayException(
-          dl['message']?.toString() ?? 'Không tải được firmware',
+          dl['message']?.toString() ?? 'Chưa tải được bản mới từ máy chủ. Thử lại sau ít phút.',
         );
       }
       final bytes = dl['data'] as List<int>;
@@ -188,7 +189,7 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       if (unlocked) await _updateFirmwareFromServer();
     } catch (e) {
       if (!mounted) return;
-      _notifyGatewayError(e, fallbackTitle: 'Cập nhật thất bại');
+      _notifyGatewayError(e, fallbackTitle: 'Không cập nhật được gateway');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -339,7 +340,7 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       if (!mounted) return false;
       appNotification.showError(
         title: tr('Sai mật khẩu'),
-        message: tr('Không mở được khóa gateway'),
+        message: tr('Nhập lại mật khẩu đã đặt cho gateway.'),
       );
       return false;
     }
@@ -451,11 +452,11 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
         appNotification.showSuccess(title: tr('Đã lưu mật khẩu'), message: tr('Gateway đã được khóa'));
       }
     } on ZkGatewayAuthException {
-      appNotification.showError(title: tr('Sai mật khẩu cũ'), message: tr('Không đổi được khóa'));
+      appNotification.showError(title: tr('Sai mật khẩu cũ'), message: tr('Nhập lại mật khẩu đang dùng.'));
     } catch (e) {
       appNotification.showError(
-        title: tr('Thất bại'),
-        message: tr(e is ZkGatewayException ? e.message : e.toString()),
+        title: 'Không lưu được mật khẩu gateway',
+        message: AppErrorUtils.userMessage(e),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -587,7 +588,7 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       await _client.runAction(_info.ip, 'factory_reset');
       if (!mounted) return;
       appNotification.showSuccess(
-        title: tr('Đã reset cấu hình mạch ESP'),
+        title: 'Đã đặt lại gateway',
         message: tr(
           'Nối điện thoại vào WiFi SBOX-Gateway-XXXX (mật khẩu sbox12345) rồi bấm Thêm gateway để cài lại. '
           'Dữ liệu chấm công vẫn còn.',
@@ -598,7 +599,7 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
-      _notifyGatewayError(e, fallbackTitle: 'Reset thất bại');
+      _notifyGatewayError(e, fallbackTitle: 'Không đặt lại được gateway');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -723,7 +724,7 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       await _refresh();
     } catch (e) {
       if (!mounted) return;
-      _notifyGatewayError(e, fallbackTitle: 'Xóa thất bại');
+      _notifyGatewayError(e, fallbackTitle: 'Không xóa được dữ liệu trên máy');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -788,7 +789,7 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      _notifyGatewayError(e, fallbackTitle: 'Đổi tên thất bại');
+      _notifyGatewayError(e, fallbackTitle: 'Không đổi được tên gateway');
     }
   }
 
@@ -938,7 +939,7 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       await _refresh(silent: true);
     } catch (e) {
       if (!mounted) return;
-      _notifyGatewayError(e, fallbackTitle: 'Lưu thất bại');
+      _notifyGatewayError(e, fallbackTitle: 'Không lưu được cấu hình gateway');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

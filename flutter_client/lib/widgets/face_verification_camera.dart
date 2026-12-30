@@ -16,6 +16,7 @@ import '../services/face_embedding_service_stub.dart'
     if (dart.library.io) '../services/face_embedding_service.dart';
 import '../services/mlkit_face_signature_service.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/play_system_ui.dart';
 
 import '../theme/sbox_tokens.dart';
@@ -181,7 +182,7 @@ class _FaceVerificationCameraState extends State<FaceVerificationCamera>
       await _cameraController!.startImageStream(_onCameraFrame);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _cameraError = 'Không thể mở camera: $e');
+      setState(() => _cameraError = AppErrorUtils.cameraMessage(e));
     }
   }
 
@@ -702,15 +703,15 @@ class _FaceVerificationCameraState extends State<FaceVerificationCamera>
       context: context,
       barrierDismissible: false,
       builder: (ctx) => ScrollableAlertDialog(
-        title: Text(tr('Lỗi khởi tạo nhận diện trên máy (iOS)')),
+        title: Text(tr('Máy chưa tự nhận diện được khuôn mặt')),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                tr('Không nạp được TFLite MobileFaceNet trên thiết bị. '
-                'Sẽ chuyển sang xác thực qua server. Vui lòng gửi log này cho kỹ thuật:'),
+                tr('App chuyển sang cách nhận diện khác, có thể chậm hơn vài giây. '
+                    'Gặp nhiều lần thì chép phần dưới gửi cho hỗ trợ SBOX:'),
                 style: TextStyle(fontSize: 13),
               ),
               const SizedBox(height: 12),
@@ -724,7 +725,7 @@ class _FaceVerificationCameraState extends State<FaceVerificationCamera>
               ),
               const SizedBox(height: 12),
               if (logPath != null)
-                Text(tr('Đã lưu log vào:\n$logPath'),
+                Text(tr('Đã lưu vào tệp:\n$logPath'),
                   style: const TextStyle(fontSize: 10, color: SboxColors.textSecondary),
                 ),
             ],
@@ -736,15 +737,15 @@ class _FaceVerificationCameraState extends State<FaceVerificationCamera>
               await Clipboard.setData(ClipboardData(text: tr(initErr)));
               if (ctx.mounted) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(content: Text(tr('Đã copy lỗi vào clipboard'))),
+                  SnackBar(content: Text(tr('Đã chép'))),
                 );
               }
             },
-            child: Text(tr('Copy lỗi')),
+            child: Text(tr('Sao chép')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Tiếp tục (dùng server)')),
+            child: Text(tr('Tiếp tục')),
           ),
         ],
       ),

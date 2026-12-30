@@ -1115,12 +1115,11 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
               FilledButton.icon(
                 onPressed: () {
                   if (nameCtrl.text.trim().isEmpty) {
-                    AdminHelpers.showError(ctx, 'Vui lòng nhập tên gói');
+                    AdminHelpers.showWarning(ctx, 'Chưa nhập tên gói', 'Nhập tên gói dịch vụ.');
                     return;
                   }
                   if (selectedModules.isEmpty) {
-                    AdminHelpers.showError(
-                        ctx, 'Vui lòng chọn ít nhất 1 chức năng');
+                    AdminHelpers.showWarning(ctx, 'Chưa chọn chức năng', 'Chọn ít nhất 1 chức năng cho gói.');
                     return;
                   }
                   Navigator.pop(ctx, true);
@@ -1177,7 +1176,7 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
                   : 'Đã tạo gói dịch vụ mới'));
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lưu được gói dịch vụ');
     }
   }
 
@@ -1222,7 +1221,7 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
           context, isActive ? 'Đã tắt gói dịch vụ' : 'Đã bật gói dịch vụ');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, isActive ? 'Không tắt được gói dịch vụ' : 'Không bật được gói dịch vụ');
     }
   }
 
@@ -1270,7 +1269,7 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
       );
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, isPublic ? 'Không ẩn được gói dịch vụ' : 'Không hiện được gói dịch vụ');
     }
   }
 
@@ -1289,7 +1288,7 @@ class ServicePackagesTabState extends State<ServicePackagesTab> {
       AdminHelpers.showSuccess(context, 'Đã xóa gói "$name"');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không xóa được gói dịch vụ');
     }
   }
 }

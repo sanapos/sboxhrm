@@ -125,7 +125,7 @@ class _ContactZaloNotifyPanelState extends State<ContactZaloNotifyPanel> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, removeToken ? tr('Đã xóa token bot') : tr('Đã lưu cấu hình báo Zalo'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lưu được cấu hình báo Zalo');
     }
   }
 
@@ -147,7 +147,7 @@ class _ContactZaloNotifyPanelState extends State<ContactZaloNotifyPanel> {
       AdminHelpers.showSuccess(
           context, chats.length == 1 ? tr('Đã lấy chat id — bấm Lưu') : tr('Chọn đúng cuộc trò chuyện của bạn rồi bấm Lưu'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lấy được chat id');
     }
   }
 
@@ -159,7 +159,7 @@ class _ContactZaloNotifyPanelState extends State<ContactZaloNotifyPanel> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, tr('Đã gửi tin thử — mở Zalo để xem'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không gửi được tin thử');
     }
   }
 

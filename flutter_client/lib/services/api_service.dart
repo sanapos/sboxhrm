@@ -77,7 +77,7 @@ class ApiService implements PayrollApi {
           .get(Uri.parse('$normalized/api/publicsettings'))
           .timeout(const Duration(seconds: 8));
       if (res.statusCode >= 500) {
-        return 'Máy chủ không phản hồi (${res.statusCode})';
+        return 'Máy chủ này đang gặp sự cố. Thử lại sau ít phút.';
       }
     } catch (_) {
       return 'Không kết nối được $normalized';
@@ -252,15 +252,15 @@ class ApiService implements PayrollApi {
         return {
           'isSuccess': false,
           'message': normalized['message']?.toString() ??
-              'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.',
+              'Máy chủ chưa tạo được tệp. Thử lại sau ít phút.',
         };
       }
     } catch (_) {}
     return {
       'isSuccess': false,
-      'message': body.trim().isNotEmpty
+      'message': AppErrorUtils.isPlainVietnamese(body.trim())
           ? body.trim()
-          : 'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.',
+          : 'Máy chủ chưa tạo được tệp. Thử lại sau ít phút.',
     };
   }
 
@@ -1037,7 +1037,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'success': false,
-        'message': data['message'] ?? 'Lỗi thêm thiết bị',
+        'message': data['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       };
     } catch (e) {
       debugPrint('Error creating device: $e');
@@ -1059,7 +1059,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'success': false,
-        'message': data['message'] ?? 'Lỗi xóa thiết bị',
+        'message': data['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       };
     } catch (e) {
       debugPrint('Error deleting device: $e');
@@ -1215,7 +1215,7 @@ class ApiService implements PayrollApi {
         'exists': false,
         'isAvailable': false,
         'isClaimed': false,
-        'message': data['message'] ?? 'Lỗi kiểm tra thiết bị',
+        'message': data['message'] ?? 'Chưa kiểm tra được máy này. Kiểm tra kết nối rồi thử lại.',
       };
     } catch (e) {
       debugPrint('Error checking serial number: $e');
@@ -1259,7 +1259,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'success': false,
-        'message': data['message'] ?? 'Lỗi đăng ký thiết bị',
+        'message': data['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       };
     } catch (e) {
       debugPrint('Error claiming device: $e');
@@ -7679,7 +7679,7 @@ class ApiService implements PayrollApi {
       }
     } catch (e) {
       debugPrint('Error streaming AI content: $e');
-      yield '[ERROR]Lỗi kết nối: $e';
+      yield '[ERROR]${AppErrorUtils.userMessage(e)}';
     }
   }
 
@@ -9914,7 +9914,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'isSuccess': false,
-        'message': 'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.'
+        'message': 'Máy chủ chưa tạo được tệp. Thử lại sau ít phút.'
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -9942,7 +9942,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'isSuccess': false,
-        'message': 'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.'
+        'message': 'Máy chủ chưa tạo được tệp. Thử lại sau ít phút.'
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -9980,7 +9980,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'isSuccess': false,
-        'message': 'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.'
+        'message': 'Máy chủ chưa tạo được tệp. Thử lại sau ít phút.'
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -14049,7 +14049,7 @@ class ApiService implements PayrollApi {
                       ? 'File quá lớn. Vui lòng chọn file nhỏ hơn.'
                       : response.statusCode == 429
                           ? 'Thao tác quá nhiều lần trong thời gian ngắn. Vui lòng đợi khoảng 1 phút rồi thử lại.'
-                          : 'Máy chủ báo lỗi ${response.statusCode}. Thử lại sau ít phút.',
+                          : 'Máy chủ chưa làm được việc này. Thử lại sau ít phút.',
           'statusCode': response.statusCode
         };
       }
@@ -14062,7 +14062,7 @@ class ApiService implements PayrollApi {
         return {'isSuccess': true, 'data': data};
       } else {
         // Extract error message from various API response formats
-        String errorMessage = 'Lỗi không xác định';
+        String errorMessage = 'Máy chủ chưa làm được việc này. Thử lại sau ít phút.';
         if (data is Map<String, dynamic>) {
           final normalized = _normalizeResponseMap(data);
           if (normalized['message'] != null) {
@@ -14099,7 +14099,7 @@ class ApiService implements PayrollApi {
       } else if (response.statusCode == 502 || response.statusCode == 503) {
         message = 'Máy chủ đang bảo trì. Vui lòng thử lại sau.';
       } else {
-        message = 'Máy chủ báo lỗi ${response.statusCode}. Thử lại sau ít phút.';
+        message = 'Máy chủ chưa làm được việc này. Thử lại sau ít phút.';
       }
       return {
         'isSuccess': false,
@@ -23472,7 +23472,7 @@ class ApiService implements PayrollApi {
       } catch (_) {}
       return {
         'isSuccess': false,
-        'message': message ?? 'Không điền được mẫu Word (${response.statusCode})',
+        'message': message ?? 'Không điền được mẫu Word. Thử lại sau ít phút.',
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -23503,7 +23503,7 @@ class ApiService implements PayrollApi {
       } catch (_) {}
       return {
         'isSuccess': false,
-        'message': message ?? 'Tạo PDF thất bại (${response.statusCode})',
+        'message': message ?? 'Không tạo được PDF. Thử lại sau ít phút.',
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -23544,7 +23544,7 @@ class ApiService implements PayrollApi {
       } catch (_) {}
       return {
         'isSuccess': false,
-        'message': message ?? 'Tải file thất bại (${response.statusCode})',
+        'message': message ?? 'Không tải được tệp. Thử lại sau ít phút.',
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -24636,7 +24636,7 @@ class ApiService implements PayrollApi {
         if (res[k]['isSuccess'] == true) {
           ok++;
         } else {
-          errors.add({'id': chunk[k], 'message': res[k]['message']?.toString() ?? 'Lỗi'});
+          errors.add({'id': chunk[k], 'message': res[k]['message']?.toString() ?? 'Chưa làm được, thử lại sau ít phút.'});
         }
       }
     }
@@ -27527,13 +27527,13 @@ class ApiService implements PayrollApi {
       final body = utf8.decode(response.bodyBytes, allowMalformed: true);
       return {
         'isSuccess': false,
-        'message': body.trim().isNotEmpty
+        'message': AppErrorUtils.isPlainVietnamese(body.trim())
             ? body.trim()
-            : 'Tải firmware thất bại (${response.statusCode})',
+            : 'Chưa tải được bản mới từ máy chủ. Thử lại sau ít phút.',
         'statusCode': response.statusCode,
       };
     } catch (e) {
-      return _connectionFailure(e, fallback: 'Không tải được firmware gateway.');
+      return _connectionFailure(e, fallback: 'Chưa tải được bản mới từ máy chủ. Thử lại sau ít phút.');
     }
   }
 

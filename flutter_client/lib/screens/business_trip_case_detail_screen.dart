@@ -8,6 +8,7 @@ import '../widgets/pos/pos_vnd_thousands_formatter.dart';
 
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/business_trip_status.dart';
 import '../utils/navigation_notifier.dart';
 import '../widgets/auth_cached_image.dart';
@@ -293,7 +294,7 @@ class _BusinessTripCaseDetailScreenState
         }
       }
     } catch (e) {
-      _loadError = 'Lỗi tải hồ sơ: $e';
+      _loadError = 'Không tải được hồ sơ công tác. ${AppErrorUtils.userMessage(e)}';
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -449,13 +450,13 @@ class _BusinessTripCaseDetailScreenState
     noteCtrl.dispose();
     if (ok != true) return;
     if (title.isEmpty) {
-      appNotification.showError(
-          title: 'Thiếu thông tin', message: tr('Nhập tiêu đề'));
+      appNotification.showWarning(
+          title: 'Chưa nhập tiêu đề', message: 'Nhập tiêu đề hồ sơ công tác.');
       return;
     }
     if (from != null && to != null && to!.isBefore(from!)) {
-      appNotification.showError(
-          title: 'Thiếu thông tin', message: tr('Đến ngày phải sau hoặc bằng Từ ngày'));
+      appNotification.showWarning(
+          title: 'Khoảng ngày chưa đúng', message: tr('Đến ngày phải sau hoặc bằng Từ ngày'));
       return;
     }
     final res = await _api.updateBusinessTripCase(widget.caseId, {
@@ -471,8 +472,8 @@ class _BusinessTripCaseDetailScreenState
       await _reload();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không sửa được',
+        title: 'Không lưu được hồ sơ công tác',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -507,8 +508,8 @@ class _BusinessTripCaseDetailScreenState
       Navigator.pop(context);
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được hồ sơ công tác',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -555,8 +556,8 @@ class _BusinessTripCaseDetailScreenState
     reasonCtrl.dispose();
     if (ok != true) return;
     if (amount <= 0) {
-      appNotification.showError(
-          title: 'Thiếu thông tin', message: tr('Số tiền ứng phải lớn hơn 0'));
+      appNotification.showWarning(
+          title: 'Số tiền chưa đúng', message: 'Nhập số tiền ứng lớn hơn 0.');
       return;
     }
     final res = await _api.createBusinessTripAdvance(widget.caseId, {
@@ -570,8 +571,8 @@ class _BusinessTripCaseDetailScreenState
       await _reload();
     } else {
       appNotification.showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không gửi được phiếu ứng');
+          title: 'Không gửi được phiếu ứng',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -666,8 +667,8 @@ class _BusinessTripCaseDetailScreenState
       await _reload();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Duyệt thất bại',
+        title: 'Không duyệt được hạch toán',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -905,8 +906,8 @@ class _BusinessTripCaseDetailScreenState
       await _reload();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không gửi được yêu cầu',
+        title: 'Không gửi được yêu cầu bổ sung',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -955,8 +956,8 @@ class _BusinessTripCaseDetailScreenState
       await _reload();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không từ chối được',
+        title: 'Không từ chối được hạch toán',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -964,8 +965,8 @@ class _BusinessTripCaseDetailScreenState
   Future<void> _addOrEditLine({_DraftExpenseLine? existing, int? index}) async {
     if (_categories.isEmpty) {
       appNotification.showError(
-        title: 'Chưa có hạng mục',
-        message: tr('Chưa seed được danh mục chi phí. Thử tải lại.'),
+        title: 'Chưa có loại chi phí',
+        message: 'Chưa tải được danh mục chi phí. Tải lại hồ sơ rồi thử lại.',
       );
       return;
     }
@@ -1026,8 +1027,8 @@ class _BusinessTripCaseDetailScreenState
                 }
               } else {
                 appNotification.showError(
-                  title: 'Upload lỗi',
-                  message: up['message']?.toString() ?? 'Không tải được ảnh',
+                  title: 'Không tải được ảnh lên',
+                  message: up['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
                 );
               }
             }
@@ -1214,16 +1215,16 @@ class _BusinessTripCaseDetailScreenState
                       onPressed: () {
                         final amount = PosVndThousandsFormatter.parse(amountCtrl.text);
                         if (amount <= 0) {
-                          appNotification.showError(
-                            title: 'Thiếu thông tin',
-                            message: tr('Số tiền phải lớn hơn 0'),
+                          appNotification.showWarning(
+                            title: 'Số tiền chưa đúng',
+                            message: 'Nhập số tiền lớn hơn 0.',
                           );
                           return;
                         }
                         if (categoryId == null) {
-                          appNotification.showError(
-                            title: 'Thiếu thông tin',
-                            message: tr('Chọn hạng mục chi phí'),
+                          appNotification.showWarning(
+                            title: 'Chưa chọn hạng mục chi phí',
+                            message: 'Chọn hạng mục cho khoản chi này.',
                           );
                           return;
                         }
@@ -1305,8 +1306,8 @@ class _BusinessTripCaseDetailScreenState
         await _reload();
       } else {
         appNotification.showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không gửi được hạch toán',
+          title: 'Không gửi được hạch toán',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } finally {

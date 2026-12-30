@@ -94,7 +94,7 @@ class _StoreInfoDialogState extends State<StoreInfoDialog> {
       if (!mounted) return;
       if (rc['isSuccess'] != true) {
         setState(() => _saving = false);
-        saToast(context, '${rc['message'] ?? 'Không thực hiện được'}', error: true);
+        saToast(context, '${rc['message'] ?? 'Chưa lưu được. Kiểm tra kết nối rồi thử lại.'}', error: true);
         return;
       }
       _savedCode = newCode;

@@ -12,6 +12,7 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../services/app_permission_service.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/play_system_ui.dart';
 
 import '../theme/sbox_tokens.dart';
@@ -215,7 +216,7 @@ class _CircleFaceCaptureWidgetState extends State<CircleFaceCaptureWidget>
     } catch (e) {
       debugPrint('📸 Error: $e');
       if (!mounted) return;
-      setState(() => _cameraError = 'Không thể mở camera:\n$e');
+      setState(() => _cameraError = AppErrorUtils.cameraMessage(e));
     }
   }
 
@@ -497,7 +498,7 @@ class _CircleFaceCaptureWidgetState extends State<CircleFaceCaptureWidget>
       retryReason = result.$2;
     } catch (e, st) {
       debugPrint('📸 Capture advance error: $e\n$st');
-      retryReason = 'Lỗi chụp ảnh — giữ máy ổn định và thử lại';
+      retryReason = 'Chưa chụp được ảnh. Giữ yên máy rồi thử lại.';
     } finally {
       _isAdvancing = false;
     }

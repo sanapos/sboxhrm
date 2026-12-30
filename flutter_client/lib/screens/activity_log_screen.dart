@@ -185,7 +185,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
         from: _from, to: _to, userId: _userId, module: _module, action: _action, search: _searchCtrl.text);
     if (!mounted) return;
     if (res['isSuccess'] != true) {
-      NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
     await saveAndOpenFileBytes(List<int>.from(res['data'] as List), 'lich_su_thao_tac.xlsx',
@@ -536,7 +536,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
     if (!mounted) return;
     setState(() => _openingDetail = false);
     if (res['isSuccess'] != true || res['data'] is! Map) {
-      NotificationOverlayManager().showError(title: 'Không tải được chi tiết', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không tải được chi tiết', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
     final d = res['data'] as Map;

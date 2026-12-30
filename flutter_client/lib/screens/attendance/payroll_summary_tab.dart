@@ -1,3 +1,4 @@
+import '../../utils/app_error_utils.dart';
 import '../../utils/branch_filter_helper.dart';
 import '../payroll_pay/payroll_pay_page.dart';
 import '../../widgets/attendance/punch_cells.dart';
@@ -702,8 +703,8 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         : _payrollRowsForFinalize(allInTable: true);
     if (rows.isEmpty) {
       appNotification.showWarning(
-        title: 'Chốt lương',
-        message: tr('Không có nhân viên để chốt lương'),
+        title: 'Chưa có nhân viên để chốt lương',
+        message: 'Chọn kỳ lương hoặc chi nhánh khác rồi thử lại.',
       );
       return;
     }
@@ -747,8 +748,8 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         skipped.addAll(batch.skipped);
         if (batch.items.isEmpty) {
           appNotification.showWarning(
-            title: 'Chốt lương',
-            message: tr('Không có NV hợp lệ (thiếu hồ sơ hoặc bảng lương)'),
+            title: 'Chưa chốt được lương',
+            message: 'Các nhân viên đã chọn thiếu hồ sơ hoặc chưa có bảng lương.',
           );
           return;
         }
@@ -807,13 +808,13 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         if (serverErrors.isNotEmpty) {
           msg += '\n${serverErrors.take(3).join('\n')}';
         }
-        appNotification.showError(title: 'Chốt lương', message: msg);
+        appNotification.showError(title: 'Không chốt được lương', message: msg);
       }
     } catch (e) {
       if (mounted) {
         appNotification.showError(
-          title: 'Chốt lương',
-          message: tr('Lỗi: $e'),
+          title: 'Không chốt được lương',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     } finally {
@@ -1181,8 +1182,8 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     try {
       final data = _buildPayrollData();
       if (data.isEmpty) {
-        appNotification.showError(
-            title: 'Lỗi', message: tr('Không có dữ liệu để xuất'));
+        appNotification.showWarning(
+            title: 'Chưa có dữ liệu để xuất', message: 'Chọn kỳ lương hoặc nhân viên khác rồi xuất lại.');
         return;
       }
 
@@ -1374,7 +1375,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
       }
     } catch (e) {
       appNotification.showError(
-          title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+          title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -1806,8 +1807,8 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     try {
       final data = _buildPayrollData();
       if (data.isEmpty) {
-        appNotification.showError(
-            title: 'Lỗi', message: tr('Không có dữ liệu để xuất'));
+        appNotification.showWarning(
+            title: 'Chưa có dữ liệu để xuất', message: 'Chọn kỳ lương hoặc nhân viên khác rồi xuất lại.');
         return;
       }
 
@@ -1892,7 +1893,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
               pngBytes, fileName, 'image/png');
         } else {
           appNotification.showError(
-              title: 'Lỗi', message: tr('Không thể xuất PNG'));
+              title: 'Không xuất được ảnh PNG', message: 'Thử lại, hoặc chọn ít nhân viên hơn.');
           return;
         }
       }
@@ -1900,7 +1901,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
           title: 'Xuất PNG',
           message: tr('Đã lưu $fileName. Mở Báo cáo → Quản lý tài liệu tải xuống'));
     } catch (e) {
-      appNotification.showError(title: 'Lỗi', message: tr('Không thể xuất PNG: $e'));
+      appNotification.showError(title: 'Không xuất được ảnh PNG', message: AppErrorUtils.userMessage(e));
     }
   }
 

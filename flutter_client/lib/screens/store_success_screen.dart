@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/file_saver.dart' as file_saver;
 import '../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -120,7 +121,7 @@ class _StoreSuccessScreenState extends State<StoreSuccessScreen>
       );
     } catch (e) {
       if (mounted) {
-        NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Không thể tải ảnh: $e'));
+        NotificationOverlayManager().showError(title: 'Không tải được ảnh về', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isDownloading = false);
@@ -143,7 +144,7 @@ class _StoreSuccessScreenState extends State<StoreSuccessScreen>
           NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã cài dữ liệu mẫu thành công!'));
         } else {
           setState(() {
-            _seedError = result['message'] ?? 'Lỗi không xác định';
+            _seedError = result['message'] ?? 'Kiểm tra kết nối rồi thử lại.';
             _isSeeding = false;
           });
         }
@@ -151,7 +152,7 @@ class _StoreSuccessScreenState extends State<StoreSuccessScreen>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _seedError = e.toString();
+          _seedError = AppErrorUtils.userMessage(e);
           _isSeeding = false;
         });
       }

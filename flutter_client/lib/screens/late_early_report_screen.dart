@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/work_schedule_load_utils.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -280,7 +281,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
       if (mounted && gen == _loadGen) {
         setState(() {
           _loading = false;
-          _loadError = 'Không tải được báo cáo đi trễ/về sớm: $e';
+          _loadError = 'Không tải được báo cáo đi trễ/về sớm. ${AppErrorUtils.userMessage(e)}';
           // Kỳ đã đổi mà tải lỗi: không giữ dòng của kỳ cũ dưới nhãn kỳ mới.
           _entries = [];
           _page = 1;
@@ -734,7 +735,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
         final res = await _api.createPenaltyTicket(p);
         if (res['isSuccess'] != true) {
           appNotification.showError(
-              title: 'Lỗi', message: res['message'] ?? 'Không tạo được phiếu');
+              title: 'Không tạo được phiếu phạt', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
           return;
         }
         final id = res['data']?['id']?.toString();
@@ -748,7 +749,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
           title: 'Thành công', message: tr('Đã tạo phiếu phạt'));
       await _reloadTicketsOnly();
     } catch (err) {
-      appNotification.showError(title: 'Lỗi', message: '$err');
+      appNotification.showError(title: 'Không tạo được phiếu phạt', message: AppErrorUtils.userMessage(err));
     } finally {
       if (mounted) setState(() => _actionBusy = false);
     }
@@ -821,7 +822,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
             await _api.cancelPenaltyTicket(id, reason: reason);
         if (res['isSuccess'] != true) {
           appNotification.showError(
-              title: 'Lỗi', message: res['message'] ?? 'Không hủy được');
+              title: 'Không hủy được phiếu phạt', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
           return;
         }
       }
@@ -829,7 +830,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
           title: 'Thành công', message: tr('Đã hủy phiếu phạt'));
       await _reloadTicketsOnly();
     } catch (err) {
-      appNotification.showError(title: 'Lỗi', message: '$err');
+      appNotification.showError(title: 'Không hủy được phiếu phạt', message: AppErrorUtils.userMessage(err));
     } finally {
       if (mounted) setState(() => _actionBusy = false);
     }

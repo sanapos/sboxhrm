@@ -81,8 +81,8 @@ class _DownloadedDocumentsScreenState extends State<DownloadedDocumentsScreen> {
       debugPrint('DownloadedDocumentsScreen._reload: $e');
       if (mounted) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: tr('Không tải được danh sách tài liệu'),
+          title: 'Không tải được danh sách tài liệu',
+          message: 'Đóng màn này rồi mở lại.',
         );
       }
     } finally {
@@ -205,7 +205,7 @@ class _DownloadedDocumentsScreenState extends State<DownloadedDocumentsScreen> {
           .showSuccess(title: 'Đã đổi tên', message: tr('Cập nhật thành công'));
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: tr('Không đổi được tên'));
+          .showError(title: 'Không đổi được tên tệp', message: 'Tên có thể đã dùng hoặc tệp không còn trên máy. Thử tên khác.');
     }
   }
 

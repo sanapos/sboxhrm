@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/device.dart';
 import '../models/device_user.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/responsive_helper.dart';
 import '../widgets/app_button.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -173,7 +174,7 @@ class _CopyBiometricsDialogState extends State<CopyBiometricsDialog> {
             _submitting = false;
             _status = '';
           });
-          _showErr(result['message']?.toString() ?? 'Không copy được sinh trắc.');
+          _showErr(result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
           return;
         }
         final data = _asMap(result['data']);
@@ -206,7 +207,7 @@ class _CopyBiometricsDialogState extends State<CopyBiometricsDialog> {
           _submitting = false;
           _status = '';
         });
-        _showErr(e.toString());
+        _showErr(AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -299,7 +300,7 @@ class _CopyBiometricsDialogState extends State<CopyBiometricsDialog> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Lỗi')),
+        title: Text(tr('Không sao chép được sinh trắc')),
         content: Text(tr(msg)),
         actions: [
           TextButton(

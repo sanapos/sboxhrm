@@ -282,7 +282,7 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
       _load();
     } else {
       appNotification.showError(
-          title: 'Lỗi', message: result['message']?.toString() ?? 'Thất bại');
+          title: accept ? 'Không gửi được lời đồng ý đổi ca' : 'Không từ chối được yêu cầu đổi ca', message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -299,7 +299,7 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
       _load();
     } else {
       appNotification.showError(
-          title: 'Lỗi', message: result['message']?.toString() ?? 'Thất bại');
+          title: approve ? 'Không duyệt được yêu cầu đổi ca' : 'Không từ chối được yêu cầu đổi ca', message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

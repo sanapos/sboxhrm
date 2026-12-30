@@ -277,7 +277,7 @@ Future<void> showPosPurchaseReceiptPrintDialog(
                   child: loading
                       ? const Center(child: CircularProgressIndicator())
                       : error != null
-                          ? Center(child: Text(tr('Lỗi: $error')))
+                          ? Center(child: Text(tr('Không tạo được phiếu in. $error')))
                           : bytes == null
                               ? Center(child: Text(tr('Không tạo được PDF')))
                               : Padding(

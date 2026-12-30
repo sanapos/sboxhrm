@@ -397,17 +397,21 @@ class AdminHelpers {
     );
   }
 
-  static void showApiError(BuildContext context, Map<String, dynamic> res) {
-    final msg = res['message']?.toString() ?? 'Lỗi không xác định';
-    NotificationOverlayManager().showError(title: 'Lỗi API', message: msg);
-  }
+  /// [title] nói việc chưa làm được («Không lưu được gói dịch vụ»), nội dung là câu máy chủ trả về.
+  static void showApiError(BuildContext context, Map<String, dynamic> res, String title) =>
+      showError(context, title, res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
 
   static void showSuccess(BuildContext context, String msg) {
     NotificationOverlayManager().showSuccess(title: 'Thành công', message: msg);
   }
 
-  static void showError(BuildContext context, String msg) {
-    NotificationOverlayManager().showError(title: 'Lỗi', message: msg);
+  static void showError(BuildContext context, String title, String msg) {
+    NotificationOverlayManager().showError(title: title, message: msg);
+  }
+
+  /// Nhập thiếu hoặc chưa đủ điều kiện: nhắc việc cần làm, không báo đỏ.
+  static void showWarning(BuildContext context, String title, String msg) {
+    NotificationOverlayManager().showWarning(title: title, message: msg);
   }
 
   /// Nhãn tiếng Việt cho loại license (Basic/Advanced/Professional) — khác gói dịch vụ.

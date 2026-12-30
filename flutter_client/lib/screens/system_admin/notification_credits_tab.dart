@@ -149,8 +149,8 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
       unawaited(_reload());
     } else {
       NotificationOverlayManager().show(
-        title: tr('Lỗi'),
-        message: (res['message'] ?? '').toString(),
+        title: 'Không nạp được lượt thông báo',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         type: NotificationType.error,
       );
     }
@@ -182,8 +182,8 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
       unawaited(_reload());
     } else {
       NotificationOverlayManager().show(
-        title: tr('Lỗi'),
-        message: (res['message'] ?? '').toString(),
+        title: 'Không lưu được cấu hình Tingee',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         type: NotificationType.error,
       );
     }
@@ -208,8 +208,8 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
       unawaited(_reload());
     } else {
       NotificationOverlayManager().show(
-        title: tr('Lỗi'),
-        message: (res['message'] ?? '').toString(),
+        title: 'Không cấp được lượt thông báo',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         type: NotificationType.error,
       );
     }

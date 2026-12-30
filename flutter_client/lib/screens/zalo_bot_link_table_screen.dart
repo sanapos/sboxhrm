@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../l10n/app_tr.dart';
 import '../services/zalo_bot_api.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/pos_sell_store_settings.dart';
 import '../utils/vn_search.dart';
 import '../utils/zalo_link_print.dart';
@@ -92,7 +93,7 @@ class _ZaloBotLinkTableScreenState extends State<ZaloBotLinkTableScreen> {
     if (r['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(title: 'Xong', message: renew ? 'Đã đổi mã liên kết' : 'Đã tạo mã liên kết');
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: (r['message'] ?? 'Không tạo được mã').toString());
+      NotificationOverlayManager().showError(title: renew ? 'Không đổi được mã liên kết' : 'Không tạo được mã liên kết', message: (r['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString());
     }
   }
 
@@ -117,7 +118,7 @@ class _ZaloBotLinkTableScreenState extends State<ZaloBotLinkTableScreen> {
     if (r['isSuccess'] == true) {
       await _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: (r['message'] ?? 'Không thực hiện được').toString());
+      NotificationOverlayManager().showError(title: 'Không hủy được liên kết Zalo', message: (r['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString());
     }
   }
 
@@ -165,7 +166,7 @@ class _ZaloBotLinkTableScreenState extends State<ZaloBotLinkTableScreen> {
       // Android lưu thẳng vào Tải xuống/SBOX HRM, không mở gì — phải báo để biết đã xong.
       NotificationOverlayManager().showSuccess(title: 'Xuất Excel', message: tr('Đã xuất file Excel (${rows.length} bản ghi)'));
     } catch (e) {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+      NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/app_error_utils.dart';
 import '../utils/vietnamese_font.dart';
 import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
@@ -220,7 +221,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
       }
     } catch (e) {
       if (mounted && gen == _loadGen) {
-        setState(() => _loadError = 'Không tải được báo cáo nghỉ phép: $e');
+        setState(() => _loadError = 'Không tải được báo cáo nghỉ phép. ${AppErrorUtils.userMessage(e)}');
       }
     } finally {
       if (mounted && gen == _loadGen) setState(() => _loading = false);

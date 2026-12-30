@@ -24,7 +24,7 @@ class AiTokenUsageApi {
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       if (d is Map<String, dynamic>) {
         if (r.statusCode >= 400 && d['isSuccess'] == null) {
-          return {'isSuccess': false, 'message': d['message'] ?? d['detail'] ?? 'Lỗi ${r.statusCode}'};
+          return {'isSuccess': false, 'message': d['message'] ?? d['detail'] ?? 'Máy chủ chưa làm được việc này. Thử lại sau ít phút.'};
         }
         return d;
       }
@@ -32,7 +32,7 @@ class AiTokenUsageApi {
     } catch (_) {
       return {
         'isSuccess': false,
-        'message': r.statusCode == 401 ? 'Phiên đăng nhập hết hạn — đăng nhập lại' : 'Lỗi máy chủ (${r.statusCode})',
+        'message': r.statusCode == 401 ? 'Phiên đăng nhập hết hạn — đăng nhập lại' : 'Máy chủ chưa làm được việc này. Thử lại sau ít phút.',
       };
     }
   }

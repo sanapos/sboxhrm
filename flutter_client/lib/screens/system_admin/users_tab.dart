@@ -88,7 +88,7 @@ class UsersTabState extends State<UsersTab> {
         _users = AdminHelpers.extractList(res['data']);
         _applyFilters();
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không tải được danh sách tài khoản');
       }
     } catch (e) {
       debugPrint('UsersTab error: $e');
@@ -776,7 +776,7 @@ class UsersTabState extends State<UsersTab> {
       });
       AdminHelpers.showSuccess(context, 'Đã đặt lại mật khẩu cho $email');
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không đặt lại được mật khẩu');
     }
   }
 
@@ -808,7 +808,7 @@ class UsersTabState extends State<UsersTab> {
       AdminHelpers.showSuccess(context, 'Đã xóa tài khoản $email');
       loadData();
     } else {
-      AdminHelpers.showError(context, res['message'] ?? 'Lỗi xóa tài khoản');
+      AdminHelpers.showError(context, 'Không xóa được tài khoản', res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -822,8 +822,7 @@ class UsersTabState extends State<UsersTab> {
     final roleOptions = await _loadRoleOptions(storeId);
     if (!mounted) return;
     if (roleOptions.isEmpty) {
-      AdminHelpers.showError(
-          context, 'Không tải được danh sách vai trò của cửa hàng');
+      AdminHelpers.showError(context, 'Không tải được danh sách vai trò', 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
 
@@ -927,7 +926,7 @@ class UsersTabState extends State<UsersTab> {
           context, 'Đã đổi quyền $name thành $result');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không đổi được quyền');
     }
   }
 

@@ -254,7 +254,7 @@ class _PageEditorDialogState extends State<_PageEditorDialog> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(tr('Lỗi: ${res['message']}')),
+            content: Text(tr('Chưa lưu được ${widget.label}. ${res['message'] ?? 'Kiểm tra kết nối rồi thử lại.'}')),
             backgroundColor: Colors.red),
       );
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/delete_account_dialog.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/notification_open_screens.dart';
 import '../utils/responsive_helper.dart';
 import '../widgets/mobile_bottom_nav_config_sheet.dart';
@@ -751,7 +752,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         final last = lastNameCtl.text.trim();
                         if (first.isEmpty && last.isEmpty) {
                           appNotification.showWarning(
-                            title: 'Thiếu thông tin',
+                            title: 'Chưa nhập họ tên',
                             message: tr('Nhập họ hoặc tên'),
                           );
                           return;
@@ -775,8 +776,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           );
                         } else {
                           appNotification.showError(
-                            title: 'Lỗi',
-                            message: (res['message'] ?? 'Không lưu được')
+                            title: 'Không lưu được thông tin tài khoản',
+                            message: (res['message'] ?? 'Kiểm tra kết nối rồi thử lại.')
                                 .toString(),
                           );
                         }
@@ -822,8 +823,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             if (current.isEmpty) {
               appNotification.showWarning(
-                title: 'Thiếu thông tin',
-                message: tr('Vui lòng nhập mật khẩu hiện tại'),
+                title: 'Chưa nhập mật khẩu hiện tại',
+                message: 'Nhập mật khẩu đang dùng để xác nhận.',
               );
               return;
             }
@@ -836,15 +837,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             }
             if (newPassword == current) {
               appNotification.showWarning(
-                title: 'Không hợp lệ',
-                message: tr('Mật khẩu mới phải khác mật khẩu hiện tại'),
+                title: 'Mật khẩu mới trùng mật khẩu cũ',
+                message: 'Đặt mật khẩu khác mật khẩu đang dùng.',
               );
               return;
             }
             if (newPassword != confirm) {
               appNotification.showWarning(
-                title: 'Không khớp',
-                message: tr('Mật khẩu xác nhận không khớp'),
+                title: 'Hai mật khẩu không khớp',
+                message: 'Nhập lại mật khẩu mới ở cả hai ô.',
               );
               return;
             }
@@ -871,16 +872,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               } else {
                 appNotification.showError(
-                  title: 'Lỗi',
+                  title: 'Không đổi được mật khẩu',
                   message:
-                      response['message']?.toString() ?? 'Không thể đổi mật khẩu',
+                      response['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
                 );
               }
             } catch (e) {
               if (ctx.mounted) {
                 appNotification.showError(
-                  title: 'Lỗi',
-                  message: tr('Không thể đổi mật khẩu: $e'),
+                  title: 'Không đổi được mật khẩu',
+                  message: AppErrorUtils.userMessage(e),
                 );
               }
             } finally {

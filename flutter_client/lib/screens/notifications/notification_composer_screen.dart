@@ -106,7 +106,7 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
         _storeName = d['storeName']?.toString() ?? '';
       } else if (a['isSuccess'] != true) {
         NotificationOverlayManager()
-            .showError(title: 'Không tải được danh sách nhân viên', message: a['message']?.toString() ?? '');
+            .showError(title: 'Không tải được danh sách nhân viên', message: a['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
       _loading = false;
     });
@@ -210,7 +210,7 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
       _templateId = (r['data'] is Map) ? (r['data'] as Map)['id']?.toString() : null;
       _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Không lưu được', message: r['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không lưu được', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -265,7 +265,7 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
     }
     final targets = _targets;
     if (targets.isEmpty) {
-      NotificationOverlayManager().showWarning(title: 'Chưa chọn người nhận', message: '');
+      NotificationOverlayManager().showWarning(title: 'Chưa chọn người nhận', message: 'Chọn nhân viên, phòng ban hoặc cả cửa hàng rồi gửi.');
       return;
     }
     final withApp = targets.where((e) => e.hasApp).length;
@@ -340,7 +340,7 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
       });
       _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Không gửi được', message: r['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không gửi được', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

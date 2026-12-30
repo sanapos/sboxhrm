@@ -10,6 +10,7 @@ import '../widgets/punch_photo_preview.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:provider/provider.dart';
 import '../providers/permission_provider.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/attendance_correction_privilege.dart';
 import '../utils/branch_filter_helper.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -236,17 +237,17 @@ class _MobileAttendanceApprovalScreenState
                 ? pendingResult['message']?.toString()
                 : historyResult['message']?.toString());
         appNotification.showError(
-          title: 'Lỗi',
+          title: 'Không tải được chấm công mobile',
           message: msg != null && msg.isNotEmpty
               ? msg
-              : 'Không thể tải dữ liệu chấm công mobile',
+              : 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
       debugPrint('Error loading mobile attendance data: $e');
       if (mounted) {
         appNotification.showError(
-            title: 'Lỗi', message: tr('Không thể tải dữ liệu chấm công mobile'));
+            title: 'Không tải được chấm công mobile', message: 'Kiểm tra kết nối rồi thử lại.');
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -872,11 +873,11 @@ class _MobileAttendanceApprovalScreenState
         } else {
           if (!mounted) return;
           appNotification.showError(
-              title: 'Lỗi', message: result['message'] ?? 'Không thể duyệt');
+              title: 'Không duyệt được chấm công', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       } catch (e) {
         if (!mounted) return;
-        appNotification.showError(title: 'Lỗi', message: tr('Lỗi kết nối: $e'));
+        appNotification.showError(title: 'Không duyệt được chấm công', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -941,12 +942,12 @@ class _MobileAttendanceApprovalScreenState
         } else {
           if (!mounted) return;
           appNotification.showError(
-              title: 'Lỗi',
-              message: apiResult['message'] ?? 'Không thể từ chối');
+              title: 'Không từ chối được chấm công',
+              message: apiResult['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       } catch (e) {
         if (!mounted) return;
-        appNotification.showError(title: 'Lỗi', message: tr('Lỗi kết nối: $e'));
+        appNotification.showError(title: 'Không từ chối được chấm công', message: AppErrorUtils.userMessage(e));
       }
     }
     reasonController.dispose();

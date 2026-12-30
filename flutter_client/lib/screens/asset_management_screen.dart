@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../utils/app_error_utils.dart';
 import '../utils/vietnamese_font.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -364,8 +365,8 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
     } else {
       if (mounted) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: result['message'] ?? 'Thao tác thất bại',
+          title: isDelete ? 'Không xóa được đợt kiểm kê' : 'Không hủy được đợt kiểm kê',
+          message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     }
@@ -397,8 +398,8 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
       }
     } else if (mounted) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result['message'] ?? 'Không tải được chi tiết kiểm kê',
+        title: 'Không mở được đợt kiểm kê',
+        message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -1132,12 +1133,12 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
               FilledButton(
                 onPressed: isSubmitting ? null : () async {
                   if (selectedAssetId == null || qtyCtrl.text.isEmpty || reasonCtrl.text.isEmpty) {
-                    NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng điền đầy đủ SP, SL và lý do'));
+                    NotificationOverlayManager().showWarning(title: 'Phiếu chưa đủ thông tin', message: 'Chọn sản phẩm, nhập số lượng và lý do.');
                     return;
                   }
                   final qty = int.tryParse(qtyCtrl.text);
                   if (qty == null || qty <= 0) {
-                    NotificationOverlayManager().showWarning(title: 'Lỗi', message: tr('Số lượng phải là số > 0'));
+                    NotificationOverlayManager().showWarning(title: 'Số lượng chưa đúng', message: 'Nhập số lượng lớn hơn 0.');
                     return;
                   }
                   setDialogState(() => isSubmitting = true);
@@ -1152,7 +1153,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     _loadStockSummary();
                     _loadStockTransactions();
                   } else {
-                    NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+                    NotificationOverlayManager().showError(title: isStockIn ? 'Không nhập kho được' : 'Không xuất kho được', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -2821,7 +2822,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
     DateTime? purchaseDate, List<_PickedImage>? images,
   }) async {
     if (code.isEmpty || name.isEmpty) {
-      NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng nhập mã và tên tài sản'));
+      NotificationOverlayManager().showWarning(title: 'Chưa nhập mã hoặc tên tài sản', message: 'Nhập cả mã và tên rồi lưu lại.');
       return;
     }
 
@@ -2889,7 +2890,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
       _loadAssets();
       _loadStatistics();
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+      NotificationOverlayManager().showError(title: 'Không lưu được tài sản', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -3261,7 +3262,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
         );
         Future<Null> onSave() async {
                       if (codeCtrl.text.isEmpty || nameCtrl.text.isEmpty) {
-                        NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng nhập mã và tên danh mục'));
+                        NotificationOverlayManager().showWarning(title: 'Chưa nhập mã hoặc tên danh mục', message: 'Nhập cả mã và tên rồi lưu lại.');
                         return;
                       }
                       Map<String, dynamic> result;
@@ -3277,7 +3278,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                         NotificationOverlayManager().showSuccess(title: 'Thành công', message: isEdit ? 'Đã cập nhật danh mục' : 'Đã thêm danh mục mới');
                         _loadCategories();
                       } else {
-                        NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+                        NotificationOverlayManager().showError(title: 'Không lưu được danh mục', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
         }
         final actionButtons = Padding(
@@ -3764,7 +3765,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     FilledButton.icon(
                       onPressed: () {
                         if (nameCtrl.text.isEmpty) {
-                          NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng nhập tên đợt kiểm kê'));
+                          NotificationOverlayManager().showWarning(title: 'Chưa đặt tên đợt kiểm kê', message: 'Đặt tên để phân biệt với các đợt khác.');
                           return;
                         }
                         setDialogState(() => step = 1);
@@ -3822,7 +3823,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                             NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã tạo đợt kiểm kê với $selectedCount hàng hóa'));
                             _loadInventories();
                           } else {
-                            NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+                            NotificationOverlayManager().showError(title: 'Không tạo được đợt kiểm kê', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                           }
                         } finally {
                           if (context.mounted) setDialogState(() => isCreating = false);
@@ -3972,7 +3973,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     FilledButton(
                       onPressed: () async {
                         if (selectedUserId == null) {
-                          NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng chọn người nhận'));
+                          NotificationOverlayManager().showWarning(title: 'Chưa chọn người nhận', message: 'Chọn nhân viên nhận tài sản.');
                           return;
                         }
                         final result = await _apiService.assignAsset(assetId: asset.id, toUserId: selectedUserId!, reason: reasonCtrl.text.isNotEmpty ? reasonCtrl.text : null, notes: notesCtrl.text.isNotEmpty ? notesCtrl.text : null);
@@ -3983,7 +3984,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                           NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã cấp phát tài sản'));
                           _loadAssets(); _loadStatistics();
                         } else {
-                          NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+                          NotificationOverlayManager().showError(title: 'Không giao được tài sản', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                         }
                       },
                       style: ElevatedButton.styleFrom(backgroundColor: HrmPageChrome.primaryNavy, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
@@ -4073,7 +4074,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     FilledButton(
                       onPressed: () async {
                         if (selectedUserId == null) {
-                          NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng chọn người nhận'));
+                          NotificationOverlayManager().showWarning(title: 'Chưa chọn người nhận', message: 'Chọn nhân viên nhận tài sản.');
                           return;
                         }
                         final result = await _apiService.transferAsset(assetId: asset.id, fromUserId: asset.currentAssigneeId!, toUserId: selectedUserId!, reason: reasonCtrl.text.isNotEmpty ? reasonCtrl.text : null, notes: notesCtrl.text.isNotEmpty ? notesCtrl.text : null);
@@ -4084,7 +4085,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                           NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã chuyển giao tài sản'));
                           _loadAssets(); _loadStatistics();
                         } else {
-                          NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+                          NotificationOverlayManager().showError(title: 'Không chuyển được tài sản', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                         }
                       },
                       style: ElevatedButton.styleFrom(backgroundColor: SboxColors.warning, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
@@ -4181,7 +4182,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                           NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã thu hồi tài sản'));
                           _loadAssets(); _loadStatistics();
                         } else {
-                          NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+                          NotificationOverlayManager().showError(title: 'Không thu hồi được tài sản', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                         }
                       },
                       style: ElevatedButton.styleFrom(backgroundColor: SboxColors.warning, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
@@ -4273,7 +4274,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
         NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã xóa tài sản'));
         _loadAssets(); _loadStatistics();
       } else {
-        NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+        NotificationOverlayManager().showError(title: 'Không xóa được tài sản', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     }
   }
@@ -4302,7 +4303,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
         NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã xóa danh mục'));
         _loadCategories();
       } else {
-        NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+        NotificationOverlayManager().showError(title: 'Không xóa được danh mục', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     }
   }
@@ -4332,7 +4333,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
       NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã xác nhận chuyển giao'));
       _loadTransfers();
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+      NotificationOverlayManager().showError(title: 'Không xác nhận được chuyển giao', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -4426,7 +4427,7 @@ class _AssetQrScanDialogState extends State<_AssetQrScanDialog> {
         formats: [BarcodeFormat.qrCode, BarcodeFormat.code128, BarcodeFormat.code39, BarcodeFormat.ean13],
       );
     } catch (e) {
-      setState(() => _cameraError = 'Không thể khởi tạo camera: $e');
+      setState(() => _cameraError = AppErrorUtils.cameraMessage(e));
     }
   }
 
@@ -4932,7 +4933,7 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(tr(result['message'] ?? 'Lỗi')),
+          content: Text(tr(result['message'] ?? 'Chưa lưu được số kiểm kê. Kiểm tra kết nối rồi thử lại.')),
           backgroundColor: SboxColors.danger,
         ));
       }
@@ -4982,7 +4983,7 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(tr(result['message'] ?? 'Lỗi hoàn thành kiểm kê')),
+          content: Text(tr(result['message'] ?? 'Chưa hoàn thành được kiểm kê. Kiểm tra kết nối rồi thử lại.')),
           backgroundColor: SboxColors.danger,
         ));
       }

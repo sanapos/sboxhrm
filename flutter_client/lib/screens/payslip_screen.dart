@@ -1,5 +1,6 @@
 import 'payroll_pay/payroll_pay_page.dart';
 import 'payslip_excel_export.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/export_permission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -1519,7 +1520,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
             res['message']?.toString() ?? 'Chưa có bản chấm công đính kèm';
       }
     } catch (e) {
-      errorMessage = 'Lỗi tải dữ liệu: $e';
+      errorMessage = 'Không tải được bảng chấm công. ${AppErrorUtils.userMessage(e)}';
     }
 
     if (!mounted) return;

@@ -126,8 +126,8 @@ class _AiAssistSheetState extends State<_AiAssistSheet> {
         setState(() => _resultCtrl.text = text);
       } else {
         NotificationOverlayManager().showError(
-            title: 'Lỗi AI',
-            message: res['message']?.toString() ?? 'Không tạo được nội dung');
+            title: 'AI chưa viết được nội dung',
+            message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } finally {
       if (mounted) setState(() => _isGenerating = false);

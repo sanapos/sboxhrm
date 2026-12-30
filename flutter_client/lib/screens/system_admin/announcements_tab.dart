@@ -60,7 +60,7 @@ class AnnouncementsTabState extends State<AnnouncementsTab> {
           List<Map<String, dynamic>>.from(res['data'] as List? ?? const []);
       _error = null;
     } else {
-      _error = res['message']?.toString() ?? 'Lỗi tải dữ liệu';
+      _error = res['message']?.toString() ?? 'Không tải được danh sách thông báo. Kiểm tra kết nối rồi thử lại.';
     }
     setState(() => _loading = false);
   }
@@ -303,10 +303,15 @@ class AnnouncementsTabState extends State<AnnouncementsTab> {
         return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr(res['isSuccess'] == true
-            ? 'Thành công'
-            : (res['message']?.toString() ?? 'Lỗi')))));
+    if (res['isSuccess'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Thành công'))));
+    } else {
+      AdminHelpers.showApiError(context, res, switch (action) {
+        'cancel' => 'Không hủy được thông báo',
+        'delete' => 'Không xóa được thông báo',
+        _ => 'Không gửi được thông báo',
+      });
+    }
     _load();
   }
 
@@ -505,10 +510,12 @@ class _CreateAnnouncementDialogState extends State<_CreateAnnouncementDialog> {
     if (!mounted) return;
     setState(() => _loading = false);
     Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr(res['isSuccess'] == true
-            ? (_sendNow ? 'Đã gửi thông báo' : 'Đã lưu thông báo')
-            : (res['message']?.toString() ?? 'Lỗi')))));
+    if (res['isSuccess'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr(_sendNow ? 'Đã gửi thông báo' : 'Đã lưu thông báo'))));
+    } else {
+      AdminHelpers.showApiError(context, res, _sendNow ? 'Không gửi được thông báo' : 'Không lưu được thông báo');
+    }
     widget.onCreated();
   }
 

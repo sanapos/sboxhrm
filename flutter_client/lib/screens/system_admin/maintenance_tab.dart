@@ -200,10 +200,15 @@ class MaintenanceTabState extends State<MaintenanceTab> {
         return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr(res['isSuccess'] == true
-            ? 'Thành công'
-            : (res['message']?.toString() ?? 'Lỗi')))));
+    if (res['isSuccess'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Thành công'))));
+    } else {
+      AdminHelpers.showApiError(context, res, switch (action) {
+        'activate' => 'Không bật được bảo trì',
+        'deactivate' => 'Không tắt được bảo trì',
+        _ => 'Không xóa được cửa sổ bảo trì',
+      });
+    }
     _load();
   }
 

@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import 'app_error_utils.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/hrm_page_chrome.dart';
@@ -602,8 +603,8 @@ class ClientExcelExport {
     bool chooseColumns = true,
   }) async {
     if (rows.isEmpty) {
-      NotificationOverlayManager().showError(
-          title: 'Thông báo', message: tr('Không có dữ liệu để xuất'));
+      NotificationOverlayManager().showWarning(
+          title: 'Chưa có dữ liệu để xuất', message: 'Chọn khoảng ngày khác hoặc bỏ bớt bộ lọc.');
       return false;
     }
     if (chooseColumns) {
@@ -660,8 +661,8 @@ class ClientExcelExport {
       if (!isValidXlsxBytes(bytes)) {
         if (context.mounted) {
           NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: tr('Không tạo được file Excel hợp lệ.'),
+            title: 'Không xuất được Excel',
+            message: 'Tệp Excel tạo ra bị hỏng. Thử xuất lại.',
           );
         }
         return false;
@@ -675,7 +676,7 @@ class ClientExcelExport {
     } catch (e) {
       if (context.mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+            .showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
       }
       return false;
     }
@@ -732,8 +733,8 @@ class ClientPngExport {
           key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) {
         NotificationOverlayManager().showWarning(
-            title: 'Xuất PNG',
-            message: tr('Không tìm thấy nội dung báo cáo để chụp'));
+            title: 'Không xuất được ảnh PNG',
+            message: 'Báo cáo chưa hiện xong. Chờ vài giây rồi xuất lại.');
         return false;
       }
       final size = boundary.size;
@@ -754,7 +755,8 @@ class ClientPngExport {
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       if (byteData == null) {
         NotificationOverlayManager().showError(
-            title: 'Xuất PNG', message: tr('Không thể tạo ảnh'));
+            title: 'Không xuất được ảnh PNG',
+            message: 'Báo cáo dài quá. Chọn khoảng ngày ngắn hơn, hoặc xuất Excel.');
         return false;
       }
       final pngBytes = byteData.buffer.asUint8List();
@@ -771,7 +773,7 @@ class ClientPngExport {
     } catch (e) {
       if (context.mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Xuất PNG', message: tr('Lỗi xuất PNG: $e'));
+            .showError(title: 'Không xuất được ảnh PNG', message: AppErrorUtils.userMessage(e));
       }
       return false;
     }
@@ -788,8 +790,8 @@ class ClientPngExport {
     List<String> summaryLines = const [],
   }) async {
     if (rows.isEmpty || headers.isEmpty) {
-      NotificationOverlayManager().showError(
-          title: 'Thông báo', message: tr('Không có dữ liệu để xuất'));
+      NotificationOverlayManager().showWarning(
+          title: 'Chưa có dữ liệu để xuất', message: 'Chọn khoảng ngày khác hoặc bỏ bớt bộ lọc.');
       return false;
     }
     try {
@@ -906,7 +908,8 @@ class ClientPngExport {
         );
         if (pngBytes == null) {
           NotificationOverlayManager().showError(
-              title: 'Xuất PNG', message: tr('Không thể tạo ảnh'));
+              title: 'Không xuất được ảnh PNG',
+              message: 'Báo cáo dài quá. Chọn khoảng ngày ngắn hơn, hoặc xuất Excel.');
           return false;
         }
         await file_saver.saveAndOpenFileBytes(pngBytes, fileName, 'image/png');
@@ -920,7 +923,7 @@ class ClientPngExport {
     } catch (e) {
       if (context.mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Xuất PNG', message: tr('Lỗi xuất PNG: $e'));
+            .showError(title: 'Không xuất được ảnh PNG', message: AppErrorUtils.userMessage(e));
       }
       return false;
     }

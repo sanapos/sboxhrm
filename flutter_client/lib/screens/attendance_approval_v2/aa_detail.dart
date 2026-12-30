@@ -111,7 +111,7 @@ class _AaDetailPaneState extends State<AaDetailPane> {
     final ok = r['isSuccess'] == true;
     final data = r['data'];
     final msg = !ok
-        ? '${r['message'] ?? 'Không thực hiện được'}'
+        ? '${r['message'] ?? 'Chưa lưu được. Kiểm tra kết nối rồi thử lại.'}'
         : data is Map && data['message'] != null
             ? '${data['message']}'
             : data is Map && data['ticketCode'] != null

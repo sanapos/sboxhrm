@@ -1,4 +1,5 @@
 import '../../widgets/attendance/punch_cells.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/vietnamese_font.dart';
 import '../../widgets/attendance/shift_punch_slots_dialog.dart';
 import '../../utils/export_permission_guard.dart';
@@ -2328,8 +2329,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                     side: const BorderSide(color: Colors.orange)),
                 onPressed: () async {
                   if (reasonController.text.trim().isEmpty) {
-                    NotificationOverlayManager().showError(
-                        title: 'Lỗi', message: tr('Vui lòng nhập lý do'));
+                    NotificationOverlayManager().showWarning(
+                        title: 'Chưa nhập lý do', message: 'Nhập lý do bổ sung chấm công.');
                     return;
                   }
                   final timeStr =
@@ -2353,7 +2354,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                   if (result['isSuccess'] != true) {
                     if (mounted) {
                       NotificationOverlayManager().showError(
-                          title: 'Lỗi',
+                          title: 'Không bổ sung được chấm công',
                           message: attendanceCorrectionErrorMessage(result));
                     }
                     return;
@@ -2384,8 +2385,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
               label: Text(tr('Xác nhận')),
               onPressed: () async {
                 if (reasonController.text.trim().isEmpty) {
-                  NotificationOverlayManager().showError(
-                      title: 'Lỗi', message: tr('Vui lòng nhập lý do'));
+                  NotificationOverlayManager().showWarning(
+                      title: 'Chưa nhập lý do', message: 'Nhập lý do bổ sung chấm công.');
                   return;
                 }
                 final timeStr =
@@ -2424,7 +2425,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                   _notifyDataChanged();
                 } else if (mounted) {
                   NotificationOverlayManager().showError(
-                      title: 'Lỗi',
+                      title: 'Không bổ sung được chấm công',
                       message: attendanceCorrectionErrorMessage(result));
                 }
               },
@@ -2476,7 +2477,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       if (createResult['isSuccess'] != true) {
         NotificationOverlayManager().showWarning(
             title: 'Không tạo được phiếu phạt',
-            message: createResult['message'] ?? 'Có lỗi xảy ra');
+            message: createResult['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         return false;
       }
 
@@ -2490,7 +2491,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       return true;
     } catch (e) {
       NotificationOverlayManager()
-          .showWarning(title: 'Không tạo được phiếu phạt', message: e.toString());
+          .showWarning(title: 'Không tạo được phiếu phạt', message: AppErrorUtils.userMessage(e));
       return false;
     }
   }
@@ -3520,8 +3521,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
               style: FilledButton.styleFrom(backgroundColor: Colors.orange),
               onPressed: () async {
                 if (reasonController.text.trim().isEmpty) {
-                  NotificationOverlayManager().showError(
-                      title: 'Lỗi', message: tr('Vui lòng nhập lý do'));
+                  NotificationOverlayManager().showWarning(
+                      title: 'Chưa nhập lý do', message: 'Nhập lý do sửa giờ chấm công.');
                   return;
                 }
                 final t =
@@ -3568,10 +3569,10 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                 } else if (mounted) {
                   final msg = result['message']?.toString();
                   NotificationOverlayManager().showError(
-                      title: 'Lỗi',
+                      title: 'Không sửa được giờ chấm công',
                       message: msg != null && msg.isNotEmpty
                           ? msg
-                          : 'Cập nhật thất bại');
+                          : 'Kiểm tra kết nối rồi thử lại.');
                 }
               },
             ),
@@ -3590,8 +3591,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         : null;
     if (rowId != null && rowId.startsWith('manual_')) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Bản ghi chỉ có trên máy (thêm thủ công), không có trên server. Tải lại dữ liệu.'),
+        title: 'Không xóa được giờ chấm công',
+        message: 'Giờ này vừa thêm trên máy, chưa lên máy chủ. Tải lại dữ liệu rồi xóa lại.',
       );
       return;
     }
@@ -3653,8 +3654,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
 
     if (punchRef == null || !isValidAttendanceGuid(punchRef.id)) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Không tìm thấy bản ghi trên server (ngày này có thể chưa có chấm công). Kéo xuống để tải lại.'),
+        title: 'Không xóa được giờ chấm công',
+        message: 'Máy chủ không có giờ chấm này. Tải lại dữ liệu để xem số mới nhất.',
       );
       return;
     }
@@ -3698,7 +3699,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       _notifyDataChanged();
     } else if (mounted) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi',
+          title: 'Không xóa được giờ chấm công',
           message: attendanceCorrectionErrorMessage(result));
     }
   }
@@ -5148,7 +5149,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       } catch (e) {
         debugPrint('Error exporting daily Excel: $e');
         if (mounted) {
-          NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+          NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
         }
       } finally {
         if (mounted) setState(() => _isExporting = false);
@@ -5244,7 +5245,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       debugPrint('Error exporting Excel: $e');
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+            .showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -5354,13 +5355,13 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
               message: tr('Đã lưu ${orderedIds.length} nhân viên vào Ảnh/SBOX HRM: $fileName'));
         } else if (mounted) {
           NotificationOverlayManager()
-              .showError(title: 'Lỗi', message: tr('Không thể xuất PNG'));
+              .showError(title: 'Không xuất được ảnh PNG', message: 'Thử lại, hoặc chọn khoảng ngày ngắn hơn.');
         }
       }
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi xuất PNG: $e'));
+            .showError(title: 'Không xuất được ảnh PNG', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -5965,7 +5966,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       _notifyDataChanged();
       return true;
     }
-    NotificationOverlayManager().showError(title: 'Lỗi', message: attendanceCorrectionErrorMessage(result));
+    NotificationOverlayManager().showError(title: 'Không thêm được giờ chấm công', message: attendanceCorrectionErrorMessage(result));
     return false;
   }
 
@@ -6004,7 +6005,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     }
     final msg = result['message']?.toString();
     NotificationOverlayManager()
-        .showError(title: 'Lỗi', message: msg != null && msg.isNotEmpty ? msg : 'Cập nhật thất bại');
+        .showError(title: 'Không sửa được giờ chấm công', message: msg != null && msg.isNotEmpty ? msg : 'Kiểm tra kết nối rồi thử lại.');
     return false;
   }
 

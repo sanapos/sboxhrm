@@ -8,6 +8,7 @@ import '../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/permission_role_options.dart';
 /// Gán chi nhánh / phòng ban tài khoản được xem dữ liệu (HRM Phân quyền).
 class AccountDataScopePanel extends StatefulWidget {
@@ -91,7 +92,7 @@ class _AccountDataScopePanelState extends State<AccountDataScopePanel> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingList = false);
-      appNotification.showError(title: 'Lỗi', message: tr('Không tải được danh sách: $e'));
+      appNotification.showError(title: 'Không tải được danh sách tài khoản', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -161,8 +162,8 @@ class _AccountDataScopePanelState extends State<AccountDataScopePanel> {
       if (data is! Map) {
         setState(() => _loadingScope = false);
         appNotification.showError(
-            title: 'Lỗi',
-            message: res['message']?.toString() ?? 'Không tải được phạm vi');
+            title: 'Không tải được phạm vi dữ liệu',
+            message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         return;
       }
       final m = Map<String, dynamic>.from(data);
@@ -195,7 +196,7 @@ class _AccountDataScopePanelState extends State<AccountDataScopePanel> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingScope = false);
-      appNotification.showError(title: 'Lỗi', message: '$e');
+      appNotification.showError(title: 'Không tải được phạm vi dữ liệu', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -220,13 +221,13 @@ class _AccountDataScopePanelState extends State<AccountDataScopePanel> {
             message: tr('Đã lưu phạm vi dữ liệu tài khoản'));
       } else {
         appNotification.showError(
-            title: 'Lỗi',
-            message: res['message']?.toString() ?? 'Không lưu được phạm vi');
+            title: 'Không lưu được phạm vi dữ liệu',
+            message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      appNotification.showError(title: 'Lỗi', message: '$e');
+      appNotification.showError(title: 'Không lưu được phạm vi dữ liệu', message: AppErrorUtils.userMessage(e));
     }
   }
 

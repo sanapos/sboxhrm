@@ -84,7 +84,14 @@ class ServerOpsTabState extends State<ServerOpsTab> {
       await _showCleanupPreview(Map<String, dynamic>.from(res['data'] as Map));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr(_msg(res, apply ? tr('Đã gửi yêu cầu dọn') : tr('Thất bại'))))),
+        SnackBar(
+            content: Text(tr(_msg(
+                res,
+                res['isSuccess'] == true
+                    ? 'Đã gửi yêu cầu dọn'
+                    : apply
+                        ? 'Chưa dọn được. Thử lại sau ít phút.'
+                        : 'Chưa xem được dung lượng cần dọn. Thử lại sau ít phút.')))),
       );
     }
     await loadData();

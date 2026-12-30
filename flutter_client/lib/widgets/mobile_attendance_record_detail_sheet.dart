@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/app_error_utils.dart';
 import 'app_scroll_safe.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -221,13 +222,13 @@ class _MobileAttendanceRecordDetailBodyState
         widget.onRecordChanged?.call();
       } else {
         appNotification.showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không thể sửa giờ chấm',
+          title: 'Không sửa được giờ chấm công',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: '$e');
+        appNotification.showError(title: 'Không sửa được giờ chấm công', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -275,13 +276,13 @@ class _MobileAttendanceRecordDetailBodyState
         if (mounted) Navigator.pop(context);
       } else {
         appNotification.showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không thể xóa bản ghi',
+          title: 'Không xóa được giờ chấm công',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: '$e');
+        appNotification.showError(title: 'Không xóa được giờ chấm công', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

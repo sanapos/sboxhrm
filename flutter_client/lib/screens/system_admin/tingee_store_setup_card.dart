@@ -141,8 +141,8 @@ class _TingeeStoreSetupCardState extends State<TingeeStoreSetupCard> {
       );
     } else {
       NotificationOverlayManager().show(
-        title: tr('Lỗi Tingee'),
-        message: (res['message'] ?? res['Message'] ?? '').toString(),
+        title: 'Chưa nối được Tingee',
+        message: (res['message'] ?? res['Message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString(),
         type: NotificationType.error,
       );
     }

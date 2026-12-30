@@ -753,7 +753,7 @@ class LicensesTabState extends State<LicensesTab> {
         if (res['isSuccess'] == true) {
           AdminHelpers.showSuccess(context, 'Đã thu hồi license');
         } else {
-          AdminHelpers.showApiError(context, res);
+          AdminHelpers.showApiError(context, res, 'Không thu hồi được license');
         }
       }
       loadData();
@@ -770,7 +770,7 @@ class LicensesTabState extends State<LicensesTab> {
         if (res['isSuccess'] == true) {
           AdminHelpers.showSuccess(context, 'Đã xóa license');
         } else {
-          AdminHelpers.showApiError(context, res);
+          AdminHelpers.showApiError(context, res, 'Không xóa được license');
         }
       }
       loadData();
@@ -1123,12 +1123,12 @@ class LicensesTabState extends State<LicensesTab> {
           FilledButton.icon(
             onPressed: () async {
               if (selectedAgentId == null) {
-                AdminHelpers.showError(context, 'Vui lòng chọn đại lý');
+                AdminHelpers.showWarning(context, 'Chưa chọn đại lý', 'Chọn đại lý cần cấp key.');
                 return;
               }
               final count = int.tryParse(countCtrl.text) ?? 0;
               if (count <= 0) {
-                AdminHelpers.showError(context, 'Số lượng phải lớn hơn 0');
+                AdminHelpers.showWarning(context, 'Số lượng chưa đúng', 'Nhập số key lớn hơn 0.');
                 return;
               }
               final res =
@@ -1152,12 +1152,11 @@ class LicensesTabState extends State<LicensesTab> {
                   AdminHelpers.showSuccess(
                       context, 'Đã cấp $assigned key cho đại lý');
                 } else {
-                  AdminHelpers.showError(
-                    context,
-                    assignResult.errorMessage ??
+                  AdminHelpers.showError(context,
+                      'Không cấp được key',
+                      assignResult.errorMessage ??
                         res['message']?.toString() ??
-                        'Không cấp được key',
-                  );
+                        'Kiểm tra kết nối rồi thử lại.');
                 }
               }
               loadData();

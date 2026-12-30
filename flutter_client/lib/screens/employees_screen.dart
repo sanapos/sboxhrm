@@ -1,4 +1,5 @@
 // ignore: avoid_web_libraries_in_flutter, deprecated_member_use
+import '../utils/app_error_utils.dart';
 import '../utils/pos_bank_account_number.dart';
 import '../utils/cccd_qr_parser.dart';
 import '../utils/excel_bytes_utils.dart';
@@ -406,7 +407,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
         }
       }
     } catch (e) {
-      _showError('Không thể tải danh sách nhân viên');
+      _showError('Không tải được danh sách nhân viên', AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -542,9 +543,15 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     _currentPage = 1;
   }
 
-  void _showError(String message) {
+  void _showError(String title, String message) {
     if (!mounted) return;
-    appNotification.showError(title: _l10n.error, message: message);
+    appNotification.showError(title: title, message: message);
+  }
+
+  /// Thiếu dữ liệu hoặc chưa đủ điều kiện: nhắc việc cần làm, không báo đỏ.
+  void _showMissing(String title, String message) {
+    if (!mounted) return;
+    appNotification.showWarning(title: title, message: message);
   }
 
   void _showSuccess(String message) {
@@ -557,7 +564,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     try {
       final bytes = buildEmployeeImportTemplateBytes();
       if (!isValidXlsxBytes(bytes)) {
-        _showError('Không tạo được file mẫu Excel hợp lệ');
+        _showError('Không tạo được tệp mẫu', 'Thử lại, hoặc đóng app rồi mở lại.');
         return;
       }
       await ExcelDownloadHelper.saveExcelBytes(
@@ -566,7 +573,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
       );
       _showSuccess('Đã tải file mẫu import nhân viên');
     } catch (e) {
-      _showError('Không tải được file mẫu: $e');
+      _showError('Không tải được tệp mẫu', AppErrorUtils.userMessage(e));
     }
   }
 
@@ -583,10 +590,10 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
       if (result['isSuccess'] == true) {
         _showSuccess(_l10n.exportExcelSuccess);
       } else {
-        _showError(result['message'] ?? _l10n.exportExcelFailed);
+        _showError('Không xuất được Excel', result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
-      _showError('Lỗi xuất Excel: $e');
+      _showError('Không xuất được Excel', AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
@@ -658,13 +665,11 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     final bytes = fileResult.files.first.bytes;
     final fileName = fileResult.files.first.name;
     if (bytes == null || bytes.isEmpty) {
-      _showError(
-          'Không thể đọc file trên trình duyệt. Thử lại hoặc dùng Chrome/Edge.');
+      _showError('Không đọc được tệp Excel', 'Chọn lại tệp. Nếu mở bằng trình duyệt, dùng Chrome hoặc Edge.');
       return;
     }
     if (!isValidXlsxBytes(bytes)) {
-      _showError(
-          'File không phải Excel (.xlsx) hợp lệ. Hãy dùng file Export từ SBOX hoặc file mẫu.');
+      _showError('Tệp này không phải Excel', 'Chọn tệp .xlsx xuất từ SBOX, hoặc tệp mẫu đã điền.');
       return;
     }
 
@@ -722,10 +727,10 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
         }
         await _loadEmployees(showLoading: false);
       } else {
-        _showError(result['message'] ?? 'Import thất bại');
+        _showError('Không nhập được từ Excel', result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
-      _showError('Lỗi đọc file: $e');
+      _showError('Không đọc được tệp Excel', AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isImporting = false);
     }
@@ -1070,8 +1075,8 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
             } else {
               if (mounted) {
                 NotificationOverlayManager().showError(
-                    title: 'Lỗi',
-                    message: result['message'] ?? 'Lỗi tạo phòng ban');
+                    title: 'Không tạo được phòng ban',
+                    message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
               }
             }
           }
@@ -2338,8 +2343,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   void _showEmployeeForm(Employee? employee) {
     final isEditing = employee != null;
     if (!isEditing && !_perm.canCreate(_module)) {
-      _showError(
-          'Tài khoản không có quyền thêm nhân viên. Liên hệ quản trị để được cấp quyền.');
+      _showMissing('Chưa có quyền thêm nhân viên', 'Nhờ quản trị cấp quyền cho tài khoản này.');
       return;
     }
 
@@ -2524,9 +2528,9 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                               title: 'CCCD',
                               message: tr('Đã điền thông tin từ CCCD'));
                         } else {
-                          NotificationOverlayManager().showError(
-                              title: 'Lỗi',
-                              message: tr('Mã QR không đúng định dạng CCCD'));
+                          NotificationOverlayManager().showWarning(
+                              title: 'Mã QR này không phải của CCCD',
+                              message: 'Quét mã ở mặt trước thẻ CCCD gắn chip.');
                         }
                       }
                     },
@@ -3549,14 +3553,14 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
             if (isSaving) return;
             if (employeeCodeController.text.isEmpty ||
                 fullNameController.text.isEmpty) {
-              _showError('Vui lòng điền đầy đủ thông tin bắt buộc (Mã NV, Họ tên)');
+              _showMissing('Thiếu mã hoặc họ tên', 'Nhập đủ Mã NV và Họ tên rồi lưu lại.');
               return;
             }
             final emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
             for (final c in [emailController, companyEmailController]) {
               final v = c.text.trim();
               if (v.isNotEmpty && !emailRe.hasMatch(v)) {
-                _showError('Email không hợp lệ');
+                _showMissing('Email chưa đúng', 'Nhập dạng ten@congty.vn, hoặc để trống.');
                 return;
               }
             }
@@ -3649,7 +3653,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                   await _loadEmployees(showLoading: false);
                 } else {
                   setDialogState(() => isSaving = false);
-                  _showError('Không thể cập nhật nhân viên');
+                  _showError('Không lưu được nhân viên', 'Kiểm tra kết nối rồi thử lại.');
                 }
               } else {
                 final result = await _apiService.createEmployee(data);
@@ -3660,14 +3664,16 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                   await _loadEmployees(showLoading: false);
                 } else {
                   setDialogState(() => isSaving = false);
-                  _showError(result['message']?.toString() ??
-                      'Không thể thêm nhân viên');
+                  _showError(
+                      'Không thêm được nhân viên',
+                      result['message']?.toString() ??
+                      'Kiểm tra kết nối rồi thử lại.');
                 }
               }
             } catch (e) {
               if (mounted) {
                 setDialogState(() => isSaving = false);
-                _showError('Lỗi: $e');
+                _showError(isEditing ? 'Không lưu được nhân viên' : 'Không thêm được nhân viên', AppErrorUtils.userMessage(e));
               }
             }
           }
@@ -3990,9 +3996,9 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     if (statusCode == 413) {
       errorMsg = 'Ảnh quá lớn. Vui lòng chọn ảnh nhỏ hơn 5MB.';
     } else if (statusCode == 500) {
-      errorMsg = 'Lỗi server khi tải ảnh. Vui lòng thử lại.';
+      errorMsg = 'Máy chủ chưa nhận được ảnh. Thử lại sau ít phút.';
     }
-    _showError(errorMsg);
+    _showError('Không tải được ảnh lên', errorMsg);
     return null;
   }
 
@@ -4466,17 +4472,14 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
       _showSuccess('Đã khôi phục "${employee.fullName}" vào hồ sơ nhân sự');
       await _loadEmployees(showLoading: false);
     } else {
-      _showError(result['message']?.toString() ?? 'Không thể khôi phục nhân viên');
+      _showError('Không khôi phục được nhân viên', result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
   void _confirmDeleteEmployee(Employee employee) {
     final blockedMessage = _deleteBlockedMessage(employee);
     if (!_canDeleteEmployee(employee)) {
-      _showError(
-        blockedMessage ??
-            'Không thể xóa nhân viên này. Nên chuyển trạng thái sang "Đã nghỉ việc".',
-      );
+      _showMissing('Chưa xóa được nhân viên', blockedMessage ?? 'Chuyển trạng thái sang «Đã nghỉ việc» thay cho xóa.');
       return;
     }
 
@@ -4501,9 +4504,9 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 await _loadEmployees(showLoading: false);
               } else {
                 _showError(
-                  result['message']?.toString() ??
-                      'Không thể xóa nhân viên',
-                );
+                    'Không xóa được nhân viên',
+                    result['message']?.toString() ??
+                      'Kiểm tra kết nối rồi thử lại.');
               }
             },
           ),
@@ -4546,7 +4549,7 @@ class _CccdQrScannerDialogState extends State<_CccdQrScannerDialog> {
         formats: [BarcodeFormat.qrCode],
       );
     } catch (e) {
-      setState(() => _cameraError = 'Không thể khởi tạo camera: $e');
+      setState(() => _cameraError = AppErrorUtils.cameraMessage(e));
     }
   }
 

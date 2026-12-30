@@ -26,7 +26,7 @@ class PosAiInvoiceApi {
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       if (d is Map<String, dynamic>) {
         if (r.statusCode >= 400 && d['isSuccess'] == null) {
-          return {'isSuccess': false, 'message': d['message'] ?? d['detail'] ?? 'Máy chủ báo lỗi ${r.statusCode}. Thử lại sau ít phút.'};
+          return {'isSuccess': false, 'message': d['message'] ?? d['detail'] ?? 'Máy chủ chưa làm được việc này. Thử lại sau ít phút.'};
         }
         return d;
       }
@@ -38,7 +38,7 @@ class PosAiInvoiceApi {
             ? 'Phiên đăng nhập hết hạn — đăng nhập lại'
             : r.statusCode == 413
                 ? 'Ảnh quá lớn — chụp lại hoặc bớt ảnh'
-                : 'Máy chủ báo lỗi ${r.statusCode}. Thử lại sau ít phút.',
+                : 'Máy chủ chưa làm được việc này. Thử lại sau ít phút.',
       };
     }
   }

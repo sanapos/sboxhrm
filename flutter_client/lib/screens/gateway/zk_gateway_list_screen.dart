@@ -14,6 +14,7 @@ import 'zk_gateway_setup_screen.dart';
 import 'zk_gateway_widgets.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../utils/app_error_utils.dart';
 /// Danh sách các gateway ESP32 tìm thấy trong mạng nội bộ.
 ///
 /// Không lấy danh sách từ máy chủ mà dò trực tiếp trong LAN: gateway có thể
@@ -165,8 +166,8 @@ class _ZkGatewayListScreenState extends State<ZkGatewayListScreen> {
     } catch (e) {
       if (!mounted) return;
       appNotification.showError(
-        title: tr('Không kết nối được'),
-        message: tr(e is ZkGatewayException ? e.message : e.toString()),
+        title: tr('Không kết nối được gateway'),
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }

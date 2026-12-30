@@ -203,7 +203,7 @@ class AuditTabState extends State<AuditTab> {
     );
     if (!mounted) return;
     if (res['isSuccess'] != true) {
-      NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
     await saveAndOpenFileBytes(List<int>.from(res['data'] as List), 'nhat_ky_he_thong.xlsx',
@@ -674,7 +674,7 @@ class AuditTabState extends State<AuditTab> {
     final res = await _api.getSaAuditDetail('${it['id']}');
     if (!mounted) return;
     if (res['isSuccess'] != true || res['data'] is! Map) {
-      NotificationOverlayManager().showError(title: 'Không tải được chi tiết', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không tải được chi tiết', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
     final d = res['data'] as Map;

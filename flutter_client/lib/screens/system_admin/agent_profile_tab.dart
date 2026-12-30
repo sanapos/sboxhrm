@@ -56,7 +56,7 @@ class AgentProfileTabState extends State<AgentProfileTab> {
         });
         widget.onProfileLoaded?.call(data);
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không tải được thông tin đại lý');
       }
     } catch (e) {
       debugPrint('AgentProfileTab.loadProfile: $e');
@@ -79,7 +79,7 @@ class AgentProfileTabState extends State<AgentProfileTab> {
         widget.onProfileLoaded?.call(data);
         AdminHelpers.showSuccess(context, 'Đã lưu thông tin đại lý');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được thông tin đại lý');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -114,8 +114,8 @@ class AgentProfileTabState extends State<AgentProfileTab> {
 
             if (current.isEmpty) {
               NotificationOverlayManager().showWarning(
-                title: 'Thiếu thông tin',
-                message: tr('Vui lòng nhập mật khẩu hiện tại'),
+                title: 'Chưa nhập mật khẩu hiện tại',
+                message: 'Nhập mật khẩu đang dùng để xác nhận.',
               );
               return;
             }
@@ -128,15 +128,15 @@ class AgentProfileTabState extends State<AgentProfileTab> {
             }
             if (newPassword == current) {
               NotificationOverlayManager().showWarning(
-                title: 'Không hợp lệ',
-                message: tr('Mật khẩu mới phải khác mật khẩu hiện tại'),
+                title: 'Mật khẩu mới trùng mật khẩu cũ',
+                message: 'Đặt mật khẩu khác mật khẩu đang dùng.',
               );
               return;
             }
             if (newPassword != confirm) {
               NotificationOverlayManager().showWarning(
-                title: 'Không khớp',
-                message: tr('Mật khẩu xác nhận không khớp'),
+                title: 'Hai mật khẩu không khớp',
+                message: 'Nhập lại mật khẩu mới ở cả hai ô.',
               );
               return;
             }
@@ -156,8 +156,8 @@ class AgentProfileTabState extends State<AgentProfileTab> {
                 );
               } else {
                 NotificationOverlayManager().showError(
-                  title: 'Lỗi',
-                  message: res['message']?.toString() ?? 'Không thể đổi mật khẩu',
+                  title: 'Không đổi được mật khẩu',
+                  message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
                 );
               }
             } finally {

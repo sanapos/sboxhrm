@@ -1082,7 +1082,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
       // Không chờ đọc xong — tắt «Đang suy nghĩ…» ngay, giọng đọc tải song song (tắt đọc: rảnh tay nghe tiếp luôn).
       unawaited(_speakReply(_speechWithCards(reply, pending)));
     } else {
-      final msg = (result['message'] as String?) ?? 'Lỗi trợ lý ảo';
+      final msg = (result['message'] as String?) ?? 'Trợ lý chưa trả lời được. Thử lại sau ít phút.';
       _messages.add(_ChatMsg('assistant', '⚠️ ${tr(msg)}', retryText: retryText));
       if (!mounted) return;
       setState(() {});
@@ -1251,8 +1251,8 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
     if (!mounted) return;
     if (res['isSuccess'] != true || res['data'] is! Map) {
       NotificationOverlayManager().showError(
-        title: tr('Xuất file'),
-        message: tr('${res['message'] ?? 'Không xuất được file'}'),
+        title: 'Không xuất được PDF',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -1319,7 +1319,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
           case 'done':
             final res = ev.data['body'];
             if (res is Map) return Map<String, dynamic>.from(res);
-            return {'isSuccess': false, 'message': 'Lỗi trợ lý ảo'};
+            return {'isSuccess': false, 'message': 'Trợ lý chưa trả lời được. Thử lại sau ít phút.'};
         }
       }
     } catch (e) {
@@ -1639,7 +1639,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                 'Đã tạo yêu cầu sửa giờ thành công. Đang chờ duyệt.');
           }
         } else {
-          final msg = (result['message'] as String?) ?? 'Lỗi không xác định';
+          final msg = (result['message'] as String?) ?? 'Kiểm tra kết nối rồi thử lại.';
           setState(() {
             _messages
                 .add(_ChatMsg('assistant', '❌ Không tạo được phiếu: $msg'));
@@ -1676,9 +1676,9 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
           NavigationNotifier.goToBusinessTripCreate();
           break;
         default:
-          NotificationOverlayManager().showInfo(
-            title: 'Thông báo',
-            message: tr('Loại phiếu "$type" chưa hỗ trợ tạo từ trợ lý.'),
+          NotificationOverlayManager().showWarning(
+            title: 'Trợ lý chưa tạo được loại phiếu này',
+            message: 'Mở phần tương ứng trong app để tạo.',
           );
       }
     } catch (e) {
@@ -2712,7 +2712,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
           // Mất kết nối: máy chủ có thể đã ghi xong. Bấm Thử lại không tạo trùng — máy chủ trả lại kết quả đã có.
           : res.containsKey('errorKind')
               ? tr('Mất kết nối, chưa rõ đã lưu chưa — bấm Thử lại để kiểm tra.')
-              : (res['message']?.toString() ?? 'Không thực hiện được');
+              : (res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       a.undoUntil = ok && data['canUndo'] == true && undoSecs > 0
           ? DateTime.now().add(Duration(seconds: undoSecs))
           : null;

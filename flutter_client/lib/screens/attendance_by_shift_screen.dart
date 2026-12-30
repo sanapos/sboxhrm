@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/work_schedule_load_utils.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -642,7 +643,7 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
           }
         } else {
           NotificationOverlayManager().showError(
-              title: 'L\u1ed7i',
+              title: 'Không lưu được thay đổi chấm công',
               message: attendanceCorrectionErrorMessage(success));
         }
       }
@@ -650,7 +651,7 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
       debugPrint('Error creating correction request: $e');
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'L\u1ed7i', message: 'L\u1ed7i: $e');
+            .showError(title: 'Không lưu được thay đổi chấm công', message: AppErrorUtils.userMessage(e));
       }
     }
   }

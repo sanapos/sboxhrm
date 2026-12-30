@@ -844,21 +844,21 @@ class _OvertimeScreenState extends State<OvertimeScreen>
               onConfirm: () async {
                 if (selectedDate == null) {
                   appNotification.showWarning(
-                      title: 'Thiếu thông tin',
-                      message: tr('Vui lòng chọn ngày tăng ca'));
+                      title: 'Chưa chọn ngày',
+                      message: 'Chọn ngày tăng ca.');
                   return;
                 }
                 if (startCtrl.text.trim().isEmpty ||
                     endCtrl.text.trim().isEmpty) {
                   appNotification.showWarning(
-                      title: 'Thiếu thông tin',
-                      message: tr('Vui lòng nhập giờ bắt đầu và kết thúc'));
+                      title: 'Chưa nhập giờ',
+                      message: 'Nhập giờ bắt đầu và giờ kết thúc.');
                   return;
                 }
                 if (reasonCtrl.text.trim().isEmpty) {
                   appNotification.showWarning(
-                      title: 'Thiếu thông tin',
-                      message: tr('Vui lòng nhập lý do tăng ca'));
+                      title: 'Chưa nhập lý do',
+                      message: 'Nhập lý do để người duyệt xem xét.');
                   return;
                 }
                 final start = normalizeOvertimeTime(startCtrl.text);
@@ -883,9 +883,9 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                 } else {
                   if (ctx.mounted) {
                     appNotification.showError(
-                        title: 'Lỗi',
+                        title: 'Không đăng ký được tăng ca',
                         message: res['message']?.toString() ??
-                            'Không thể đăng ký tăng ca');
+                            'Kiểm tra kết nối rồi thử lại.');
                   }
                 }
               },
@@ -952,7 +952,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
   }
 
   Future<void> _approveOvertime(dynamic id) async {
-    _reportDecision(await _apiService.approveOvertime(id.toString()), 'Đã duyệt tăng ca');
+    _reportDecision(await _apiService.approveOvertime(id.toString()), 'Đã duyệt tăng ca', fail: 'Không duyệt được tăng ca');
     await _loadData(showLoading: false);
   }
 
@@ -979,17 +979,18 @@ class _OvertimeScreenState extends State<OvertimeScreen>
       ),
     );
     if (confirmed == true) {
-      _reportDecision(await _apiService.rejectOvertime(id.toString(), reason: reasonCtrl.text), 'Đã từ chối tăng ca');
+      _reportDecision(await _apiService.rejectOvertime(id.toString(), reason: reasonCtrl.text), 'Đã từ chối tăng ca',
+          fail: 'Không từ chối được tăng ca');
       await _loadData(showLoading: false);
     }
   }
 
   /// Máy chủ từ chối (hết quyền, đơn đã có người xử lý, mất mạng) thì phải báo, không im lặng như đã duyệt.
-  void _reportDecision(Map<String, dynamic> r, String done) {
+  void _reportDecision(Map<String, dynamic> r, String done, {required String fail}) {
     if (r['isSuccess'] == true) {
       appNotification.showSuccess(title: tr('Tăng ca'), message: tr(done));
     } else {
-      appNotification.showError(title: tr('Không thực hiện được'), message: tr('${r['message'] ?? 'Vui lòng thử lại'}'));
+      appNotification.showError(title: fail, message: '${r['message'] ?? 'Kiểm tra kết nối rồi thử lại.'}');
     }
   }
 }

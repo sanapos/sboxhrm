@@ -396,7 +396,7 @@ class _BugReportFormState extends State<_BugReportForm> {
       } else {
         setState(() => _submitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr(res['message'] as String? ?? 'Gửi thất bại')), backgroundColor: Colors.red),
+          SnackBar(content: Text(tr(res['message'] as String? ?? 'Chưa gửi được. Kiểm tra kết nối rồi thử lại.')), backgroundColor: Colors.red),
         );
       }
     } catch (e) {

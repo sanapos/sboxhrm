@@ -399,7 +399,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
   /// Thao tác một chạm: không bật thông báo thành công (xếp nhiều ô liên tiếp), chỉ báo lỗi.
   Future<void> _afterQuick(String key, Map<String, dynamic> r) async {
     if (r['isSuccess'] != true) {
-      NotificationOverlayManager().showError(title: 'Xếp ca', message: r['message']?.toString() ?? 'Thao tác thất bại');
+      NotificationOverlayManager().showError(title: 'Không lưu được lịch', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
     await _load();
     if (!mounted) return;
@@ -1027,7 +1027,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
 
   // ═════════════ THAO TÁC ═════════════
 
-  Future<void> _run(Future<Map<String, dynamic>> call, String ok) async {
+  Future<void> _run(Future<Map<String, dynamic>> call, String ok, {required String fail}) async {
     setState(() => _busy = true);
     final r = await call;
     if (!mounted) return;
@@ -1036,7 +1036,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
       NotificationOverlayManager().showSuccess(title: 'Xếp ca', message: ok);
       _changed();
     } else {
-      NotificationOverlayManager().showError(title: 'Xếp ca', message: r['message']?.toString() ?? 'Thao tác thất bại');
+      NotificationOverlayManager().showError(title: fail, message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -1169,20 +1169,21 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
       return;
     }
     if (action == 'approveReg') {
-      await _run(_api.approveScheduleRegistration(reg!['id'].toString(), {'isApproved': true}), 'Đã duyệt đăng ký');
+      await _run(_api.approveScheduleRegistration(reg!['id'].toString(), {'isApproved': true}), 'Đã duyệt đăng ký',
+          fail: 'Không duyệt được đăng ký');
     } else if (action == 'rejectReg') {
       if (!mounted) return;
       final reason = await ShiftUi.askText(context, 'Từ chối đăng ký', hint: 'Lý do', required: true);
       if (reason == null) return;
       await _run(_api.approveScheduleRegistration(reg!['id'].toString(), {'isApproved': false, 'rejectionReason': reason}),
-          'Đã từ chối đăng ký');
+          'Đã từ chối đăng ký', fail: 'Không từ chối được đăng ký');
     } else if (action == 'clear') {
       final ids = items.map((x) => x['scheduleId'].toString()).toList();
       if (ids.isEmpty) ids.add(scheduleId!);
       for (final id in ids.take(ids.length - 1)) {
         await _api.deleteWorkSchedule(id);
       }
-      await _run(_api.deleteWorkSchedule(ids.last), 'Đã xoá lịch');
+      await _run(_api.deleteWorkSchedule(ids.last), 'Đã xoá lịch', fail: 'Không xóa được lịch');
     } else {
       final dayOff = action == 'dayoff';
       final shiftId = dayOff ? null : action.substring(6);
@@ -1193,12 +1194,13 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
           for (final x in shiftItems.skip(1)) {
             await _api.deleteWorkSchedule(x['scheduleId'].toString());
           }
-          await _run(_api.updateWorkSchedule(shiftItems.first['scheduleId'].toString(), body), 'Đã xếp ngày nghỉ');
+          await _run(_api.updateWorkSchedule(shiftItems.first['scheduleId'].toString(), body), 'Đã xếp ngày nghỉ',
+              fail: 'Không xếp được ngày nghỉ');
           return;
         }
         final existing = shiftItems.where((x) => x['shiftId'].toString() == shiftId).firstOrNull;
         if (existing != null) {
-          await _run(_api.deleteWorkSchedule(existing['scheduleId'].toString()), 'Đã bỏ ca');
+          await _run(_api.deleteWorkSchedule(existing['scheduleId'].toString()), 'Đã bỏ ca', fail: 'Không bỏ được ca');
           return;
         }
         final t = _tpl(shiftId);
@@ -1206,11 +1208,13 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
         final pick = await _askAddOrSwap(e, t, shiftItems);
         if (pick == null) return;
         if (pick == 'add') {
-          await _run(_api.createWorkSchedule({...body, 'employeeUserId': e['id'], 'date': day}), 'Đã thêm ${t['name']}');
+          await _run(_api.createWorkSchedule({...body, 'employeeUserId': e['id'], 'date': day}), 'Đã thêm ${t['name']}',
+              fail: 'Không thêm được ca');
         } else {
           final old = shiftItems.firstWhere((x) => x['scheduleId'].toString() == pick);
           await _run(_api.updateWorkSchedule(pick, body),
-              'Đã đổi ${_tpl(old['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')} → ${t['name']}');
+              'Đã đổi ${_tpl(old['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')} → ${t['name']}',
+              fail: 'Không đổi được ca');
         }
         return;
       }
@@ -1219,6 +1223,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
             ? _api.updateWorkSchedule(scheduleId, body)
             : _api.createWorkSchedule({...body, 'employeeUserId': e['id'], 'date': day}),
         dayOff ? 'Đã xếp ngày nghỉ' : 'Đã xếp ca',
+        fail: dayOff ? 'Không xếp được ngày nghỉ' : 'Không xếp được ca',
       );
     }
   }
@@ -1287,6 +1292,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
     await _run(
       _api.requestShiftCoverage({'shiftTemplateId': t['id'], 'date': day, 'department': _department}),
       'Đã gửi thông báo kêu gọi đăng ký',
+      fail: 'Không gửi được lời kêu gọi',
     );
   }
 
@@ -1297,5 +1303,6 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
           'department': _department,
         }),
         'Đã nhắc nhân viên chưa đăng ký lịch',
+        fail: 'Không gửi được lời nhắc',
       );
 }

@@ -79,7 +79,7 @@ class _FeedbackComposeState extends State<_FeedbackCompose> {
     final title = _titleCtl.text.trim();
     final content = _contentCtl.text.trim();
     if (title.isEmpty || content.isEmpty) {
-      NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: 'Vui lòng nhập tiêu đề và nội dung');
+      NotificationOverlayManager().showWarning(title: 'Chưa nhập tiêu đề hoặc nội dung', message: 'Nhập cả hai rồi gửi lại.');
       return;
     }
     setState(() => _sending = true);
@@ -111,7 +111,7 @@ class _FeedbackComposeState extends State<_FeedbackCompose> {
       );
       Navigator.pop(context, true);
     } else {
-      NotificationOverlayManager().showError(title: 'Không gửi được', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không gửi được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

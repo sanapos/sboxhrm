@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../models/cash_transaction.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/report_screen_helpers.dart';
 import '../utils/report_access_utils.dart';
 import '../utils/cash_report_helpers.dart';
@@ -244,7 +245,7 @@ class _CashReportScreenState extends State<CashReportScreen> {
     } catch (e) {
       debugPrint('cash_report _load error: $e');
       if (mounted && gen == _loadGen) {
-        setState(() => _loadError = 'Không tải được báo cáo thu chi: $e');
+        setState(() => _loadError = 'Không tải được báo cáo thu chi. ${AppErrorUtils.userMessage(e)}');
       }
     } finally {
       if (mounted && gen == _loadGen) setState(() => _loading = false);

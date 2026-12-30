@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import '../../services/api_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/landing_guide_url.dart';
 import '../../utils/landing_usage_guide.dart';
 import 'system_admin_helpers.dart';
@@ -166,10 +167,10 @@ class _HeroContactSubTabState extends State<_HeroContactSubTab> {
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu nội dung Hero & Liên hệ!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được nội dung trang chủ');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được nội dung trang chủ', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -376,10 +377,10 @@ class _FeaturesSubTabState extends State<_FeaturesSubTab> {
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu danh sách tính năng!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được danh sách tính năng');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được danh sách tính năng', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -686,10 +687,10 @@ class _PricingSubTabState extends State<_PricingSubTab> {
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu bảng giá!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được bảng giá');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được bảng giá', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -1036,10 +1037,10 @@ class _GuideSubTabState extends State<_GuideSubTab>
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu hướng dẫn!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được hướng dẫn');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được hướng dẫn', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -1559,10 +1560,10 @@ class _VideoSubTabState extends State<_VideoSubTab> {
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu cài đặt video!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được cài đặt video');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được cài đặt video', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -1925,10 +1926,10 @@ class _ProductsSubTabState extends State<_ProductsSubTab> {
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu danh sách sản phẩm!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được danh sách sản phẩm');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được danh sách sản phẩm', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -2321,10 +2322,10 @@ class _DownloadsSubTabState extends State<_DownloadsSubTab> {
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu danh sách tải về!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được danh sách tải về');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được danh sách tải về', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -2575,10 +2576,10 @@ class _FaqSubTabState extends State<_FaqSubTab> {
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu FAQ trang chủ!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được câu hỏi thường gặp');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được câu hỏi thường gặp', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -2812,10 +2813,10 @@ class _SeoGoogleSubTabState extends State<_SeoGoogleSubTab> {
       if (res['isSuccess'] == true) {
         AdminHelpers.showSuccess(context, 'Đã lưu thiết lập SEO Google!');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không lưu được thiết lập SEO');
       }
     } catch (e) {
-      if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
+      if (mounted) AdminHelpers.showError(context, 'Không lưu được thiết lập SEO', AppErrorUtils.userMessage(e));
     }
     if (mounted) setState(() => _saving = false);
   }

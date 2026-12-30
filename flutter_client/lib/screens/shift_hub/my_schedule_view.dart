@@ -351,7 +351,7 @@ class _MyScheduleViewState extends State<MyScheduleView> with WidgetsBindingObse
             FilledButton.icon(
               onPressed: () async {
                 final r = await _api.respondToShiftSwap(s['id'].toString(), accept: true);
-                _result(r, 'Đã đồng ý — chờ quản lý duyệt');
+                _result(r, 'Đã đồng ý — chờ quản lý duyệt', fail: 'Không gửi được lời đồng ý đổi ca');
               },
               icon: const Icon(Icons.check_rounded, size: 18),
               label: Text(tr('Đồng ý')),
@@ -362,7 +362,7 @@ class _MyScheduleViewState extends State<MyScheduleView> with WidgetsBindingObse
                 final reason = await ShiftUi.askText(context, 'Từ chối đổi ca', hint: 'Lý do (không bắt buộc)');
                 if (reason == null) return;
                 final r = await _api.respondToShiftSwap(s['id'].toString(), accept: false, rejectionReason: reason);
-                _result(r, 'Đã từ chối');
+                _result(r, 'Đã từ chối', fail: 'Không từ chối được yêu cầu đổi ca');
               },
               child: Text(tr('Từ chối')),
             ),
@@ -375,12 +375,12 @@ class _MyScheduleViewState extends State<MyScheduleView> with WidgetsBindingObse
     return d == null ? '' : ShiftUi.dm(d);
   }
 
-  void _result(Map<String, dynamic> r, String ok) {
+  void _result(Map<String, dynamic> r, String ok, {required String fail}) {
     if (r['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(title: 'Ca làm việc', message: ok);
       _changed();
     } else {
-      NotificationOverlayManager().showError(title: 'Ca làm việc', message: r['message']?.toString() ?? 'Thao tác thất bại');
+      NotificationOverlayManager().showError(title: fail, message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -532,7 +532,7 @@ class _MyScheduleViewState extends State<MyScheduleView> with WidgetsBindingObse
       'isDayOff': false,
       if (text.isNotEmpty) 'note': text,
     });
-    _result(r, 'Đã gửi xin bỏ $name — chờ quản lý duyệt');
+    _result(r, 'Đã gửi xin bỏ $name — chờ quản lý duyệt', fail: 'Không gửi được yêu cầu bỏ ca');
     return r['isSuccess'] == true;
   }
 
@@ -611,7 +611,7 @@ class _MyScheduleViewState extends State<MyScheduleView> with WidgetsBindingObse
     var changed = false;
     if (v.startsWith('cancelReg:')) {
       final r = await _api.deleteScheduleRegistration(v.substring(10));
-      _result(r, 'Đã huỷ đăng ký');
+      _result(r, 'Đã huỷ đăng ký', fail: 'Không hủy được đăng ký');
       return;
     }
     if (v.startsWith('drop:')) {

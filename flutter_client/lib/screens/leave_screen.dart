@@ -2711,7 +2711,7 @@ class _LeaveScreenState extends State<LeaveScreen>
     );
     if (confirm != true) return;
     final result = await _apiService.cancelLeave(leaveId);
-    _showResultSnackBar(result, 'Đã hủy đơn nghỉ phép', 'Lỗi khi hủy đơn');
+    _showResultSnackBar(result, 'Đã hủy đơn nghỉ phép', 'Không hủy được đơn nghỉ');
   }
 
   Future<void> _undoLeaveApproval(String? leaveId) async {
@@ -2727,7 +2727,7 @@ class _LeaveScreenState extends State<LeaveScreen>
     if (confirm != true) return;
     final result = await _apiService.undoLeaveApproval(leaveId);
     _showResultSnackBar(
-        result, 'Đã hoàn tác trạng thái đơn', 'Lỗi khi hoàn tác');
+        result, 'Đã hoàn tác trạng thái đơn', 'Không hoàn tác được đơn nghỉ');
   }
 
   Future<void> _forceDeleteLeave(String? leaveId) async {
@@ -2742,7 +2742,7 @@ class _LeaveScreenState extends State<LeaveScreen>
     );
     if (confirm != true) return;
     final result = await _apiService.forceDeleteLeave(leaveId);
-    _showResultSnackBar(result, 'Đã xóa đơn nghỉ phép', 'Lỗi khi xóa đơn');
+    _showResultSnackBar(result, 'Đã xóa đơn nghỉ phép', 'Không xóa được đơn nghỉ');
   }
 
   Future<void> _approveLeave(String? leaveId, [Map<String, dynamic>? leave]) async {
@@ -2840,7 +2840,7 @@ class _LeaveScreenState extends State<LeaveScreen>
       leaveId,
       countAsWork: countAsWork ? true : null,
     );
-    _showResultSnackBar(result, 'Đã duyệt đơn nghỉ phép', 'Lỗi khi duyệt đơn');
+    _showResultSnackBar(result, 'Đã duyệt đơn nghỉ phép', 'Không duyệt được đơn nghỉ');
   }
 
   Future<void> _rejectLeave(String? leaveId) async {
@@ -2880,8 +2880,8 @@ class _LeaveScreenState extends State<LeaveScreen>
             onConfirm: () {
               if (reasonController.text.trim().isEmpty) {
                 NotificationOverlayManager().showWarning(
-                    title: 'Thiếu thông tin',
-                    message: tr('Vui lòng nhập lý do từ chối'));
+                    title: 'Chưa nhập lý do',
+                    message: 'Nhập lý do từ chối để nhân viên biết.');
                 return;
               }
               Navigator.pop(ctx, true);
@@ -2896,7 +2896,7 @@ class _LeaveScreenState extends State<LeaveScreen>
       final result =
           await _apiService.rejectLeave(leaveId, reasonController.text.trim());
       _showResultSnackBar(
-          result, 'Đã từ chối đơn nghỉ phép', 'Lỗi khi từ chối đơn');
+          result, 'Đã từ chối đơn nghỉ phép', 'Không từ chối được đơn nghỉ');
     }
   }
 
@@ -2936,16 +2936,17 @@ class _LeaveScreenState extends State<LeaveScreen>
     );
   }
 
+  /// [failTitle] nói việc chưa làm được («Không duyệt được đơn nghỉ»), nội dung là lý do máy chủ trả về.
   void _showResultSnackBar(
-      Map<String, dynamic> result, String successMsg, String errorMsg) {
+      Map<String, dynamic> result, String successMsg, String failTitle) {
     if (!mounted) return;
     if (result['isSuccess'] == true) {
       NotificationOverlayManager()
           .showSuccess(title: 'Thành công', message: successMsg);
       _loadData();
     } else {
-      NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: result['message'] ?? errorMsg);
+      NotificationOverlayManager().showError(
+          title: failTitle, message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       // Refresh to clear stale data (e.g. leave already approved by another device)
       _loadData();
     }

@@ -117,7 +117,7 @@ class _AssignSheetState extends State<_AssignSheet> {
     final removed = _initial.difference(_selected);
     final days = _targetDays;
     if (days.isEmpty) {
-      NotificationOverlayManager().showError(title: 'Xếp ca', message: 'Không có ngày nào để áp dụng (các ngày đã qua bị bỏ qua)');
+      NotificationOverlayManager().showWarning(title: 'Chưa có ngày nào để xếp ca', message: 'Ngày đã qua không xếp được. Chọn ngày từ hôm nay trở đi.');
       return;
     }
     final byId = {for (final e in widget.data.employees) e['id'].toString(): e};

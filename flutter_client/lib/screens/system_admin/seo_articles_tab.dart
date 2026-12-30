@@ -51,7 +51,7 @@ class SeoArticlesTabState extends State<SeoArticlesTab> {
           : [];
     });
     if (res['isSuccess'] != true) {
-      NotificationOverlayManager().showError(title: 'Không tải được bài viết', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không tải được bài viết', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -263,7 +263,7 @@ class _ArticleEditorState extends State<_ArticleEditor> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (res['isSuccess'] != true) {
-      NotificationOverlayManager().showError(title: 'Không lưu được', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không lưu được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
     final d = res['data'] is Map ? res['data'] as Map : const {};
@@ -297,7 +297,7 @@ class _ArticleEditorState extends State<_ArticleEditor> {
     if (res['isSuccess'] == true) {
       Navigator.pop(context, true);
     } else {
-      NotificationOverlayManager().showError(title: 'Không xóa được', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không xóa được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

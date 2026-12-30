@@ -235,7 +235,7 @@ class MarketingTabState extends State<MarketingTab>
         final ok = await _confirm('Xoá mẫu này?');
         if (!ok) return;
         final res = await _api.deleteNotificationTemplate(t['id'] as String);
-        _toast(res);
+        _toast(res, 'Không xóa được mẫu');
         await _load();
         break;
     }
@@ -324,7 +324,7 @@ class MarketingTabState extends State<MarketingTab>
     final res = initial == null
         ? await _api.createNotificationTemplate(body2)
         : await _api.updateNotificationTemplate(initial['id'] as String, body2);
-    _toast(res);
+    _toast(res, 'Không lưu được mẫu');
     await _load();
   }
 
@@ -482,7 +482,13 @@ class MarketingTabState extends State<MarketingTab>
       default:
         return;
     }
-    _toast(res);
+    _toast(
+        res,
+        switch (action) {
+          'launch' => 'Không gửi được chiến dịch',
+          'cancel' => 'Không hủy được chiến dịch',
+          _ => 'Không xóa được chiến dịch',
+        });
     await _load();
   }
 
@@ -652,7 +658,7 @@ class MarketingTabState extends State<MarketingTab>
     };
 
     final res = await _api.createMarketingCampaign(body);
-    _toast(res);
+    _toast(res, 'Không tạo được chiến dịch');
     await _load();
   }
 
@@ -699,13 +705,16 @@ class MarketingTabState extends State<MarketingTab>
     return ok ?? false;
   }
 
-  void _toast(Map<String, dynamic> res) {
+  /// [fail]: việc chưa làm được, làm tiêu đề khi máy chủ báo hỏng.
+  void _toast(Map<String, dynamic> res, String fail) {
     if (!mounted) return;
-    final ok = res['isSuccess'] == true;
+    if (res['isSuccess'] != true) {
+      AdminHelpers.showApiError(context, res, fail);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      backgroundColor: ok ? AdminHelpers.success : AdminHelpers.danger,
-      content: Text(
-          tr(res['message']?.toString() ?? (ok ? 'Thành công' : 'Thất bại'))),
+      backgroundColor: AdminHelpers.success,
+      content: Text(tr(res['message']?.toString() ?? 'Thành công')),
     ));
   }
 }

@@ -89,7 +89,7 @@ class _PushSettingsCardState extends State<PushSettingsCard> {
       if (r['isSuccess'] == true && r['data'] is Map) _apply(r['data'] as Map);
     });
     if (r['isSuccess'] != true) {
-      NotificationOverlayManager().showError(title: 'Lưu thất bại', message: r['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không lưu được thiết lập thông báo', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       _load();
     }
   }
@@ -109,7 +109,7 @@ class _PushSettingsCardState extends State<PushSettingsCard> {
         NotificationOverlayManager().showSuccess(title: 'Đã gửi thông báo thử', message: hint);
       }
     } else {
-      NotificationOverlayManager().showError(title: 'Không gửi được', message: r['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không gửi được thông báo thử', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

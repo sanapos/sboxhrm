@@ -137,7 +137,7 @@ class _WorkTaskDetailPageState extends State<WorkTaskDetailPage> {
       if (ok != null) workToast(context, ok);
       _load();
     } else {
-      workToast(context, '${r['message'] ?? 'Không thực hiện được'}', error: true);
+      workToast(context, '${r['message'] ?? 'Chưa lưu được. Kiểm tra kết nối rồi thử lại.'}', error: true);
     }
   }
 

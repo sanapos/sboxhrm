@@ -6,6 +6,7 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
+import '../utils/app_error_utils.dart';
 import './pos/pos_theme.dart';
 import '../theme/sbox_tokens.dart';
 class CameraFaceCaptureResult {
@@ -137,23 +138,10 @@ class _CameraFaceCaptureState extends State<CameraFaceCapture>
       if (mounted) {
         setState(() {
           _isCameraError = true;
-          _errorMessage = _getCameraErrorMessage(e.toString());
+          _errorMessage = AppErrorUtils.cameraMessage(e);
         });
       }
     }
-  }
-
-  String _getCameraErrorMessage(String error) {
-    if (error.contains('NotAllowed') || error.contains('Permission')) {
-      return 'Trình duyệt chưa cấp quyền camera.\nVui lòng cho phép truy cập camera và thử lại.';
-    }
-    if (error.contains('NotFound') || error.contains('DevicesNotFound')) {
-      return 'Không tìm thấy camera.\nVui lòng kiểm tra thiết bị camera.';
-    }
-    if (error.contains('NotReadable') || error.contains('TrackStartError')) {
-      return 'Camera đang được sử dụng bởi ứng dụng khác.';
-    }
-    return 'Không thể mở camera: $error';
   }
 
   int get _currentStep => _capturedImages.length;

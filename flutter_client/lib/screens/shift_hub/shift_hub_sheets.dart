@@ -27,11 +27,11 @@ Widget _title(String t, String sub) => Padding(
       ]),
     );
 
-void _toast(Map<String, dynamic> res, String ok, String title) {
+void _toast(Map<String, dynamic> res, String ok, String title, {required String fail}) {
   if (res['isSuccess'] == true) {
     NotificationOverlayManager().showSuccess(title: title, message: ok);
   } else {
-    NotificationOverlayManager().showError(title: title, message: res['message']?.toString() ?? 'Thao tác thất bại');
+    NotificationOverlayManager().showError(title: fail, message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
   }
 }
 
@@ -161,7 +161,8 @@ class _RegisterSheetState extends State<_RegisterSheet> {
             : replace != null
                 ? 'Đã gửi đăng ký đổi ${_tplOf(replace)?['name'] ?? trAs('ca', 'Ca làm')} → ${_tplOf(_shiftId!)?['name'] ?? trAs('ca', 'Ca làm')} — chờ quản lý duyệt'
                 : 'Đã gửi đăng ký ca — chờ quản lý duyệt',
-        'Đăng ký ca');
+        'Đăng ký ca',
+        fail: 'Không gửi được đăng ký ca');
     if (res['isSuccess'] == true) Navigator.pop(context, true);
   }
 
@@ -411,7 +412,7 @@ class _RegisterWeekSheetState extends State<_RegisterWeekSheet> {
     if (fail == 0) {
       NotificationOverlayManager().showSuccess(title: 'Đăng ký cả tuần', message: 'Đã gửi $ok đăng ký — chờ quản lý duyệt');
     } else {
-      NotificationOverlayManager().showError(title: 'Đăng ký cả tuần', message: 'Gửi được $ok, lỗi $fail${err != null ? ': $err' : ''}');
+      NotificationOverlayManager().showError(title: ok > 0 ? 'Mới gửi được một phần đăng ký' : 'Không gửi được đăng ký', message: ok > 0 ? 'Đã gửi $ok, còn $fail chưa gửi được. ${err ?? ''}'.trim() : err ?? 'Kiểm tra kết nối rồi thử lại.');
     }
     Navigator.pop(context, ok > 0);
   }
@@ -772,7 +773,8 @@ class _LeaveSheetState extends State<_LeaveSheet> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    _toast(res, widget.managerMode && _approveNow ? 'Đã tạo và duyệt đơn nghỉ' : 'Đã gửi đơn nghỉ — chờ duyệt', 'Xin nghỉ');
+    _toast(res, widget.managerMode && _approveNow ? 'Đã tạo và duyệt đơn nghỉ' : 'Đã gửi đơn nghỉ — chờ duyệt', 'Xin nghỉ',
+        fail: 'Không gửi được đơn nghỉ');
     if (res['isSuccess'] == true) Navigator.pop(context, true);
   }
 
@@ -1056,7 +1058,8 @@ class _SwapSheetState extends State<_SwapSheet> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    _toast(res, 'Đã gửi yêu cầu — chờ ${p['name']} đồng ý, sau đó quản lý duyệt', 'Đổi ca');
+    _toast(res, 'Đã gửi yêu cầu — chờ ${p['name']} đồng ý, sau đó quản lý duyệt', 'Đổi ca',
+        fail: 'Không gửi được yêu cầu đổi ca');
     if (res['isSuccess'] == true) Navigator.pop(context, true);
   }
 

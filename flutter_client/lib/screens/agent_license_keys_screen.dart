@@ -82,7 +82,7 @@ class _AgentLicenseKeysScreenState extends State<AgentLicenseKeysScreen> {
           _totalPages = data?['totalPages'] ?? 1;
         });
       } else {
-        _showError(results[1]['message'] ?? 'Lỗi tải dữ liệu');
+        _showError(results[1]['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
       debugPrint('AgentLicenseKeys error: $e');
@@ -101,7 +101,7 @@ class _AgentLicenseKeysScreenState extends State<AgentLicenseKeysScreen> {
 
   void _showError(String msg) {
     if (!mounted) return;
-    NotificationOverlayManager().showError(title: 'Lỗi', message: msg);
+    NotificationOverlayManager().showError(title: 'Không tải được danh sách key', message: msg);
   }
 
   void _applyFilter() {

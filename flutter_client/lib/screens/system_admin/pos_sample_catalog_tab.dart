@@ -122,7 +122,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
               .toList()
           : [];
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không tải được hàng mẫu');
     }
     if (facets['isSuccess'] == true && facets['data'] is Map) {
       final d = Map<String, dynamic>.from(facets['data'] as Map);
@@ -159,7 +159,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
       );
       await loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không nạp được hàng mẫu');
     }
   }
 
@@ -191,7 +191,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
         message: tr(template ? 'Đã tải file mẫu nhập' : 'Đã xuất catalog mẫu'),
       );
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không xuất được Excel');
     }
   }
 
@@ -220,7 +220,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
       );
       await loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không nhập được từ Excel');
     }
   }
 
@@ -356,8 +356,8 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
                             final bytes = await _readPickedBytes(f);
                             if (bytes == null) {
                               NotificationOverlayManager().showError(
-                                title: 'Ảnh',
-                                message: tr('Không đọc được file ảnh'),
+                                title: 'Không đọc được ảnh',
+                                message: 'Chọn ảnh khác rồi thử lại.',
                               );
                               return;
                             }
@@ -587,8 +587,8 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
                             final bytes = await _readPickedBytes(f);
                             if (bytes == null) {
                               NotificationOverlayManager().showError(
-                                title: 'Ảnh',
-                                message: tr('Không đọc được file ảnh'),
+                                title: 'Không đọc được ảnh',
+                                message: 'Chọn ảnh khác rồi thử lại.',
                               );
                               return;
                             }
@@ -627,12 +627,12 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
     final name = nameCtrl.text.trim();
     if (name.isEmpty) {
       NotificationOverlayManager()
-          .showError(title: 'Thiếu tên', message: tr('Nhập tên mẫu'));
+          .showWarning(title: 'Chưa nhập tên hàng mẫu', message: 'Nhập tên rồi lưu lại.');
       return;
     }
     if (unitCtrl.text.trim().isEmpty) {
       NotificationOverlayManager()
-          .showError(title: 'Thiếu ĐVT', message: tr('Nhập đơn vị tính'));
+          .showWarning(title: 'Chưa nhập đơn vị tính', message: 'Ví dụ: cái, lon, kg.');
       return;
     }
     final body = {
@@ -670,7 +670,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
       }
       await loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lưu được hàng mẫu');
     }
   }
 
@@ -707,7 +707,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
     if (res['isSuccess'] == true && res['data'] is Map) {
       return Map<String, dynamic>.from(res['data'] as Map);
     }
-    AdminHelpers.showApiError(context, res);
+    AdminHelpers.showApiError(context, res, 'Không tạo được nhóm hàng mẫu');
     return null;
   }
 
@@ -724,8 +724,8 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
     if (raw == null || raw.isEmpty) {
       if (!mounted) return;
       NotificationOverlayManager().showError(
-        title: 'Ảnh',
-        message: tr('Không đọc được file ảnh — thử chọn lại'),
+        title: 'Không đọc được ảnh',
+        message: 'Chọn ảnh khác rồi thử lại.',
       );
       return;
     }
@@ -750,7 +750,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
       );
       await loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không tải được ảnh lên');
     }
   }
 
@@ -776,7 +776,7 @@ class PosSampleCatalogTabState extends State<PosSampleCatalogTab> {
     if (res['isSuccess'] == true) {
       await loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không xóa được hàng mẫu');
     }
   }
 
@@ -1272,7 +1272,7 @@ class _SampleGroupsDialogState extends State<_SampleGroupsDialog> {
               .toList()
           : [];
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không tải được nhóm hàng mẫu');
     }
     setState(() => _loading = false);
   }
@@ -1338,7 +1338,7 @@ class _SampleGroupsDialogState extends State<_SampleGroupsDialog> {
     if (res['isSuccess'] == true) {
       await _load();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lưu được nhóm hàng mẫu');
     }
   }
 
@@ -1367,7 +1367,7 @@ class _SampleGroupsDialogState extends State<_SampleGroupsDialog> {
     if (res['isSuccess'] == true) {
       await _load();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không xóa được nhóm hàng mẫu');
     }
   }
 

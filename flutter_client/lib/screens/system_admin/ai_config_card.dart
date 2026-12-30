@@ -92,7 +92,7 @@ class _SystemAiConfigCardState extends State<SystemAiConfigCard> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, tr('Đã lưu cấu hình AI'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lưu được cấu hình AI');
     }
   }
 
@@ -109,7 +109,7 @@ class _SystemAiConfigCardState extends State<SystemAiConfigCard> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, tr('Đã xóa khóa'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không xóa được khóa AI');
     }
   }
 
@@ -136,7 +136,7 @@ class _SystemAiConfigCardState extends State<SystemAiConfigCard> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, tr('Kết nối AI thành công ($_model)'));
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không kết nối được AI');
     }
   }
 

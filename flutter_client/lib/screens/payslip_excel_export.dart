@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../utils/api_datetime.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/excel_report_builder.dart';
 import '../utils/file_saver.dart' as file_saver;
 import '../utils/report_screen_helpers.dart' show ClientPngExport;
@@ -302,6 +303,6 @@ Future<void> exportPayslipsToExcel(
     NotificationOverlayManager().showSuccess(
         title: 'Xuất Excel', message: tr('Đã lưu ${payslips.length} phiếu lương vào Tải về/SBOX HRM: $fn'));
   } catch (e) {
-    NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+    NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
   }
 }

@@ -53,7 +53,7 @@ class AgentsTabState extends State<AgentsTab> {
         _agents = AdminHelpers.extractList(res['data']);
         _applyFilters();
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không tải được danh sách đại lý');
       }
     } catch (e) {
       debugPrint('AgentsTab error: $e');
@@ -568,8 +568,9 @@ class AgentsTabState extends State<AgentsTab> {
     final name = agent['name']?.toString() ?? 'Đại lý';
     final storeCount = AdminHelpers.agentTotalStores(agent);
     if (storeCount > 0) {
-      AdminHelpers.showError(
-          context, 'Không thể xóa. Đại lý đang quản lý $storeCount cửa hàng');
+      AdminHelpers.showWarning(context,
+          'Chưa xóa được đại lý',
+          'Đại lý còn quản lý $storeCount cửa hàng. Chuyển các cửa hàng sang đại lý khác trước.');
       return;
     }
 
@@ -600,7 +601,7 @@ class AgentsTabState extends State<AgentsTab> {
       AdminHelpers.showSuccess(context, 'Đã xóa đại lý $name');
       loadData();
     } else {
-      AdminHelpers.showError(context, res['message'] ?? 'Không xóa được đại lý');
+      AdminHelpers.showError(context, 'Không xóa được đại lý', res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -874,7 +875,7 @@ class AgentsTabState extends State<AgentsTab> {
 
   void _showAgentStoreReferralLink(String agentCode) {
     if (agentCode.isEmpty) {
-      AdminHelpers.showError(context, 'Đại lý chưa có mã, không tạo được link');
+      AdminHelpers.showWarning(context, 'Chưa tạo được link giới thiệu', 'Đại lý chưa có mã. Đặt mã cho đại lý rồi thử lại.');
       return;
     }
     final link = _buildStoreReferralLink(agentCode);

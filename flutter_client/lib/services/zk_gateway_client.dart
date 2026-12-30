@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zk_gateway.dart';
 import 'zk_gateway_discovery.dart';
 import 'zk_gateway_mdns.dart';
+import '../utils/app_error_utils.dart';
 
 /// Nói chuyện trực tiếp với gateway ESP32 trong mạng nội bộ.
 ///
@@ -118,11 +119,11 @@ class ZkGatewayClient {
         .timeout(timeout);
     _throwIfUnauthorized(res);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Thiết bị trả về mã ${res.statusCode}');
+      throw const ZkGatewayException(_notDone);
     }
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
     if (decoded is! Map) {
-      throw const ZkGatewayException('Dữ liệu trả về không đúng định dạng');
+      throw const ZkGatewayException(_notDone);
     }
     return decoded.cast<String, dynamic>();
   }
@@ -133,11 +134,11 @@ class ZkGatewayClient {
     // /api/info không yêu cầu mật khẩu.
     final res = await http.get(_uri(ip, '/api/info')).timeout(timeout);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Thiết bị trả về mã ${res.statusCode}');
+      throw const ZkGatewayException(_notDone);
     }
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
     if (decoded is! Map) {
-      throw const ZkGatewayException('Dữ liệu trả về không đúng định dạng');
+      throw const ZkGatewayException(_notDone);
     }
     final json = decoded.cast<String, dynamic>();
     if (json['product'] != ZkGatewayInfo.productId) {
@@ -155,11 +156,11 @@ class ZkGatewayClient {
   Future<Map<String, dynamic>> fetchAuthStatus(String ip) async {
     final res = await http.get(_uri(ip, '/api/auth/status')).timeout(timeout);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Không đọc được trạng thái khóa');
+      throw const ZkGatewayException(_notDone);
     }
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
     if (decoded is! Map) {
-      throw const ZkGatewayException('Dữ liệu trả về không đúng định dạng');
+      throw const ZkGatewayException(_notDone);
     }
     return decoded.cast<String, dynamic>();
   }
@@ -176,7 +177,7 @@ class ZkGatewayClient {
       throw const ZkGatewayAuthException();
     }
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Xác thực thất bại (mã ${res.statusCode})');
+      throw const ZkGatewayException(_notDone);
     }
   }
 
@@ -202,7 +203,7 @@ class ZkGatewayClient {
         .timeout(timeout);
     _throwIfUnauthorized(res);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Đặt mật khẩu thất bại (mã ${res.statusCode})');
+      throw const ZkGatewayException(_notDone);
     }
   }
 
@@ -218,7 +219,7 @@ class ZkGatewayClient {
         .timeout(timeout);
     _throwIfUnauthorized(res);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Xóa mật khẩu thất bại (mã ${res.statusCode})');
+      throw const ZkGatewayException(_notDone);
     }
   }
 
@@ -230,7 +231,7 @@ class ZkGatewayClient {
         .timeout(const Duration(seconds: 20));
     _throwIfUnauthorized(res);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Quét WiFi thất bại (mã ${res.statusCode})');
+      throw const ZkGatewayException(_notDone);
     }
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
     if (decoded is! List) return const [];
@@ -257,7 +258,7 @@ class ZkGatewayClient {
         .timeout(timeout);
     _throwIfUnauthorized(res);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Lưu cấu hình thất bại (mã ${res.statusCode})');
+      throw const ZkGatewayException(_notDone);
     }
   }
 
@@ -274,7 +275,7 @@ class ZkGatewayClient {
         .timeout(timeout);
     _throwIfUnauthorized(res);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Không thực hiện được (mã ${res.statusCode})');
+      throw const ZkGatewayException(_notDone);
     }
   }
 
@@ -288,7 +289,7 @@ class ZkGatewayClient {
         .timeout(const Duration(minutes: 3));
     _throwIfUnauthorized(res);
     if (res.statusCode != 200) {
-      throw ZkGatewayException('Nạp firmware thất bại (mã ${res.statusCode})');
+      throw const ZkGatewayException(_notDone);
     }
   }
 
@@ -298,10 +299,23 @@ class ZkGatewayClient {
 
   static const _deviceTimeout = Duration(seconds: 45);
 
+  static const _notDone = 'Gateway chưa làm được lệnh này. Rút điện gateway, cắm lại rồi thử lại.';
+
+  /// Mạch gateway trả câu không dấu; đổi thành câu có dấu kèm việc cần làm.
+  static const _deviceReplies = {
+    'khong ket noi duoc may cham cong':
+        'Gateway chưa nối được máy chấm công. Kiểm tra máy còn điện, cùng mạng rồi thử lại.',
+    'may cham cong khong phan hoi': 'Máy chấm công không trả lời. Kiểm tra máy còn điện rồi thử lại.',
+    'khong doc duoc du lieu cham cong': 'Chưa đọc được dữ liệu trên máy chấm công. Thử lại sau ít phút.',
+    'khong xoa duoc mau van tay': 'Chưa xóa được vân tay trên máy. Thử lại sau ít phút.',
+    'dang co phien dang ky van tay': 'Máy đang đăng ký vân tay cho người khác. Chờ xong rồi thử lại.',
+    'thieu ma pin': 'Nhập mã PIN rồi thử lại.',
+    'thieu tham so pin': 'Nhập mã PIN rồi thử lại.',
+  };
+
   String _deviceErrorBody(http.Response res) {
     final body = utf8.decode(res.bodyBytes, allowMalformed: true).trim();
-    if (body.isNotEmpty && body.length < 200) return body;
-    return 'Thiết bị trả về mã ${res.statusCode}';
+    return _deviceReplies[body.toLowerCase()] ?? (AppErrorUtils.isPlainVietnamese(body) ? body : _notDone);
   }
 
   Future<List<ZkDeviceUser>> fetchDeviceUsers(String ip) async {
@@ -314,7 +328,7 @@ class ZkGatewayClient {
     }
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
     if (decoded is! List) {
-      throw const ZkGatewayException('Danh sách nhân viên không đúng định dạng');
+      throw const ZkGatewayException(_notDone);
     }
     return [
       for (final e in decoded)
@@ -371,7 +385,7 @@ class ZkGatewayClient {
     }
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
     if (decoded is! Map) {
-      throw const ZkGatewayException('Dữ liệu chấm công không đúng định dạng');
+      throw const ZkGatewayException(_notDone);
     }
     return ZkDeviceAttlogPage.fromJson(decoded.cast<String, dynamic>());
   }

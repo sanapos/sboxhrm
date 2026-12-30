@@ -27,11 +27,11 @@ class _IoZkGatewayBle implements ZkGatewayBle {
   @override
   Future<void> ensureReady() async {
     if (!isSupported) {
-      throw const ZkBleException('Thiết bị này không hỗ trợ Bluetooth LE');
+      throw const ZkBleException('Điện thoại này không hỗ trợ Bluetooth. Dùng cách nối WiFi.');
     }
     final adapter = await FlutterBluePlus.isSupported;
     if (!adapter) {
-      throw const ZkBleException('Máy không có Bluetooth LE');
+      throw const ZkBleException('Điện thoại này không hỗ trợ Bluetooth. Dùng cách nối WiFi.');
     }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -141,9 +141,7 @@ class _IoZkGatewayBle implements ZkGatewayBle {
     }
     if (svc == null) {
       await disconnect();
-      throw ZkBleException(
-        'Thiết bị BLE không phải ${_profile.label} (thiếu service)',
-      );
+      throw ZkBleException('Thiết bị này không phải ${_profile.label}. Chọn thiết bị khác.');
     }
 
     for (final c in svc.characteristics) {
@@ -154,7 +152,7 @@ class _IoZkGatewayBle implements ZkGatewayBle {
     }
     if (_configChr == null || _statusChr == null) {
       await disconnect();
-      throw ZkBleException('${_profile.label} thiếu characteristic cấu hình');
+      throw ZkBleException('Chưa cài được ${_profile.label} qua Bluetooth. Dùng cách nối WiFi.');
     }
 
     try {
@@ -217,7 +215,7 @@ class _IoZkGatewayBle implements ZkGatewayBle {
     }
     final bytes = utf8.encode(jsonEncode(payload));
     if (bytes.length > 512) {
-      throw const ZkBleException('Cấu hình quá dài');
+      throw const ZkBleException('Tên hoặc mật khẩu WiFi dài quá. Đặt lại cho ngắn hơn rồi gửi lại.');
     }
     await chr.write(bytes, withoutResponse: false, allowLongWrite: true);
   }

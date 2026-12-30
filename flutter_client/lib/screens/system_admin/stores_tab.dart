@@ -78,7 +78,7 @@ class StoresTabState extends State<StoresTab> {
         _stores = AdminHelpers.extractList(res['data']);
         _applyFilters();
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không tải được danh sách cửa hàng');
       }
     } catch (e) {
       debugPrint('StoresTab error: $e');
@@ -1091,10 +1091,9 @@ class StoresTabState extends State<StoresTab> {
       AdminHelpers.showSuccess(context, 'Đã cập nhật đại lý cho cửa hàng');
       await loadData();
     } else {
-      AdminHelpers.showError(
-        context,
-        assignResult.errorMessage ?? res['message']?.toString() ?? 'Không cập nhật được',
-      );
+      AdminHelpers.showError(context,
+          'Không đổi được đại lý của cửa hàng',
+          assignResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       await loadData();
     }
   }
@@ -1202,7 +1201,7 @@ class StoresTabState extends State<StoresTab> {
       AdminHelpers.showSuccess(context, 'Cập nhật cửa hàng thành công');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không lưu được cửa hàng');
     }
   }
 
@@ -1222,7 +1221,7 @@ class StoresTabState extends State<StoresTab> {
 
     if (!mounted) return;
     if (res['isSuccess'] != true) {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không mở được cửa hàng');
       return;
     }
 
@@ -1492,7 +1491,7 @@ class StoresTabState extends State<StoresTab> {
     Navigator.pop(context); // dismiss loading
 
     if (res['isSuccess'] != true) {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không tải được tài khoản của cửa hàng');
       return;
     }
 
@@ -1582,7 +1581,7 @@ class StoresTabState extends State<StoresTab> {
           context, 'Đã xóa dữ liệu chấm công của "$name"');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không xóa được dữ liệu chấm công');
     }
   }
 
@@ -1643,7 +1642,7 @@ class StoresTabState extends State<StoresTab> {
       );
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không đặt lại được thiết bị truy cập');
     }
   }
 
@@ -1734,7 +1733,7 @@ class StoresTabState extends State<StoresTab> {
           context, 'Đã xóa hoàn toàn cửa hàng "$name"');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không xóa được cửa hàng');
     }
   }
 
@@ -1742,7 +1741,7 @@ class StoresTabState extends State<StoresTab> {
   /// Trước đây bỏ qua kết quả: máy chủ từ chối (vd đại lý mở cửa hàng do quản trị khóa) mà màn không báo gì.
   void _statusResult(Map<String, dynamic> res) {
     if (!mounted) return;
-    if (res['isSuccess'] != true) AdminHelpers.showApiError(context, res);
+    if (res['isSuccess'] != true) AdminHelpers.showApiError(context, res, 'Không đổi được trạng thái cửa hàng');
     loadData();
   }
 
@@ -1847,15 +1846,15 @@ class StoresTabState extends State<StoresTab> {
       }
       if (!mounted) return;
       if (agentRenewalBalance <= 0) {
-        AdminHelpers.showError(context,
-            'Quỹ gia hạn đã hết. Vui lòng liên hệ Super Admin để được cấp thêm ngày.');
+        AdminHelpers.showWarning(context, 'Quỹ gia hạn đã hết', 'Liên hệ Super Admin để được cấp thêm ngày.');
         return;
       }
     }
 
     if (renewalCount >= AdminHelpers.maxStoreRenewals && !canBypass) {
-      AdminHelpers.showError(context,
-          'Cửa hàng "$name" đã gia hạn tối đa ${AdminHelpers.maxStoreRenewals} lần. Vui lòng kích hoạt key mới.');
+      AdminHelpers.showWarning(context,
+          'Cửa hàng đã gia hạn tối đa',
+          '«$name» đã gia hạn ${AdminHelpers.maxStoreRenewals} lần. Kích hoạt key mới để dùng tiếp.');
       return;
     }
 
@@ -1986,19 +1985,19 @@ class StoresTabState extends State<StoresTab> {
     daysCtrl.dispose();
 
     if (days == null || days <= 0) {
-      AdminHelpers.showError(context, 'Số ngày không hợp lệ');
+      AdminHelpers.showWarning(context, 'Số ngày chưa đúng', 'Nhập số ngày lớn hơn 0.');
       return;
     }
 
     if (!allowCustomDays && !kStoreExtendDayPresets.contains(days)) {
-      AdminHelpers.showError(context,
-          'Chỉ được gia hạn 7, 14, 21 hoặc 30 ngày. Super Admin toàn quyền mới nhập tùy chỉnh.');
+      AdminHelpers.showWarning(context,
+          'Số ngày này chưa được phép',
+          'Chỉ gia hạn 7, 14, 21 hoặc 30 ngày. Super Admin toàn quyền mới nhập số khác.');
       return;
     }
 
     if (widget.agentMode && days > agentRenewalBalance) {
-      AdminHelpers.showError(context,
-          'Quỹ gia hạn không đủ. Còn $agentRenewalBalance ngày, cần $days ngày.');
+      AdminHelpers.showWarning(context, 'Quỹ gia hạn không đủ', 'Còn $agentRenewalBalance ngày, cần $days ngày.');
       return;
     }
 
@@ -2011,7 +2010,7 @@ class StoresTabState extends State<StoresTab> {
           'Đã gia hạn thêm $days ngày cho "$name"${_stillBlocked(store)}');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không gia hạn được cửa hàng');
     }
   }
 
@@ -2025,12 +2024,12 @@ class StoresTabState extends State<StoresTab> {
     final res = await _apiService.getServicePackages();
     if (!mounted) return;
     if (res['isSuccess'] != true) {
-      AdminHelpers.showError(context, res['message'] ?? 'Không tải được danh sách gói');
+      AdminHelpers.showError(context, 'Không tải được danh sách gói', res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
     final packages = (res['data'] as List<dynamic>? ?? []);
     if (packages.isEmpty) {
-      AdminHelpers.showError(context, 'Chưa có gói dịch vụ nào. Vui lòng tạo gói trước.');
+      AdminHelpers.showWarning(context, 'Chưa có gói dịch vụ nào', 'Tạo gói trước rồi gán cho cửa hàng.');
       return;
     }
 
@@ -2198,7 +2197,7 @@ class StoresTabState extends State<StoresTab> {
           context, 'Đã đổi gói "$pkgName" cho cửa hàng "$name"');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, result);
+      AdminHelpers.showApiError(context, result, 'Không đổi được gói dịch vụ');
     }
   }
 
@@ -2320,8 +2319,8 @@ class StoresTabState extends State<StoresTab> {
                                   if (selectedKeys.length >= 4 &&
                                       !selectedKeys.contains(code)) {
                                     NotificationOverlayManager().showWarning(
-                                      title: 'Giới hạn',
-                                      message: tr('Chỉ chọn tối đa 4 key'),
+                                      title: 'Nhiều key quá',
+                                      message: tr('Mỗi lần kích hoạt tối đa 4 key.'),
                                     );
                                     return;
                                   }
@@ -2451,7 +2450,7 @@ class StoresTabState extends State<StoresTab> {
                                     : null;
                               } else {
                                 previewData = null;
-                                NotificationOverlayManager().showError(title: 'Lỗi', message: res['message'] ?? 'Lỗi');
+                                NotificationOverlayManager().showError(title: 'Không kiểm tra được key', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                               }
                             });
                           }
@@ -2515,12 +2514,12 @@ class StoresTabState extends State<StoresTab> {
                   ...manualKeys,
                 }.toList();
                 if (keys.isEmpty) {
-                  NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng chọn hoặc nhập ít nhất 1 key'));
+                  NotificationOverlayManager().showWarning(title: 'Chưa chọn key', message: tr('Vui lòng chọn hoặc nhập ít nhất 1 key'));
                   return;
                 }
                 if (keys.length > 4) {
                   NotificationOverlayManager().showWarning(
-                      title: 'Giới hạn', message: tr('Chỉ kích hoạt tối đa 4 key'));
+                      title: 'Nhiều key quá', message: 'Mỗi lần kích hoạt tối đa 4 key.');
                   return;
                 }
                 Navigator.pop(ctx);
@@ -2544,7 +2543,8 @@ class StoresTabState extends State<StoresTab> {
                     loadData();
                   } else {
                     AdminHelpers.showError(context,
-                        '${ok > 0 ? 'Đã kích hoạt $ok/${keys.length} key. ' : ''}${lastError ?? 'Không kích hoạt được key'}');
+                        ok > 0 ? 'Mới kích hoạt được $ok/${keys.length} key' : 'Không kích hoạt được key',
+                        lastError ?? 'Kiểm tra kết nối rồi thử lại.');
                     if (ok > 0) loadData();
                   }
                 } else {
@@ -2559,7 +2559,7 @@ class StoresTabState extends State<StoresTab> {
                         'Tổng: $total ngày (bonus: $bonus ngày)${_stillBlocked(store)}');
                     loadData();
                   } else {
-                    AdminHelpers.showApiError(context, res);
+                    AdminHelpers.showApiError(context, res, 'Không kích hoạt được key');
                   }
                 }
               },
@@ -2867,7 +2867,7 @@ class _StoreUsersDialogState extends State<_StoreUsersDialog> {
       });
       AdminHelpers.showSuccess(context, 'Đã đặt lại mật khẩu cho $email');
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không đặt lại được mật khẩu');
     }
   }
 }

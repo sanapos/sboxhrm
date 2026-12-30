@@ -399,7 +399,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
     if (!storeOn) {
       _showWarning(
         'Chưa chụp ảnh hiện trường',
-        'Vào Thiết lập SBOX › Chấm công Mobile › Cài đặt chung, bật «Ảnh hiện trường (cửa hàng)» rồi Lưu. Sau đó sang tab Thiết bị, bật cho máy này.',
+        'Vào Thiết lập SBOX › Chấm công Mobile › Cài đặt, bật «Ảnh hiện trường khi chấm ngoài công ty». Sau đó sang tab Thiết bị, bật cho máy này.',
       );
       return;
     }
@@ -867,7 +867,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
       return;
     }
     if (_currentDeviceId == null || _currentDeviceId!.isEmpty) {
-      _showError('Không xác định được mã thiết bị. Vui lòng khởi động lại ứng dụng.');
+      _showError('Chưa đọc được mã của máy này. Đóng app hẳn rồi mở lại.');
       return;
     }
 
@@ -892,7 +892,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
     final settings = _settings;
     if (settings == null && !_effectiveOutsideLike) {
       _showError(
-          'Chưa tải được cấu hình xác thực. Vui lòng thoát màn hình và mở lại.');
+          'Chưa tải được cách chấm công của cửa hàng. Thoát màn này rồi mở lại.');
       return;
     }
 
@@ -960,8 +960,8 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
       });
 
       if (serverFaceVerificationPending) {
-        _showWarning('Đang dùng xác thực server',
-            'Thiết bị sẽ gửi ảnh lên server để xác thực khuôn mặt.');
+        _showWarning('Đang so khuôn mặt trên máy chủ',
+            'Máy này gửi ảnh lên máy chủ để so khuôn mặt, chờ vài giây.');
       }
 
       // Sau quét mặt: làm mới GPS/WiFi (tránh cờ cũ bị timer hoặc iOS đổi trạng thái).
@@ -1654,7 +1654,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
 
   void _showError(String message) {
     NotificationOverlayManager()
-        .showError(title: 'Lỗi', message: _normalizeViText(message));
+        .showError(title: 'Chưa chấm công được', message: _normalizeViText(message));
   }
 
   void _showWarning(String title, String message) {

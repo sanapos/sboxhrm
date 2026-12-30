@@ -1,3 +1,4 @@
+import '../utils/app_error_utils.dart';
 import '../utils/file_saver.dart' as file_saver;
 import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
@@ -178,7 +179,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
       if (mounted) {
         appNotification.showError(
             title: 'Không tải được lịch làm việc',
-            message: e.toString().replaceFirst('Exception: ', ''));
+            message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -1637,7 +1638,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
       _loadRegistrations();
     } else {
       appNotification.showError(
-          title: 'Lỗi', message: result['message'] ?? 'Không thể xóa đăng ký');
+          title: 'Không xóa được đăng ký', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -1812,8 +1813,8 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
       );
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: result['message']?.toString() ?? 'Không thể gửi yêu cầu đổi ca',
+        title: 'Không gửi được yêu cầu đổi ca',
+        message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -1957,8 +1958,8 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
           message: tr('Đơn nghỉ phép ${shift.name} ngày ${day.day}/${day.month} đã được gửi'));
     } else {
       appNotification.showError(
-          title: 'Lỗi',
-          message: result['message'] ?? 'Không thể gửi đơn nghỉ phép');
+          title: 'Không gửi được đơn nghỉ',
+          message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -6486,7 +6487,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
               onPressed: () {
                 if (!isDayOff && selectedShiftIds.isEmpty) {
                   appNotification.showWarning(
-                    title: 'Thiếu thông tin',
+                    title: 'Chưa chọn ca',
                     message: tr('Vui lòng chọn ít nhất một ca làm việc'),
                   );
                   return;
@@ -6688,8 +6689,8 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
     } catch (e) {
       if (mounted) {
         appNotification.showError(
-          title: 'Lỗi',
-          message: '$e',
+          title: 'Không gửi được đăng ký ca',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     } finally {
@@ -7647,7 +7648,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
 
       _downloadExcel(wb, 'TheoCalamViec');
     } catch (e) {
-      appNotification.showError(title: 'Lỗi xuất Excel', message: '$e');
+      appNotification.showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -7821,7 +7822,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
 
       _downloadExcel(wb, 'DangKyChoDuyet');
     } catch (e) {
-      appNotification.showError(title: 'Lỗi xuất Excel', message: '$e');
+      appNotification.showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -7967,7 +7968,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
 
       _downloadExcel(wb, 'LichDaDuyet');
     } catch (e) {
-      appNotification.showError(title: 'Lỗi xuất Excel', message: '$e');
+      appNotification.showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -8863,8 +8864,8 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
           );
         } else {
           appNotification.showError(
-            title: 'Lỗi',
-            message: result['message'] ?? 'Không thể xóa đăng ký',
+            title: 'Không xóa được đăng ký',
+            message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
           );
         }
       }
@@ -8873,8 +8874,8 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
     } catch (e) {
       if (mounted) {
         appNotification.showError(
-          title: 'Lỗi',
-          message: '$e',
+          title: 'Không xóa được đăng ký',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     }
@@ -8962,9 +8963,9 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                             message: tr('Đã gửi nhắc nhở đến $count nhân viên'));
                       } else {
                         appNotification.showError(
-                            title: 'Lỗi',
+                            title: 'Không gửi được lời nhắc',
                             message:
-                                result['message'] ?? 'Không thể gửi nhắc nhở');
+                                result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
                     },
               icon: isSending
@@ -9148,9 +9149,9 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                             message: tr('Đã gửi yêu cầu đến $count nhân viên'));
                       } else {
                         appNotification.showError(
-                            title: 'Lỗi',
+                            title: 'Không gửi được yêu cầu bổ sung ca',
                             message:
-                                result['message'] ?? 'Không thể gửi yêu cầu');
+                                result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                       }
                     },
               icon: isSending

@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/app_error_utils.dart';
 import '../utils/vietnamese_font.dart';
 import '../models/hrm.dart';
 import '../providers/auth_provider.dart';
@@ -183,7 +184,7 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
       if (_teamView) await _loadSummary(gen: gen);
     } catch (e) {
       if (mounted && gen == _loadGen) {
-        setState(() => _loadError = 'Không tải được báo cáo ứng lương: $e');
+        setState(() => _loadError = 'Không tải được báo cáo ứng lương. ${AppErrorUtils.userMessage(e)}');
       }
     } finally {
       if (mounted && gen == _loadGen) setState(() => _loading = false);

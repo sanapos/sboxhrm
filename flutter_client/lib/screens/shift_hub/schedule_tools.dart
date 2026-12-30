@@ -4,6 +4,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/excel_download_helper.dart';
 import '../../utils/excel_report_builder.dart';
 import '../../widgets/notification_overlay.dart';
@@ -152,7 +153,7 @@ Future<bool> copyPreviousWeek(BuildContext context, ScheduleCopier cp, DateTime 
   final src = await cp.load(prev, prev.add(const Duration(days: 6)));
   final dst = await cp.load(monday, monday.add(const Duration(days: 6)));
   if (src == null || dst == null) {
-    NotificationOverlayManager().showError(title: 'Sao chép lịch', message: 'Không tải được lịch');
+    NotificationOverlayManager().showError(title: 'Không sao chép được lịch', message: 'Chưa tải được lịch của hai tuần. Kiểm tra kết nối rồi thử lại.');
     return false;
   }
   await cp.fill(src, dst, {for (var i = 0; i < 7; i++) ShiftUi.key(prev.add(Duration(days: i))): ShiftUi.key(monday.add(Duration(days: i)))});
@@ -305,7 +306,7 @@ Future<bool> copyMonth(BuildContext context, ScheduleCopier cp, DateTime around)
   final s = await cp.load(src, srcEnd);
   final d = await cp.load(dst, dstEnd);
   if (s == null || d == null) {
-    NotificationOverlayManager().showError(title: 'Sao chép lịch tháng', message: 'Không tải được lịch');
+    NotificationOverlayManager().showError(title: 'Không sao chép được lịch', message: 'Chưa tải được lịch của hai tháng. Kiểm tra kết nối rồi thử lại.');
     return false;
   }
   final n = srcEnd.day < dstEnd.day ? srcEnd.day : dstEnd.day;
@@ -381,6 +382,6 @@ Future<void> exportScheduleExcel(BoardData data, DateTime monday, {String? depar
     await ExcelDownloadHelper.saveExcelBytes(bytes, name);
     NotificationOverlayManager().showSuccess(title: 'Xuất Excel', message: 'Đã xuất $name');
   } catch (e) {
-    NotificationOverlayManager().showError(title: 'Xuất Excel', message: '$e');
+    NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
   }
 }

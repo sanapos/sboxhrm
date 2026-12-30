@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../utils/api_datetime.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/report_access_utils.dart';
 import '../utils/report_screen_helpers.dart';
 import '../utils/vietnamese_font.dart';
@@ -155,7 +156,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
       if (_teamView) await _loadSummary(gen: gen);
     } catch (e) {
       if (mounted && gen == _loadGen) {
-        setState(() => _loadError = 'Không tải được báo cáo phạt: $e');
+        setState(() => _loadError = 'Không tải được báo cáo phạt. ${AppErrorUtils.userMessage(e)}');
       }
     } finally {
       if (mounted && gen == _loadGen) setState(() => _loading = false);

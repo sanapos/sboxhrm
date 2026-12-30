@@ -60,7 +60,7 @@ void hrFinToast(BuildContext context, String message, {bool error = false}) {
 /// Hiện thông báo theo kết quả API; trả về true nếu thành công.
 bool hrFinResult(BuildContext context, Map<String, dynamic> r, String okMessage) {
   final ok = r['isSuccess'] == true;
-  if (context.mounted) hrFinToast(context, ok ? okMessage : '${r['message'] ?? 'Không thực hiện được'}', error: !ok);
+  if (context.mounted) hrFinToast(context, ok ? okMessage : '${r['message'] ?? 'Chưa lưu được. Kiểm tra kết nối rồi thử lại.'}', error: !ok);
   return ok;
 }
 
@@ -258,7 +258,7 @@ Future<List<String>> hrFinPickAndUpload(BuildContext context, ApiService api) as
   }
   final res = await api.hrFinUpload(files);
   if (res['isSuccess'] == true && res['data'] is List) return (res['data'] as List).map((e) => '$e').toList();
-  if (context.mounted) hrFinToast(context, '${res['message'] ?? 'Tải tệp thất bại'}', error: true);
+  if (context.mounted) hrFinToast(context, '${res['message'] ?? 'Không tải được tệp. Kiểm tra kết nối rồi thử lại.'}', error: true);
   return const [];
 }
 

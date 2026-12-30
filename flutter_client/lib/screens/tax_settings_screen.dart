@@ -449,7 +449,7 @@ class _DependentsDialogState extends State<_DependentsDialog> {
     final data = up['data'];
     final path = data is Map ? (data['filePath'] ?? data['fileUrl'] ?? data['url'])?.toString() : null;
     if (up['isSuccess'] != true || path == null || path.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('${up['message'] ?? 'Tải tệp thất bại'}'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('${up['message'] ?? 'Không tải được tệp lên. Kiểm tra kết nối rồi thử lại.'}'))));
       return;
     }
     setState(() {

@@ -553,8 +553,8 @@ class KeyPromotionsTabState extends State<KeyPromotionsTab> {
               onPressed: () async {
                 if (nameCtrl.text.isEmpty || selectedPackageId == null) {
                   NotificationOverlayManager().showWarning(
-                      title: 'Thiếu thông tin',
-                      message: tr('Vui lòng nhập đầy đủ thông tin'));
+                      title: 'Khuyến mãi chưa đủ thông tin',
+                      message: 'Nhập tên chương trình và chọn gói dịch vụ.');
                   return;
                 }
                 final data = {
@@ -577,7 +577,7 @@ class KeyPromotionsTabState extends State<KeyPromotionsTab> {
                 } else {
                   if (mounted) {
                     NotificationOverlayManager().showError(
-                        title: 'Lỗi', message: res['message'] ?? 'Lỗi');
+                        title: 'Không lưu được khuyến mãi key', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                   }
                 }
               },

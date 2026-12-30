@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../services/record_news.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/navigation_notifier.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/loading_widget.dart';
@@ -44,7 +45,7 @@ String _apiErrorMessage(Map<String, dynamic> res) {
   if (msg != null && msg.trim().isNotEmpty) return msg.trim();
   final detail = res['detail']?.toString();
   if (detail != null && detail.trim().isNotEmpty) return detail.trim();
-  return 'Đã xảy ra lỗi. Vui lòng thử lại.';
+  return 'Kiểm tra kết nối rồi thử lại.';
 }
 
 double _asDouble(dynamic v) {
@@ -139,7 +140,7 @@ class _BusinessTripExpenseScreenState extends State<BusinessTripExpenseScreen> {
       await _loadCases();
     } catch (e) {
       if (!mounted) return;
-      _loadError = 'Lỗi tải: $e';
+      _loadError = 'Không tải được hồ sơ công tác. ${AppErrorUtils.userMessage(e)}';
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -173,7 +174,7 @@ class _BusinessTripExpenseScreenState extends State<BusinessTripExpenseScreen> {
     try {
       await _loadCases();
     } catch (e) {
-      _loadError = 'Lỗi tải danh sách: $e';
+      _loadError = 'Không tải được hồ sơ công tác. ${AppErrorUtils.userMessage(e)}';
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -702,15 +703,15 @@ class _BusinessTripCreateScreenState extends State<_BusinessTripCreateScreen> {
   Future<void> _submit() async {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) {
-      appNotification.showError(
-        title: 'Thiếu thông tin',
-        message: tr('Vui lòng nhập tiêu đề hồ sơ công tác'),
+      appNotification.showWarning(
+        title: 'Chưa nhập tiêu đề',
+        message: 'Nhập tiêu đề hồ sơ công tác.',
       );
       return;
     }
     if (_fromDate != null && _toDate != null && _toDate!.isBefore(_fromDate!)) {
-      appNotification.showError(
-        title: 'Thiếu thông tin',
+      appNotification.showWarning(
+        title: 'Khoảng ngày chưa đúng',
         message: tr('Đến ngày phải sau hoặc bằng Từ ngày'),
       );
       return;
@@ -736,7 +737,7 @@ class _BusinessTripCreateScreenState extends State<_BusinessTripCreateScreen> {
         Navigator.pop(context, id);
       } else {
         appNotification.showError(
-          title: 'Lỗi',
+          title: 'Không tạo được hồ sơ công tác',
           message: _apiErrorMessage(res),
         );
       }

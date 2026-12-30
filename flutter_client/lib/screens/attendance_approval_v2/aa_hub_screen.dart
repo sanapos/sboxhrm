@@ -130,7 +130,7 @@ class _AttendanceApprovalHubScreenState extends State<AttendanceApprovalHubScree
       final errs = (d['errors'] as List? ?? []);
       aaToast(context, 'Đã duyệt ${d['success']} bản${errs.isNotEmpty ? ' · ${errs.length} lỗi: ${errs.first}' : ''}', error: errs.isNotEmpty);
     } else {
-      aaToast(context, '${r['message'] ?? 'Không thực hiện được'}', error: true);
+      aaToast(context, '${r['message'] ?? 'Chưa lưu được. Kiểm tra kết nối rồi thử lại.'}', error: true);
     }
   }
 
@@ -156,7 +156,7 @@ class _AttendanceApprovalHubScreenState extends State<AttendanceApprovalHubScree
         okCount += (d['success'] as num?)?.toInt() ?? 0;
         errors.addAll((d['errors'] as List? ?? []).map((e) => '$e'));
       } else {
-        errors.add('${r['message'] ?? 'Lỗi duyệt chấm công mobile'}');
+        errors.add('${r['message'] ?? 'Chưa duyệt được chấm công trên điện thoại'}');
       }
     }
     for (final c in items.where((i) => !i.isMobile)) {
@@ -164,7 +164,7 @@ class _AttendanceApprovalHubScreenState extends State<AttendanceApprovalHubScree
       if (r['isSuccess'] == true) {
         okCount++;
       } else {
-        errors.add('${c.employeeName}: ${r['message'] ?? 'lỗi'}');
+        errors.add('${c.employeeName}: ${r['message'] ?? 'chưa duyệt được'}');
       }
     }
     if (!mounted) return;

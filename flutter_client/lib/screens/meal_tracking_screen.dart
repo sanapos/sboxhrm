@@ -1,5 +1,6 @@
 import '../widgets/export_file_icon.dart';
 import 'dart:io';
+import '../utils/app_error_utils.dart';
 import '../utils/export_permission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
@@ -270,12 +271,12 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
         _loadDebtSummary();
       } else {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message'] ?? 'Tính tiền thất bại',
+          title: 'Không tính được tiền cơm',
+          message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+      NotificationOverlayManager().showError(title: 'Không tính được tiền cơm', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -337,11 +338,11 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                   _loadDebtSummary();
                 } else {
                   NotificationOverlayManager().showError(
-                      title: 'Lỗi', message: res['message'] ?? 'Thất bại');
+                      title: 'Không ghi được khoản thu', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               } catch (e) {
                 NotificationOverlayManager()
-                    .showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+                    .showError(title: 'Không ghi được khoản thu', message: AppErrorUtils.userMessage(e));
               }
             },
             child: Text(tr('Thu tiền')),
@@ -390,7 +391,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
               _loadSessions();
             } else {
               NotificationOverlayManager().showError(
-                  title: 'Lỗi', message: res['message'] ?? 'Lỗi tạo buổi ăn');
+                  title: 'Không tạo được buổi ăn', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           }
 
@@ -496,7 +497,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                 _loadSessions();
               } else {
                 NotificationOverlayManager().showError(
-                    title: 'Lỗi', message: res['message'] ?? 'Lỗi xóa buổi ăn');
+                    title: 'Không xóa được buổi ăn', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
               }
             },
             child: Text(tr('Xóa')),
@@ -524,8 +525,8 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
           Future<void> onSave() async {
             if (selectedSessionId == null) return;
             if (selectedDishIds.isEmpty) {
-              NotificationOverlayManager().showError(
-                  title: 'Lỗi', message: tr('Vui lòng chọn ít nhất 1 món'));
+              NotificationOverlayManager().showWarning(
+                  title: 'Chưa chọn món', message: 'Chọn ít nhất 1 món cho thực đơn.');
               return;
             }
             final items = selectedDishIds.toList().asMap().entries.map((entry) {
@@ -551,7 +552,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
               _loadWeeklyMenu();
             } else {
               NotificationOverlayManager().showError(
-                  title: 'Lỗi', message: res['message'] ?? 'Lỗi tạo thực đơn');
+                  title: 'Không tạo được thực đơn', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           }
 
@@ -831,8 +832,8 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
         builder: (ctx, setDlgState) {
           Future<void> onSave() async {
             if (selectedDishIds.isEmpty) {
-              NotificationOverlayManager().showError(
-                  title: 'Lỗi', message: tr('Vui lòng chọn ít nhất 1 món'));
+              NotificationOverlayManager().showWarning(
+                  title: 'Chưa chọn món', message: 'Chọn ít nhất 1 món cho thực đơn.');
               return;
             }
             final items = selectedDishIds.toList().asMap().entries.map((entry) {
@@ -856,7 +857,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
               _loadWeeklyMenu();
             } else {
               NotificationOverlayManager().showError(
-                  title: 'Lỗi', message: res['message'] ?? 'Lỗi cập nhật');
+                  title: 'Không lưu được thực đơn', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           }
 
@@ -1117,7 +1118,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
       _loadWeeklyMenu();
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message'] ?? 'Lỗi xoá thực đơn');
+          title: 'Không xóa được thực đơn', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -1194,7 +1195,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
           text: tr('Thực đơn tuần ${DateFormat('dd/MM').format(_menuWeekStart)}'));
     } catch (e) {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+          .showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     }
   }
 
@@ -1584,8 +1585,8 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                 final category =
                     addingNewCat ? newCatCtl.text.trim() : selectedCategory;
                 if (category == null || category.isEmpty) {
-                  NotificationOverlayManager().showError(
-                      title: 'Lỗi', message: tr('Vui lòng chọn hoặc tạo nhóm món'));
+                  NotificationOverlayManager().showWarning(
+                      title: 'Chưa chọn nhóm món', message: 'Chọn nhóm có sẵn hoặc nhập tên nhóm mới.');
                   return;
                 }
                 final res = await _apiService.createMealDish({
@@ -1599,7 +1600,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                   if (parentCtx.mounted) parentSetState(() {});
                 } else {
                   NotificationOverlayManager().showError(
-                      title: 'Lỗi', message: res['message'] ?? 'Thất bại');
+                      title: 'Không thêm được món', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               },
               child: Text(tr('Thêm')),
@@ -1666,7 +1667,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                   if (parentCtx.mounted) parentSetState(() {});
                 } else {
                   NotificationOverlayManager().showError(
-                      title: 'Lỗi', message: res['message'] ?? 'Thất bại');
+                      title: 'Không lưu được món', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               },
               child: Text(tr('Lưu')),
@@ -2880,9 +2881,9 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
             FilledButton(
               onPressed: () async {
                 if (selectedEmployeeId == null || selectedSessionId == null) {
-                  NotificationOverlayManager().showError(
-                      title: 'Lỗi',
-                      message: tr('Vui lòng chọn nhân viên và buổi ăn'));
+                  NotificationOverlayManager().showWarning(
+                      title: 'Chưa chọn nhân viên hoặc buổi ăn',
+                      message: 'Chọn đủ cả hai rồi lưu lại.');
                   return;
                 }
                 Navigator.pop(ctx);
@@ -2904,7 +2905,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                   _loadRecords();
                 } else {
                   NotificationOverlayManager().showError(
-                      title: 'Lỗi', message: res['message'] ?? 'Thêm thất bại');
+                      title: 'Không thêm được chấm cơm', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               },
               child: Text(tr('Thêm')),
@@ -2976,8 +2977,8 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                   _loadRecords();
                 } else {
                   NotificationOverlayManager().showError(
-                      title: 'Lỗi',
-                      message: res['message'] ?? 'Cập nhật thất bại');
+                      title: 'Không lưu được chấm cơm',
+                      message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               },
               child: Text(tr('Lưu')),
@@ -3014,7 +3015,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
       _loadRecords();
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message'] ?? 'Xóa thất bại');
+          .showError(title: 'Không xóa được chấm cơm', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

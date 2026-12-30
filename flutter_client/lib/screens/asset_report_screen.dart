@@ -130,7 +130,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
   void _loadFailed(Map<String, dynamic> r, VoidCallback clear) {
     setState(clear);
     NotificationOverlayManager().showError(
-        title: 'Lỗi', message: r['message']?.toString() ?? tr('Không tải được báo cáo'));
+        title: 'Không tải được báo cáo tài sản', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
   }
 
   Future<void> _loadTab(int index) async {
@@ -330,7 +330,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
   Future<void> _exportRegister() async {
     if (_register.isEmpty) {
       NotificationOverlayManager()
-          .showError(title: 'Thông báo', message: tr('Không có dữ liệu để xuất'));
+          .showWarning(title: 'Chưa có dữ liệu để xuất', message: 'Chọn báo cáo khác hoặc bỏ bớt bộ lọc.');
       return;
     }
     const headers = [

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/work_schedule_load_utils.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -481,7 +482,7 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
         });
       } else {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
+          title: 'Không tải được bảng chấm công',
           message: tr('Kiểm tra kết nối rồi thử lại.'),
         );
       }
@@ -768,8 +769,8 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
           !isValidAttendanceGuid(request.attendanceId)) {
         if (mounted) {
           NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: tr('Không xác định được bản ghi chấm công. Vui lòng tải lại dữ liệu.'),
+            title: 'Không sửa được giờ chấm công',
+            message: 'Không tìm thấy giờ chấm này. Tải lại dữ liệu rồi thử lại.',
           );
         }
         return;
@@ -779,8 +780,8 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
           request.originalTime == null) {
         if (mounted) {
           NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: tr('Không xác định được giờ chấm công cần xóa. Vui lòng tải lại dữ liệu.'),
+            title: 'Không xóa được giờ chấm công',
+            message: 'Không tìm thấy giờ chấm này. Tải lại dữ liệu rồi thử lại.',
           );
         }
         return;
@@ -848,14 +849,14 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
         } else {
           final errMsg = attendanceCorrectionErrorMessage(success);
           NotificationOverlayManager().showError(
-              title: 'Lỗi', message: errMsg);
+              title: 'Không lưu được thay đổi chấm công', message: errMsg);
         }
       }
     } catch (e) {
       debugPrint('Error creating correction request: $e');
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+            .showError(title: 'Không lưu được thay đổi chấm công', message: AppErrorUtils.userMessage(e));
       }
     }
   }

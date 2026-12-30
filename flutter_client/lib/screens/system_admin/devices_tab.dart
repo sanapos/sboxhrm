@@ -799,7 +799,7 @@ class DevicesTabState extends State<DevicesTab> {
       AdminHelpers.showSuccess(context, 'Đã gỡ "$name" khỏi cửa hàng');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không gỡ được thiết bị');
     }
   }
 
@@ -814,7 +814,7 @@ class DevicesTabState extends State<DevicesTab> {
         .toList();
 
     if (availableStores.isEmpty) {
-      AdminHelpers.showError(context, 'Không có cửa hàng nào để chuyển');
+      AdminHelpers.showWarning(context, 'Chưa có cửa hàng để chuyển', 'Tạo thêm cửa hàng rồi chuyển thiết bị sang.');
       return;
     }
 
@@ -932,7 +932,7 @@ class DevicesTabState extends State<DevicesTab> {
       AdminHelpers.showSuccess(context, 'Đã chuyển "$name" sang cửa hàng mới');
       loadData();
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không chuyển được thiết bị');
     }
   }
 
@@ -955,7 +955,7 @@ class DevicesTabState extends State<DevicesTab> {
       AdminHelpers.showSuccess(
           context, 'Đã gửi lệnh khởi động lại "$name"');
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không gửi được lệnh khởi động lại');
     }
   }
 
@@ -1010,7 +1010,7 @@ class DevicesTabState extends State<DevicesTab> {
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(context, 'Đã gửi lệnh xóa dữ liệu cho "$name"');
     } else {
-      AdminHelpers.showApiError(context, res);
+      AdminHelpers.showApiError(context, res, 'Không gửi được lệnh xóa dữ liệu');
     }
   }
 
@@ -1085,7 +1085,7 @@ class DevicesTabState extends State<DevicesTab> {
           FilledButton.icon(
             onPressed: () {
               if (pinCtrl.text.trim().isEmpty) {
-                AdminHelpers.showError(ctx, 'Vui lòng nhập mã PIN');
+                AdminHelpers.showWarning(ctx, 'Chưa nhập mã PIN', 'Nhập mã PIN của nhân viên trên máy.');
                 return;
               }
               Navigator.pop(ctx, true);
@@ -1126,7 +1126,7 @@ class DevicesTabState extends State<DevicesTab> {
         AdminHelpers.showSuccess(
             context, 'Đã gửi lệnh thêm user PIN=${pinCtrl.text} vào "$name"');
       } else {
-        AdminHelpers.showApiError(context, res);
+        AdminHelpers.showApiError(context, res, 'Không gửi được lệnh thêm nhân viên');
       }
     }
   }
@@ -1161,7 +1161,7 @@ class DevicesTabState extends State<DevicesTab> {
       AdminHelpers.showSuccess(context, 'Đã xóa thiết bị "$name"');
       loadData();
     } else {
-      AdminHelpers.showError(context, res['message'] ?? 'Lỗi xóa thiết bị');
+      AdminHelpers.showError(context, 'Không xóa được thiết bị', res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 }

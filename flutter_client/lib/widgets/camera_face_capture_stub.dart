@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../utils/app_error_utils.dart';
 import 'notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -83,7 +84,7 @@ class _CameraFaceCaptureState extends State<CameraFaceCapture> {
       }
     } catch (e) {
       if (mounted) {
-        NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Không thể chụp ảnh: $e'));
+        NotificationOverlayManager().showError(title: 'Không chụp được ảnh', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isCapturing = false);

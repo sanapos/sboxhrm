@@ -103,11 +103,11 @@ class _ZaloBotSettingsScreenState extends State<ZaloBotSettingsScreen> {
       setState(() => _apply(Map<String, dynamic>.from(r['data'] as Map)));
       NotificationOverlayManager().showSuccess(title: 'Đã lưu', message: 'Đã lưu thiết lập Zalo bot');
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: (r['message'] ?? 'Không lưu được').toString());
+      NotificationOverlayManager().showError(title: 'Không lưu được thiết lập Zalo bot', message: (r['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString());
     }
   }
 
-  Future<void> _run(Future<Map<String, dynamic>> Function() call, String okMessage) async {
+  Future<void> _run(Future<Map<String, dynamic>> Function() call, String okMessage, {required String fail}) async {
     if (_busy) return;
     setState(() => _busy = true);
     final r = await call();
@@ -117,7 +117,7 @@ class _ZaloBotSettingsScreenState extends State<ZaloBotSettingsScreen> {
       if (r['data'] is Map) setState(() => _apply(Map<String, dynamic>.from(r['data'] as Map)));
       NotificationOverlayManager().showSuccess(title: 'Xong', message: okMessage);
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: (r['message'] ?? 'Không thực hiện được').toString());
+      NotificationOverlayManager().showError(title: fail, message: (r['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString());
     }
   }
 
@@ -138,7 +138,8 @@ class _ZaloBotSettingsScreenState extends State<ZaloBotSettingsScreen> {
     final employeeId = row['employeeId']?.toString();
     await _run(
         () => employeeId != null ? _api.unlinkEmployee(employeeId) : _api.unlinkUser(row['userId'].toString()),
-        'Đã hủy liên kết');
+        'Đã hủy liên kết',
+        fail: 'Không hủy được liên kết Zalo');
     await _load();
   }
 
@@ -235,7 +236,7 @@ class _ZaloBotSettingsScreenState extends State<ZaloBotSettingsScreen> {
                     icon: Icons.refresh_rounded,
                     size: SboxButtonSize.sm,
                     loading: _busy,
-                    onPressed: _busy ? null : () => _run(_api.registerWebhook, 'Đã đăng ký lại webhook'),
+                    onPressed: _busy ? null : () => _run(_api.registerWebhook, 'Đã đăng ký lại webhook', fail: 'Không đăng ký lại được webhook'),
                   ),
                 ]),
               ),
@@ -298,7 +299,7 @@ class _ZaloBotSettingsScreenState extends State<ZaloBotSettingsScreen> {
                   icon: Icons.send_rounded,
                   size: SboxButtonSize.sm,
                   loading: _busy,
-                  onPressed: _busy ? null : () => _run(_api.sendTest, 'Đã gửi tin thử, kiểm tra Zalo của bạn'),
+                  onPressed: _busy ? null : () => _run(_api.sendTest, 'Đã gửi tin thử, kiểm tra Zalo của bạn', fail: 'Không gửi được tin thử'),
                 )
               : null,
           children: [

@@ -62,8 +62,8 @@ class _BusinessTripCategoriesScreenState
       await _load();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không khởi tạo được',
+        title: 'Không bổ sung được loại chi phí mẫu',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -138,8 +138,8 @@ class _BusinessTripCategoriesScreenState
     sortCtrl.dispose();
     if (ok != true) return;
     if (code.isEmpty || name.isEmpty) {
-      appNotification.showError(
-          title: 'Thiếu thông tin', message: tr('Nhập mã và tên loại chi phí'));
+      appNotification.showWarning(
+          title: 'Chưa nhập mã hoặc tên loại chi phí', message: 'Nhập cả mã và tên rồi lưu lại.');
       return;
     }
 
@@ -158,8 +158,8 @@ class _BusinessTripCategoriesScreenState
       await _load();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không lưu được',
+        title: 'Không lưu được loại chi phí',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -193,8 +193,8 @@ class _BusinessTripCategoriesScreenState
       await _load();
     } else {
       appNotification.showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được loại chi phí',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

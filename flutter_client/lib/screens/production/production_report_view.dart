@@ -111,7 +111,7 @@ class _ProductionReportViewState extends State<ProductionReportView> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Không tính lại được',
-        message: res['message']?.toString() ?? 'Lỗi tính lại đơn giá',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

@@ -16,6 +16,7 @@ import '../widgets/circle_face_capture_widget.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/notification_overlay.dart';
 import '../services/signalr_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/screen_refresh_notifier.dart';
 import '../utils/hrm_refresh_notifier.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -119,7 +120,7 @@ class _MobileDeviceRegistrationScreenState
     if ((title != null && title.isNotEmpty) ||
         (message != null && message.isNotEmpty)) {
       NotificationOverlayManager().showInfo(
-        title: title?.isNotEmpty == true ? title! : 'Thông báo',
+        title: title?.isNotEmpty == true ? title! : 'Đăng ký thiết bị',
         message: message?.isNotEmpty == true ? message! : '',
       );
     }
@@ -239,7 +240,7 @@ class _MobileDeviceRegistrationScreenState
       setState(() {
         _registrationLocations = [];
         _loadingLocations = false;
-        _locationsError = 'Lỗi tải vị trí: $e';
+        _locationsError = AppErrorUtils.userMessage(e);
       });
     }
   }
@@ -568,7 +569,7 @@ class _MobileDeviceRegistrationScreenState
       if (mounted) {
         setState(() {
           _status = _RegStatus.error;
-          _errorMessage = 'Lỗi kết nối: $e';
+          _errorMessage = AppErrorUtils.userMessage(e);
         });
       }
     }
@@ -578,10 +579,7 @@ class _MobileDeviceRegistrationScreenState
     final images = await CircleFaceCaptureWidget.show(context);
     if (!mounted || images == null) return;
     if (images.length < 5) {
-      _showSnackBar(
-        'Cần đủ 5 ảnh khuôn mặt (hiện có ${images.length}). Vui lòng chụp lại.',
-        isError: true,
-      );
+      _showMissing('Chưa đủ ảnh khuôn mặt', 'Mới có ${images.length} trên 5 ảnh. Chụp lại cho đủ.');
       return;
     }
     setState(() {
@@ -651,11 +649,11 @@ class _MobileDeviceRegistrationScreenState
 
   Future<void> _submitRegistration() async {
     if (!_hasValidLocationSelection) {
-      _showSnackBar('Chọn ít nhất một vị trí chấm công', isError: true);
+      _showMissing('Chưa chọn vị trí chấm công', 'Chọn ít nhất một vị trí rồi gửi lại.');
       return;
     }
     if (!_faceStepDone) {
-      _showSnackBar('Cần đủ 5 ảnh khuôn mặt hợp lệ trước khi gửi', isError: true);
+      _showMissing('Chưa đủ ảnh khuôn mặt', 'Chụp đủ 5 ảnh khuôn mặt rồi gửi lại.');
       return;
     }
 
@@ -668,7 +666,7 @@ class _MobileDeviceRegistrationScreenState
       final employeeName = user?.fullName ?? '';
 
       if (employeeId.isEmpty) {
-        _showSnackBar('Không xác định được nhân viên', isError: true);
+        _showFail('Chưa gửi được đăng ký', 'Chưa rõ tài khoản này là của nhân viên nào. Đăng nhập lại rồi thử lại.');
         return;
       }
 
@@ -726,26 +724,22 @@ class _MobileDeviceRegistrationScreenState
             _existingDeviceModel = data?['existingDeviceModel'] ?? '';
             _capturedImages.clear();
           });
-          _showSnackBar(
-            'Tài khoản đã đăng ký trên thiết bị khác. Vui lòng dùng yêu cầu đổi thiết bị.',
-            isError: true,
-          );
+          _showFail('Đã đăng ký trên máy khác', 'Muốn chấm công bằng máy này thì gửi yêu cầu đổi thiết bị.');
         }
       } else {
         final code = response['statusCode'];
         var msg = _sanitizeApiMessage(
           response['message']?.toString(),
-          fallback: 'Đăng ký thất bại',
+          fallback: 'Kiểm tra kết nối rồi thử lại.',
         );
         if (code == 403) {
-          msg =
-              'Không có quyền gửi đăng ký. Cần quyền chấm công mobile trên tài khoản của bạn.';
+          msg = 'Tài khoản chưa có quyền chấm công mobile. Nhờ quản lý bật quyền rồi thử lại.';
         }
-        _showSnackBar(msg, isError: true);
+        _showFail('Chưa gửi được đăng ký', msg);
       }
     } catch (e) {
       if (mounted) {
-        _showSnackBar('Lỗi kết nối: $e', isError: true);
+        _showFail('Chưa gửi được đăng ký', AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -763,23 +757,22 @@ class _MobileDeviceRegistrationScreenState
     return m;
   }
 
-  void _showSnackBar(String message, {bool isError = false}) {
-    final text = _sanitizeApiMessage(message, fallback: message);
-    if (isError) {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: text);
-    } else {
-      NotificationOverlayManager().showSuccess(
-          title: 'Thành công', message: text);
-    }
-  }
+  void _showSnackBar(String message) => NotificationOverlayManager()
+      .showSuccess(title: 'Thành công', message: _sanitizeApiMessage(message, fallback: message));
+
+  void _showMissing(String title, String message) =>
+      NotificationOverlayManager().showWarning(title: title, message: message);
+
+  void _showFail(String title, String message) => NotificationOverlayManager()
+      .showError(title: title, message: _sanitizeApiMessage(message, fallback: message));
 
   Future<void> _submitDeviceChangeRequest() async {
     if (!_hasValidLocationSelection) {
-      _showSnackBar('Chọn ít nhất một vị trí chấm công', isError: true);
+      _showMissing('Chưa chọn vị trí chấm công', 'Chọn ít nhất một vị trí rồi gửi lại.');
       return;
     }
     if (!_faceStepDone) {
-      _showSnackBar('Cần đủ 5 ảnh khuôn mặt hợp lệ trước khi gửi', isError: true);
+      _showMissing('Chưa đủ ảnh khuôn mặt', 'Chụp đủ 5 ảnh khuôn mặt rồi gửi lại.');
       return;
     }
 
@@ -792,7 +785,7 @@ class _MobileDeviceRegistrationScreenState
       final employeeName = user?.fullName ?? '';
 
       if (employeeId.isEmpty) {
-        _showSnackBar('Không xác định được nhân viên', isError: true);
+        _showFail('Chưa gửi được yêu cầu đổi máy', 'Chưa rõ tài khoản này là của nhân viên nào. Đăng nhập lại rồi thử lại.');
         return;
       }
 
@@ -823,11 +816,11 @@ class _MobileDeviceRegistrationScreenState
           _changeRequestReason = null;
         });
       } else {
-        _showSnackBar(response['message'] ?? 'Gửi yêu cầu thất bại', isError: true);
+        _showFail('Chưa gửi được yêu cầu đổi máy', response['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
       if (mounted) {
-        _showSnackBar('Lỗi kết nối: $e', isError: true);
+        _showFail('Chưa gửi được yêu cầu đổi máy', AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -1320,7 +1313,7 @@ class _MobileDeviceRegistrationScreenState
       _showSnackBar('Đã hủy yêu cầu. Bạn có thể đăng ký lại.');
       await _checkRegistrationStatus();
     } else {
-      _showSnackBar(r['message']?.toString() ?? 'Không hủy được yêu cầu', isError: true);
+      _showFail('Không hủy được yêu cầu', r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -1852,7 +1845,7 @@ class _MobileDeviceRegistrationScreenState
             const Icon(Icons.error_outline, size: 64, color: SboxColors.danger),
             const SizedBox(height: 16),
             Text(
-              tr(_errorMessage ?? 'Đã xảy ra lỗi'),
+              tr(_errorMessage ?? 'Chưa kiểm tra được máy này. Kiểm tra kết nối rồi thử lại.'),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: SboxColors.slate500,

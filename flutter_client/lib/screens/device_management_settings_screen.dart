@@ -8,6 +8,7 @@ import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../models/device.dart';
 import '../services/api_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/device_setup_guide.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/device_timezone.dart';
@@ -62,8 +63,8 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
       if (mounted) {
         setState(() => _isLoading = false);
         appNotification.showError(
-          title: 'Lỗi tải dữ liệu',
-          message: tr('Không thể tải danh sách thiết bị: $e'),
+          title: 'Không tải được danh sách thiết bị',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     }
@@ -507,8 +508,8 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
     if (!mounted) return null;
     if (!saved) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Chưa lưu được múi giờ cho máy, chưa gửi lệnh đặt giờ.'),
+        title: 'Không lưu được múi giờ của máy',
+        message: 'Chưa gửi lệnh đặt giờ xuống máy. Kiểm tra kết nối rồi thử lại.',
       );
       return null;
     }
@@ -691,7 +692,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
         }
       }
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Cập nhật thất bại'));
+      NotificationOverlayManager().showError(title: 'Không lưu được thiết bị', message: 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -755,7 +756,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
             } catch (e) {
               if (!ctx.mounted) return;
               setDialogState(() {
-                serialError = 'Lỗi kiểm tra: $e';
+                serialError = 'Chưa kiểm tra được số seri. ${AppErrorUtils.userMessage(e)}';
                 serialSuccess = null;
                 isCheckingSerial = false;
               });
@@ -779,7 +780,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
                 serialError = snCtrl.text.trim().isEmpty ? 'Vui lòng nhập Serial Number' : null;
               });
               if (nameCtrl.text.trim().isEmpty) {
-                NotificationOverlayManager().showWarning(title: 'Thiếu thông tin', message: tr('Vui lòng nhập Tên thiết bị'));
+                NotificationOverlayManager().showWarning(title: 'Chưa nhập tên thiết bị', message: 'Đặt tên để phân biệt các máy chấm công.');
               }
               return;
             }
@@ -811,7 +812,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
               } catch (e) {
                 if (!ctx.mounted) return;
                 setDialogState(() {
-                  serialError = 'Lỗi kiểm tra: $e';
+                  serialError = 'Chưa kiểm tra được số seri. ${AppErrorUtils.userMessage(e)}';
                   isCheckingSerial = false;
                 });
                 return;
@@ -837,7 +838,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
               if (!ctx.mounted) return;
               setDialogState(() => isCheckingSerial = false);
               NotificationOverlayManager().showError(
-                  title: 'Lỗi', message: tr('Thêm thiết bị thất bại: $e'));
+                  title: 'Không thêm được thiết bị', message: AppErrorUtils.userMessage(e));
               return;
             }
             if (!ctx.mounted) return;
@@ -853,8 +854,8 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
                         });
             } else {
               setDialogState(() => isCheckingSerial = false);
-              final msg = createResult['message'] ?? 'Thêm thiết bị thất bại';
-              NotificationOverlayManager().showError(title: 'Lỗi', message: msg);
+              final msg = createResult['message'] ?? 'Kiểm tra kết nối rồi thử lại.';
+              NotificationOverlayManager().showError(title: 'Không thêm được thiết bị', message: msg);
             }
           }
 
@@ -1028,8 +1029,8 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
       NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã xóa thiết bị'));
       await _loadDevices();
     } else {
-      final msg = result['message'] ?? 'Xóa thất bại';
-      NotificationOverlayManager().showError(title: 'Lỗi', message: msg);
+      final msg = result['message'] ?? 'Kiểm tra kết nối rồi thử lại.';
+      NotificationOverlayManager().showError(title: 'Không xóa được thiết bị', message: msg);
     }
   }
 
@@ -1056,7 +1057,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
         NotificationOverlayManager().showWarning(title: 'Offline', message: tr('Thiết bị đang Offline'));
       }
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Không thể cập nhật trạng thái'));
+      NotificationOverlayManager().showError(title: 'Không đọc được trạng thái máy', message: 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -1617,7 +1618,7 @@ class _BarcodeScannerDialogState extends State<_BarcodeScannerDialog> {
         ],
       );
     } catch (e) {
-      _cameraError = 'Không thể khởi tạo camera: $e';
+      _cameraError = AppErrorUtils.cameraMessage(e);
     }
   }
 

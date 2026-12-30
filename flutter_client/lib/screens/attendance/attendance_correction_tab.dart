@@ -1144,7 +1144,7 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
               widget.onRequestsChanged?.call(newPending, newProcessed);
               Navigator.pop(context);
               appNotification.showInfo(
-                  title: 'Thông báo', message: tr('Đã từ chối yêu cầu'));
+                  title: 'Đã từ chối yêu cầu', message: '${request.employeeName}');
             },
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             child: Text(tr('Từ chối')),
@@ -1203,7 +1203,7 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
                   ?.call(newPending, widget.processedRequests);
               Navigator.pop(context);
               appNotification.showInfo(
-                  title: 'Đã xóa', message: tr('Đã xóa yêu cầu thành công'));
+                  title: 'Đã xóa yêu cầu', message: '${request.employeeName}');
             },
             icon: const Icon(Icons.delete),
             label: Text(tr('Xóa')),

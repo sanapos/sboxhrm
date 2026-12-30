@@ -4,6 +4,7 @@ import '../widgets/app_scroll_safe.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/safe_layout_widgets.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/file_saver.dart' as file_saver;
 import '../utils/web_canvas.dart' as web_canvas;
 import 'package:intl/intl.dart';
@@ -236,7 +237,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
             _totalCount = 0;
             final msg = result['message']?.toString();
             if (msg != null && msg.isNotEmpty) {
-              appNotification.showError(title: 'Lỗi', message: msg);
+              appNotification.showError(title: 'Không tải được yêu cầu chấm công', message: msg);
             }
           }
         });
@@ -249,7 +250,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
           _totalCount = 0;
         });
         appNotification.showError(
-            title: 'Lỗi', message: tr('Không thể tải dữ liệu'));
+            title: 'Không tải được yêu cầu chấm công', message: 'Kiểm tra kết nối rồi thử lại.');
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -350,7 +351,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
     final requestId = (req['id'] ?? req['Id'] ?? '').toString();
     if (requestId.isEmpty) {
       appNotification.showError(
-          title: 'Lỗi', message: tr('Không tìm thấy mã yêu cầu'));
+          title: 'Không duyệt được yêu cầu', message: 'Yêu cầu này không còn trong danh sách. Tải lại rồi thử lại.');
       return;
     }
     final canFine = Provider.of<PermissionProvider>(context, listen: false)
@@ -429,7 +430,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
     noteController.dispose();
     if (result['isSuccess'] != true) {
       appNotification.showError(
-          title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+          title: 'Không duyệt được yêu cầu', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
 
@@ -496,7 +497,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       if (createResult['isSuccess'] != true) {
         appNotification.showWarning(
             title: 'Không tạo được phiếu phạt',
-            message: createResult['message'] ?? 'Có lỗi xảy ra');
+            message: createResult['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         return false;
       }
 
@@ -510,7 +511,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       return true;
     } catch (e) {
       appNotification.showWarning(
-          title: 'Không tạo được phiếu phạt', message: e.toString());
+          title: 'Không tạo được phiếu phạt', message: AppErrorUtils.userMessage(e));
       return false;
     }
   }
@@ -519,7 +520,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
     final requestId = (req['id'] ?? req['Id'] ?? '').toString();
     if (requestId.isEmpty) {
       appNotification.showError(
-          title: 'Lỗi', message: tr('Không tìm thấy mã yêu cầu'));
+          title: 'Không từ chối được yêu cầu', message: 'Yêu cầu này không còn trong danh sách. Tải lại rồi thử lại.');
       return;
     }
     final noteController = TextEditingController();
@@ -554,7 +555,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
             onConfirm: () {
               if (noteController.text.trim().isEmpty) {
                 appNotification.showWarning(
-                    title: 'Cảnh báo', message: tr('Vui lòng nhập lý do từ chối'));
+                    title: 'Chưa nhập lý do', message: 'Nhập lý do từ chối để nhân viên biết.');
                 return;
               }
               Navigator.pop(ctx, true);
@@ -583,7 +584,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       _loadData();
     } else {
       appNotification.showError(
-          title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+          title: 'Không từ chối được yêu cầu', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -615,7 +616,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       _loadData();
     } else {
       appNotification.showError(
-          title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+          title: 'Không hoàn duyệt được yêu cầu', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -650,7 +651,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       _loadData();
     } else {
       appNotification.showError(
-          title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+          title: 'Không xóa được yêu cầu', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -2470,7 +2471,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       }
     } catch (e) {
       appNotification.showError(
-          title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+          title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
@@ -2651,12 +2652,12 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
               title: 'Thành công', message: tr('Đã xuất file PNG'));
         } else {
           appNotification.showError(
-              title: 'Lỗi', message: tr('Không thể xuất PNG'));
+              title: 'Không xuất được ảnh PNG', message: 'Thử lại, hoặc lọc bớt yêu cầu cần xuất.');
         }
       }
     } catch (e) {
       appNotification.showError(
-          title: 'Lỗi', message: tr('Không thể xuất PNG: $e'));
+          title: 'Không xuất được ảnh PNG', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }

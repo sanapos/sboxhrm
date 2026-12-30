@@ -133,7 +133,7 @@ class _MealMenuQuickEditorState extends State<_MealMenuQuickEditor> {
 
   Future<void> _save() async {
     if (_items.isEmpty) {
-      NotificationOverlayManager().showWarning(title: 'Thực đơn', message: 'Chưa có món nào');
+      NotificationOverlayManager().showWarning(title: 'Chưa có món nào', message: 'Thêm ít nhất 1 món rồi lưu lại.');
       return;
     }
     setState(() => _saving = true);
@@ -157,7 +157,7 @@ class _MealMenuQuickEditorState extends State<_MealMenuQuickEditor> {
       Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Thực đơn', message: res['message']?.toString() ?? 'Không lưu được thực đơn');
+          title: 'Không lưu được thực đơn', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

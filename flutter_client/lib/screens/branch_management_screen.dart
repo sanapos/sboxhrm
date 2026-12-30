@@ -1781,8 +1781,8 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                     _afterBranchesChanged();
                   } else {
                     appNotification.showError(
-                      title: 'Lỗi',
-                      message: resp['message']?.toString() ?? 'Có lỗi xảy ra',
+                      title: isEdit ? 'Không lưu được chi nhánh' : 'Không tạo được chi nhánh',
+                      message: resp['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
                     );
                   }
                 };
@@ -1941,8 +1941,8 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
       _afterBranchesChanged();
     } else {
       appNotification.showError(
-          title: 'Lỗi',
-          message: resp['message']?.toString() ?? 'Có lỗi xảy ra');
+          title: branch.isActive ? 'Không ngừng được chi nhánh' : 'Không bật lại được chi nhánh',
+          message: resp['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -2006,7 +2006,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
       appNotification.showSuccess(title: 'Đã xóa', message: tr('Chi nhánh "${branch.name}" đã được xóa.'));
       _afterBranchesChanged();
     } else {
-      appNotification.showError(title: 'Lỗi', message: resp['message']?.toString() ?? 'Có lỗi xảy ra');
+      appNotification.showError(title: 'Không xóa được chi nhánh', message: resp['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

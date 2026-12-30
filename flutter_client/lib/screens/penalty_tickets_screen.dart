@@ -358,7 +358,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
           await _loadData(showLoading: false);
         } else {
           appNotification.showError(
-              title: 'Lỗi', message: result['message'] ?? 'Lỗi');
+              title: 'Không duyệt được phiếu phạt', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     }
@@ -395,7 +395,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
           await _loadData(showLoading: false);
         } else {
           appNotification.showError(
-              title: 'Lỗi', message: result['message'] ?? 'Lỗi');
+              title: 'Không hoàn duyệt được phiếu phạt', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     }
@@ -452,7 +452,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
           await _loadData(showLoading: false);
         } else {
           appNotification.showError(
-              title: 'Lỗi', message: result['message'] ?? 'Lỗi');
+              title: 'Không hủy được phiếu phạt', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } else {
@@ -491,7 +491,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
           await _loadData(showLoading: false);
         } else {
           appNotification.showError(
-              title: 'Lỗi', message: result['message'] ?? 'Lỗi');
+              title: 'Không xóa được phiếu phạt', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     }
@@ -568,8 +568,8 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
         await _loadData(showLoading: false);
       } else {
         appNotification.showError(
-          title: 'Lỗi',
-          message: result['message']?.toString() ?? 'Không thể quét lại chấm công',
+          title: 'Không quét lại được chấm công',
+          message: result['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } finally {
@@ -711,14 +711,14 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
             if (isSaving) return;
             if (!isEditing && selectedEmployeeId == null) {
               appNotification.showWarning(
-                  title: 'Thiếu thông tin', message: tr('Vui lòng chọn nhân viên'));
+                  title: 'Chưa chọn nhân viên', message: 'Chọn nhân viên bị phạt.');
               return;
             }
             final amount = double.tryParse(amountCtrl.text);
             if (amount == null || amount <= 0) {
               appNotification.showWarning(
-                  title: 'Thiếu thông tin',
-                  message: tr('Vui lòng nhập số tiền hợp lệ'));
+                  title: 'Số tiền phạt chưa đúng',
+                  message: 'Nhập số tiền phạt lớn hơn 0.');
               return;
             }
 
@@ -751,9 +751,9 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                     if (mounted) {
                       Navigator.pop(context);
                       appNotification.showWarning(
-                          title: 'Tạo thành công',
+                          title: 'Đã tạo phiếu phạt, chưa duyệt được',
                           message: approveResult['message'] ??
-                              'Không thể duyệt phiếu phạt');
+                              'Kiểm tra kết nối rồi thử lại.');
                       await _loadData(showLoading: false);
                     }
                     return;
@@ -776,7 +776,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
               await _loadData(showLoading: false);
             } else {
               appNotification.showError(
-                  title: 'Lỗi', message: result['message'] ?? 'Lỗi');
+                  title: isEditing ? 'Không lưu được phiếu phạt' : 'Không tạo được phiếu phạt', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           }
 

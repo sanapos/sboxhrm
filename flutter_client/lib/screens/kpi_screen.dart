@@ -2,6 +2,7 @@ import '../widgets/export_file_icon.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import '../utils/app_error_utils.dart';
 import '../utils/file_saver.dart' as file_saver;
 import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
@@ -926,7 +927,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) {
         NotificationOverlayManager().showWarning(
-            title: 'Lỗi', message: tr('Không tìm thấy nội dung để chụp'));
+            title: 'Không xuất được ảnh PNG', message: 'Mở lại bảng cần xuất rồi thử lại.');
         return;
       }
       final image = await boundary.toImage(pixelRatio: 3.0);
@@ -943,7 +944,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi xuất PNG: $e'));
+            .showError(title: 'Không xuất được ảnh PNG', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -1020,7 +1021,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     final data = _filteredTargets;
     if (data.isEmpty) {
       NotificationOverlayManager().showWarning(
-          title: 'Không có dữ liệu', message: tr('Không có dữ liệu để xuất'));
+          title: 'Chưa có dữ liệu để xuất', message: 'Chọn chu kỳ khác hoặc bỏ bớt bộ lọc.');
       return;
     }
     setState(() => _isExporting = true);
@@ -1089,7 +1090,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi xuất Excel: $e'));
+            .showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -1100,7 +1101,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     final targets = _filteredTargets;
     if (targets.isEmpty) {
       NotificationOverlayManager().showWarning(
-          title: 'Không có dữ liệu', message: tr('Không có dữ liệu để xuất'));
+          title: 'Chưa có dữ liệu để xuất', message: 'Chọn chu kỳ khác hoặc bỏ bớt bộ lọc.');
       return;
     }
     setState(() => _isExporting = true);
@@ -1205,7 +1206,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi xuất Excel: $e'));
+            .showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -1885,13 +1886,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           FilledButton.icon(
             onPressed: () {
               Navigator.pop(ctx);
-              NotificationOverlayManager().showInfo(
-                  title: 'Thông báo',
-                  message: actionType == 'call'
-                      ? 'Đã tạo nhắc nhở gọi điện $name'
-                      : actionType == 'explain'
-                          ? 'Đã gửi yêu cầu giải trình cho $name'
-                          : 'Đã lên lịch họp với $name');
+              NotificationOverlayManager().showWarning(
+                  title: 'App chưa gửi được cho nhân viên',
+                  message: 'Màn KPI chưa nối với phần thông báo. Gọi hoặc nhắn trực tiếp cho $name.');
             },
             icon: Icon(icon, size: 16),
             label: Text(tr('Xác nhận')),
@@ -1993,8 +1990,8 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
 
     void onSubmit(BuildContext ctx) {
       Navigator.pop(ctx);
-      NotificationOverlayManager().showInfo(
-          title: 'Thông báo', message: tr('Đã gửi yêu cầu báo cáo cho $name'));
+      NotificationOverlayManager().showWarning(
+          title: 'App chưa gửi được cho nhân viên', message: 'Màn KPI chưa nối với phần thông báo. Gọi hoặc nhắn trực tiếp cho $name.');
     }
 
     showDialog(
@@ -2668,16 +2665,16 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         Future<void> onSave() async {
           final y = int.tryParse(yearCtrl.text.trim());
           final m = int.tryParse(monthCtrl.text.trim());
-          String? err;
+          (String, String)? err;
           if (y == null || y < 2000 || y > 2100) {
-            err = 'Năm không hợp lệ';
+            err = ('Năm chưa đúng', 'Nhập năm từ 2000 đến 2100.');
           } else if (m == null || m < 1 || m > 12) {
-            err = 'Tháng phải từ 1 đến 12';
+            err = ('Tháng chưa đúng', 'Nhập tháng từ 1 đến 12.');
           } else if (endDate.isBefore(startDate)) {
-            err = 'Đến ngày phải sau hoặc bằng Từ ngày';
+            err = ('Khoảng ngày chưa đúng', 'Đến ngày phải sau hoặc bằng Từ ngày');
           }
           if (err != null) {
-            NotificationOverlayManager().showError(title: 'Thiếu thông tin', message: tr(err));
+            NotificationOverlayManager().showWarning(title: err.$1, message: err.$2);
             return;
           }
           final data = {
@@ -2693,7 +2690,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           final res = await _api.createKpiPeriod(data);
           if (res['isSuccess'] != true) {
             NotificationOverlayManager().showError(
-                title: 'Lỗi', message: res['message']?.toString() ?? 'Không tạo được chu kỳ');
+                title: 'Không tạo được chu kỳ KPI', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
             return;
           }
           if (ctx.mounted) Navigator.pop(ctx);
@@ -2813,7 +2810,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         await _loadData(showLoading: false);
       } else {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: res['message'] ?? 'Lỗi tính lương');
+            title: 'Không tính được lương KPI', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     }
   }
@@ -4980,7 +4977,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         .toList();
     if (ids.isEmpty) {
       NotificationOverlayManager().showInfo(
-          title: 'Thông báo', message: tr('Không có bảng lương nào cần duyệt'));
+          title: 'Không có bảng lương cần duyệt', message: 'Các bảng lương đang xem đều đã duyệt.');
       return false;
     }
     final res = await _api.approveKpiSalaries(ids);
@@ -4993,7 +4990,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     }
     if (mounted) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Duyệt thất bại');
+          title: 'Không duyệt được bảng lương KPI', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
     return false;
   }
@@ -5871,7 +5868,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                                           testResult = {
                                             'connected': false,
                                             'error':
-                                                res['message'] ?? 'Lỗi kết nối'
+                                                res['message'] ?? 'Kiểm tra kết nối rồi thử lại.'
                                           };
                                         }
                                       });
@@ -5945,7 +5942,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                                     } else {
                                       testResult = {
                                         'connected': false,
-                                        'error': res['message'] ?? 'Lỗi kết nối'
+                                        'error': res['message'] ?? 'Kiểm tra kết nối rồi thử lại.'
                                       };
                                     }
                                   });
@@ -5995,7 +5992,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                               : (testResult!['notShared'] == true
                                   ? 'Google Sheet chưa được chia sẻ cho service account.\nVui lòng chia sẻ quyền Viewer cho: ${testResult!['serviceAccountEmail'] ?? 'email service account'}'
                                   : (testResult!['error'] ??
-                                      'Lỗi không xác định'))),
+                                      'Kiểm tra kết nối rồi thử lại.'))),
                           style: TextStyle(
                             color: testResult!['connected'] == true
                                 ? _green
@@ -6097,7 +6094,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
   Future<void> _testGSheetConnection(String url) async {
     if (url.isEmpty) return;
     NotificationOverlayManager()
-        .showInfo(title: 'Test kết nối', message: tr('Đang test kết nối...'));
+        .showInfo(title: 'Đang thử kết nối', message: 'App đang mở Google Sheet, chờ vài giây.');
     final res = await _api.testKpiGSheetConnection(url);
     if (!mounted) return;
     if (res['isSuccess'] == true) {
@@ -6110,19 +6107,19 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       } else if (data?['notShared'] == true) {
         final saEmail = data?['serviceAccountEmail'] ?? '';
         NotificationOverlayManager().showWarning(
-            title: 'Chưa chia sẻ',
-            message: tr('Sheet chưa được chia sẻ cho service account. Chia sẻ quyền Viewer cho: $saEmail'));
+            title: 'Chưa chia sẻ Google Sheet',
+            message: 'Mở Google Sheet, bấm Chia sẻ và cho phép xem với địa chỉ: $saEmail');
       } else if (data?['credentialsMissing'] == true) {
-        NotificationOverlayManager().showError(
-            title: 'Thiếu credentials',
-            message: tr('Chưa cấu hình credentials.json trên server. Liên hệ quản trị viên.'));
+        NotificationOverlayManager().showWarning(
+            title: 'Chưa có khóa Google',
+            message: 'Tải tệp khóa credentials.json lên ở phần cài đặt Google Sheet rồi thử lại.');
       } else {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: data?['error'] ?? 'Không thể kết nối');
+            title: 'Không kết nối được Google Sheet', message: data?['error'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message'] ?? 'Lỗi');
+          .showError(title: 'Không kết nối được Google Sheet', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -6144,11 +6141,11 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         await _loadData(showLoading: false);
       } else {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: res['message'] ?? 'Lỗi tạo sheet mẫu');
+            title: 'Không tạo được Google Sheet mẫu', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
       if (!mounted) return;
-      NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+      NotificationOverlayManager().showError(title: 'Không tạo được Google Sheet mẫu', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _creatingTemplate = false);
     }
@@ -6196,12 +6193,12 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
             message: data?['message'] ?? 'Upload thành công!');
       } else {
         NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: data?['message'] ?? res['message'] ?? 'Lỗi upload');
+            title: 'Không tải được khóa Google lên',
+            message: data?['message'] ?? res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message'] ?? 'Lỗi upload');
+          .showError(title: 'Không tải được khóa Google lên', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -6212,7 +6209,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         _periods.where((p) => p['id']?.toString() != _selPeriodId).toList();
     if (otherPeriods.isEmpty) {
       NotificationOverlayManager().showWarning(
-          title: 'Thông báo', message: tr('Không có chu kỳ khác để copy'));
+          title: 'Chưa có chu kỳ khác để chép', message: 'Tạo thêm chu kỳ KPI rồi chép cấu hình sang.');
       return;
     }
     String? selectedSourceId;
@@ -6742,8 +6739,8 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       if (importData.isEmpty) {
         if (mounted) {
           NotificationOverlayManager().showWarning(
-              title: 'Không hợp lệ',
-              message: tr('Không tìm thấy dữ liệu hợp lệ trong file'));
+              title: 'Tệp Excel chưa có dữ liệu',
+              message: 'Điền mã nhân viên và số thực đạt vào tệp mẫu rồi chọn lại.');
         }
         return;
       }
@@ -6760,14 +6757,14 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           _loadPeriodData();
         } else {
           NotificationOverlayManager().showError(
-              title: 'Lỗi',
-              message: "${res['message'] ?? 'Không xác định'}");
+              title: 'Không nhập được từ Excel',
+              message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi import: $e'));
+            .showError(title: 'Không đọc được tệp Excel', message: 'Tệp có thể không đúng mẫu. Tải tệp mẫu về, điền lại rồi chọn.');
       }
     }
   }
@@ -6810,12 +6807,12 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         }
       } else if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Không thể tải file mẫu'));
+            .showError(title: 'Không tải được tệp mẫu', message: 'Kiểm tra kết nối rồi thử lại.');
       }
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+            .showError(title: 'Không tải được tệp mẫu', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -6836,13 +6833,13 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
               message: tr('Đã ghi chỉ tiêu cho $count/$total nhân viên vào cột D Google Sheet$errMsg'));
         } else {
           NotificationOverlayManager()
-              .showError(title: 'Lỗi', message: "${res['message'] ?? ''}");
+              .showError(title: 'Không ghi được chỉ tiêu ra Google Sheet', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi ghi chỉ tiêu: $e'));
+            .showError(title: 'Không ghi được chỉ tiêu ra Google Sheet', message: AppErrorUtils.userMessage(e));
       }
     }
     if (mounted) setState(() => _loading = false);
@@ -6864,13 +6861,13 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           _loadPeriodData();
         } else {
           NotificationOverlayManager()
-              .showError(title: 'Lỗi', message: "${res['message'] ?? ''}");
+              .showError(title: 'Không đồng bộ được từ Google Sheet', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Lỗi đồng bộ: $e'));
+            .showError(title: 'Không đồng bộ được từ Google Sheet', message: AppErrorUtils.userMessage(e));
       }
     }
     if (mounted) setState(() => _loading = false);

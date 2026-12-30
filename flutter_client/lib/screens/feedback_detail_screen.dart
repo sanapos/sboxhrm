@@ -84,14 +84,14 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
     }
   }
 
-  Future<void> _run(Future<Map<String, dynamic>> call, String ok) async {
+  Future<void> _run(Future<Map<String, dynamic>> call, String ok, {required String fail}) async {
     final res = await call;
     if (!mounted) return;
     if (res['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(title: 'Kiến nghị', message: ok);
       _load(scroll: true);
     } else {
-      NotificationOverlayManager().showError(title: 'Kiến nghị', message: res['message']?.toString() ?? 'Thao tác thất bại');
+      NotificationOverlayManager().showError(title: fail, message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -108,7 +108,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
       _replyCtl.clear();
       _load(scroll: true);
     } else {
-      NotificationOverlayManager().showError(title: 'Gửi phản hồi', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không gửi được phản hồi', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -135,7 +135,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
       if (note == null) return;
     }
     await _run(_api.updateFeedbackStatus(widget.feedbackId, status, note: note?.isEmpty == true ? null : note),
-        'Đã chuyển sang «${FeedbackUi.statuses[status]}»');
+        'Đã chuyển sang «${FeedbackUi.statuses[status]}»',
+        fail: 'Không đổi được trạng thái phiếu');
   }
 
   Future<void> _rate() async {
@@ -166,7 +167,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
       ),
     );
     if (ok == true) {
-      await _run(_api.rateFeedback(widget.feedbackId, stars, comment: comment.text.trim()), 'Cảm ơn bạn đã đánh giá');
+      await _run(_api.rateFeedback(widget.feedbackId, stars, comment: comment.text.trim()), 'Cảm ơn bạn đã đánh giá',
+          fail: 'Không gửi được đánh giá');
     }
     comment.dispose();
   }
@@ -174,7 +176,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
   Future<void> _reopen() async {
     final reason = await _askText('Mở lại phiếu', hint: 'Vì sao kết quả chưa thoả đáng?', required: true);
     if (reason == null) return;
-    await _run(_api.reopenFeedback(widget.feedbackId, reason: reason), 'Đã mở lại phiếu');
+    await _run(_api.reopenFeedback(widget.feedbackId, reason: reason), 'Đã mở lại phiếu', fail: 'Không mở lại được phiếu');
   }
 
   Future<void> _withdraw() async {
@@ -200,7 +202,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
       NotificationOverlayManager().showSuccess(title: 'Kiến nghị', message: 'Đã thu hồi phiếu');
       Navigator.pop(context);
     } else {
-      NotificationOverlayManager().showError(title: 'Kiến nghị', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không thu hồi được phiếu', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -277,6 +279,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
       _api.manageFeedback(widget.feedbackId,
           id == '__clear' ? {'clearAssignee': true} : {'assigneeEmployeeId': id}),
       id == '__clear' ? 'Đã bỏ giao' : 'Đã giao người xử lý',
+      fail: id == '__clear' ? 'Không bỏ giao được phiếu' : 'Không giao được phiếu',
     );
   }
 
@@ -297,7 +300,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
         ]),
       ),
     );
-    if (p != null) await _run(_api.manageFeedback(widget.feedbackId, {'priority': p}), 'Đã đổi mức độ');
+    if (p != null) await _run(_api.manageFeedback(widget.feedbackId, {'priority': p}), 'Đã đổi mức độ', fail: 'Không đổi được mức độ');
   }
 
   Future<void> _pickTopic() async {
@@ -315,7 +318,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
         ]),
       ),
     );
-    if (t != null) await _run(_api.manageFeedback(widget.feedbackId, {'topic': t}), 'Đã đổi chủ đề');
+    if (t != null) await _run(_api.manageFeedback(widget.feedbackId, {'topic': t}), 'Đã đổi chủ đề', fail: 'Không đổi được chủ đề');
   }
 
   Future<void> _pickDue() async {
@@ -328,7 +331,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
     );
     if (d == null) return;
     final due = DateTime(d.year, d.month, d.day, 17, 0);
-    await _run(_api.manageFeedback(widget.feedbackId, {'dueAt': due.toUtc().toIso8601String()}), 'Đã đặt hạn xử lý');
+    await _run(_api.manageFeedback(widget.feedbackId, {'dueAt': due.toUtc().toIso8601String()}), 'Đã đặt hạn xử lý',
+        fail: 'Không đặt được hạn xử lý');
   }
 
   // ═════════════ GIAO DIỆN ═════════════

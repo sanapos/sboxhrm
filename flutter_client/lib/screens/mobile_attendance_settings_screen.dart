@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/safe_navigator.dart';
 import '../models/mobile_attendance.dart';
@@ -386,8 +387,8 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
       debugPrint('Error loading mobile attendance data: $e');
       if (mounted) {
         appNotification.showError(
-          title: 'Lỗi',
-          message: tr('Không thể tải dữ liệu chấm công mobile: $e'),
+          title: 'Không tải được cài đặt chấm công mobile',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     } finally {
@@ -667,7 +668,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
             if (!mounted) return;
             if (r['isSuccess'] != true) {
               setState(() => _autoApproveNewDevices = !v);
-              appNotification.showError(title: 'Lỗi', message: r['message']?.toString() ?? 'Không lưu được');
+              appNotification.showError(title: v ? 'Không bật được tự duyệt thiết bị' : 'Không tắt được tự duyệt thiết bị', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           },
         ),
@@ -687,7 +688,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
               _savedSettings = (_savedSettings ?? _settings).copyWith(requirePhotoProof: v);
               setState(() {});
             } else {
-              appNotification.showError(title: 'Lỗi', message: r['message']?.toString() ?? 'Không lưu được');
+              appNotification.showError(title: v ? 'Không bật được ảnh hiện trường' : 'Không tắt được ảnh hiện trường', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           },
         ),
@@ -1052,15 +1053,15 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
         );
       } else {
         appNotification.showError(
-          title: 'Lỗi',
-          message: response['message'] ?? 'Không thể lưu cài đặt',
+          title: 'Không lưu được cài đặt chấm công mobile',
+          message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
       if (mounted) {
         appNotification.showError(
-          title: 'Lỗi',
-          message: tr('Không thể lưu cài đặt: $e'),
+          title: 'Không lưu được cài đặt chấm công mobile',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     } finally {
@@ -1345,11 +1346,11 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
         builder: (context, setDialogState) {
           Future<Null> onSave() async {
             if (nameController.text.isEmpty || addressController.text.isEmpty) {
-              appNotification.showError(title: 'Lỗi', message: tr('Vui lòng nhập tên vị trí và địa chỉ'));
+              appNotification.showWarning(title: 'Thiếu tên hoặc địa chỉ', message: 'Nhập đủ tên vị trí và địa chỉ rồi lưu lại.');
               return;
             }
             if (selectedLat == null || selectedLng == null) {
-              appNotification.showError(title: 'Lỗi', message: tr('Vui lòng chọn vị trí trên bản đồ'));
+              appNotification.showWarning(title: 'Chưa chọn vị trí trên bản đồ', message: 'Chạm vào bản đồ để chọn nơi chấm công.');
               return;
             }
             try {
@@ -1367,12 +1368,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                   appNotification.showSuccess(title: 'Thành công', message: tr('Đã thêm vị trí mới'));
                   _loadData();
                 } else {
-                  appNotification.showError(title: 'Lỗi', message: response['message'] ?? 'Không thể thêm vị trí');
+                  appNotification.showError(title: 'Không thêm được vị trí', message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               }
             } catch (e) {
               if (mounted) {
-                appNotification.showError(title: 'Lỗi', message: tr('Không thể thêm vị trí: $e'));
+                appNotification.showError(title: 'Không thêm được vị trí', message: AppErrorUtils.userMessage(e));
               }
             }
           }
@@ -1448,7 +1449,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                                   final locStatus = await Permission.location.request();
                                   if (!locStatus.isGranted) {
                                     if (context.mounted) {
-                                      appNotification.showError(title: 'Lỗi', message: tr('Cần quyền vị trí để lấy MAC WiFi'));
+                                      appNotification.showWarning(title: 'App chưa được dùng vị trí', message: 'Cho phép quyền vị trí thì máy mới đọc được MAC WiFi.');
                                     }
                                     return;
                                   }
@@ -1461,12 +1462,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                                   });
                                 } else {
                                   if (context.mounted) {
-                                    appNotification.showError(title: 'Không tìm thấy', message: tr('Hãy kết nối WiFi cửa hàng trước'));
+                                    appNotification.showWarning(title: 'Chưa đọc được MAC WiFi', message: 'Nối máy này vào WiFi của cửa hàng rồi bấm lại.');
                                   }
                                 }
                               } catch (e) {
                                 if (context.mounted) {
-                                  appNotification.showError(title: 'Lỗi', message: tr('Không thể lấy MAC WiFi: $e'));
+                                  appNotification.showError(title: 'Không đọc được MAC WiFi', message: AppErrorUtils.userMessage(e));
                                 }
                               } finally {
                                 setDialogState(() => isDetectingBssid = false);
@@ -2181,12 +2182,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
           appNotification.showSuccess(title: 'Thành công', message: tr('Đã xóa vị trí'));
           _loadData();
         } else {
-          appNotification.showError(title: 'Lỗi', message: response['message'] ?? 'Không thể xóa');
+          appNotification.showError(title: 'Không xóa được vị trí', message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Không thể xóa: $e'));
+        appNotification.showError(title: 'Không xóa được vị trí', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -2215,12 +2216,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
           appNotification.showSuccess(title: 'Thành công', message: tr('Đã xóa thiết bị'));
           _loadData();
         } else {
-          appNotification.showError(title: 'Lỗi', message: response['message'] ?? 'Không thể xóa');
+          appNotification.showError(title: 'Không xóa được thiết bị', message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Không thể xóa: $e'));
+        appNotification.showError(title: 'Không xóa được thiết bị', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -2243,7 +2244,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
         builder: (dialogContext, setDialogState) {
           Future<Null> onSave() async {
             if (nameController.text.isEmpty || addressController.text.isEmpty) {
-              appNotification.showError(title: 'Lỗi', message: tr('Vui lòng nhập tên vị trí và địa chỉ'));
+              appNotification.showWarning(title: 'Thiếu tên hoặc địa chỉ', message: 'Nhập đủ tên vị trí và địa chỉ rồi lưu lại.');
               return;
             }
             try {
@@ -2263,12 +2264,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                   appNotification.showSuccess(title: 'Thành công', message: tr('Đã cập nhật vị trí'));
                   _loadData();
                 } else {
-                  appNotification.showError(title: 'Lỗi', message: response['message'] ?? 'Không thể cập nhật');
+                  appNotification.showError(title: 'Không lưu được vị trí', message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
               }
             } catch (e) {
               if (mounted) {
-                appNotification.showError(title: 'Lỗi', message: tr('Không thể cập nhật: $e'));
+                appNotification.showError(title: 'Không lưu được vị trí', message: AppErrorUtils.userMessage(e));
               }
             }
           }
@@ -2335,7 +2336,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                                   final locStatus = await Permission.location.request();
                                   if (!locStatus.isGranted) {
                                     if (dialogContext.mounted) {
-                                      appNotification.showError(title: 'Lỗi', message: tr('Cần quyền vị trí để lấy MAC WiFi'));
+                                      appNotification.showWarning(title: 'App chưa được dùng vị trí', message: 'Cho phép quyền vị trí thì máy mới đọc được MAC WiFi.');
                                     }
                                     return;
                                   }
@@ -2348,12 +2349,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                                   });
                                 } else {
                                   if (dialogContext.mounted) {
-                                    appNotification.showError(title: 'Không tìm thấy', message: tr('Hãy kết nối WiFi cửa hàng trước'));
+                                    appNotification.showWarning(title: 'Chưa đọc được MAC WiFi', message: 'Nối máy này vào WiFi của cửa hàng rồi bấm lại.');
                                   }
                                 }
                               } catch (e) {
                                 if (dialogContext.mounted) {
-                                  appNotification.showError(title: 'Lỗi', message: tr('Không thể lấy MAC WiFi: $e'));
+                                  appNotification.showError(title: 'Không đọc được MAC WiFi', message: AppErrorUtils.userMessage(e));
                                 }
                               } finally {
                                 setDialogState(() => isDetectingBssid = false);
@@ -2570,12 +2571,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
               appNotification.showSuccess(title: 'Thành công', message: tr('Đã xóa đăng ký khuôn mặt'));
               _loadData();
             } else {
-              appNotification.showError(title: 'Lỗi', message: response['message'] ?? 'Không thể xóa');
+              appNotification.showError(title: 'Không xóa được khuôn mặt đã đăng ký', message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           }
         } catch (e) {
           if (mounted) {
-            appNotification.showError(title: 'Lỗi', message: tr('Không thể xóa: $e'));
+            appNotification.showError(title: 'Không xóa được khuôn mặt đã đăng ký', message: AppErrorUtils.userMessage(e));
           }
         }
         break;
@@ -2870,14 +2871,14 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
         _loadData();
       } else {
         appNotification.showError(
-          title: 'Lỗi',
-          message: response['message'] ?? 'Không thể đăng ký khuôn mặt',
+          title: 'Không đăng ký được khuôn mặt',
+          message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
       SafeNavigator.dismissCaptured(loadingNav);
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Không thể đăng ký: $e'));
+        appNotification.showError(title: 'Không đăng ký được khuôn mặt', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -2908,12 +2909,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
           );
           _loadData();
         } else {
-          appNotification.showError(title: 'Lỗi', message: response['message'] ?? 'Không thể thay đổi quyền');
+          appNotification.showError(title: authorize ? 'Không cấp được quyền cho thiết bị' : 'Không thu hồi được quyền của thiết bị', message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Không thể thay đổi quyền: $e'));
+        appNotification.showError(title: authorize ? 'Không cấp được quyền cho thiết bị' : 'Không thu hồi được quyền của thiết bị', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -2930,9 +2931,9 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
     required bool targetValue,
   }) async {
     if (!_settings.requirePhotoProof && targetValue) {
-      appNotification.showError(
-        title: 'Chưa bật tính năng',
-        message: tr('Vào tab Cài đặt chung → bật «Ảnh hiện trường (cửa hàng)» trước.'),
+      appNotification.showWarning(
+        title: 'Chưa bật ảnh hiện trường',
+        message: 'Sang tab Cài đặt, bật «Ảnh hiện trường khi chấm ngoài công ty» trước.',
       );
       return false;
     }
@@ -2988,13 +2989,13 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
         return true;
       }
       appNotification.showError(
-        title: 'Lỗi',
-        message: response['message'] ?? 'Không thể thay đổi cài đặt',
+        title: targetValue ? 'Không bật được ảnh hiện trường' : 'Không tắt được ảnh hiện trường',
+        message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return false;
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+        appNotification.showError(title: targetValue ? 'Không bật được ảnh hiện trường' : 'Không tắt được ảnh hiện trường', message: AppErrorUtils.userMessage(e));
       }
       return false;
     }
@@ -3017,12 +3018,12 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
           );
           _loadData();
         } else {
-          appNotification.showError(title: 'Lỗi', message: response['message'] ?? 'Không thể thay đổi cài đặt');
+          appNotification.showError(title: newValue ? 'Không bật được chấm công ngoài công ty' : 'Không tắt được chấm công ngoài công ty', message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+        appNotification.showError(title: newValue ? 'Không bật được chấm công ngoài công ty' : 'Không tắt được chấm công ngoài công ty', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -3045,13 +3046,13 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
           _loadData();
         } else {
           appNotification.showError(
-              title: 'Lỗi',
-              message: response['message'] ?? 'Không thể thay đổi cài đặt');
+              title: newValue ? 'Không bật được chấm đi đường' : 'Không tắt được chấm đi đường',
+              message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+        appNotification.showError(title: newValue ? 'Không bật được chấm đi đường' : 'Không tắt được chấm đi đường', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -3186,14 +3187,14 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
           _loadData();
         } else {
           appNotification.showError(
-            title: 'Lỗi',
-            message: response['message'] ?? 'Không thể xử lý yêu cầu',
+            title: approve ? 'Không duyệt được yêu cầu đổi máy' : 'Không từ chối được yêu cầu đổi máy',
+            message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
           );
         }
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+        appNotification.showError(title: approve ? 'Không duyệt được yêu cầu đổi máy' : 'Không từ chối được yêu cầu đổi máy', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -3253,14 +3254,14 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
           _loadData();
         } else {
           appNotification.showError(
-            title: 'Lỗi',
-            message: response['message'] ?? 'Không thể xử lý yêu cầu',
+            title: approve ? 'Không duyệt được đăng ký thiết bị' : 'Không từ chối được đăng ký thiết bị',
+            message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
           );
         }
       }
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: tr('Lỗi: $e'));
+        appNotification.showError(title: approve ? 'Không duyệt được đăng ký thiết bị' : 'Không từ chối được đăng ký thiết bị', message: AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -3351,7 +3352,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                   ),
                   subtitle: Text(
                     tr(!_settings.requirePhotoProof
-                        ? 'Bật «Ảnh hiện trường (cửa hàng)» ở tab Cài đặt chung trước'
+                        ? 'Bật «Ảnh hiện trường khi chấm ngoài công ty» ở tab Cài đặt trước'
                         : (photoProofOn
                             ? 'ĐANG BẬT trên thiết bị này'
                             : 'ĐANG TẮT trên thiết bị này')),
@@ -3679,7 +3680,7 @@ class _LocationEmployeesAssignDialogState
         _loadError = 'Không tải được danh sách nhân viên';
       }
     } catch (e) {
-      _loadError = 'Lỗi tải dữ liệu: $e';
+      _loadError = 'Không tải được danh sách nhân viên. ${AppErrorUtils.userMessage(e)}';
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -3707,14 +3708,14 @@ class _LocationEmployeesAssignDialogState
         );
       } else {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: response['message']?.toString() ?? 'Không thể lưu gán NV',
+          title: 'Không gán được nhân viên',
+          message: response['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
       if (mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Không thể lưu: $e'));
+            .showError(title: 'Không gán được nhân viên', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

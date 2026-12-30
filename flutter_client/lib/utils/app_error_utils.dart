@@ -71,14 +71,32 @@ class AppErrorUtils {
   static final _vietnamese = RegExp('[ăâđêôơưĂÂĐÊÔƠƯàảãạáằẳẵặắầẩẫậấèẻẽẹéềểễệếìỉĩịíòỏõọóồổỗộốờởỡợớùủũụúừửữựứỳỷỹỵý]');
   static final _technical = RegExp(r'Exception|Error|errno|://');
 
+  /// Câu tiếng Việt có dấu, không lẫn mã lỗi của hệ thống: đưa thẳng lên màn hình được.
+  static bool isPlainVietnamese(String s) =>
+      s.isNotEmpty && s.length <= 240 && _vietnamese.hasMatch(s) && !_technical.hasMatch(s);
+
   /// Câu tiếng Việt do chính app hoặc máy chủ báo (`throw Exception('Không tải được …')`) nói rõ hơn câu chung.
   static String? _ownMessage(Object error) {
     if (error is! Exception) return null;
     final s = error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
-    return s.isNotEmpty && s.length <= 240 && _vietnamese.hasMatch(s) && !_technical.hasMatch(s) ? s : null;
+    return isPlainVietnamese(s) ? s : null;
   }
 
   static String title(Object error) => fromException(error).title;
+
+  /// Vì sao không dùng được camera: đọc mã lỗi của trình duyệt và của hệ máy, không đưa mã đó lên màn hình.
+  static String cameraMessage(Object error) {
+    final s = error.toString().toLowerCase();
+    bool has(List<String> xs) => xs.any(s.contains);
+    if (has(['notallowed', 'denied', 'permission', 'restricted'])) {
+      return kIsWeb
+          ? tr('Trình duyệt đang chặn camera. Bấm biểu tượng ổ khóa cạnh địa chỉ trang, cho phép Camera rồi thử lại.')
+          : tr('App chưa được dùng camera. Mở Cài đặt của máy, cho phép Camera rồi thử lại.');
+    }
+    if (has(['notfound', 'no element', 'no camera'])) return tr('Không tìm thấy camera trên máy này.');
+    if (has(['notreadable', 'trackstart', 'in use', 'inuse'])) return tr('App khác đang dùng camera. Đóng app đó rồi thử lại.');
+    return tr('Camera chưa mở được. Đóng app rồi mở lại, hoặc khởi động lại máy.');
+  }
 
   static AppErrorInfo fromException(Object error, {String? context}) {
     final kind = classify(error);
@@ -112,8 +130,8 @@ class AppErrorUtils {
       case AppErrorKind.server:
         return AppErrorInfo(
           kind: kind,
-          title: 'Lỗi máy chủ',
-          message: tr('Máy chủ đang gặp sự cố. Vui lòng thử lại sau.'),
+          title: 'Máy chủ đang gặp sự cố',
+          message: tr('Máy chủ chưa làm được việc này. Thử lại sau ít phút.'),
           technicalHint: hint,
         );
       case AppErrorKind.unknown:

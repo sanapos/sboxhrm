@@ -1,4 +1,5 @@
 ﻿import 'dart:math' as math;
+import '../utils/app_error_utils.dart';
 import '../utils/vietnamese_font.dart';
 import '../utils/file_saver.dart' as file_saver;
 import 'package:flutter/material.dart';
@@ -263,7 +264,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
       // Load device users
       await _loadDeviceUsers();
     } catch (e) {
-      _showError('Không thể tải dữ liệu: $e');
+      _showError('Không tải được dữ liệu máy chấm công', AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -286,13 +287,13 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
         });
       }
     } catch (e) {
-      _showError('Không thể tải danh sách user: $e');
+      _showError('Không tải được nhân viên trên máy', AppErrorUtils.userMessage(e));
     }
   }
 
   Future<void> _downloadUsersFromDevice() async {
     if (_devices.isEmpty) {
-      _showError(_l10n.noDeviceConnected);
+      _showMissing('Chưa có máy chấm công', 'Thêm máy và chờ máy kết nối rồi thử lại.');
       return;
     }
 
@@ -411,15 +412,14 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
             return;
           }
         }
-        _showSuccess(
-            'Máy chưa gửi dữ liệu mới (có thể danh sách đã khớp, hoặc máy đang ngoại tuyến). Bấm Tải lại sau ít phút.');
+        _showNote('Máy chưa gửi dữ liệu mới', 'Danh sách có thể đã khớp, hoặc máy đang mất mạng. Vài phút nữa bấm Tải lại.');
       } else {
-        _showError('Không thể gửi lệnh đến máy chấm công');
+        _showError('Không gửi được lệnh đến máy chấm công', 'Kiểm tra máy đang bật và có mạng rồi thử lại.');
       }
     } catch (e) {
       SafeNavigator.dismissCaptured(loadingNav);
       if (!mounted) return;
-      _showError('Lỗi: $e');
+      _showError('Không tải được nhân viên từ máy', AppErrorUtils.userMessage(e));
     }
   }
 
@@ -436,11 +436,11 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
 
   Future<void> _uploadEmployeesToDevice() async {
     if (_devices.isEmpty) {
-      _showError('Chưa có thiết bị nào được kết nối');
+      _showMissing('Chưa có máy chấm công', 'Thêm máy và chờ máy kết nối rồi thử lại.');
       return;
     }
     if (_employees.isEmpty) {
-      _showError('Chưa có hồ sơ nhân sự nào');
+      _showMissing('Chưa có hồ sơ nhân sự', 'Thêm nhân viên trước rồi tải xuống máy.');
       return;
     }
 
@@ -736,7 +736,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
             '${failed > 0 ? '. $failed thất bại.' : ''}$pinHint');
         await _loadDeviceUsers();
       } else {
-        _showError('Không tải được nhân viên nào. Kiểm tra lại thiết bị.');
+        _showError('Không tải được nhân viên xuống máy', 'Kiểm tra máy đang bật và có mạng rồi thử lại.');
       }
 
       if (failedNames.isNotEmpty) {
@@ -771,7 +771,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
     } catch (e) {
       SafeNavigator.dismissCaptured(loadingNav);
       if (!mounted) return;
-      _showError('Lỗi: $e');
+      _showError('Không tải được nhân viên xuống máy', AppErrorUtils.userMessage(e));
     }
   }
 
@@ -1011,12 +1011,20 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
     if (!stillValid) _selectedEmployeeId = null;
   }
 
-  void _showError(String message) {
+  void _showError(String title, String message) {
     if (!mounted) return;
-    appNotification.showError(
-      title: 'Lỗi',
-      message: message,
-    );
+    appNotification.showError(title: title, message: message);
+  }
+
+  /// Thiếu dữ liệu hoặc chưa đủ điều kiện: nhắc việc cần làm, không báo đỏ.
+  void _showMissing(String title, String message) {
+    if (!mounted) return;
+    appNotification.showWarning(title: title, message: message);
+  }
+
+  void _showNote(String title, String message) {
+    if (!mounted) return;
+    appNotification.showInfo(title: title, message: message);
   }
 
   void _showSuccess(String message) {
@@ -3391,7 +3399,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
       _showSuccess('Đã gửi lệnh xóa vân tay ${fingerNames[fingerIndex]}');
       setDialogState(() => enrolledFingers.remove(fingerIndex));
     } else {
-      _showError('Không thể xóa vân tay');
+      _showError('Không xóa được vân tay', 'Kiểm tra máy đang bật và có mạng rồi thử lại.');
     }
   }
 
@@ -3411,14 +3419,12 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           );
       if (freshDevice != null) {
         if (freshDevice['allowEnrollFingerprintUi'] == false) {
-          _showError(
-              'Máy không hỗ trợ đăng ký vân tay từ xa. Hãy đăng ký trực tiếp trên máy.');
+          _showMissing('Máy này không đăng ký vân tay từ xa được', 'Đăng ký vân tay trực tiếp trên máy chấm công.');
           return;
         }
         final lastOnline = parseDeviceUtc(freshDevice['lastOnline']);
         if (lastOnline != null && !_isDeviceOnline(lastOnline)) {
-          _showError(
-              'Máy chấm công đang offline. Vui lòng kiểm tra kết nối mạng của thiết bị và thử lại.');
+          _showError('Máy chấm công đang mất mạng', 'Kiểm tra mạng của máy rồi đăng ký lại.');
           return;
         }
       }
@@ -3457,7 +3463,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           if (success) {
             _showSuccess(message);
           } else {
-            _showError(message);
+            _showNote('Đã hủy đăng ký vân tay', 'Vân tay chưa được lưu. Bấm đăng ký lại khi cần.');
           }
         },
       ),
@@ -3503,7 +3509,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           if (success) {
             _showSuccess(message);
           } else {
-            _showError(message);
+            _showNote('Đã hủy đăng ký vân tay', 'Vân tay chưa được lưu. Bấm đăng ký lại khi cần.');
           }
         },
       ),
@@ -3553,12 +3559,12 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
       if (success) {
         _showSuccess('Đã xóa tất cả vân tay của ${user.name}');
       } else {
-        _showError('Không thể xóa vân tay');
+        _showError('Không xóa được vân tay', 'Kiểm tra máy đang bật và có mạng rồi thử lại.');
       }
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context);
-      _showError('Lỗi: $e');
+      _showError('Không xóa được vân tay', AppErrorUtils.userMessage(e));
     }
   }
 
@@ -3843,7 +3849,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           if (success) {
             _showSuccess(message);
           } else {
-            _showError(message);
+            _showNote('Đã hủy đăng ký khuôn mặt', 'Khuôn mặt chưa được lưu. Bấm đăng ký lại khi cần.');
           }
         },
       ),
@@ -3875,10 +3881,10 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           children: [
             Icon(Icons.info_outline, color: Colors.orange),
             SizedBox(width: 8),
-            Expanded(child: Text(tr('Thông báo'))),
+            Expanded(child: Text(tr('Máy này không đăng ký khuôn mặt từ xa được'))),
           ],
         ),
-        content: Text(tr('Giao diện máy chấm công không hỗ trợ. Quý khách vui lòng đăng ký trực tiếp trên máy.'),
+        content: Text(tr('Đăng ký khuôn mặt trực tiếp trên máy chấm công.'),
         ),
         actions: [
           FilledButton(
@@ -3957,7 +3963,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
       Navigator.pop(context);
 
       if (result['isSuccess'] != true) {
-        _showError(result['message'] ?? 'Không thể gửi lệnh đồng bộ khuôn mặt');
+        _showError('Không đồng bộ được khuôn mặt', result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
         return;
       }
 
@@ -3980,13 +3986,12 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
       if (faces.isNotEmpty) {
         _showSuccess('Đã đồng bộ khuôn mặt cho ${user.name}');
       } else {
-        _showError(
-            'Chưa nhận được dữ liệu khuôn mặt. Hãy đăng ký trực tiếp trên máy rồi thử đồng bộ lại.');
+        _showMissing('Chưa nhận được khuôn mặt từ máy', 'Đăng ký khuôn mặt trực tiếp trên máy rồi đồng bộ lại.');
       }
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context);
-      _showError('Lỗi đồng bộ khuôn mặt: $e');
+      _showError('Không đồng bộ được khuôn mặt', AppErrorUtils.userMessage(e));
     }
   }
 
@@ -4019,7 +4024,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
         setHasFace(false);
       });
     } else {
-      _showError('Không thể xóa khuôn mặt');
+      _showError('Không xóa được khuôn mặt', 'Kiểm tra máy đang bật và có mạng rồi thử lại.');
     }
   }
 
@@ -4048,7 +4053,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
   Future<void> _exportToExcel() async {
     final data = _filteredUsers;
     if (data.isEmpty) {
-      _showError('Không có dữ liệu để xuất');
+      _showMissing('Chưa có dữ liệu để xuất', 'Chọn máy khác hoặc bỏ bớt bộ lọc.');
       return;
     }
 
@@ -4171,7 +4176,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
         _showSuccess('Đã xuất Excel: $fileName (${data.length} nhân viên)');
       }
     } catch (e) {
-      _showError('Lỗi xuất Excel: $e');
+      _showError('Không xuất được Excel', AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
@@ -4180,7 +4185,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
   Future<void> _exportToPng() async {
     final data = _filteredUsers;
     if (data.isEmpty) {
-      _showError('Không có dữ liệu để xuất');
+      _showMissing('Chưa có dữ liệu để xuất', 'Chọn máy khác hoặc bỏ bớt bộ lọc.');
       return;
     }
     await ClientPngExport.table(
@@ -4432,7 +4437,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
 
   void _showAddUserDialog() {
     if (_devices.isEmpty) {
-      _showError('Chưa có thiết bị nào được kết nối');
+      _showMissing('Chưa có máy chấm công', 'Thêm máy và chờ máy kết nối rồi thử lại.');
       return;
     }
     _showUserForm(null);
@@ -4440,7 +4445,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
 
   Future<void> _showCopyBiometricsDialog({DeviceUser? preselectedUser}) async {
     if (_devices.length < 2) {
-      _showError('Cần ít nhất 2 máy chấm công để copy sinh trắc sang máy khác.');
+      _showMissing('Cần ít nhất 2 máy chấm công', 'Thêm máy thứ hai rồi sao chép sinh trắc sang.');
       return;
     }
     final result = await CopyBiometricsDialog.show(
@@ -4699,7 +4704,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
 
           Future<void> onSubmit() async {
             if (nameController.text.isEmpty) {
-              _showError('Vui lòng điền Tên trong máy');
+              _showMissing('Chưa nhập tên trong máy', 'Nhập tên sẽ hiện trên máy chấm công.');
               return;
             }
 
@@ -4737,7 +4742,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                   : 'Đã thêm user. ID sẽ được cấp tự động. Vui lòng tải lại để xem ID mới.');
               await _loadDeviceUsers();
             } else {
-              _showError(result['message'] ?? 'Không thể lưu user');
+              _showError('Không lưu được nhân viên trên máy', result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
             if (mounted) setState(() => _isLoading = false);
           }
@@ -4804,11 +4809,11 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
   // ignore: unused_element
   void _showSyncEmployeeDialog() {
     if (_devices.isEmpty) {
-      _showError('Chưa có thiết bị nào được kết nối');
+      _showMissing('Chưa có máy chấm công', 'Thêm máy và chờ máy kết nối rồi thử lại.');
       return;
     }
     if (_employees.isEmpty) {
-      _showError('Chưa có nhân viên nào');
+      _showMissing('Chưa có hồ sơ nhân sự', 'Thêm nhân viên trước rồi tải xuống máy.');
       return;
     }
 
@@ -4910,7 +4915,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
             FilledButton.icon(
               onPressed: () async {
                 if (selectedEmployee == null || pinController.text.isEmpty) {
-                  _showError('Vui lòng chọn nhân viên và nhập PIN');
+                  _showMissing('Chưa chọn nhân viên hoặc chưa nhập PIN', 'Chọn nhân viên và nhập mã PIN trên máy.');
                   return;
                 }
 
@@ -4942,8 +4947,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                       'Đã đồng bộ ${selectedEmployee!.fullName} vào máy chấm công');
                   await _loadDeviceUsers();
                 } else {
-                  _showError(
-                      result['message'] ?? 'Không thể đồng bộ nhân viên');
+                  _showError('Không thêm được nhân viên vào máy', result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
                 }
                 if (mounted) setState(() => _isLoading = false);
               },
@@ -4992,7 +4996,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
 
           Future<void> onLink() async {
             if (selectedEmployee == null) {
-              _showError('Vui lòng chọn nhân viên');
+              _showMissing('Chưa chọn nhân viên', 'Chọn nhân viên cần liên kết.');
               return;
             }
             Navigator.pop(dialogCtx);
@@ -5006,7 +5010,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
               _showSuccess('Đã liên kết với ${selectedEmployee!.fullName}');
               await _loadDeviceUsers();
             } else {
-              _showError('Không thể liên kết');
+              _showError('Không liên kết được nhân viên', 'Kiểm tra kết nối rồi thử lại.');
             }
             if (mounted) setState(() => _isLoading = false);
           }
@@ -5186,7 +5190,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           _showSuccess('Đã xóa user. Lệnh sẽ gửi đến máy chấm công.');
           await _loadDeviceUsers();
         } else {
-          _showError('Không thể xóa user');
+          _showError('Không xóa được nhân viên khỏi máy', 'Kiểm tra kết nối rồi thử lại.');
         }
         if (mounted) setState(() => _isLoading = false);
       },
@@ -5586,7 +5590,7 @@ class _EnrollmentProgressDialogState extends State<_EnrollmentProgressDialog> {
       if (_isCancelled) return;
       setState(() {
         _status = 'error';
-        _message = 'Lỗi: $e';
+        _message = AppErrorUtils.userMessage(e);
       });
     }
   }
@@ -5987,7 +5991,7 @@ class _FaceEnrollmentProgressDialogState
       if (_isCancelled) return;
       setState(() {
         _status = 'error';
-        _message = 'Lỗi: $e';
+        _message = AppErrorUtils.userMessage(e);
       });
     }
   }

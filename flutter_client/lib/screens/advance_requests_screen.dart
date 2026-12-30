@@ -1,4 +1,5 @@
 import 'package:excel/excel.dart' as excel_lib;
+import '../utils/app_error_utils.dart';
 import '../utils/excel_report_builder.dart';
 import '../utils/file_saver.dart' as file_saver;
 import 'package:flutter/material.dart';
@@ -407,7 +408,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       _loadData();
     } else {
       appNotification.showError(
-          title: _l10n.error, message: result['message'] ?? 'Có lỗi xảy ra');
+          title: isApproved ? 'Không duyệt được yêu cầu ứng lương' : 'Không từ chối được yêu cầu ứng lương', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -511,7 +512,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       _loadData();
     } else {
       appNotification.showError(
-          title: _l10n.error, message: result['message'] ?? 'Có lỗi xảy ra');
+          title: 'Không hoàn duyệt được yêu cầu ứng lương', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -696,7 +697,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       _loadData();
     } else {
       appNotification.showError(
-          title: _l10n.error, message: result['message'] ?? 'Có lỗi xảy ra');
+          title: 'Không chi được tiền ứng lương', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -782,7 +783,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       _loadData();
     } else {
       appNotification.showError(
-          title: _l10n.error, message: result['message'] ?? 'Có lỗi xảy ra');
+          title: 'Không xóa được yêu cầu ứng lương', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -814,7 +815,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       _loadData();
     } else {
       appNotification.showError(
-          title: _l10n.error, message: result['message'] ?? 'Có lỗi xảy ra');
+          title: 'Không hủy được yêu cầu ứng lương', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -914,14 +915,14 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
           Future<Null> onSubmit() async {
             if (selectedEmployee == null) {
               appNotification.showWarning(
-                  title: 'Cảnh báo', message: tr('Vui lòng chọn nhân viên'));
+                  title: 'Chưa chọn nhân viên', message: 'Chọn nhân viên cần ứng lương.');
               return;
             }
             final amount =
                 parseFormattedNumber(amountController.text)?.toDouble();
             if (amount == null || amount <= 0) {
               appNotification.showWarning(
-                  title: 'Cảnh báo', message: tr('Vui lòng nhập số tiền hợp lệ'));
+                  title: 'Số tiền chưa đúng', message: 'Nhập số tiền ứng lớn hơn 0.');
               return;
             }
             final result = await _apiService.createAdvanceRequest(
@@ -942,7 +943,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
               _loadData();
             } else {
               appNotification.showError(
-                  title: 'Lỗi', message: result['message'] ?? 'Có lỗi xảy ra');
+                  title: 'Không gửi được yêu cầu ứng lương', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
             }
           }
 
@@ -1297,8 +1298,8 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
     try {
       final data = _filteredRequests;
       if (data.isEmpty) {
-        appNotification.showError(
-            title: 'Lỗi', message: tr('Không có dữ liệu để xuất'));
+        appNotification.showWarning(
+            title: 'Chưa có dữ liệu để xuất', message: 'Chọn khoảng ngày khác hoặc bỏ bớt bộ lọc.');
         return;
       }
 
@@ -1400,7 +1401,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       }
     } catch (e) {
       appNotification.showError(
-          title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+          title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
     }
   }
 

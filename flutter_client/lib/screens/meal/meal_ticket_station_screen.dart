@@ -146,7 +146,7 @@ class _MealTicketStationScreenState extends State<MealTicketStationScreen> {
         _failedAt[t.id] = DateTime.now();
         if (mounted) setState(() => _error = 'Không in được phiếu #${t.ticketNo} — kiểm tra máy in');
         if (!silent) {
-          NotificationOverlayManager().showError(title: 'In phiếu ăn', message: 'Máy in chưa sẵn sàng');
+          NotificationOverlayManager().showError(title: 'Không in được phiếu ăn', message: 'Máy in chưa sẵn sàng. Kiểm tra nguồn, giấy và kết nối máy in.');
         }
       }
       return ok;
@@ -181,7 +181,7 @@ class _MealTicketStationScreenState extends State<MealTicketStationScreen> {
     if (!mounted) return;
     ok
         ? NotificationOverlayManager().showSuccess(title: 'In thử', message: 'Đã gửi phiếu in thử')
-        : NotificationOverlayManager().showError(title: 'In thử', message: 'Không in được — kiểm tra cấu hình máy in');
+        : NotificationOverlayManager().showError(title: 'Không in thử được', message: 'Máy in chưa sẵn sàng. Kiểm tra nguồn, giấy và kết nối máy in.');
   }
 
   // ═════════════ UI ═════════════

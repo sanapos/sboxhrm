@@ -1,6 +1,7 @@
 ﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import '../utils/app_error_utils.dart';
 import '../utils/file_saver.dart' as file_saver;
 import '../utils/platform_storage.dart' as platform_storage;
 import 'package:flutter/material.dart';
@@ -1069,10 +1070,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           _loadAttendances();
                         } else {
                           appNotification.showError(
-                            title: _l10n.error,
-                            message: result['message']?.toString().isNotEmpty == true
-                                ? tr(result['message'].toString())
-                                : _l10n.cannotAddAttendance,
+                            title: 'Không thêm được giờ chấm công',
+                            message: result['message']?.toString().isNotEmpty == true ? tr(result['message'].toString()) : 'Kiểm tra kết nối rồi thử lại.',
                           );
                         }
                       }
@@ -1209,8 +1208,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       if (bytes == null) {
         if (mounted) {
           appNotification.showError(
-            title: _l10n.error,
-            message: tr('Không thể đọc file'),
+            title: 'Không đọc được tệp Excel',
+            message: 'Chọn lại tệp, hoặc lưu tệp về máy rồi chọn.',
           );
         }
         return;
@@ -1302,8 +1301,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           _loadAttendances();
         } else {
           appNotification.showError(
-            title: 'Import thất bại',
-            message: '${importResult['message']}',
+            title: 'Không nhập được tệp Excel',
+            message: importResult['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
           );
         }
       }
@@ -1312,8 +1311,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       setState(() => _isLoading = false);
       if (mounted) {
         appNotification.showError(
-          title: _l10n.error,
-          message: '$e',
+          title: 'Không nhập được tệp Excel',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     }
@@ -1512,7 +1511,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       final to = DateTime(_toDate.year, _toDate.month, _toDate.day);
       if (to.isBefore(from)) {
         appNotification.showWarning(
-          title: 'Khoảng ngày không hợp lệ',
+          title: 'Khoảng ngày chưa đúng',
           message: tr('Ngày kết thúc phải sau ngày bắt đầu'),
         );
         return;
@@ -1676,8 +1675,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     } catch (e) {
       debugPrint('Error exporting compact Excel: $e');
       appNotification.showError(
-        title: 'Lỗi xuất Excel',
-        message: '$e',
+        title: 'Không xuất được Excel',
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }
@@ -3467,16 +3466,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         }
       } else {
         appNotification.showError(
-          title: _l10n.error,
-          message: tr('Không tìm thấy yêu cầu chấm công'),
+          title: 'Không mở được yêu cầu',
+          message: 'Yêu cầu này không còn trong danh sách. Tải lại rồi thử lại.',
         );
       }
     } catch (e) {
       SafeNavigator.dismissCaptured(loadingNav);
       if (!mounted) return;
       appNotification.showError(
-        title: _l10n.error,
-        message: tr('Lỗi: $e'),
+        title: 'Không mở được yêu cầu',
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }
@@ -4156,16 +4155,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         );
       } else {
         appNotification.showError(
-          title: 'Lỗi',
+          title: 'Không tải được chi tiết chấm công',
           message: res['message']?.toString() ??
-              'Không tải được chi tiết chấm công mobile',
+              'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
       if (!mounted) return;
       appNotification.showError(
-        title: 'Lỗi',
-        message: tr('Không tải được chi tiết: $e'),
+        title: 'Không tải được chi tiết chấm công',
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }
@@ -4272,13 +4271,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           );
         }
       } else {
-        throw Exception('Failed to delete attendance');
+        throw Exception('Máy chủ chưa nhận thay đổi. Tải lại dữ liệu rồi thử lại.');
       }
     } catch (e) {
       if (mounted) {
         appNotification.showError(
-          title: 'Lỗi xóa',
-          message: '$e',
+          title: 'Không xóa được giờ chấm công',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     }
@@ -4490,13 +4489,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           );
         }
       } else {
-        throw Exception('Failed to update attendance');
+        throw Exception('Máy chủ chưa nhận thay đổi. Tải lại dữ liệu rồi thử lại.');
       }
     } catch (e) {
       if (mounted) {
         appNotification.showError(
-          title: 'Lỗi cập nhật',
-          message: '$e',
+          title: 'Không sửa được giờ chấm công',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     }
