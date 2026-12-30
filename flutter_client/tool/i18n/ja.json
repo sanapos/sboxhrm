@@ -741,6 +741,8 @@
   "App SBOX trên điện thoại nhân viên gửi vị trí 30 giây/lần khi đang mở app, chỉ trong giờ ca đã duyệt (hoặc NV được bật chấm ngoài CT)": "従業員のスマートフォンのSBOXアプリは、アプリを開いている間30秒ごとに位置情報を送信します。承認済みのシフト時間内のみ(または現場外打刻が許可された従業員)",
   "App Windows, máy Android có cổng USB (cáp USB-Serial), hoặc Chrome / Edge trên máy tính.": "Windowsアプリ、USBポート付きAndroid端末(USB-Serialケーブル)、またはパソコンのChrome / Edge。",
   "App chuyển sang cách nhận diện khác, có thể chậm hơn vài giây. Gặp nhiều lần thì chép phần dưới gửi cho hỗ trợ SBOX:": "別の認識方法に切り替えました。数秒長くかかることがあります。繰り返す場合は、下の内容をコピーしてSBOXサポートへ送ってください:",
+  "App chưa có chỗ nộp báo cáo nên ghi rõ nộp qua đâu và hạn nộp.": "アプリにはまだ報告を提出する場所がないため、提出方法と期限を書いてください。",
+  "App chưa có chỗ nộp báo cáo.": "アプリにはまだ報告を提出する場所がありません。",
   "App chưa gửi được cho nhân viên": "アプリからはまだ従業員に送信できません",
   "App chưa được dùng camera. Mở Cài đặt của máy, cho phép Camera rồi thử lại.": "アプリにカメラの使用が許可されていません。端末の設定でカメラを許可し、もう一度お試しください。",
   "App chưa được dùng vị trí": "アプリに位置情報の使用が許可されていません",
@@ -1472,6 +1474,7 @@
   "Bạn chưa gửi kiến nghị nào": "送信した提案はありません",
   "Bạn chưa gửi phản ánh nào": "送信したフィードバックはありません",
   "Bạn chưa được gán vai trò nào cho người khác.": "他の人に割り当てた役割はありません。",
+  "Bạn chưa được gửi thông báo cho nhân viên": "まだ従業員に通知を送る権限がありません",
   "Bạn chưa được đăng vào kênh nào": "どのチャンネルにも投稿されていません",
   "Bạn chắc chắn muốn xóa gói": "本当にパッケージを削除しますか:",
   "Bạn chỉ có quyền xem thiết lập lương.": "給与設定の閲覧権限のみがあります。",
@@ -3468,6 +3471,7 @@
   "Chưa dọn được. Thử lại sau ít phút.": "整理できませんでした。数分後にもう一度お試しください。",
   "Chưa dời được": "移動できませんでした",
   "Chưa dựng được từ mẫu Word": "Wordテンプレートから作成できませんでした",
+  "Chưa ghi cần báo cáo gì. Nhập nội dung rồi gửi.": "何を報告するか書かれていません。内容を入力してから送信してください。",
   "Chưa ghi nhận": "未記録",
   "Chưa ghi nhận khách chốt": "顧客の確定が記録されていません",
   "Chưa ghi nhận thiết bị đăng nhập.": "ログイン端末の記録がありません。",
@@ -3693,6 +3697,7 @@
   "Chưa tải được danh sách chức danh": "役職一覧を読み込めませんでした",
   "Chưa tải được danh sách máy in": "プリンター一覧を読み込めませんでした",
   "Chưa tải được danh sách size / biến thể — thử lại sau": "サイズ / バリエーション一覧を読み込めません — 後でもう一度お試しください",
+  "Chưa tải được hồ sơ của người này. Mở lại màn KPI rồi thử lại. Vẫn vậy thì người này đã nghỉ việc, hoặc bạn không được xem hồ sơ của họ.": "この従業員のプロフィールを読み込めませんでした。KPI 画面を開き直してもう一度お試しください。それでも表示されない場合は、退職済みか、プロフィールを見る権限がありません。",
   "Chưa tải được lịch của hai tháng. Kiểm tra kết nối rồi thử lại.": "2か月分のスケジュールを読み込めませんでした。接続を確認してもう一度お試しください。",
   "Chưa tải được lịch của hai tuần. Kiểm tra kết nối rồi thử lại.": "2週分のスケジュールを読み込めませんでした。接続を確認してもう一度お試しください。",
   "Chưa tải được menu": "メニューを読み込めませんでした",
@@ -6986,6 +6991,8 @@
   "Giờ hiện tại:": "現在時刻：",
   "Giờ hiện tại: ": "現在時刻： ",
   "Giờ hẹn chưa hợp lệ": "予約時間が正しくありません",
+  "Giờ họp": "会議の時刻",
+  "Giờ họp đã qua. Chọn lại ngày giờ.": "会議の時刻が過ぎています。日時を選び直してください。",
   "Giờ hỗ trợ": "サポート時間",
   "Giờ in": "印刷時刻",
   "Giờ khác nhau theo thứ": "曜日ごとに営業時間を変える",
@@ -7403,6 +7410,7 @@
   "Gửi lệnh in thất bại — kiểm tra máy in / giấy": "印刷コマンドの送信に失敗しました — プリンター／用紙を確認してください",
   "Gửi lệnh khởi động lại đến": "次の対象に再起動コマンドを送信：",
   "Gửi lệnh thất bại": "コマンドの送信に失敗しました",
+  "Gửi lời mời": "招待を送信",
   "Gửi máy này để quản lý duyệt": "この端末を管理者の承認に送る",
   "Gửi mã OTP": "OTPコードを送信",
   "Gửi mã xong, trang này tự cập nhật. Bot trả lời «Đã liên kết» là xong.": "コードを送信すると、このページは自動で更新されます。ボットが「連携済み」と返信すれば完了です。",
@@ -12706,6 +12714,7 @@
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / Sunmi). Giỏ hàng vẫn giữ trên máy.": "この端末には接続中の内蔵キッチンプリンター(LAN / USB / Sunmi)がありません。カートは端末に保持されます。",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / máy in gắn sẵn). Giỏ hàng vẫn giữ trên máy.": "この端末に接続中の内部キッチンプリンター（LAN / USB / 内蔵プリンター）がありません。カートは端末に保持されています。",
   "Máy này không dùng được giọng vừa chọn, app giữ giọng cũ.": "この端末では選択した音声を使えないため、前の音声のままにしました。",
+  "Máy này không gọi điện được": "この端末では電話をかけられません",
   "Máy này không hỗ trợ Bluetooth. Dùng cách nối WiFi.": "この端末はBluetoothに対応していません。WiFiで接続してください。",
   "Máy này không hỗ trợ USB host — dùng mã vạch cân.": "この端末はUSBホストに対応していません — はかりのバーコードを使用してください。",
   "Máy này không hỗ trợ đăng ký khuôn mặt từ xa. Vui lòng đăng ký trực tiếp trên máy.": "この端末はリモートでの顔登録に対応していません。端末で直接登録してください。",
@@ -14002,6 +14011,7 @@
   "Ngày hôm sau": "翌日",
   "Ngày hẹn giao": "配送予定日",
   "Ngày hết hạn đã qua.": "有効期限が過ぎています。",
+  "Ngày họp": "会議の日付",
   "Ngày in": "印刷日",
   "Ngày không hợp lệ": "無効な日付",
   "Ngày ký HĐ": "契約締結日",
@@ -14925,6 +14935,7 @@
   "Nhớ mẫu này cho hóa đơn này (in lại lần sau dùng luôn)": "この伝票にこのテンプレートを記憶（次回の再印刷でそのまま使用）",
   "Nhớ đăng nhập": "ログイン状態を保持",
   "Nhờ AI soạn bài": "AIに記事を作成させる",
+  "Nhờ chủ cửa hàng mở màn Phân quyền, đánh dấu «Gửi thông báo» ở dòng Thông báo cho chức danh của bạn.": "店舗オーナーに「権限設定」画面を開いてもらい、あなたの役職の「通知」の行で「通知を送信」にチェックを入れてもらってください。",
   "Nhờ quản lý cấp quyền cho tài khoản này.": "マネージャーにこのアカウントへの権限付与を依頼してください。",
   "Nhờ quản lý gắn tài khoản này với hồ sơ nhân viên để xem doanh số và hoa hồng của bạn.": "売上と歩合を見るには、このアカウントを従業員プロフィールに紐付けるようマネージャーに依頼してください。",
   "Nhờ quản lý tạo bàn trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.": "SBOX 設定 › テーブル / 椅子 / ルーム配置図でテーブルを作成するよう、マネージャーに依頼してください。",
@@ -14982,6 +14993,7 @@
   "Năm trước": "昨年",
   "Năm trước (âm lịch)": "昨年（旧暦）",
   "Năng suất hôm nay": "本日の生産性",
+  "Nơi họp, nội dung (tùy chọn)": "会議の場所・内容（任意）",
   "Nơi lưu ảnh báo cáo": "レポート画像の保存先",
   "Nơi đến": "目的地",
   "Nạp kho (mua Tingee)": "在庫チャージ（Tingee購入）",
@@ -15069,7 +15081,7 @@
   "Nội dung trang": "ページ内容",
   "Nội dung tuỳ biến (override, hỗ trợ {var})": "カスタム内容（上書き、{var} 対応）",
   "Nội dung vi phạm": "違反コンテンツ",
-  "Nội dung yêu cầu (tùy chọn)": "申請内容（任意）",
+  "Nội dung yêu cầu (tùy chọn)": "依頼内容（任意）",
   "Nội dung yêu cầu *": "申請内容 *",
   "Nội dung đã soạn được giữ lại": "作成した内容は保持されます",
   "Nội dung đốc thúc *": "催促内容 *",
@@ -18195,6 +18207,7 @@
   "Thêm sản phẩm topping": "トッピング商品を追加",
   "Thêm sản phẩm vào máy in": "プリンターに商品を追加",
   "Thêm số seri đó ở Thiết lập SBOX › Máy chấm công như máy thường — chưa thêm thì chấm công chưa vào cửa hàng": "そのシリアル番号を通常の端末と同様に SBOX 設定 › 勤怠端末 に追加します — 追加しないと打刻が店舗に反映されません",
+  "Thêm số vào hồ sơ ở màn Nhân viên rồi gọi lại.": "「従業員」画面のプロフィールに番号を追加してから、もう一度電話してください。",
   "Thêm số điện thoại và địa chỉ khách hàng": "顧客の電話番号と住所を追加",
   "Thêm sửa khu vực, bàn ghế trên sơ đồ": "配置図でエリア・テーブルを追加・編集",
   "Thêm thao tác": "操作を追加",
@@ -21228,6 +21241,7 @@
   "VD: Công tác Hà Nội tuần 28": "例：ハノイ出張 第28週",
   "VD: Cảm ơn quý khách! Đổi trả trong 7 ngày kèm hóa đơn.": "例：ありがとうございました！レシートご持参で7日以内に交換・返品できます。",
   "VD: Cửa trước - tầng 1": "例：正面入口 - 1階",
+  "VD: Doanh số và khách mới trong tuần, nộp qua Zalo trước 17:00 thứ Sáu": "例：今週の売上と新規顧客、金曜 17:00 までに Zalo で提出",
   "VD: Giám đốc": "例：取締役",
   "VD: Gặp khách tại 12 Lê Lợi theo lịch hẹn": "例：予定どおり12 Lê Lợiでお客様と面会",
   "VD: HR tổng quan, HR thiết lập...": "例：HR概要、HR設定…",
@@ -21245,8 +21259,10 @@
   "VD: Ngày 25 → Chu kỳ từ 26/tháng trước đến 25/tháng này": "例：25日 → 期間は前月26日から当月25日まで",
   "VD: Nhập hàng mới, bổ sung...": "例：新規仕入、補充…",
   "VD: Nhắc họp đầu tuần": "例：週初め会議のリマインド",
+  "VD: Nêu lý do chưa đạt và cách bù trong tuần tới": "例：未達の理由と来週どう挽回するか",
   "VD: Phòng Công nghệ Thông tin": "例：情報技術部",
   "VD: Phòng Kinh doanh": "例：営業部",
+  "VD: Phòng họp tầng 2, mang theo danh sách khách": "例：2階の会議室、顧客リストを持参",
   "VD: Phản ánh về bữa trưa hôm nay ít rau...": "例：今日の昼食で野菜が少なかった件について…",
   "VD: Phụ cấp ăn trưa": "例：昼食手当",
   "VD: Phụ thu dịch vụ, Phí bàn...": "例: サービス料、テーブル料...",
@@ -22313,7 +22329,7 @@
   "YC ban đầu": "当初の申請",
   "Yên Bái": "イエンバイ",
   "Yêu cầu": "申請",
-  "Yêu cầu báo cáo": "レポートのリクエスト",
+  "Yêu cầu báo cáo": "報告の依頼",
   "Yêu cầu bổ sung": "追加の依頼",
   "Yêu cầu bổ sung ca": "シフトの追加依頼",
   "Yêu cầu bổ sung giấy tờ": "書類の追加提出依頼",
@@ -22332,6 +22348,7 @@
   "Yêu cầu mới": "新規申請",
   "Yêu cầu này không còn trong danh sách. Tải lại rồi thử lại.": "この申請は一覧にありません。再読み込みしてもう一度お試しください。",
   "Yêu cầu này đã được xử lý": "この申請は処理済みです",
+  "Yêu cầu nộp báo cáo": "報告の提出依頼",
   "Yêu cầu phê duyệt, kết quả phê duyệt": "承認依頼、承認結果",
   "Yêu cầu quá lâu không nhận được phản hồi. Kiểm tra mạng và thử lại.": "リクエストの応答に時間がかかりすぎています。ネットワークを確認して再試行してください。",
   "Yêu cầu sửa chấm công": "勤怠修正申請",
@@ -24765,8 +24782,10 @@
   "Đã gửi lệnh.\nVui lòng nhìn thẳng vào camera trên máy chấm công.": "コマンドを送信しました。\n勤怠端末のカメラをまっすぐ見てください。",
   "Đã gửi lệnh.\nVui lòng đặt ngón tay lên máy chấm công.": "コマンドを送信しました。\n勤怠端末に指を置いてください。",
   "Đã gửi lệnh. Đang chờ máy chấm công tải dữ liệu...": "コマンドを送信しました。勤怠端末がデータを取得するのを待機中...",
+  "Đã gửi lời mời họp": "会議の招待を送信しました",
   "Đã gửi mail": "メールを送信しました",
   "Đã gửi mẫu in thử": "テスト印刷サンプルを送信しました",
+  "Đã gửi nhưng điện thoại không báo": "送信しましたが、スマートフォンには通知されません",
   "Đã gửi nhắc": "リマインドを送信しました",
   "Đã gửi nhắc nhở": "リマインダーを送信しました",
   "Đã gửi nhắc nhở đến": "リマインダーを送信しました:",
@@ -24789,9 +24808,11 @@
   "Đã gửi tên. Đang lấy vân tay từ máy nguồn…\nKhông cần bấm lại.": "名前を送信しました。元の端末から指紋を取得中…\n再度押す必要はありません。",
   "Đã gửi tới Print Agent": "Print Agentに送信しました",
   "Đã gửi yêu cầu": "リクエストを送信しました",
+  "Đã gửi yêu cầu báo cáo": "報告の依頼を送信しました",
   "Đã gửi yêu cầu báo cáo cho": "レポート依頼を送信しました:",
   "Đã gửi yêu cầu chấm công thành công": "打刻リクエストを送信しました",
   "Đã gửi yêu cầu dọn": "片付け依頼を送信しました",
+  "Đã gửi yêu cầu giải trình": "説明の要求を送信しました",
   "Đã gửi yêu cầu giải trình cho": "釈明の依頼を送信しました:",
   "Đã gửi yêu cầu đến": "リクエストを送信しました:",
   "Đã gửi yêu cầu ứng lương": "給与前払いのリクエストを送信しました",
@@ -28839,6 +28860,10 @@
    "代理店「{0}」を削除してもよろしいですか？\n\n代理店ポータルのログインアカウント (ある場合) も削除されます。"
   ],
   [
+   "Bạn cần giải trình kết quả {0}: đạt {1}% chỉ tiêu.",
+   "{0} の結果について説明してください：目標の {1}% 達成。"
+  ],
+  [
    "Bạn không có quyền truy cập {0}",
    "{0}にアクセスする権限がありません"
   ],
@@ -28973,6 +28998,10 @@
   [
    "Bấm một dòng để mở {0}",
    "行をタップして{0}を開く"
+  ],
+  [
+   "Bấm «Yêu cầu báo cáo» để nhắn {0} nộp cho bạn qua Zalo, email hoặc bản giấy.",
+   "「報告の依頼」を押すと、Zalo、メール、または紙で提出するよう{0}さんに知らせます。"
   ],
   [
    "Bậc 1: đến {0}",
@@ -29647,6 +29676,10 @@
    "請求書番号未入力 — {0}"
   ],
   [
+   "Chưa có số điện thoại của {0}",
+   "{0}さんの電話番号はまだ登録されていません"
+  ],
+  [
    "Chưa có thiết bị nào nhận in cho máy in {0}.",
    "プリンター {0} の印刷を受信する端末がありません。"
   ],
@@ -29673,6 +29706,10 @@
   [
    "Chưa có {0}.\nVào Thiết lập SBOX › Sơ đồ bàn / ghế / phòng để thêm.",
    "{0}がまだありません。\nSBOX 設定 › テーブル / 椅子 / ルーム配置図で追加してください。"
+  ],
+  [
+   "Chưa có điện thoại nào của {0} nhận thông báo SBOX, nên phải mở app hoặc web mới thấy. Việc gấp thì gọi điện.",
+   "{0}さんのスマートフォンはまだ SBOX の通知を受け取れないため、アプリか Web を開いたときにだけ表示されます。急ぎの場合は電話してください。"
   ],
   [
    "Chưa duyệt được. {0}",
@@ -31471,6 +31508,10 @@
    "1日あたり約{0}使用 · 期間内の仕入 {1}"
   ],
   [
+   "Dùng điện thoại bấm số {0} để gọi {1}.",
+   "電話機で {0} をダイヤルして{1}さんにかけてください。"
+  ],
+  [
    "Dư {0}",
    "余剰 {0}"
   ],
@@ -31989,6 +32030,10 @@
   [
    "Gói dùng thử {0} phù hợp để trải nghiệm SBOX POS trước khi nâng cấp.",
    "{0}のお試しプランは、アップグレード前にSBOX POSを体験するのに最適です。"
+  ],
+  [
+   "Gói dịch vụ chưa bật đẩy thông báo nên {0} chỉ thấy khi mở app. Việc gấp thì gọi điện.",
+   "サービスプランでプッシュ通知がオフのため、{0}さんはアプリを開いたときにだけ確認できます。急ぎの場合は電話してください。"
   ],
   [
    "Gói dịch vụ chỉ đẩy lên điện thoại: {0}. Loại khác vẫn hiện trong app.",
@@ -32755,6 +32800,10 @@
    "氏名：{0}"
   ],
   [
+   "Họp về kết quả {0} lúc {1} {2}.",
+   "{0} の結果についての会議：{2} {1}。"
+  ],
+  [
    "Hỏi số khách khi mở {0}",
    "{0}を開くときに客数を確認"
   ],
@@ -33307,6 +33356,10 @@
    "請求書番号なし — {0}"
   ],
   [
+   "Không có số điện thoại của {0}",
+   "{0}さんの電話番号がありません"
+  ],
+  [
    "Không có thực đơn {0}",
    "{0}のメニューがありません"
   ],
@@ -33345,6 +33398,10 @@
   [
    "Không gồm {0} ngày nửa công.",
    "半日出勤 {0} 日を含みません。"
+  ],
+  [
+   "Không gửi được cho {0}",
+   "{0}さんに送信できませんでした"
   ],
   [
    "Không hiện: {0}",
@@ -35673,6 +35730,10 @@
   [
    "Mới về {0}",
    "新着 {0}"
+  ],
+  [
+   "Mời họp {0} ngày {1}",
+   "会議の招待：{1} {0}"
   ],
   [
    "Mời {0} (PIN {1}) nhìn vào camera trên máy {2}. Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.",
@@ -41555,6 +41616,10 @@
    "{0}に開いているセッションがありません"
   ],
   [
+   "{0} chưa có tài khoản đăng nhập nên không nhận được thông báo. Tạo tài khoản cho người này rồi gửi lại, hoặc gọi điện.",
+   "{0}さんはログインアカウントがないため、通知を受け取れません。アカウントを作成して送り直すか、電話してください。"
+  ],
+  [
    "{0} chưa in",
    "{0} 未印刷"
   ],
@@ -42029,6 +42094,10 @@
   [
    "{0} không giới hạn",
    "{0} 無制限"
+  ],
+  [
+   "{0} không nhận được thông báo: tài khoản đang khóa, đã nghỉ việc hoặc thuộc chi nhánh bạn không phụ trách. Gọi điện để báo.",
+   "{0}さんは通知を受け取れません。アカウントがロックされているか、退職済みか、担当外の支店に所属しています。電話で伝えてください。"
   ],
   [
    "{0} không rảnh khung này",
@@ -44039,6 +44108,10 @@
    "{0} 対応中"
   ],
   [
+   "{0} đang tắt loại thông báo này nên chỉ thấy khi mở mục Thông báo. Việc gấp thì gọi điện.",
+   "{0}さんはこの種類の通知をオフにしているため、「通知」を開いたときにだけ表示されます。急ぎの場合は電話してください。"
+  ],
+  [
    "{0} đang xử lý · {1} đã xong",
    "{0} 処理中 · {1} 完了"
   ],
@@ -44897,6 +44970,10 @@
   [
    "{0}: đã mở bán lại",
    "{0}: 販売を再開しました"
+  ],
+  [
+   "{0}: đạt {1}%",
+   "{0}：{1}% 達成"
   ],
   [
    "{0}: đặt IP tĩnh bằng SBOX Print Agent trên máy tính Windows, hoặc giữ IP theo MAC trên router.",
@@ -47177,6 +47254,10 @@
   [
    "Đã đẩy thông báo hết hạn cho {0} hội viên lên máy.",
    "会員 {0} 名の期限切れ通知を端末に送信しました。"
+  ],
+  [
+   "Đã đẩy thông báo tới điện thoại của {0}.",
+   "{0}さんのスマートフォンに通知を送りました。"
   ],
   [
    "Đã đặt lại mật khẩu cho {0}",

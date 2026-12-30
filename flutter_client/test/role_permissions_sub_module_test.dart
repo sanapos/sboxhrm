@@ -46,10 +46,10 @@ Future<void> _settle(WidgetTester t) async {
   }
 }
 
-/// Mở vai trò Thu ngân trên trang, làm [act] rồi bấm lưu; trả các dòng đã gửi lên theo mã chức năng.
+/// Mở vai trò [role] trên trang, làm [act] rồi bấm lưu; trả các dòng đã gửi lên theo mã chức năng.
 /// [menus] = bề rộng menu và danh sách thiết lập nằm bên trái trang.
 Future<Map<String, Map>> _saveCashier(WidgetTester t, Size size, List<Map<String, dynamic>> rows,
-    [Future<void> Function()? act, double menus = 0]) async {
+    [Future<void> Function()? act, double menus = 0, Map<String, String> role = _cashier]) async {
   List<dynamic>? sent;
   await _openCashier(t, size, rows, () async {
     await act?.call();
@@ -58,7 +58,7 @@ Future<Map<String, Map>> _saveCashier(WidgetTester t, Size size, List<Map<String
     await t.tap(save.first);
     await _settle(t);
     await t.pump(const Duration(seconds: 6)); // thông báo tự ẩn
-  }, menus: menus, onSave: (body) => sent = body);
+  }, menus: menus, role: role, onSave: (body) => sent = body);
   return {for (final p in sent!.cast<Map>()) '${p['module']}': p};
 }
 
@@ -128,6 +128,23 @@ void main() {
       expect(sent['PosSellPrintBill']!['canView'], isTrue);
       expect(sent['PosSellDiscount']!['canEdit'], isTrue);
       expect(sent['PosSell']!['canApprove'], isTrue);
+    });
+  }
+
+  // Màn KPI bảo quản lý «nhờ chủ cửa hàng đánh dấu Gửi thông báo»: trước đây ô này bị ẩn nên không ai cấp được quyền.
+  for (final (name, size) in [('may tinh', const Size(1500, 2600)), ('dien thoai', const Size(420, 4200))]) {
+    testWidgets('Cho gui thong bao roi luu - $name', (t) async {
+      final sent = await _saveCashier(t, size, [...full, _row('Notification')], () => t.tap(_box(t, 'Gửi thông báo')), 0,
+          const {'roleName': 'Manager', 'roleDisplayName': 'Quản lý'});
+      expect(sent['Notification']!['canCreate'], isTrue);
+      expect(sent['Notification']!['canView'], isTrue);
+    });
+
+    testWidgets('Thu ngan khong co o Gui thong bao, may chu cung khong cho gui - $name', (t) async {
+      await _openCashier(t, size, [...full, _row('Notification')], () async {
+        expect(find.text('Thông báo'), findsWidgets);
+        expect(find.text('Gửi thông báo'), findsNothing);
+      });
     });
   }
 

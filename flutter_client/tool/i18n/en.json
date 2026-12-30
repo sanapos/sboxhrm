@@ -444,6 +444,8 @@
   "App SBOX trên điện thoại nhân viên gửi vị trí 30 giây/lần khi đang mở app, chỉ trong giờ ca đã duyệt (hoặc NV được bật chấm ngoài CT)": "The SBOX app on the employee's phone sends its location every 30 seconds while the app is open, only during approved shift hours (or for employees allowed to punch off-site)",
   "App Windows, máy Android có cổng USB (cáp USB-Serial), hoặc Chrome / Edge trên máy tính.": "Windows app, an Android device with a USB port (USB-Serial cable), or Chrome / Edge on a computer.",
   "App chuyển sang cách nhận diện khác, có thể chậm hơn vài giây. Gặp nhiều lần thì chép phần dưới gửi cho hỗ trợ SBOX:": "The app switched to another recognition method, which may take a few more seconds. If this keeps happening, copy the text below and send it to SBOX support:",
+  "App chưa có chỗ nộp báo cáo nên ghi rõ nộp qua đâu và hạn nộp.": "The app has no place to submit reports yet, so say how to send it and by when.",
+  "App chưa có chỗ nộp báo cáo.": "The app has no place to submit reports yet.",
   "App chưa gửi được cho nhân viên": "The app can't send this to the employee yet",
   "App chưa được dùng camera. Mở Cài đặt của máy, cho phép Camera rồi thử lại.": "The app isn't allowed to use the camera. Open the device's Settings, allow Camera and try again.",
   "App chưa được dùng vị trí": "The app isn't allowed to use location",
@@ -959,6 +961,7 @@
   "Bạn chưa chặn ai": "You haven't blocked anyone",
   "Bạn chưa gửi kiến nghị nào": "You haven't sent any suggestions",
   "Bạn chưa được gán vai trò nào cho người khác.": "You haven't assigned any roles to others.",
+  "Bạn chưa được gửi thông báo cho nhân viên": "You are not allowed to send notifications to employees yet",
   "Bạn chưa được đăng vào kênh nào": "You haven't been posted to any channel",
   "Bạn chỉ có quyền xem thiết lập lương.": "You only have permission to view salary settings.",
   "Bạn chỉ có quyền xem.": "You have view-only access.",
@@ -2046,6 +2049,7 @@
   "Chưa dọn được. Thử lại sau ít phút.": "Not cleaned up yet. Try again in a few minutes.",
   "Chưa dời được": "Could not move",
   "Chưa dựng được từ mẫu Word": "Could not build from the Word template",
+  "Chưa ghi cần báo cáo gì. Nhập nội dung rồi gửi.": "You haven't said what to report. Enter the details, then send.",
   "Chưa ghi nhận": "Not recorded",
   "Chưa ghi nhận khách chốt": "Customer confirmation not recorded yet",
   "Chưa ghi nhận thiết bị đăng nhập.": "No login devices recorded.",
@@ -2210,6 +2214,7 @@
   "Chưa tải được danh sách chức danh": "Job titles could not be loaded",
   "Chưa tải được danh sách máy in": "Couldn't load the printer list",
   "Chưa tải được danh sách size / biến thể — thử lại sau": "Could not load the size / variant list — try again later",
+  "Chưa tải được hồ sơ của người này. Mở lại màn KPI rồi thử lại. Vẫn vậy thì người này đã nghỉ việc, hoặc bạn không được xem hồ sơ của họ.": "This person's profile could not be loaded. Reopen the KPI screen and try again. If it still fails, they have resigned or you are not allowed to view their profile.",
   "Chưa tải được lịch của hai tháng. Kiểm tra kết nối rồi thử lại.": "The schedules for the two months didn't load. Check your connection and try again.",
   "Chưa tải được lịch của hai tuần. Kiểm tra kết nối rồi thử lại.": "The schedules for the two weeks didn't load. Check your connection and try again.",
   "Chưa tải được menu": "Could not load the menu",
@@ -4107,6 +4112,8 @@
   "Giờ gửi (giờ Việt Nam)": "Send time (Vietnam time)",
   "Giờ gửi bản tin (giờ Việt Nam)": "Brief send time (Vietnam time)",
   "Giờ hẹn chưa hợp lệ": "Invalid appointment time",
+  "Giờ họp": "Meeting time",
+  "Giờ họp đã qua. Chọn lại ngày giờ.": "The meeting time has passed. Choose another date and time.",
   "Giờ in": "Print time",
   "Giờ khác nhau theo thứ": "Different hours by weekday",
   "Giờ không hợp lệ — nhập dạng 08:05": "Invalid time — enter in the format 08:05",
@@ -4370,6 +4377,7 @@
   "Gửi lại lần lượt từng phiếu.": "Resend each ticket one by one.",
   "Gửi lại đúng máy in ban đầu của từng lệnh.": "Resend each job to its original printer.",
   "Gửi lại đơn lỗi": "Resend failed orders",
+  "Gửi lời mời": "Send invitation",
   "Gửi máy này để quản lý duyệt": "Submit this phone for manager approval",
   "Gửi mã xong, trang này tự cập nhật. Bot trả lời «Đã liên kết» là xong.": "After you send the code, this page updates automatically. Done when the bot replies «Linked».",
   "Gửi một câu hỏi thử bằng cấu hình đã lưu": "Send a test question using the saved configuration",
@@ -7407,6 +7415,7 @@
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / Sunmi). Giỏ hàng vẫn giữ trên máy.": "This device has no connected built-in kitchen printer (LAN / USB / Sunmi). The cart stays on this device.",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / máy in gắn sẵn). Giỏ hàng vẫn giữ trên máy.": "This device has no internal kitchen printer connected (LAN / USB / built-in printer). The cart is still kept on this device.",
   "Máy này không dùng được giọng vừa chọn, app giữ giọng cũ.": "This device cannot use the selected voice, so the app kept the previous one.",
+  "Máy này không gọi điện được": "This device can't make calls",
   "Máy này không hỗ trợ Bluetooth. Dùng cách nối WiFi.": "This device doesn't support Bluetooth. Connect over WiFi instead.",
   "Máy này không hỗ trợ USB host — dùng mã vạch cân.": "This device does not support USB host — use the scale barcode.",
   "Máy này không in hộ máy khác nữa. Bật lại ở Thiết lập SBOX › Máy in › Máy in cloud.": "This device no longer prints for others. Turn it back on in SBOX Setup › Printer › Cloud printer.",
@@ -8190,6 +8199,7 @@
   "Ngày hóa đơn": "Invoice date",
   "Ngày hẹn giao": "Scheduled delivery date",
   "Ngày hết hạn đã qua.": "Expiry date has passed.",
+  "Ngày họp": "Meeting date",
   "Ngày in": "Print date",
   "Ngày không hợp lệ": "Invalid date",
   "Ngày ký HĐ": "Contract signing date",
@@ -8703,6 +8713,7 @@
   "Nhớ lựa chọn cho lần sau": "Remember for next time",
   "Nhớ mẫu này cho hóa đơn này (in lại lần sau dùng luôn)": "Remember this template for this invoice (used directly next time you reprint)",
   "Nhờ AI soạn bài": "Let AI draft articles",
+  "Nhờ chủ cửa hàng mở màn Phân quyền, đánh dấu «Gửi thông báo» ở dòng Thông báo cho chức danh của bạn.": "Ask the store owner to open Permissions and tick «Send notification» on the Notifications row for your role.",
   "Nhờ quản lý cấp quyền cho tài khoản này.": "Ask your manager to grant this account permission.",
   "Nhờ quản lý gắn tài khoản này với hồ sơ nhân viên để xem doanh số và hoa hồng của bạn.": "Ask a manager to link this account to your employee profile to see your sales and commission.",
   "Nhờ quản lý tạo bàn trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.": "Ask a manager to create tables in SBOX Setup › Table/chair/room plan.",
@@ -8741,6 +8752,7 @@
   "Năm không hợp lệ": "Invalid year",
   "Năm sau": "Next year",
   "Năng suất hôm nay": "Today's productivity",
+  "Nơi họp, nội dung (tùy chọn)": "Place, agenda (optional)",
   "Nơi lưu ảnh báo cáo": "Where report images are saved",
   "Nơi đến": "Destination",
   "Nạp kho (mua Tingee)": "Stock top-up (Tingee purchase)",
@@ -10412,6 +10424,7 @@
   "Thêm phòng con": "Add sub-department",
   "Thêm size": "Add size",
   "Thêm số seri đó ở Thiết lập SBOX › Máy chấm công như máy thường — chưa thêm thì chấm công chưa vào cửa hàng": "Add that serial number under SBOX Setup › Attendance devices like a regular device — until it is added, punches will not reach the store",
+  "Thêm số vào hồ sơ ở màn Nhân viên rồi gọi lại.": "Add the number to their profile in Employees, then call again.",
   "Thêm số điện thoại và địa chỉ khách hàng": "Add customer phone number and address",
   "Thêm thông tin xuất hóa đơn (MST, công ty)": "Add invoicing info (tax code, company)",
   "Thêm topping (sao chép)": "Add topping (copy)",
@@ -12047,6 +12060,7 @@
   "VD: Checklist mở ca, Lắp máy lạnh tại nhà": "E.g.: Opening checklist, Install an air conditioner at home",
   "VD: Cà phê sữa": "E.g. Iced milk coffee",
   "VD: Cảm ơn quý khách! Đổi trả trong 7 ngày kèm hóa đơn.": "E.g.: Thank you! Exchanges and returns within 7 days with the receipt.",
+  "VD: Doanh số và khách mới trong tuần, nộp qua Zalo trước 17:00 thứ Sáu": "E.g. Sales and new customers this week, send by Zalo before 17:00 Friday",
   "VD: Giám đốc": "E.g. Director",
   "VD: Gặp khách tại 12 Lê Lợi theo lịch hẹn": "E.g.: Meet the customer at 12 Lê Lợi as scheduled",
   "VD: Hoàn thành xuất sắc chỉ tiêu quý 3": "E.g. Excellent achievement of Q3 targets",
@@ -12055,7 +12069,9 @@
   "VD: Khách bù 5.000 tiền mặt": "E.g.: Customer topped up 5.000 in cash",
   "VD: Là tiền của đơn HD0123 (bàn 5)": "E.g.: Money for order HD0123 (table 5)",
   "VD: Nhắc họp đầu tuần": "E.g.: Weekly kickoff meeting reminder",
+  "VD: Nêu lý do chưa đạt và cách bù trong tuần tới": "E.g. Say why the target was missed and how to catch up next week",
   "VD: Phòng Kinh doanh": "E.g. Sales Department",
+  "VD: Phòng họp tầng 2, mang theo danh sách khách": "E.g. Meeting room on the 2nd floor, bring the customer list",
   "VD: Phụ thu dịch vụ, Phí bàn...": "E.g. Service surcharge, Table fee...",
   "VD: SBOX Coffee Quận 1": "E.g. SBOX Coffee District 1",
   "VD: Thu ngân, Phụ bếp": "E.g.: Cashier, Kitchen assistant",
@@ -12552,6 +12568,7 @@
   "Yêu cầu khác (ghi chú)": "Other requests (note)",
   "Yêu cầu làm lại": "Request redo",
   "Yêu cầu này không còn trong danh sách. Tải lại rồi thử lại.": "This request is no longer in the list. Reload and try again.",
+  "Yêu cầu nộp báo cáo": "Report requested",
   "Yêu cầu tháng này": "Requests this month",
   "Yêu cầu thêm": "Extra requests",
   "Yêu cầu thêm (không bắt buộc): tóm tắt cho nhân viên bán hàng, nhấn mạnh mức phạt…": "Additional requests (optional): summary for sales staff, highlight the penalty level…",
@@ -13869,7 +13886,9 @@
   "Đã gửi lệnh mở cửa": "Open-door command sent",
   "Đã gửi lệnh mở két": "Cash drawer open command sent",
   "Đã gửi lệnh tắt chia sẻ ở các thiết bị khác": "Told the other devices to stop sharing",
+  "Đã gửi lời mời họp": "Meeting invitation sent",
   "Đã gửi mail": "Mail sent",
+  "Đã gửi nhưng điện thoại không báo": "Sent, but their phone won't alert",
   "Đã gửi nhắc": "Reminder sent",
   "Đã gửi phiếu bếp": "Kitchen ticket sent",
   "Đã gửi phiếu hủy bếp": "Kitchen cancel ticket sent",
@@ -13884,7 +13903,9 @@
   "Đã gửi tin thử, kiểm tra Zalo của bạn": "Test message sent, check your Zalo",
   "Đã gửi tên. Đang lấy vân tay từ máy nguồn…\nKhông cần bấm lại.": "Name sent. Fetching fingerprints from the source device…\nNo need to tap again.",
   "Đã gửi yêu cầu": "Request sent",
+  "Đã gửi yêu cầu báo cáo": "Report request sent",
   "Đã gửi yêu cầu dọn": "Cleanup request sent",
+  "Đã gửi yêu cầu giải trình": "Explanation request sent",
   "Đã gửi yêu cầu, chờ người có quyền duyệt": "Request sent, awaiting approval",
   "Đã gửi đăng ký ca — chờ quản lý duyệt": "Shift registration sent — awaiting manager approval",
   "Đã gửi đăng ký nghỉ ngày này": "Day-off registration for this day sent",
@@ -16741,6 +16762,10 @@
    "Are you sure you want to delete the agent \"{0}\"?\n\nThe agent portal login account (if any) will also be deleted."
   ],
   [
+   "Bạn cần giải trình kết quả {0}: đạt {1}% chỉ tiêu.",
+   "Please explain your {0} result: {1}% of target."
+  ],
+  [
    "Bạn không có quyền truy cập {0}",
    "You do not have permission to access {0}"
   ],
@@ -16875,6 +16900,10 @@
   [
    "Bấm một dòng để mở {0}",
    "Tap a row to open {0}"
+  ],
+  [
+   "Bấm «Yêu cầu báo cáo» để nhắn {0} nộp cho bạn qua Zalo, email hoặc bản giấy.",
+   "Tap «Report request» to ask {0} to send it to you by Zalo, email or on paper."
   ],
   [
    "Bậc 1: đến {0}",
@@ -17549,6 +17578,10 @@
    "Invoice no. not yet entered — {0}"
   ],
   [
+   "Chưa có số điện thoại của {0}",
+   "No phone number for {0} yet"
+  ],
+  [
    "Chưa có thiết bị nào nhận in cho máy in {0}.",
    "No device is receiving jobs for printer {0}."
   ],
@@ -17575,6 +17608,10 @@
   [
    "Chưa có {0}.\nVào Thiết lập SBOX › Sơ đồ bàn / ghế / phòng để thêm.",
    "No {0} yet.\nAdd them in SBOX Setup › Table/chair/room plan."
+  ],
+  [
+   "Chưa có điện thoại nào của {0} nhận thông báo SBOX, nên phải mở app hoặc web mới thấy. Việc gấp thì gọi điện.",
+   "None of the phones of {0} receives SBOX notifications yet, so it only shows when they open the app or website. If it's urgent, call."
   ],
   [
    "Chưa duyệt được. {0}",
@@ -19373,6 +19410,10 @@
    "Uses ~{0}/day · purchased in period {1}"
   ],
   [
+   "Dùng điện thoại bấm số {0} để gọi {1}.",
+   "Dial {0} on a phone to call {1}."
+  ],
+  [
    "Dư {0}",
    "Surplus {0}"
   ],
@@ -19891,6 +19932,10 @@
   [
    "Gói dùng thử {0} phù hợp để trải nghiệm SBOX POS trước khi nâng cấp.",
    "The {0} trial plan is a good way to try SBOX POS before upgrading."
+  ],
+  [
+   "Gói dịch vụ chưa bật đẩy thông báo nên {0} chỉ thấy khi mở app. Việc gấp thì gọi điện.",
+   "The service plan has push notifications off, so {0} will only see it when opening the app. If it's urgent, call."
   ],
   [
    "Gói dịch vụ chỉ đẩy lên điện thoại: {0}. Loại khác vẫn hiện trong app.",
@@ -20657,6 +20702,10 @@
    "Full name: {0}"
   ],
   [
+   "Họp về kết quả {0} lúc {1} {2}.",
+   "Meeting about {0} results at {1}, {2}."
+  ],
+  [
    "Hỏi số khách khi mở {0}",
    "Ask for guest count when opening {0}"
   ],
@@ -21209,6 +21258,10 @@
    "No invoice number — {0}"
   ],
   [
+   "Không có số điện thoại của {0}",
+   "No phone number for {0}"
+  ],
+  [
    "Không có thực đơn {0}",
    "No {0} menu"
   ],
@@ -21247,6 +21300,10 @@
   [
    "Không gồm {0} ngày nửa công.",
    "Excludes {0} half-day workdays."
+  ],
+  [
+   "Không gửi được cho {0}",
+   "Could not send to {0}"
   ],
   [
    "Không hiện: {0}",
@@ -23575,6 +23632,10 @@
   [
    "Mới về {0}",
    "Newly arrived {0}"
+  ],
+  [
+   "Mời họp {0} ngày {1}",
+   "Meeting invitation: {0} on {1}"
   ],
   [
    "Mời {0} (PIN {1}) nhìn vào camera trên máy {2}. Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.",
@@ -29457,6 +29518,10 @@
    "{0} has no open session"
   ],
   [
+   "{0} chưa có tài khoản đăng nhập nên không nhận được thông báo. Tạo tài khoản cho người này rồi gửi lại, hoặc gọi điện.",
+   "{0} has no login account, so they can't receive notifications. Create an account for them and send again, or call."
+  ],
+  [
    "{0} chưa in",
    "{0} not printed"
   ],
@@ -29931,6 +29996,10 @@
   [
    "{0} không giới hạn",
    "{0} unlimited"
+  ],
+  [
+   "{0} không nhận được thông báo: tài khoản đang khóa, đã nghỉ việc hoặc thuộc chi nhánh bạn không phụ trách. Gọi điện để báo.",
+   "{0} can't receive notifications: the account is locked, they have resigned, or they belong to a branch you don't manage. Call to let them know."
   ],
   [
    "{0} không rảnh khung này",
@@ -31941,6 +32010,10 @@
    "{0} being served"
   ],
   [
+   "{0} đang tắt loại thông báo này nên chỉ thấy khi mở mục Thông báo. Việc gấp thì gọi điện.",
+   "{0} has turned off this type of notification and will only see it in Notifications. If it's urgent, call."
+  ],
+  [
    "{0} đang xử lý · {1} đã xong",
    "{0} in progress · {1} done"
   ],
@@ -32799,6 +32872,10 @@
   [
    "{0}: đã mở bán lại",
    "{0}: back on sale"
+  ],
+  [
+   "{0}: đạt {1}%",
+   "{0}: {1}% achieved"
   ],
   [
    "{0}: đặt IP tĩnh bằng SBOX Print Agent trên máy tính Windows, hoặc giữ IP theo MAC trên router.",
@@ -35079,6 +35156,10 @@
   [
    "Đã đẩy thông báo hết hạn cho {0} hội viên lên máy.",
    "Pushed expiry notices for {0} members to the device."
+  ],
+  [
+   "Đã đẩy thông báo tới điện thoại của {0}.",
+   "Notification pushed to the phone of {0}."
   ],
   [
    "Đã đặt lại mật khẩu cho {0}",
