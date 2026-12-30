@@ -293,7 +293,11 @@ class _PosBankAccountFormDialogState extends State<_PosBankAccountFormDialog> {
 
     return AlertDialog(
       title: Text(tr(title)),
-      content: SizedBox(width: 400, child: form),
+      // Cửa sổ thấp (laptop phóng chữ, máy 7 inch): cuộn được, không mất ô cuối. Chừa 6 px cho nhãn nổi của ô đầu.
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(padding: const EdgeInsets.only(top: 6), child: form),
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Huỷ'))),
         FilledButton(

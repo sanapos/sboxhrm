@@ -118,7 +118,7 @@ class _ZaloLinkSheetState extends State<ZaloLinkSheet> {
   Widget build(BuildContext context) {
     final botName = (_me['botName'] ?? '').toString();
     final bottom = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [

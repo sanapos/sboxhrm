@@ -28,38 +28,41 @@ Future<String?> showOutsideReasonDialog(BuildContext context) {
         ]),
         content: SizedBox(
           width: 420,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('Bạn đang ở ngoài vị trí công ty. Vui lòng cho quản lý biết lý do để được duyệt nhanh.'),
-                style: SboxType.smallStyle()),
-            const SizedBox(height: SboxSpace.md),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final p in kOutsideReasonPresets)
-                ChoiceChip(
-                  label: Text(tr(p), style: SboxType.captionStyle(ctrl.text == p ? SboxColors.brand800 : SboxColors.textSecondary)),
-                  selected: ctrl.text == p,
-                  showCheckmark: false,
-                  selectedColor: SboxColors.brand50,
-                  onSelected: (_) => setS(() {
-                    ctrl.text = p;
-                    error = null;
-                  }),
+          // Điện thoại xoay ngang / bàn phím đang mở: cuộn tới được ô lý do.
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('Bạn đang ở ngoài vị trí công ty. Vui lòng cho quản lý biết lý do để được duyệt nhanh.'),
+                  style: SboxType.smallStyle()),
+              const SizedBox(height: SboxSpace.md),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final p in kOutsideReasonPresets)
+                  ChoiceChip(
+                    label: Text(tr(p), style: SboxType.captionStyle(ctrl.text == p ? SboxColors.brand800 : SboxColors.textSecondary)),
+                    selected: ctrl.text == p,
+                    showCheckmark: false,
+                    selectedColor: SboxColors.brand50,
+                    onSelected: (_) => setS(() {
+                      ctrl.text = p;
+                      error = null;
+                    }),
+                  ),
+              ]),
+              const SizedBox(height: SboxSpace.md),
+              TextField(
+                controller: ctrl,
+                maxLines: 2,
+                maxLength: 300,
+                onChanged: (_) => setS(() => error = null),
+                decoration: InputDecoration(
+                  labelText: tr('Lý do'),
+                  hintText: tr('VD: Gặp khách tại 12 Lê Lợi theo lịch hẹn'),
+                  errorText: error == null ? null : tr(error!),
+                  border: OutlineInputBorder(borderRadius: SboxRadius.mdAll),
+                  isDense: true,
                 ),
-            ]),
-            const SizedBox(height: SboxSpace.md),
-            TextField(
-              controller: ctrl,
-              maxLines: 2,
-              maxLength: 300,
-              onChanged: (_) => setS(() => error = null),
-              decoration: InputDecoration(
-                labelText: tr('Lý do'),
-                hintText: tr('VD: Gặp khách tại 12 Lê Lợi theo lịch hẹn'),
-                errorText: error == null ? null : tr(error!),
-                border: OutlineInputBorder(borderRadius: SboxRadius.mdAll),
-                isDense: true,
               ),
-            ),
-          ]),
+            ]),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),

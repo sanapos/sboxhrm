@@ -1227,6 +1227,28 @@ void main() {
     }
   }
 
+  for (final (device, size) in [('máy 1024×600', const Size(1024, 552)), ('T1', const Size(1280, 800))]) {
+    testWidgets('Xem bàn máy khác đang giữ trên $device: đầu giỏ vẫn đọc trọn tên bàn', (t) async {
+      await run(t, size, 'ten-ban-bi-giu-${size.width.toInt()}', (visit, shot) async {
+        _heldElsewhere = true;
+        visit.value++;
+        await _settle(t);
+        visit.value++;
+        await openTable(t);
+        await shot('chi-xem');
+        final chip = find.textContaining('Đang mở trên máy khác').hitTestable();
+        expect(chip, findsOneWidget);
+        final name = find.descendant(
+          of: find.ancestor(of: chip, matching: find.byType(LayoutBuilder)).first,
+          matching: find.textContaining('Bàn 1'),
+        );
+        expect(name, findsOneWidget);
+        final line = t.renderObject<RenderParagraph>(find.descendant(of: name, matching: find.byType(RichText)));
+        expect(line.didExceedMaxLines, isFalse, reason: 'tên bàn bị cắt, chỉ còn ${line.size.width.round()} px');
+      });
+    });
+  }
+
   for (final (profile, seat, word) in const [
     ('restaurant', 'Bàn 1', 'bàn'), ('roomHourly', 'Phòng 1', 'phòng'), ('salon', 'Ghế 1', 'ghế'),
   ]) {

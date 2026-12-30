@@ -820,7 +820,7 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
                       width: 220,
                       child: Card(
                         margin: EdgeInsets.zero,
-                        child: Column(
+                        child: LayoutBuilder(builder: (context, box) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Padding(
@@ -873,36 +873,40 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
                               ),
                             ),
                             if (!widget.readOnly)
-                              Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: Wrap(
-                                  spacing: 4,
-                                  runSpacing: 4,
-                                  children: [
-                                    _addChip('Chữ', PosPrintBlockType.text),
-                                    _addChip('Trường', PosPrintBlockType.field),
-                                    _addChip('Cặp', PosPrintBlockType.pair),
-                                    _addChip('Kẻ', PosPrintBlockType.divider),
-                                    _addChip('Hàng', PosPrintBlockType.lineItems),
-                                    _addChip('Tổng', PosPrintBlockType.totals),
-                                    _addChip('QR', PosPrintBlockType.vietQr),
-                                    _addChip('Barcode', PosPrintBlockType.barcode),
-                                    ActionChip(
-                                      label: Text(tr('QR tự soạn'), style: const TextStyle(fontSize: 11)),
-                                      onPressed: () => _addBlock(PosPrintBlockType.barcode, qr: true),
-                                    ),
-                                    ActionChip(
-                                      avatar: const Icon(Icons.storefront_outlined, size: 14),
-                                      label: Text(tr('Logo cửa hàng'), style: const TextStyle(fontSize: 11)),
-                                      onPressed: _addStoreLogoBlock,
-                                    ),
-                                    _addChip('Ảnh', PosPrintBlockType.image),
-                                    _addChip('Khoảng trống', PosPrintBlockType.spacer),
-                                  ],
+                              ConstrainedBox(
+                                // Cửa sổ thấp: các nút thêm khối tự cuộn, danh sách khối phía trên vẫn còn chỗ.
+                                constraints: BoxConstraints(maxHeight: box.maxHeight * 0.45),
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Wrap(
+                                    spacing: 4,
+                                    runSpacing: 4,
+                                    children: [
+                                      _addChip('Chữ', PosPrintBlockType.text),
+                                      _addChip('Trường', PosPrintBlockType.field),
+                                      _addChip('Cặp', PosPrintBlockType.pair),
+                                      _addChip('Kẻ', PosPrintBlockType.divider),
+                                      _addChip('Hàng', PosPrintBlockType.lineItems),
+                                      _addChip('Tổng', PosPrintBlockType.totals),
+                                      _addChip('QR', PosPrintBlockType.vietQr),
+                                      _addChip('Barcode', PosPrintBlockType.barcode),
+                                      ActionChip(
+                                        label: Text(tr('QR tự soạn'), style: const TextStyle(fontSize: 11)),
+                                        onPressed: () => _addBlock(PosPrintBlockType.barcode, qr: true),
+                                      ),
+                                      ActionChip(
+                                        avatar: const Icon(Icons.storefront_outlined, size: 14),
+                                        label: Text(tr('Logo cửa hàng'), style: const TextStyle(fontSize: 11)),
+                                        onPressed: _addStoreLogoBlock,
+                                      ),
+                                      _addChip('Ảnh', PosPrintBlockType.image),
+                                      _addChip('Khoảng trống', PosPrintBlockType.spacer),
+                                    ],
+                                  ),
                                 ),
                               ),
                           ],
-                        ),
+                        )),
                       ),
                     ),
                     const SizedBox(width: 12),

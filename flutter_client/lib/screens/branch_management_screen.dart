@@ -2016,29 +2016,32 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
 
   Widget _buildEmptyState(String title, String subtitle) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.business_outlined, size: 64, color: SboxColors.slate400),
-          const SizedBox(height: 16),
-          Text(tr(title),
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: SboxColors.slate600)),
-          const SizedBox(height: 8),
-          Text(tr(subtitle),
-              style: TextStyle(fontSize: 13, color: SboxColors.slate500),
-              textAlign: TextAlign.center),
-          if (_perm.canCreate('Branch')) ...[
+      child: SingleChildScrollView(
+        primary: false,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.business_outlined, size: 64, color: SboxColors.slate400),
             const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () => _showBranchDialog(),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(tr('Thêm chi nhánh')),
-            ),
+            Text(tr(title),
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: SboxColors.slate600)),
+            const SizedBox(height: 8),
+            Text(tr(subtitle),
+                style: TextStyle(fontSize: 13, color: SboxColors.slate500),
+                textAlign: TextAlign.center),
+            if (_perm.canCreate('Branch')) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => _showBranchDialog(),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(tr('Thêm chi nhánh')),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

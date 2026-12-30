@@ -18607,8 +18607,9 @@ class _PosSellScreenState extends State<_PosSellBody>
   /// Thanh trên không đủ chỗ cho nút có chữ (tablet dọc, điện thoại xoay ngang): chỉ hiện biểu tượng.
   bool get _topBarTight => MediaQuery.sizeOf(context).width < 900;
 
-  /// Ô tìm trên thanh sơ đồ: co theo bề ngang để không đẩy nút Menu ra ngoài (điện thoại xoay ngang).
-  double get _floorBarSearchWidth => (MediaQuery.sizeOf(context).width - 580).clamp(90.0, 260.0);
+  /// Ô tìm trên thanh sơ đồ: co theo bề ngang của thanh ([bar], đã trừ menu trái) để không đẩy nút Menu ra ngoài
+  /// (điện thoại xoay ngang).
+  double _floorBarSearchWidth(double bar) => (bar - 580).clamp(90.0, 260.0);
 
   Widget _buildTopBar({bool desktopChrome = false}) {
     final fnb = _useFloorAsPrimary;
@@ -22850,7 +22851,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         children: [
           SizedBox(
         height: _KiotLayout.topBarHeight + (compact ? 4 : 8),
-        child: Row(
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
           children: [
             const SizedBox(width: 4),
             if (!compact)
@@ -22867,9 +22869,9 @@ class _PosSellScreenState extends State<_PosSellBody>
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 7),
                 child: _floorMapVisible
-                    ? _buildFloorSearchField(width: _floorBarSearchWidth)
+                    ? _buildFloorSearchField(width: _floorBarSearchWidth(box.maxWidth))
                     : _buildProductSearchField(
-                        width: _floorBarSearchWidth,
+                        width: _floorBarSearchWidth(box.maxWidth),
                         dense: true,
                         showBrowse: false,
                         showBarcode: true,
@@ -22929,6 +22931,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             ]),
             const SizedBox(width: 4),
           ],
+        ),
         ),
           ),
           if (_tableAttachBusy)
@@ -23019,107 +23022,112 @@ class _PosSellScreenState extends State<_PosSellBody>
         color: SboxColors.slate50,
         border: Border(bottom: BorderSide(color: PosTheme.border)),
       ),
-      child: Row(
-        children: [
-          PosCartFlyTarget(
-            key: _cartFlyTargetKey,
-            child: Icon(
-              _isTableOrderMode
-                  ? Icons.table_restaurant_outlined
-                  : Icons.receipt_long_outlined,
-              size: 17,
-              color: PosTheme.textSecondary,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              tr(title),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-                color: PosTheme.textPrimary,
+      child: LayoutBuilder(builder: (context, box) {
+        // Giỏ hẹp (tablet dọc, máy 1024 đang xem bàn máy khác giữ): nút chỉ còn biểu tượng để tên bàn hiện đủ,
+        // khỏi thành «Tầng 1 · Bà…» hay mất hẳn.
+        final tight = _topBarTight || (_tab.draftReadOnly && box.maxWidth < 460);
+        final table = (_tab.serviceResourceName ?? '').trim();
+        return Row(
+          children: [
+            PosCartFlyTarget(
+              key: _cartFlyTargetKey,
+              child: Icon(
+                _isTableOrderMode
+                    ? Icons.table_restaurant_outlined
+                    : Icons.receipt_long_outlined,
+                size: 17,
+                color: PosTheme.textSecondary,
               ),
             ),
-          ),
-          // Giỏ hẹp (tablet dọc): nút chỉ còn biểu tượng để tên bàn hiện đủ, khỏi thành «Tầng 1 · Bà…».
-          if (_useFloorAsPrimary && _isTableOrderMode && _topBarTight && !_alreadyLeftTable)
-            IconButton(
-              tooltip: _sellProfile.resourceNoun.isEmpty ? tr('Sơ đồ') : _resText('Chọn bàn khác'),
-              onPressed: () => unawaited(_returnToFloorMap()),
-              icon: const Icon(Icons.table_restaurant_outlined, size: 20, color: PosTheme.kiotBlue),
-            )
-          else if (_useFloorAsPrimary && _isTableOrderMode && !_alreadyLeftTable)
-            TextButton.icon(
-              onPressed: () => unawaited(_returnToFloorMap()),
-              icon: const Icon(Icons.table_restaurant_outlined, size: 16),
-              // Nút này chỉ quay về sơ đồ để chọn bàn khác — «Đổi bàn» dễ hiểu nhầm là
-              // chuyển đơn sang bàn khác (chức năng đó nằm ở menu ⋯ của ô bàn).
-              label: Text(
-                _sellProfile.resourceNoun.isEmpty
-                    ? tr('Sơ đồ')
-                    : _resText('Chọn bàn khác'),
-                style: const TextStyle(fontSize: 12),
-              ),
-              style: TextButton.styleFrom(
-                foregroundColor: PosTheme.kiotBlue,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                visualDensity: VisualDensity.compact,
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                tr(tight && _tab.draftReadOnly && table.isNotEmpty ? table : title),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: PosTheme.textPrimary,
+                ),
               ),
             ),
-          // Phiếu đang khoá trên máy khác: trước đây chỉ thấy nút Thanh toán xám, ô ghi chú không gõ
-          // được mà không rõ vì sao. Chạm chip = xem máy nào đang giữ bàn.
-          // Không có máy nào giữ (lockedByLabel null) = chính máy này vừa «Về sơ đồ» nhả đơn: trước đây
-          // vẫn ghi «Đang mở trên máy khác» và bảo «về sơ đồ bấm Lấy quyền» — đơn chưa gắn bàn không có
-          // ô nào trên sơ đồ để bấm → kẹt. Chạm chip = mở lại đơn.
-          if (_tab.draftReadOnly)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Material(
-                color: SboxColors.warning.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(20),
-                child: InkWell(
+            if (_useFloorAsPrimary && _isTableOrderMode && tight && !_alreadyLeftTable)
+              IconButton(
+                tooltip: _sellProfile.resourceNoun.isEmpty ? tr('Sơ đồ') : _resText('Chọn bàn khác'),
+                onPressed: () => unawaited(_returnToFloorMap()),
+                icon: const Icon(Icons.table_restaurant_outlined, size: 20, color: PosTheme.kiotBlue),
+              )
+            else if (_useFloorAsPrimary && _isTableOrderMode && !_alreadyLeftTable)
+              TextButton.icon(
+                onPressed: () => unawaited(_returnToFloorMap()),
+                icon: const Icon(Icons.table_restaurant_outlined, size: 16),
+                // Nút này chỉ quay về sơ đồ để chọn bàn khác — «Đổi bàn» dễ hiểu nhầm là
+                // chuyển đơn sang bàn khác (chức năng đó nằm ở menu ⋯ của ô bàn).
+                label: Text(
+                  _sellProfile.resourceNoun.isEmpty
+                      ? tr('Sơ đồ')
+                      : _resText('Chọn bàn khác'),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: PosTheme.kiotBlue,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            // Phiếu đang khoá trên máy khác: trước đây chỉ thấy nút Thanh toán xám, ô ghi chú không gõ
+            // được mà không rõ vì sao. Chạm chip = xem máy nào đang giữ bàn.
+            // Không có máy nào giữ (lockedByLabel null) = chính máy này vừa «Về sơ đồ» nhả đơn: trước đây
+            // vẫn ghi «Đang mở trên máy khác» và bảo «về sơ đồ bấm Lấy quyền» — đơn chưa gắn bàn không có
+            // ô nào trên sơ đồ để bấm → kẹt. Chạm chip = mở lại đơn.
+            if (_tab.draftReadOnly)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Material(
+                  color: SboxColors.warning.withOpacity(0.12),
                   borderRadius: BorderRadius.circular(20),
-                  onTap: _tab.lockedByLabel == null
-                      ? () => unawaited(_forceClaimActiveDraft(forceTake: false))
-                      : () => unawaited(_tapLockedByOther()),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(_tab.lockedByLabel == null ? Icons.lock_open_outlined : Icons.lock_outline,
-                          size: 14, color: SboxColors.warning),
-                      const SizedBox(width: 4),
-                      Text(
-                        tr(_tab.lockedByLabel == null ? 'Tạm rời · bấm để mở lại' : 'Đang mở trên máy khác'),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: SboxColors.warning,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: _tab.lockedByLabel == null
+                        ? () => unawaited(_forceClaimActiveDraft(forceTake: false))
+                        : () => unawaited(_tapLockedByOther()),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(_tab.lockedByLabel == null ? Icons.lock_open_outlined : Icons.lock_outline,
+                            size: 14, color: SboxColors.warning),
+                        const SizedBox(width: 4),
+                        Text(
+                          tr(_tab.lockedByLabel == null ? 'Tạm rời · bấm để mở lại' : 'Đang mở trên máy khác'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: SboxColors.warning,
+                          ),
                         ),
-                      ),
-                    ]),
+                      ]),
+                    ),
                   ),
                 ),
               ),
-            ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: PosTheme.kiotBlueLight,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(tr(_lineCountText()),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: PosTheme.kiotBlue,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: PosTheme.kiotBlueLight,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(tr(_lineCountText()),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: PosTheme.kiotBlue,
+                  ),
                 ),
               ),
-            ),
-        ],
-      ),
+          ],
+        );
+      }),
     );
   }
 

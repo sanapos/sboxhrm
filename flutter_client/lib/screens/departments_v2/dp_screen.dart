@@ -226,15 +226,20 @@ class _DepartmentsV2ScreenState extends State<DepartmentsV2Screen> {
 
   Widget _summary(bool wide) {
     final noManager = _tree.byId.values.where((d) => d.managerId == null && d.isActive).length;
-    final toggle = SegmentedButton<bool>(
-      showSelectedIcon: false,
-      segments: [
-        ButtonSegment(value: false, icon: const Icon(Icons.format_list_bulleted_rounded, size: 18), label: Text(tr('Cây phòng ban'))),
-        ButtonSegment(value: true, icon: const Icon(Icons.account_tree_rounded, size: 18), label: Text(trAs('Sơ đồ', 'Sơ đồ tổ chức'))),
-      ],
-      selected: {_chart},
-      onSelectionChanged: (s) => setState(() => _chart = s.first),
-    );
+    Widget toggle({bool short = false}) {
+      ButtonSegment<bool> seg(bool value, IconData icon, String label) =>
+          ButtonSegment(value: value, icon: Icon(icon, size: 18), label: short ? null : Text(label), tooltip: short ? label : null);
+      return SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: [
+          seg(false, Icons.format_list_bulleted_rounded, tr('Cây phòng ban')),
+          seg(true, Icons.account_tree_rounded, trAs('Sơ đồ', 'Sơ đồ tổ chức')),
+        ],
+        selected: {_chart},
+        onSelectionChanged: (s) => setState(() => _chart = s.first),
+      );
+    }
+
     Widget stat(String label, String value, IconData icon, SboxTone tone, {VoidCallback? onTap}) => SizedBox(
           width: wide ? 210 : 170,
           child: SboxMetricCard(label: label, value: value, icon: icon, tone: tone, onTap: onTap),
@@ -247,24 +252,33 @@ class _DepartmentsV2ScreenState extends State<DepartmentsV2Screen> {
       stat('Chưa có quản lý', '$noManager', Icons.manage_accounts_outlined, noManager > 0 ? SboxTone.danger : SboxTone.neutral),
     ];
     if (wide) {
-      return Row(children: [
-        for (final s in stats) Padding(padding: const EdgeInsets.only(right: 12), child: s),
-        const Spacer(),
-        toggle,
-      ]);
+      // Laptop 1366 mở menu trái, hoặc phóng 125%: không đủ chỗ cho 4 ô số và nút có chữ thì nút chỉ còn biểu tượng.
+      return LayoutBuilder(
+        builder: (context, box) => Row(children: [
+          Expanded(
+            child: Row(children: [
+              for (final s in stats) Flexible(child: Padding(padding: const EdgeInsets.only(right: 12), child: s)),
+            ]),
+          ),
+          toggle(short: box.maxWidth < 1200),
+        ]),
+      );
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SizedBox(
-        height: 92,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: stats.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (_, i) => stats[i],
+      // Điện thoại xoay ngang: nhường chỗ cho cây phòng ban (nhóm «Chưa có phòng ban» vẫn nằm cuối cây).
+      if (MediaQuery.sizeOf(context).height >= 500) ...[
+        SizedBox(
+          height: 92,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: stats.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (_, i) => stats[i],
+          ),
         ),
-      ),
-      const SizedBox(height: 10),
-      toggle,
+        const SizedBox(height: 10),
+      ],
+      toggle(),
     ]);
   }
 

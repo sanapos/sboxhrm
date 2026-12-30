@@ -43,6 +43,9 @@ class HrmCollapsibleOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!showHeader) return child;
     final accent = PosTheme.kiotBlue;
+    // Điện thoại xoay ngang: mở ra là chiếm trọn màn, che hết danh sách → giới hạn chiều cao và cho cuộn.
+    final screen = MediaQuery.sizeOf(context).height;
+    final low = screen < 500;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -102,7 +105,15 @@ class HrmCollapsibleOverview extends StatelessWidget {
         ),
         if (expanded) ...[
           const SizedBox(height: 8),
-          child,
+          // Cùng cấu trúc ở mọi cỡ: xoay máy không làm mất chữ đang gõ trong ô lọc.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: low ? screen * 0.25 : double.infinity),
+            child: SingleChildScrollView(
+              primary: false,
+              clipBehavior: low ? Clip.hardEdge : Clip.none,
+              child: child,
+            ),
+          ),
         ],
       ],
     );

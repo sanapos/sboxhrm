@@ -435,4 +435,32 @@ void main() {
       expect(find.byType(PosPrintItemTableEditor), shown ? findsOneWidget : findsNothing, reason: doc);
     }
   });
+
+  testWidgets('Màn soạn mẫu ở cửa sổ thấp: danh sách khối còn chỗ, nút thêm khối cuộn tới được', (tester) async {
+    tester.view.physicalSize = const Size(1093, 505); // laptop 1366×768 phóng 125%
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var tpl = const PosPrintTemplateV2(
+      paperSize: 'K80',
+      printerProfile: PosPrintPrinterProfiles.sunmiK80,
+      documentType: PosPrintDocumentTypes.saleInvoice,
+      blocks: [PosPrintBlock(type: PosPrintBlockType.lineItems), PosPrintBlock(type: PosPrintBlockType.totals)],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: PosPrintTemplateV2Editor(template: tpl, compact: false, onChanged: (v) => tpl = v),
+      ),
+    ));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(ReorderableListView)).height, greaterThan(80));
+    final spacer = find.widgetWithText(ActionChip, 'Khoảng trống');
+    await tester.ensureVisible(spacer);
+    await tester.pump();
+    await tester.tap(spacer.hitTestable());
+    await tester.pump();
+    expect(tpl.blocks.last.type, PosPrintBlockType.spacer);
+  });
 }

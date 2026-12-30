@@ -329,15 +329,30 @@ class _PosNumericKeypadSheetState extends State<_PosNumericKeypadSheet> {
           ? 'đ'
           : null;
 
+  /// [height] null = cao theo hàng (bố cục hai cột của màn thấp), tối thiểu 44.
   Widget _key(
     String label, {
     VoidCallback? onTap,
     Color? bg,
     Color? fg,
-    int flex = 1,
+    double? height = 52,
   }) {
+    // Nút mệnh giá «+200k» ở cột hẹp: thu nhỏ chữ thay vì xuống dòng.
+    final text = Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          tr(label),
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w600,
+            color: fg ?? PosTheme.textPrimary,
+          ),
+        ),
+      ),
+    );
     return Expanded(
-      flex: flex,
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: Material(
@@ -346,180 +361,221 @@ class _PosNumericKeypadSheetState extends State<_PosNumericKeypadSheet> {
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
             onTap: onTap,
-            child: SizedBox(
-              height: 52,
-              child: Center(
-                child: Text(
-                  tr(label),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
-                    color: fg ?? PosTheme.textPrimary,
-                  ),
-                ),
-              ),
-            ),
+            child: height == null
+                ? ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: text)
+                : SizedBox(height: height, child: text),
           ),
         ),
       ),
     );
   }
 
+  /// Hàng mệnh giá tiền mặt / % chọn nhanh, mỗi hàng nhiều nhất 5 nút.
+  List<Widget> _quickRows(double height) => [
+        if (widget.offerCashNotes)
+          for (final row in [_cashNotes.sublist(0, 5), _cashNotes.sublist(5)])
+            Row(children: [
+              for (final n in row)
+                _key('+${n ~/ 1000}k',
+                    onTap: () => _addNote(n), bg: SboxColors.successSoft, fg: SboxColors.successText, height: height),
+            ]),
+        if (widget.quickPercents != null && widget.quickPercents!.isNotEmpty)
+          for (var i = 0; i < widget.quickPercents!.length; i += 5)
+            Row(children: [
+              for (final p in widget.quickPercents!.skip(i).take(5))
+                _key('$p%',
+                    onTap: () => _pickPercent(p), bg: SboxColors.brand50, fg: SboxColors.brand700, height: height),
+            ]),
+      ];
+
+  List<List<Widget>> _digitRows(double? height) => [
+        for (final row in const ['789', '456', '123'])
+          [for (final c in row.split('')) _key(c, onTap: () => _append(c), height: height)],
+        [
+          if (_allowDecimal)
+            _key(',', onTap: () => _append('.'), height: height)
+          else if (widget.allowNegative)
+            _key('±', onTap: () => _append('-'), height: height)
+          else
+            _key('C', onTap: _clear, fg: Colors.red.shade700, height: height),
+          _key('0', onTap: () => _append('0'), height: height),
+          _key('⌫', onTap: _backspace, fg: Colors.red.shade700, height: height),
+        ],
+      ];
+
+  Widget _header() => Row(
+        children: [
+          Expanded(
+            child: Text(
+              tr(widget.title),
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: tr('Đóng'),
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      );
+
+  Widget _valueBox() {
+    final unit = _unit;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10, top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      // Giá trị sẵn đang «bôi đen» (phím tiếp theo sẽ thay) → nền xanh nhạt như vùng chọn.
+      decoration: BoxDecoration(
+        color: _fresh ? SboxColors.brand50 : SboxColors.slate50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _fresh ? SboxColors.brand600 : PosTheme.border),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        // Không căn theo chân chữ: Flutter của app Android 6 không đo trước được hàng kiểu đó ([IntrinsicHeight] ở màn thấp).
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Flexible(
+            child: Text(
+              _shownValue,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                color: _value.isEmpty ? PosTheme.textSecondary : PosTheme.textPrimary,
+              ),
+            ),
+          ),
+          if (unit != null) ...[
+            const SizedBox(width: 6),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Text(
+                unit,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: PosTheme.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _decimalToggle() => Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: FilterChip(
+            label: Text(
+              tr(_allowDecimal ? 'Bán số lẻ: 1,5 · 1,45' : 'Bán số lẻ'),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            selected: _allowDecimal,
+            showCheckmark: false,
+            onSelected: _toggleDecimal,
+          ),
+        ),
+      );
+
+  Widget _footer() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _clear,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                ),
+                child: Text(tr('Xóa')),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, _value),
+                style: FilledButton.styleFrom(
+                  backgroundColor: PosTheme.kiotBlue,
+                  minimumSize: const Size(0, 48),
+                ),
+                child: Text(tr('Xong')),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _tall(double key) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _header(),
+          _valueBox(),
+          if (widget.offerDecimalToggle) _decimalToggle(),
+          ..._quickRows(key),
+          for (final row in _digitRows(key)) Row(children: row),
+          _footer(),
+        ],
+      );
+
+  /// Màn thấp mà rộng (điện thoại xoay ngang, máy 7 inch): số tiền và nút bên trái, phím số bên phải.
+  Widget _twoColumns(double key) => IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _header(),
+                  _valueBox(),
+                  if (widget.offerDecimalToggle) _decimalToggle(),
+                  ..._quickRows(key),
+                  const Spacer(),
+                  _footer(),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                children: [
+                  for (final row in _digitRows(null))
+                    Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: row)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final unit = _unit;
     return Focus(
       autofocus: true,
       onKeyEvent: _onKey,
       child: Padding(
-      padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  tr(widget.title),
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: tr('Đóng'),
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-          Container(
-            margin: const EdgeInsets.only(bottom: 10, top: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            // Giá trị sẵn đang «bôi đen» (phím tiếp theo sẽ thay) → nền xanh nhạt như vùng chọn.
-            decoration: BoxDecoration(
-              color: _fresh ? SboxColors.brand50 : SboxColors.slate50,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _fresh ? SboxColors.brand600 : PosTheme.border),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Flexible(
-                  child: Text(
-                    _shownValue,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: _value.isEmpty
-                          ? PosTheme.textSecondary
-                          : PosTheme.textPrimary,
-                    ),
-                  ),
-                ),
-                if (unit != null) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    unit,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: PosTheme.textSecondary,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (widget.offerDecimalToggle)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: FilterChip(
-                  label: Text(
-                    tr(_allowDecimal ? 'Bán số lẻ: 1,5 · 1,45' : 'Bán số lẻ'),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  selected: _allowDecimal,
-                  showCheckmark: false,
-                  onSelected: _toggleDecimal,
-                ),
-              ),
-            ),
-          if (widget.offerCashNotes)
-            for (final row in [_cashNotes.sublist(0, 5), _cashNotes.sublist(5)])
-              Row(children: [
-                for (final n in row)
-                  _key('+${n ~/ 1000}k',
-                      onTap: () => _addNote(n), bg: SboxColors.successSoft, fg: SboxColors.successText),
-              ]),
-          if (widget.quickPercents != null && widget.quickPercents!.isNotEmpty)
-            for (var i = 0; i < widget.quickPercents!.length; i += 5)
-              Row(children: [
-                for (final p in widget.quickPercents!.skip(i).take(5))
-                  _key('$p%',
-                      onTap: () => _pickPercent(p), bg: SboxColors.brand50, fg: SboxColors.brand700),
-              ]),
-          Row(children: [
-            _key('7', onTap: () => _append('7')),
-            _key('8', onTap: () => _append('8')),
-            _key('9', onTap: () => _append('9')),
-          ]),
-          Row(children: [
-            _key('4', onTap: () => _append('4')),
-            _key('5', onTap: () => _append('5')),
-            _key('6', onTap: () => _append('6')),
-          ]),
-          Row(children: [
-            _key('1', onTap: () => _append('1')),
-            _key('2', onTap: () => _append('2')),
-            _key('3', onTap: () => _append('3')),
-          ]),
-          Row(children: [
-            if (_allowDecimal)
-              _key(',', onTap: () => _append('.'))
-            else if (widget.allowNegative)
-              _key('±', onTap: () => _append('-'))
-            else
-              _key('C', onTap: _clear, fg: Colors.red.shade700),
-            _key('0', onTap: () => _append('0')),
-            _key('⌫', onTap: _backspace, fg: Colors.red.shade700),
-          ]),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _clear,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                  ),
-                  child: Text(tr('Xóa')),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(context, _value),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: PosTheme.kiotBlue,
-                    minimumSize: const Size(0, 48),
-                  ),
-                  child: Text(tr('Xong')),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + bottom),
+        child: LayoutBuilder(builder: (context, box) {
+          final quick = _quickRows(52).length;
+          // Tiêu đề 48 + ô số 76 + hai nút 56, thêm 8 cho máy phóng chữ.
+          final fixed = 188.0 + (widget.offerDecimalToggle ? 56 : 0);
+          if (box.maxHeight >= fixed + 60 * (quick + 4)) return _tall(52);
+          // Thiếu chỗ mà vẫn xếp một cột thì hàng cuối («0», «⌫») và nút «Xong» rơi ra ngoài màn, không nhập được tiền.
+          double fit(int rows) => rows == 0 ? 52 : ((box.maxHeight - fixed) / rows - 8).clamp(36.0, 52.0);
+          return SingleChildScrollView(
+            child: box.maxWidth >= 500 ? _twoColumns(fit(quick)) : _tall(fit(quick + 4)),
+          );
+        }),
       ),
     );
   }

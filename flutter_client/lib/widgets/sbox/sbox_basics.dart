@@ -348,7 +348,9 @@ class SboxEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      // Màn thấp (điện thoại xoay ngang): cuộn tới được nút bên dưới.
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.symmetric(vertical: SboxSpace.xxl, horizontal: SboxSpace.xl),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(

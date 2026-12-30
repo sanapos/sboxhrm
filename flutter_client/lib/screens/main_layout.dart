@@ -3665,7 +3665,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     return Container(
       margin:
           EdgeInsets.symmetric(horizontal: _isExpanded ? 10 : 6, vertical: 8),
-      padding: EdgeInsets.all(_isExpanded ? 10 : 8),
+      padding: EdgeInsets.all(_isExpanded ? 10 : 6),
       decoration: BoxDecoration(
         color: onDark ? const Color(0x1FFFFFFF) : (SboxColors.posApp ? SboxColors.white : (SboxColors.posApp ? SboxColors.page : Color(0xFFF8F9FA))), // surface
         borderRadius: BorderRadius.circular(14),

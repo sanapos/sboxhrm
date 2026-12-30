@@ -131,6 +131,13 @@ void main() {
     expect(find.text('Chưa có phòng ban'), findsWidgets);
   });
 
+  testWidgets('Phòng ban — cửa sổ hẹp (laptop phóng 125%): hàng số liệu không tràn, đổi sang sơ đồ được', (t) async {
+    await _pump(t, const DepartmentsV2Screen(), const Size(1045, 505), 'dept_laptop', before: () async {
+      await t.tap(find.byTooltip('Sơ đồ').hitTestable());
+    });
+    expect(find.text('Phòng Online'), findsOneWidget);
+  });
+
   testWidgets('Sơ đồ tổ chức', (t) async {
     await _pump(t, const DepartmentsV2Screen(), const Size(1440, 800), 'dept_orgchart', before: () async {
       await t.tap(find.text('Sơ đồ'));
