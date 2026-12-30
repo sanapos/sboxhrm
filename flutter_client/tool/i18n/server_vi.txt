@@ -114,3 +114,220 @@ NV {0}: bảng lương không tồn tại
 {0}: đã trả {1}đ, thực lĩnh mới {2}đ — trả thừa {3}đ, lập phiếu thu hoàn trong Thu chi.
 {0}: đã trả {1}đ, thực lĩnh mới {2}đ — tạo phiếu chi bổ sung {3}đ.
 «{0}» có biến thể (size / màu…) — quét / chọn đúng biến thể để kiểm
+AI chưa soạn được bài. Thử lại sau ít phút.
+AI chưa viết xong bài này. Thử lại sau ít phút.
+AI chưa viết xong nội dung này. Thử lại sau ít phút.
+AI chưa đọc được tài liệu. Tệp vẫn được đính kèm, bạn tự viết bài hoặc thử lại sau ít phút.
+AI gặp lỗi, thử lại sau ít phút
+AI trả kết quả không đọc được — gắn trường thủ công hoặc thử lại.
+AI trả kết quả lỗi — thử lại.
+AI đã hết lượt dùng
+Chi ứng lương ({0}) - {1}
+Chi ứng lương - {0} - {1}
+Chưa ghi được vào Google Drive. Ngắt kết nối, kết nối lại rồi thử lại.
+Chưa gọi được Claude. Thử lại sau ít phút, vẫn lỗi thì kiểm tra lại API Key.
+Chưa gọi được DeepSeek. Thử lại sau ít phút, vẫn lỗi thì kiểm tra lại API Key.
+Chưa gọi được Gemini bằng khóa này. Thử lại sau ít phút.
+Chưa gọi được Gemini. Thử lại sau ít phút, vẫn lỗi thì kiểm tra lại API Key.
+Chưa gửi được thông báo: người nhận không thuộc chi nhánh bạn phụ trách.
+Chưa gửi được tin. Thử lại sau ít phút.
+Chưa hủy được vận đơn AhaMove. Thử lại sau ít phút.
+Chưa hủy được vận đơn GHN. Thử lại sau ít phút.
+Chưa hủy được vận đơn GHTK. Thử lại sau ít phút.
+Chưa hủy được vận đơn SPX. Thử lại sau ít phút.
+Chưa lấy được cước AhaMove. Thử lại sau ít phút.
+Chưa lấy được cước GHN. Thử lại sau ít phút.
+Chưa lấy được cước GHTK. Thử lại sau ít phút.
+Chưa lấy được cước SPX. Thử lại sau ít phút.
+Chưa lấy được cước Viettel Post. Thử lại sau ít phút.
+Chưa lấy được cước của hãng này. Thử lại sau ít phút.
+Chưa lấy được nhãn in của GHN. Thử lại sau ít phút.
+Chưa lấy được nhãn in của GHTK. Thử lại sau ít phút.
+Chưa lấy được số liệu này. Bảo người dùng thử lại sau ít phút.
+Chưa nối được Google Drive. Kiểm tra quyền chia sẻ thư mục rồi thử lại.
+Chưa nối được Google Drive. Quay lại SBOX bấm «Kết nối Google Drive» lần nữa.
+Chưa rõ AhaMove đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn.
+Chưa rõ GHN đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn.
+Chưa rõ GHTK đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn.
+Chưa rõ SPX đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn.
+Chưa rõ Viettel Post đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn.
+Chưa tra được hành trình AhaMove. Thử lại sau ít phút.
+Chưa tra được hành trình GHN. Thử lại sau ít phút.
+Chưa tra được hành trình GHTK. Thử lại sau ít phút.
+Chưa tra được hành trình SPX. Thử lại sau ít phút.
+Chưa tra được hành trình Viettel Post. Thử lại sau ít phút.
+Chưa tra được hóa đơn này trên Viettel. Thử lại sau ít phút.
+Chưa tải được danh sách hóa đơn từ Easy Invoice. Thử lại sau ít phút.
+Chưa tải được danh sách hóa đơn từ Viettel. Thử lại sau ít phút.
+Chưa tải được hóa đơn từ Easy Invoice. Thử lại sau ít phút.
+Chưa tải được hóa đơn từ Viettel. Thử lại sau ít phút.
+Chưa tải được mẫu hóa đơn từ MISA. Thử lại sau ít phút.
+Chưa xem trước được hóa đơn của Easy Invoice. Thử lại sau ít phút.
+Chưa xem trước được hóa đơn của Viettel. Thử lại sau ít phút.
+Chưa xóa gì, dữ liệu vẫn còn nguyên.
+Chưa xóa được. Xem nhật ký máy chủ.
+Chưa đọc được sheet theo mã nhân viên nên SBOX đọc theo vị trí ô.
+Chưa đọc được thông tin trên căn cước. Chụp lại rõ hơn hoặc nhập tay.
+Chưa đọc được tệp Excel này. Mở tệp bằng Excel, lưu lại dạng .xlsx rồi tải lên lần nữa.
+Chưa đọc được tệp này. Mở bằng Word, lưu lại dạng .docx rồi tải lên lần nữa.
+Chỉ hủy được phiếu ứng đang chờ duyệt. Tải lại danh sách để xem trạng thái mới.
+Claude trả lời dở dang. Thử lại sau ít phút.
+Easy Invoice trả về tệp PDF bị lỗi. Thử lại sau ít phút.
+File Word bị lỗi hoặc có mật khẩu. Mở bằng Word, lưu lại rồi tải lên lần nữa.
+Google Drive chưa nhận được tệp. Bấm «Kiểm tra kết nối» xem lại.
+Hàng {0} ({1}): {2}
+Không áp dụng được cột «{0}»: {1}
+Không áp dụng được sheet BienThe: {0}
+Không áp dụng được sheet Combo: {0}
+Không áp dụng được sheet DonVi: {0}
+Không đồng bộ được đơn vị cơ bản sau khi nhập: {0}
+Lỗi khi so sánh ảnh
+Máy chủ chưa copy xong sinh trắc sang máy đích. Xem máy đích còn thiếu ai rồi copy lại người đó.
+Máy chủ chưa cài được dữ liệu mẫu, cửa hàng vẫn như cũ. Thử lại sau ít phút.
+Máy chủ chưa dọn xong lần chấm công bị lặp. Tải lại bảng chấm công rồi chạy lại.
+Máy chủ chưa ghi xong chỉ tiêu lên Google Sheet. Kiểm tra quyền sửa của tệp rồi ghi lại.
+Máy chủ chưa ghi xong lần duyệt này. Tải lại danh sách xem trạng thái rồi duyệt lại nếu cần.
+Máy chủ chưa ghi xong lần từ chối này. Tải lại danh sách xem trạng thái rồi từ chối lại nếu cần.
+Máy chủ chưa ghi được câu trả lời đổi ca. Tải lại danh sách xem trạng thái rồi thử lại.
+Máy chủ chưa ghi được công nợ tiền cơm. Xem lại lịch sử công nợ trước khi ghi lại, tránh ghi hai lần.
+Máy chủ chưa ghi được lên Google Sheet. Kiểm tra quyền sửa của tệp rồi thử lại.
+Máy chủ chưa ghi được lần chi ứng lương này. Thử lại, sổ thu chi không bị ghi hai lần.
+Máy chủ chưa ghi được lần chấm cơm này. Quét lại mã, vẫn lỗi thì báo quản lý.
+Máy chủ chưa gỡ xong ca này. Tải lại lịch rồi gỡ lại nếu vẫn còn.
+Máy chủ chưa gửi xong yêu cầu chỉnh công. Tải lại danh sách, chưa thấy yêu cầu thì gửi lại.
+Máy chủ chưa gửi xong yêu cầu đổi ca. Tải lại danh sách, chưa thấy yêu cầu thì gửi lại.
+Máy chủ chưa gửi xong yêu cầu ứng lương. Tải lại danh sách, chưa thấy yêu cầu thì gửi lại.
+Máy chủ chưa gửi xong đăng ký lịch. Tải lại danh sách, chưa thấy đăng ký thì gửi lại.
+Máy chủ chưa gửi được lời mời nhận ca này. Thử lại sau ít phút.
+Máy chủ chưa gửi được lời nhắc đăng ký lịch. Thử lại sau ít phút.
+Máy chủ chưa gửi được thông báo này. Gửi lại sau ít phút.
+Máy chủ chưa gửi được thông báo. Thử lại sau ít phút.
+Máy chủ chưa hoàn duyệt xong. Tải lại danh sách xem trạng thái rồi thử lại.
+Máy chủ chưa hủy xong yêu cầu ứng lương. Tải lại danh sách rồi hủy lại nếu vẫn còn.
+Máy chủ chưa hủy xong đơn nghỉ. Tải lại danh sách rồi hủy lại nếu vẫn còn.
+Máy chủ chưa hủy được yêu cầu đổi ca. Tải lại danh sách rồi hủy lại nếu vẫn còn.
+Máy chủ chưa khôi phục được dữ liệu. Xem nhật ký máy chủ trước khi chạy lại.
+Máy chủ chưa lưu hết các ngày đăng ký cơm. Tải lại xem còn thiếu ngày nào rồi đăng ký lại.
+Máy chủ chưa lưu xong buổi ăn. Tải lại danh sách, chưa thấy buổi ăn thì thêm lại.
+Máy chủ chưa lưu xong buổi ăn. Tải lại xem đã đúng chưa rồi lưu lại.
+Máy chủ chưa lưu xong ca này. Tải lại lịch xem đã đúng chưa rồi sửa lại.
+Máy chủ chưa lưu xong phiếu thưởng/phạt. Tải lại danh sách, chưa thấy phiếu thì lập lại.
+Máy chủ chưa lưu xong thực đơn. Tải lại xem đủ món chưa rồi lưu lại.
+Máy chủ chưa lưu được biến thể. Tải lại hàng hóa rồi thử lại.
+Máy chủ chưa lưu được bài viết. Thử lại sau ít phút.
+Máy chủ chưa lưu được bình luận. Thử lại sau ít phút.
+Máy chủ chưa lưu được ca làm việc. Tải lại danh sách, chưa thấy ca thì thêm lại.
+Máy chủ chưa lưu được cảm xúc của bạn. Thử lại sau ít phút.
+Máy chủ chưa lưu được cấu hình AI. Thử lại sau ít phút.
+Máy chủ chưa lưu được giảm trừ gia cảnh. Thử lại sau ít phút.
+Máy chủ chưa lưu được lượt chấm cơm. Thử lại sau ít phút.
+Máy chủ chưa lưu được lần chấm công này. Tải lại bảng chấm công, chưa thấy thì thêm lại.
+Máy chủ chưa lưu được mức lương ca. Thử lại sau ít phút.
+Máy chủ chưa lưu được phiếu nhập, kho và công nợ chưa đổi. Thử lại sau ít phút.
+Máy chủ chưa lưu được phiếu thưởng/phạt. Thử lại sau ít phút.
+Máy chủ chưa lưu được phòng ban. Thử lại sau ít phút.
+Máy chủ chưa lưu được phụ cấp. Thử lại sau ít phút.
+Máy chủ chưa lưu được thiết lập bảo hiểm. Thử lại sau ít phút.
+Máy chủ chưa lưu được thiết lập giao hàng. Thử lại sau ít phút.
+Máy chủ chưa lưu được thiết lập phạt. Thử lại sau ít phút.
+Máy chủ chưa lưu được thiết lập thuế. Thử lại sau ít phút.
+Máy chủ chưa lưu được thực đơn. Thử lại sau ít phút.
+Máy chủ chưa lưu được tài liệu. Thử lại sau ít phút.
+Máy chủ chưa lưu được đăng ký cơm. Thử lại sau ít phút.
+Máy chủ chưa lưu được định mức ca. Thử lại sau ít phút.
+Máy chủ chưa lấy được số liệu từ Google Sheet. Kiểm tra quyền chia sẻ và tên sheet rồi thử lại.
+Máy chủ chưa lấy được tình trạng hệ thống. Thử lại sau ít phút.
+Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.
+Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút.
+Máy chủ chưa mở được Google Sheet này. Kiểm tra link và quyền chia sẻ rồi thử lại.
+Máy chủ chưa nối được cơ sở dữ liệu. Xem nhật ký máy chủ.
+Máy chủ chưa so được cước các hãng. Thử lại sau ít phút.
+Máy chủ chưa sửa được giờ chấm công theo yêu cầu này. Tải lại danh sách rồi duyệt lại.
+Máy chủ chưa sửa được lần chấm công này. Tải lại bảng chấm công rồi thử lại.
+Máy chủ chưa thêm xong nhân viên. Tải lại danh sách, chưa thấy người này thì thêm lại.
+Máy chủ chưa thêm được máy chấm công. Thử lại sau ít phút.
+Máy chủ chưa tính xong tiền cơm của tháng này. Bấm tính lại sau ít phút.
+Máy chủ chưa tính được lương KPI. Thử lại sau ít phút.
+Máy chủ chưa tính được thuế. Thử lại sau ít phút.
+Máy chủ chưa tính được tổng thưởng/phạt. Thử lại sau ít phút.
+Máy chủ chưa tạo xong mẫu thiết lập. Bấm tạo lại, phần đã có được giữ nguyên.
+Máy chủ chưa tạo được sheet mẫu. Kiểm tra link và quyền sửa của tệp Google Sheet rồi thử lại.
+Máy chủ chưa tạo được tài khoản quản trị. Thử lại sau ít phút.
+Máy chủ chưa tải được công nợ tiền cơm. Thử lại sau ít phút.
+Máy chủ chưa tải được danh sách chỉnh công. Thử lại sau ít phút.
+Máy chủ chưa tải được danh sách phòng ban. Thử lại sau ít phút.
+Máy chủ chưa tải được danh sách phụ cấp. Thử lại sau ít phút.
+Máy chủ chưa tải được danh sách tài liệu. Thử lại sau ít phút.
+Máy chủ chưa tải được danh sách đăng ký lịch. Thử lại sau ít phút.
+Máy chủ chưa tải được danh sách ứng lương. Thử lại sau ít phút.
+Máy chủ chưa tải được giảm trừ gia cảnh. Thử lại sau ít phút.
+Máy chủ chưa tải được khuôn mặt của người này. Thử lại sau ít phút.
+Máy chủ chưa tải được lịch làm việc. Thử lại sau ít phút.
+Máy chủ chưa tải được mức lương ca. Thử lại sau ít phút.
+Máy chủ chưa tải được phiếu thưởng/phạt. Thử lại sau ít phút.
+Máy chủ chưa tải được phòng ban này. Thử lại sau ít phút.
+Máy chủ chưa tải được phụ cấp này. Thử lại sau ít phút.
+Máy chủ chưa tải được số suất ăn đã đăng ký. Thử lại sau ít phút.
+Máy chủ chưa tải được thiết lập bảo hiểm. Thử lại sau ít phút.
+Máy chủ chưa tải được thiết lập phạt. Thử lại sau ít phút.
+Máy chủ chưa tải được thiết lập thuế. Thử lại sau ít phút.
+Máy chủ chưa tải được thông báo. Thử lại sau ít phút.
+Máy chủ chưa tải được vân tay của người này. Thử lại sau ít phút.
+Máy chủ chưa tải được yêu cầu chỉnh công này. Thử lại sau ít phút.
+Máy chủ chưa tải được yêu cầu đổi ca. Thử lại sau ít phút.
+Máy chủ chưa tải được yêu cầu ứng lương này. Thử lại sau ít phút.
+Máy chủ chưa tải được đăng ký cơm. Thử lại sau ít phút.
+Máy chủ chưa tải được định mức ca. Thử lại sau ít phút.
+Máy chủ chưa xem trước được. Thử lại sau ít phút.
+Máy chủ chưa xóa hết dữ liệu. Xem nhật ký máy chủ trước khi chạy lại.
+Máy chủ chưa xóa hết lần chấm công của máy này. Tải lại bảng chấm công rồi xóa tiếp phần còn lại.
+Máy chủ chưa xóa hết lần chấm công đã chọn. Tải lại bảng chấm công rồi xóa tiếp phần còn lại.
+Máy chủ chưa xóa xong thực đơn. Tải lại rồi xóa lại nếu vẫn còn.
+Máy chủ chưa xóa xong yêu cầu ứng lương. Tải lại danh sách rồi xóa lại nếu vẫn còn.
+Máy chủ chưa xóa xong đăng ký lịch. Tải lại danh sách rồi xóa lại nếu vẫn còn.
+Máy chủ chưa xóa xong đơn nghỉ. Tải lại danh sách rồi xóa lại nếu vẫn còn.
+Máy chủ chưa xóa được buổi ăn. Thử lại sau ít phút.
+Máy chủ chưa xóa được bài viết. Thử lại sau ít phút.
+Máy chủ chưa xóa được cửa hàng, dữ liệu vẫn còn nguyên. Xem nhật ký máy chủ rồi thử lại.
+Máy chủ chưa xóa được dữ liệu mẫu, cửa hàng vẫn như cũ. Thử lại sau ít phút.
+Máy chủ chưa xóa được lượt chấm cơm. Thử lại sau ít phút.
+Máy chủ chưa xóa được lần chấm công này. Tải lại bảng chấm công rồi thử lại.
+Máy chủ chưa xóa được mẫu thiết lập. Thử lại sau ít phút.
+Máy chủ chưa xóa được mức lương ca. Thử lại sau ít phút.
+Máy chủ chưa xóa được phiếu thưởng/phạt. Tải lại danh sách rồi xóa lại nếu vẫn còn.
+Máy chủ chưa xóa được phòng ban. Thử lại sau ít phút.
+Máy chủ chưa xóa được phụ cấp. Thử lại sau ít phút.
+Máy chủ chưa xóa được thông báo. Thử lại sau ít phút.
+Máy chủ chưa xóa được tài liệu. Thử lại sau ít phút.
+Máy chủ chưa xóa được tệp này. Thử lại sau ít phút.
+Máy chủ chưa xóa được yêu cầu chỉnh công. Tải lại danh sách rồi xóa lại nếu vẫn còn.
+Máy chủ chưa xóa được đăng ký cơm. Thử lại sau ít phút.
+Máy chủ chưa xóa được định mức ca. Thử lại sau ít phút.
+Máy chủ chưa xếp xong ca này. Tải lại lịch, chưa thấy ca thì xếp lại.
+Máy chủ chưa xếp xong lịch. Tải lại lịch xem còn thiếu ca nào rồi xếp tiếp.
+Máy chủ chưa đánh dấu được thông báo đã đọc. Thử lại sau ít phút.
+Máy chủ chưa đổi được trạng thái phiếu thưởng/phạt. Tải lại danh sách rồi thử lại.
+Máy chủ gặp lỗi khi xóa, thử lại sau ít phút.
+Một nhân viên
+Phiên đăng nhập không còn dùng được. Đăng xuất rồi đăng nhập lại.
+SBOX chưa gọi được Easy Invoice. Thử lại sau ít phút.
+SBOX chưa gọi được Easy Invoice. Thử xuất lại từ danh sách đơn sau ít phút.
+SBOX chưa gọi được MISA. Thử lại sau ít phút.
+SBOX chưa gọi được VNPT Invoice. Thử lại sau ít phút.
+SBOX chưa gọi được Viettel Post. Tra lại hành trình xem trạng thái rồi thử lại.
+SBOX chưa gọi được Viettel nên chưa gửi được email. Thử lại sau ít phút.
+SBOX chưa gọi được Viettel. Thử lại sau ít phút.
+SBOX chưa gọi được Viettel. Thử xuất lại từ danh sách đơn sau ít phút.
+SBOX chưa gọi được Viettel. Đồng bộ hóa đơn này xem đã hủy chưa rồi thử lại.
+SBOX chưa lập xong hóa đơn thay thế. Xem trên trang của hãng đã có hóa đơn mới chưa rồi hãy làm lại.
+SBOX chưa xuất được hóa đơn điện tử. Thử xuất lại từ danh sách đơn sau ít phút.
+Sổ thu chi đã ghi chi {0}đ cho phiếu ứng này, khác số duyệt {1}đ.
+Thanh toán ứng lương ({0}) - {1}
+Thay thế thất bại: {0}
+Trợ lý AI chưa trả lời được câu này. Thử lại sau ít phút.
+Tài khoản này chưa thuộc cửa hàng nào. Đăng nhập bằng tài khoản của cửa hàng rồi thử lại.
+Tự động tạo từ yêu cầu ứng lương #{0}
+Xóa phiếu chi ghi sai ở màn Thu chi rồi thử lại.
+chưa tạo được người này trên máy chấm công
+chưa viết được gợi ý, thử lại sau ít phút
+máy chủ chưa lưu được lượt chấm này
