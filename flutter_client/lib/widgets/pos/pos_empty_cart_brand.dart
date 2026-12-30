@@ -24,45 +24,53 @@ class PosEmptyCartBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasHint = hint != null && hint!.trim().isNotEmpty;
+    final logoSize = _useMark ? logoWidth * 0.5 : logoWidth;
+    // Đệm + logo + lời nhắc hai dòng + một nút.
+    final roomy = 32 + logoSize + (hasHint ? 60 : 0) + (below != null ? 64 : 0);
     return SizedBox.expand(
       child: ColoredBox(
         color: PosTheme.background,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: LayoutBuilder(builder: (context, box) {
+          // Điện thoại xoay ngang, máy 7 inch: ô này chỉ còn vài chục dp — bỏ logo, giữ lời nhắc và nút.
+          final short = box.maxHeight < roomy;
+          final content = Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20, vertical: short ? 6 : 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Opacity(
-                  opacity: opacity,
-                  // App: logo «S» như icon app. Logo chữ «SBOX POS» chỉ còn trên web sboxpos.com.
-                  child: Image.asset(
-                    _useMark ? SboxAppVariant.markAsset : assetPath,
-                    width: _useMark ? logoWidth * 0.5 : logoWidth,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
+                if (!short)
+                  Opacity(
+                    opacity: opacity,
+                    // App: logo «S» như icon app. Logo chữ «SBOX POS» chỉ còn trên web sboxpos.com.
+                    child: Image.asset(
+                      _useMark ? SboxAppVariant.markAsset : assetPath,
+                      width: logoSize,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
                   ),
-                ),
-                if (hint != null && hint!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 16),
+                if (hasHint) ...[
+                  if (!short) const SizedBox(height: 16),
                   Text(
                     hint!,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: SboxColors.slate600,
-                      fontSize: 16,
+                      fontSize: short ? 14 : 16,
                       height: 1.35,
                     ),
                   ),
                 ],
                 if (below != null) ...[
-                  const SizedBox(height: 16),
+                  SizedBox(height: short ? 8 : 16),
                   below!,
                 ],
               ],
             ),
-          ),
-        ),
+          );
+          return Center(child: short ? SingleChildScrollView(child: content) : content);
+        }),
       ),
     );
   }

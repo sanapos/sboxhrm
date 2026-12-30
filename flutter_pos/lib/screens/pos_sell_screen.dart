@@ -23393,7 +23393,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     final widePay = MediaQuery.sizeOf(context).width >= 900;
     // Thanh Tạm tính / Hoàn tất (+ nút in khi màn hẹp).
     Widget actionBar({required bool printChips}) => PosKeyboardBuilder(
-          builder: (context, kbOpen, kbHeight) => (kbHeight >= 520)
+          // Chỉ nhường chỗ khi bàn phím đang mở: điện thoại xoay ngang, máy 7–10 inch vốn đã thấp hơn 520, ẩn là hết chỗ thu tiền.
+          builder: (context, kbOpen, kbHeight) => (!kbOpen || kbHeight >= 520)
               ? Container(
           decoration: const BoxDecoration(
             color: Colors.white,

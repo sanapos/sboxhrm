@@ -732,6 +732,8 @@ void main() {
   for (final (name, size) in [
     ('dien-thoai', const Size(360, 720)),
     ('dien-thoai-ngang', const Size(740, 360)),
+    ('dien-thoai-dai-ngang', const Size(844, 390)),
+    ('may-ngang-504', const Size(1024, 504)), // còn trừ thêm thanh trạng thái, thanh riêng của máy
     ('may-ngang-960', const Size(960, 540)),
     ('may-ngang-1024', const Size(1024, 600)),
     ('may-ngang-thap', const Size(1024, 552)), // 1024×600 trừ thanh điều hướng
