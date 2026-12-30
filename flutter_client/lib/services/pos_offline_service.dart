@@ -656,6 +656,10 @@ class PosOfflineService {
   /// lúc đó ra bản cũ, lượt lưu sau ghi đè lên là mất đơn vừa thu.
   final Map<String, String> _waiting = {};
 
+  /// Bài thử widget chạy giờ giả nên lượt ghi đĩa không bao giờ xong: bỏ nội dung còn chờ để giỏ của bài trước không sang bài sau.
+  @visibleForTesting
+  void debugDropPending() => _waiting.clear();
+
   /// Ghi nguyên tử. Trả false nếu không ghi được (đơn offline KHÔNG được bán khi không lưu được).
   /// Các lượt ghi xếp hàng nối tiếp: hai lượt chồng nhau (tự lưu giỏ, đồng bộ, lưu đơn) dùng chung một
   /// file .tmp → lượt sau đổi tên hỏng, báo «không lưu được» cho đơn thật ra đã lưu, hoặc hỏng file.
