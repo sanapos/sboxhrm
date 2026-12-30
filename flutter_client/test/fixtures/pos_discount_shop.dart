@@ -250,7 +250,8 @@ Widget shopApp(Widget home, {GlobalKey<NavigatorState>? nav}) => MultiProvider(
     );
 
 /// Máy bán đang ở sơ đồ bàn, đã có sẵn danh mục.
-Future<void> sell(WidgetTester t, ShopServer srv, Future<void> Function() body, {Size size = phone}) async {
+Future<void> sell(WidgetTester t, ShopServer srv, Future<void> Function() body,
+    {Size size = phone, Widget home = const PosSellScreen()}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -262,7 +263,7 @@ Future<void> sell(WidgetTester t, ShopServer srv, Future<void> Function() body, 
       await _off.init(_store);
       await _off.syncAll();
     });
-    await t.pumpWidget(shopApp(const PosSellScreen()));
+    await t.pumpWidget(shopApp(home));
     await settle(t);
     try {
       await body();

@@ -62,6 +62,10 @@ class PosMobileHubScreenState extends State<PosMobileHubScreen> {
   /// Chỉ dựng tab đã mở — tránh IndexedStack dựng 5 màn cùng lúc (crash → màn xám trên máy yếu).
   late final Set<int> _activatedTabs = {widget.initialTab.clamp(0, 4)};
 
+  /// Máy ngang có thanh bên ở mọi ô trừ Bán hàng: thanh bên hiện / ẩn là các ô đổi chỗ trong cây. Không có khóa thì mọi màn
+  /// dựng lại, bàn đang mở bị đóng.
+  final GlobalKey _tabsKey = GlobalKey(debugLabel: 'pos_hub_tabs');
+
   @override
   void initState() {
     super.initState();
@@ -351,6 +355,7 @@ class PosMobileHubScreenState extends State<PosMobileHubScreen> {
     final useVerticalRail =
         PosHubNavRail.shouldShow(context) && !sellFullscreen;
     final stack = PosHubScope(
+      key: _tabsKey,
       embeddedInHub: true,
       child: IndexedStack(
         index: _tab,
