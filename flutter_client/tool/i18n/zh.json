@@ -23400,6 +23400,7 @@
   "máy chấm công cũ": "旧考勤机",
   "máy chủ SBOX": "SBOX服务器",
   "máy chủ chưa lưu được lượt chấm này": "服务器未能保存此次打卡",
+  "máy chủ gặp lỗi, thử nhập lại sau ít phút": "服务器出错，请几分钟后重新导入",
   "máy cũ": "旧设备",
   "máy in": "打印机",
   "máy in LAN 2 phút / lần và sóng Wi-Fi, rồi tự tắt. Gom 5 phút gửi lên; mất mạng thì lưu lại gửi sau. ": "每2分钟检测局域网打印机并检测Wi-Fi信号，之后自动关闭。每5分钟汇总上传；断网时先保存稍后再发送。 ",
@@ -31796,6 +31797,10 @@
    "商品行（{0}）"
   ],
   [
+   "Dòng {0}: chưa nhập được dòng này, xem lại các ô rồi nhập lại",
+   "第 {0} 行：未能导入，请检查各单元格后重新导入"
+  ],
+  [
    "Dòng: {0}",
    "行：{0}"
   ],
@@ -32778,6 +32783,10 @@
   [
    "Hàng trả ({0})",
    "退货商品（{0}）"
+  ],
+  [
+   "Hàng {0} ({1}): máy chủ chưa lưu được người này",
+   "第 {0} 行 ({1})：服务器未能保存此人"
   ],
   [
    "Hàng {0} ({1}): {2}",
@@ -37840,6 +37849,10 @@
    "收支账已为此预支单记录支付 {0}₫，与审批金额 {1}₫ 不符。"
   ],
   [
+   "Sổ thu chi đã ghi chi {0}đ cho phiếu ứng này, khác số duyệt {1}đ. Xóa phiếu chi ghi sai ở màn Thu chi rồi thử lại.",
+   "收支账已为此预支单记录支付 {0}đ，与审批金额 {1}đ 不符。请在收支页面删除错误的付款单后重试。"
+  ],
+  [
    "Sớm {0} lần ({1} phút)",
    "早退 {0} 次（{1} 分钟）"
   ],
@@ -42108,6 +42121,10 @@
    "{0}：购物车尚未保存"
   ],
   [
+   "{0} chưa lấy hết số liệu của sheet này",
+   "{0} 未能获取此工作表的全部数据"
+  ],
+  [
    "{0} chưa sửa lần nào",
    "{0} 尚未修改过"
   ],
@@ -45264,6 +45281,10 @@
    "{0}：IP 由路由器分配，路由器重启时可能变动 — 应用将失去与打印机的连接。\n\n建议立即设置静态 IP（保留 IP {1}，关闭打印机上的 DHCP）。"
   ],
   [
+   "{0}: SBOX chưa gọi được hãng hóa đơn. Thử lại sau ít phút.",
+   "{0}：SBOX 未能连接电子发票服务商。请几分钟后重试。"
+  ],
+  [
    "{0}: bấm Báo bếp để báo phần bổ sung cho bếp",
    "{0}:点按通知厨房,将追加内容告知厨房"
   ],
@@ -45272,8 +45293,20 @@
    "{0}：点击“通知厨房”将备注/配料重新发给厨房"
   ],
   [
+   "{0}: chưa nhập được dòng này, xem lại các ô rồi nhập lại",
+   "{0}：未能导入此行，请检查各单元格后重新导入"
+  ],
+  [
    "{0}: chưa thấy heartbeat tươi — vẫn gửi lệnh, mở app Agent nếu lâu không in.",
    "{0}：暂未收到新的心跳 — 仍会继续发送指令，如长时间不出单请打开 Agent 应用。"
+  ],
+  [
+   "{0}: chưa đọc được ô trong Google Sheet",
+   "{0}：未能读取 Google Sheet 中的单元格"
+  ],
+  [
+   "{0}: chưa đọc được — {1}",
+   "{0}：未能读取 — {1}"
   ],
   [
    "{0}: chọn nhanh (hết trang / cả nhóm) rồi bấm Gán hoặc Chuyển. ",
@@ -45334,6 +45367,14 @@
   [
    "{0}: lỗi {1}",
    "{0}：错误 {1}"
+  ],
+  [
+   "{0}: máy chủ chưa chốt xong phiếu lương. Mở lại bảng lương xem rồi chốt lại.",
+   "{0}：服务器未能完成工资条结算。请重新打开工资表查看后再结算。"
+  ],
+  [
+   "{0}: máy chủ chưa lưu được tệp này. Thử lại sau ít phút.",
+   "{0}：服务器未能保存此文件。请几分钟后重试。"
   ],
   [
    "{0}: máy in mất liên lạc khi đang in phiếu này — có thể giấy đã ra. ",

@@ -331,3 +331,16 @@ Xóa phiếu chi ghi sai ở màn Thu chi rồi thử lại.
 chưa tạo được người này trên máy chấm công
 chưa viết được gợi ý, thử lại sau ít phút
 máy chủ chưa lưu được lượt chấm này
+
+# Câu máy chủ ghép từng dòng hỏng: phần sau dấu hai chấm do UserErrorText.For viết
+Sổ thu chi đã ghi chi {0}đ cho phiếu ứng này, khác số duyệt {1}đ. Xóa phiếu chi ghi sai ở màn Thu chi rồi thử lại.
+Hàng {0} ({1}): máy chủ chưa lưu được người này
+{0}: chưa đọc được ô trong Google Sheet
+Dòng {0}: chưa nhập được dòng này, xem lại các ô rồi nhập lại
+{0}: chưa nhập được dòng này, xem lại các ô rồi nhập lại
+máy chủ gặp lỗi, thử nhập lại sau ít phút
+{0} chưa lấy hết số liệu của sheet này
+{0}: máy chủ chưa lưu được tệp này. Thử lại sau ít phút.
+{0}: SBOX chưa gọi được hãng hóa đơn. Thử lại sau ít phút.
+{0}: máy chủ chưa chốt xong phiếu lương. Mở lại bảng lương xem rồi chốt lại.
+{0}: chưa đọc được — {1}

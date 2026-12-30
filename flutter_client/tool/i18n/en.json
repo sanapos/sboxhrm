@@ -13276,6 +13276,7 @@
   "máy chấm công cũ": "old attendance device",
   "máy chủ SBOX": "SBOX server",
   "máy chủ chưa lưu được lượt chấm này": "the server couldn't save this punch",
+  "máy chủ gặp lỗi, thử nhập lại sau ít phút": "the server hit an error, try importing again in a few minutes",
   "máy cũ": "old device",
   "máy in LAN 2 phút / lần và sóng Wi-Fi, rồi tự tắt. Gom 5 phút gửi lên; mất mạng thì lưu lại gửi sau. ": "the LAN printer every 2 minutes and the Wi-Fi signal, then turns off by itself. Batched every 5 minutes; when offline it is stored and sent later. ",
   "máy in bill": "receipt printer",
@@ -19698,6 +19699,10 @@
    "Line items ({0})"
   ],
   [
+   "Dòng {0}: chưa nhập được dòng này, xem lại các ô rồi nhập lại",
+   "Row {0}: couldn't be imported; check its cells, then import again"
+  ],
+  [
    "Dòng: {0}",
    "Row: {0}"
   ],
@@ -20680,6 +20685,10 @@
   [
    "Hàng trả ({0})",
    "Returned goods ({0})"
+  ],
+  [
+   "Hàng {0} ({1}): máy chủ chưa lưu được người này",
+   "Row {0} ({1}): the server couldn't save this person"
   ],
   [
    "Hàng {0} ({1}): {2}",
@@ -25742,6 +25751,10 @@
    "The cash book already shows {0}₫ paid for this advance, which differs from the approved {1}₫."
   ],
   [
+   "Sổ thu chi đã ghi chi {0}đ cho phiếu ứng này, khác số duyệt {1}đ. Xóa phiếu chi ghi sai ở màn Thu chi rồi thử lại.",
+   "The cash book already shows {0}đ paid for this advance, which differs from the approved {1}đ. Delete the wrong payment voucher on the Income & expense screen, then try again."
+  ],
+  [
    "Sớm {0} lần ({1} phút)",
    "Early {0} times ({1} min)"
   ],
@@ -30010,6 +30023,10 @@
    "{0}: cart not saved yet"
   ],
   [
+   "{0} chưa lấy hết số liệu của sheet này",
+   "{0} didn't get all the data from this sheet"
+  ],
+  [
    "{0} chưa sửa lần nào",
    "{0} has never been edited"
   ],
@@ -33166,6 +33183,10 @@
    "{0}: the IP is assigned by the router, so it may change when the router restarts — the app will lose the printer connection.\n\nSet a static IP now (keep IP {1}, turn off DHCP on the printer)."
   ],
   [
+   "{0}: SBOX chưa gọi được hãng hóa đơn. Thử lại sau ít phút.",
+   "{0}: SBOX couldn't reach the e-invoice provider. Try again in a few minutes."
+  ],
+  [
    "{0}: bấm Báo bếp để báo phần bổ sung cho bếp",
    "{0}: tap Notify Kitchen to send the add-on to the kitchen"
   ],
@@ -33174,8 +33195,20 @@
    "{0}: tap Notify kitchen to resend notes/toppings to the kitchen"
   ],
   [
+   "{0}: chưa nhập được dòng này, xem lại các ô rồi nhập lại",
+   "{0}: couldn't import this row; check its cells, then import again"
+  ],
+  [
    "{0}: chưa thấy heartbeat tươi — vẫn gửi lệnh, mở app Agent nếu lâu không in.",
    "{0}: no fresh heartbeat — commands still sent; open the Agent app if nothing prints for a while."
+  ],
+  [
+   "{0}: chưa đọc được ô trong Google Sheet",
+   "{0}: couldn't read the cell in Google Sheets"
+  ],
+  [
+   "{0}: chưa đọc được — {1}",
+   "{0}: couldn't be read — {1}"
   ],
   [
    "{0}: chọn nhanh (hết trang / cả nhóm) rồi bấm Gán hoặc Chuyển. ",
@@ -33236,6 +33269,14 @@
   [
    "{0}: lỗi {1}",
    "{0}: error {1}"
+  ],
+  [
+   "{0}: máy chủ chưa chốt xong phiếu lương. Mở lại bảng lương xem rồi chốt lại.",
+   "{0}: the server didn't finish finalizing the payslip. Reopen payroll to check, then finalize again."
+  ],
+  [
+   "{0}: máy chủ chưa lưu được tệp này. Thử lại sau ít phút.",
+   "{0}: the server couldn't save this file. Try again in a few minutes."
   ],
   [
    "{0}: máy in mất liên lạc khi đang in phiếu này — có thể giấy đã ra. ",
