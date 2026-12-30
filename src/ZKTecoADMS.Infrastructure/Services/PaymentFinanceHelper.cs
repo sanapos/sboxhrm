@@ -282,7 +282,8 @@ public static class PaymentFinanceHelper
             CategoryId = category.Id,
             Amount = payoutAmount,
             TransactionDate = VnTimeHelper.NowVn(),
-            Description = $"Chi ứng lương - {empName} - {advance.Reason}",
+            // Lý do ứng dài tới 1000 ký tự, cột mô tả chỉ 500: trước đây lý do dài thì duyệt xong không có phiếu chi chờ, cũng không báo gì.
+            Description = ColumnText.Fit($"Chi ứng lương - {empName} - {advance.Reason}", 500),
             PaymentMethod = PaymentMethodType.Cash,
             Status = CashTransactionStatus.WaitingPayment,
             IsPaid = false,
