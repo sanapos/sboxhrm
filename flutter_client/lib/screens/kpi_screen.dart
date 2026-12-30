@@ -8,6 +8,7 @@ import '../utils/file_saver.dart' as file_saver;
 import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:excel/excel.dart' as excel_lib;
@@ -2689,13 +2690,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
             'periodEnd': endDate.toIso8601String(),
             'frequency': 0,
           };
-          final res = await _api.createKpiPeriod(data);
-          if (res['isSuccess'] != true) {
-            NotificationOverlayManager().showError(
-                title: 'Không tạo được chu kỳ KPI', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
-            return;
-          }
-          if (ctx.mounted) Navigator.pop(ctx);
+          if (!await closeWhenDone(ctx, _api.createKpiPeriod(data), failed: 'Không tạo được chu kỳ KPI')) return;
           await _loadData(showLoading: false);
         }
 
@@ -2706,9 +2701,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
               _field(nameCtrl, 'Tên chu kỳ (VD: Tháng 03/2026)'),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: _field(yearCtrl, 'Năm', number: true)),
+                Expanded(child: _field(yearCtrl, 'Năm', digits: 4)),
                 const SizedBox(width: 12),
-                Expanded(child: _field(monthCtrl, 'Tháng', number: true)),
+                Expanded(child: _field(monthCtrl, 'Tháng', digits: 2)),
               ]),
               const SizedBox(height: 12),
               Row(children: [
@@ -2721,8 +2716,8 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                   onTap: () async {
                     final d = await showDatePicker(
                         context: ctx,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2030),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100, 12, 31),
                         initialDate: startDate);
                     if (d != null) ss(() => startDate = d);
                   },
@@ -2736,8 +2731,8 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                   onTap: () async {
                     final d = await showDatePicker(
                         context: ctx,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2030),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100, 12, 31),
                         initialDate: endDate);
                     if (d != null) ss(() => endDate = d);
                   },
@@ -2756,7 +2751,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 actions: sboxBarActions([
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton(
+                    child: BusyButton(
                       onPressed: onSave,
                       style: FilledButton.styleFrom(backgroundColor: _accent),
                       child: Text(tr('Tạo')),
@@ -2783,7 +2778,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-            FilledButton(
+            BusyButton(
               onPressed: onSave,
               style: FilledButton.styleFrom(backgroundColor: _accent),
               child: Text(tr('Tạo')),
@@ -3704,7 +3699,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(
-                    child: _field(targetCtrl, 'Chỉ tiêu (s?)', number: true)),
+                    child: _field(targetCtrl, 'Chỉ tiêu', number: true)),
                 const SizedBox(width: 12),
                 Expanded(
                     child:
@@ -5329,17 +5324,23 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
     ]));
   }
 
+  /// [number]: số tiền, số lượng, tự chấm hàng nghìn. [digits]: năm, tháng… chỉ nhận chừng ấy chữ số, viết liền
+  /// (chấm hàng nghìn thì năm thành «2.027», không đọc ra năm nào).
   Widget _field(TextEditingController ctrl, String label,
-      {bool number = false, int maxLines = 1}) {
+      {bool number = false, int? digits, int maxLines = 1}) {
     return TextField(
       controller: ctrl,
       decoration: InputDecoration(
           labelText: tr(label),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           isDense: true),
-      keyboardType: number ? TextInputType.number : TextInputType.text,
+      keyboardType: number || digits != null ? TextInputType.number : TextInputType.text,
       maxLines: maxLines,
-      inputFormatters: number ? [ThousandSeparatorFormatter()] : null,
+      inputFormatters: digits != null
+          ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(digits)]
+          : number
+              ? [ThousandSeparatorFormatter()]
+              : null,
     );
   }
 

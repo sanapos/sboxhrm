@@ -17175,6 +17175,10 @@
    "More filters ({0})"
   ],
   [
+   "Bộ lọc đang ẩn {0} yêu cầu khác, các yêu cầu đó vẫn chờ duyệt.",
+   "The filter is hiding {0} other requests. They will stay pending."
+  ],
+  [
    "Bộ lọc: {0}",
    "Filter: {0}"
   ],

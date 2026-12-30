@@ -274,6 +274,54 @@ void main() {
       });
     });
 
+    testWidgets('«Tạo chu kỳ» của năm khác: gõ năm ra đúng năm, bị từ chối thì bảng còn mở, bấm đôi chỉ một lệnh', (t) async {
+      final s = _Server(const {})..answer = (_) => 'Đến ngày phải sau hoặc bằng Từ ngày';
+      await _open(t, const KpiScreen(), s, () async {
+        await t.tap(find.text('Tạo chu kỳ'));
+        await _settle(t);
+        final year = find.widgetWithText(TextField, 'Năm');
+        final month = find.widgetWithText(TextField, 'Tháng');
+        final save = find.descendant(of: find.byType(Dialog), matching: find.byType(FilledButton));
+        String typed(Finder f) => t.widget<TextField>(f).controller!.text;
+
+        // Năm nào gõ được thì bảng chọn ngày cũng phải mở được ở năm đó.
+        await t.enterText(year, '2035');
+        await _settle(t);
+        await t.tap(find.textContaining('Từ: '));
+        await _settle(t);
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+        Navigator.of(t.element(find.byType(DatePickerDialog))).pop();
+        await _settle(t);
+
+        await t.enterText(year, '2027');
+        await t.enterText(month, '2');
+        await _settle(t);
+        expect((typed(year), typed(month)), ('2027', '2'));
+        expect(find.text('Từ: 01/02/2027'), findsOneWidget);
+        expect(find.text('Đến: 28/02/2027'), findsOneWidget);
+        await t.tap(save);
+        await _settle(t);
+        expect(_shown, [('Không tạo được chu kỳ KPI', 'Đến ngày phải sau hoặc bằng Từ ngày')]);
+        expect(typed(year), '2027');
+
+        s.sent.clear();
+        s
+          ..answer = ((_) => null)
+          ..hold = Completer();
+        await t.tap(save);
+        await t.tap(save);
+        await _settle(t);
+        await t.tap(save);
+        await _settle(t);
+        s.hold!.complete();
+        await _settle(t);
+        final sent = s.sent.single.body;
+        expect((sent['name'], sent['year'], sent['month']), ('Tháng 2/2027', 2027, 2));
+        expect((sent['periodStart'], sent['periodEnd']), ('2027-02-01T00:00:00.000', '2027-02-28T00:00:00.000'));
+        expect(find.byType(Dialog), findsNothing, reason: 'máy chủ đã tạo thì bảng đóng');
+      });
+    });
+
     testWidgets('«Khóa chu kỳ» bị từ chối thì hiện lý do', (t) async {
       final s = server()..answer = (_) => 'Không tìm thấy kỳ đánh giá';
       await _open(t, const KpiScreen(), s, () async {
@@ -339,14 +387,38 @@ void main() {
     });
   });
 
-  testWidgets('Duyệt chấm công điện thoại, rớt mạng giữa chừng: báo số đã xong, yêu cầu còn lại vẫn ở danh sách', (t) async {
-    final server = _Server({
-      '/mobile-attendance/pending': [
-        for (final (id, name) in [('1', 'Nguyễn Văn An'), ('2', 'Trần Thị Bình'), ('3', 'Lê Văn Cường')])
-          {'id': id, 'odooEmployeeId': 'NV00$id', 'employeeName': name, 'punchTime': '2026-12-30T01:00:00Z', 'punchType': 0,
-           'status': 'pending'},
-      ],
+  final phonePunches = {
+    '/mobile-attendance/pending': [
+      for (final (id, name) in [('1', 'Nguyễn Văn An'), ('2', 'Trần Thị Bình'), ('3', 'Lê Văn Cường')])
+        {'id': id, 'odooEmployeeId': 'NV00$id', 'employeeName': name, 'punchTime': '2026-12-30T01:00:00Z', 'punchType': 0,
+         'status': 'pending'},
+    ],
+  };
+
+  for (final (all, verb) in const [('Duyệt tất cả', 'duyệt'), ('Từ chối tất cả', 'từ chối')]) {
+    testWidgets('Đang lọc mà bấm «$all»: chỉ các yêu cầu đang hiện, nói rõ còn mấy yêu cầu bị ẩn', (t) async {
+      final server = _Server(phonePunches);
+      await _open(t, const MobileAttendanceApprovalScreen(), server, () async {
+        await t.enterText(find.byType(TextField).first, 'Bình');
+        await _settle(t);
+        expect(find.text('1 yêu cầu chờ duyệt'), findsOneWidget);
+        final button = find.text(all);
+        await t.tap(button);
+        await t.tap(button);
+        await _settle(t);
+        expect(find.byType(AlertDialog), findsOneWidget, reason: 'bấm đôi chỉ mở một hộp hỏi');
+        expect(find.textContaining('$verb tất cả 1 yêu cầu'), findsOneWidget);
+        expect(find.text('Bộ lọc đang ẩn 2 yêu cầu khác, các yêu cầu đó vẫn chờ duyệt.'), findsOneWidget);
+        await t.tap(button.last);
+        await _settle(t);
+        expect(server.sent.single.path, endsWith('/approve/2'));
+        expect(server.sent.single.body['approved'], all == 'Duyệt tất cả');
+      });
     });
+  }
+
+  testWidgets('Duyệt chấm công điện thoại, rớt mạng giữa chừng: báo số đã xong, yêu cầu còn lại vẫn ở danh sách', (t) async {
+    final server = _Server(phonePunches);
     server.answer = (_) {
       server.offline = true;
       return null;
@@ -355,6 +427,7 @@ void main() {
       expect(find.text('3 yêu cầu chờ duyệt'), findsOneWidget);
       await t.tap(find.text('Duyệt tất cả'));
       await _settle(t);
+      expect(find.textContaining('Bộ lọc đang ẩn'), findsNothing);
       await t.tap(find.text('Duyệt tất cả').last);
       await _settle(t);
       expect(server.sent, hasLength(1));
