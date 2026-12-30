@@ -349,7 +349,9 @@ class _AccountsV2ScreenState extends State<AccountsV2Screen> {
 
   Widget _toolbar(bool narrow) {
     final roles = {for (final a in _accounts) a.role}.toList()..sort((a, b) => _policy.rankOf(b).compareTo(_policy.rankOf(a)));
-    final search = TextField(
+    // Xoay máy, thanh này dựng lại: phải nhớ chữ đang tìm, không thì danh sách còn lọc mà ô trống.
+    final search = TextFormField(
+      initialValue: _q,
       onChanged: (v) => setState(() => _q = v),
       decoration: InputDecoration(
         hintText: tr('Tìm theo tên, tên đăng nhập, email, SĐT'),

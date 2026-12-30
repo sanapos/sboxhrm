@@ -806,15 +806,18 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
 
     // Khóa theo mục: «Máy in» và lối tắt «Máy in cloud» cùng một màn, mở mục nào phải dựng lại mục đó.
     final page = sub == null ? _home(wide) : KeyedSubtree(key: ValueKey('settings-$sub'), child: _getScreen(sub));
-    Widget content = page;
-    if (wide) {
-      content = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(width: 290, child: _navColumn()),
-        const VerticalDivider(width: 1, color: SboxColors.border),
-        Expanded(child: page),
-      ]);
-    }
-    content = ColoredBox(color: PosTheme.background, child: content);
+    // Một cột hay hai cột vẫn là một Row có trang đứng cuối: xoay máy, kéo cửa sổ qua mốc này chỉ thêm bớt cột trái,
+    // trang đang mở giữ nguyên phần chưa lưu.
+    final content = ColoredBox(
+      color: PosTheme.background,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (wide) ...[
+          SizedBox(width: 290, child: _navColumn()),
+          const VerticalDivider(width: 1, color: SboxColors.border),
+        ],
+        Expanded(key: const ValueKey('settings-page'), child: page),
+      ]),
+    );
     // Luôn cùng một cấu trúc (Scaffold), chỉ bật / tắt AppBar. Trước đây trả `content` trần khi
     // shell có thanh tiêu đề, bọc Scaffold khi không — trạng thái này đổi lúc mở menu / hộp
     // thoại → cả trang con bị dựng lại từ đầu (vd. Máy in cloud: chọn menu ⋮ không chạy).

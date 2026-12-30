@@ -390,7 +390,9 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                 Expanded(
                   child: SizedBox(
                     height: 40,
-                    child: TextField(
+                    // Xoay máy, khung này dựng lại: phải nhớ chữ đang tìm.
+                    child: TextFormField(
+                      initialValue: _searchQuery,
                       decoration: InputDecoration(
                         hintText: tr('Tìm'),
                         prefixIcon: const Icon(Icons.search, size: 20),

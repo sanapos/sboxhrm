@@ -284,7 +284,9 @@ class _ShiftTemplatesV2ScreenState extends State<ShiftTemplatesV2Screen> {
   }
 
   Widget _toolbar(bool wide) {
-    final search = TextField(
+    // Xoay máy, thanh này dựng lại: phải nhớ chữ đang tìm, không thì danh sách còn lọc mà ô trống.
+    final search = TextFormField(
+      initialValue: _q,
       onChanged: (v) => setState(() => _q = v),
       decoration: InputDecoration(
         isDense: true,
