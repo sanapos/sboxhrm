@@ -338,10 +338,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     final vi = st?['viAvailable'];
     NotificationOverlayManager().show(
       title: 'Thử loa',
-      message: tr([
-        if (music != null && max != null) 'Âm lượng loa: $music/$max',
-        if (vi == false) 'Chỉ kêu chuông, chưa đọc được món. ${PosQrOrderVoiceAlert.instance.guide}',
-      ].join(' · ')),
+      message: [
+        if (music != null && max != null) tr('Âm lượng loa: $music/$max'),
+        if (vi == false)
+          '${tr('Chỉ kêu chuông, chưa đọc được món.')} ${tr(PosQrOrderVoiceAlert.instance.guide)}',
+      ].join(' · '),
       type: vi == false ? NotificationType.warning : NotificationType.info,
     );
   }
