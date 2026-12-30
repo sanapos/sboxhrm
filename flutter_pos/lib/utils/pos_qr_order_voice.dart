@@ -10,6 +10,10 @@ import '../services/api_service.dart';
 import '../services/signalr_service.dart';
 import '../utils/navigation_notifier.dart';
 import '../widgets/notification_overlay.dart';
+import '../widgets/pos_pack_voice_picker.dart';
+import 'pos_kds_alert.dart';
+import 'pos_voice_pack.dart';
+import 'pos_voice_route.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 class PosTtsVoiceOption {
@@ -31,6 +35,10 @@ class PosTtsVoiceOption {
 /// `com.sboxhrm/tts` (PosTts.kt). Máy không có giọng tiếng Việt → phát tiếng bíp.
 class PosQrOrderVoiceAlert {
   PosQrOrderVoiceAlert._();
+
+  @visibleForTesting
+  PosQrOrderVoiceAlert.forTest();
+
   static final PosQrOrderVoiceAlert instance = PosQrOrderVoiceAlert._();
 
   static const _channel = MethodChannel('com.sboxhrm/tts');
@@ -71,6 +79,8 @@ class PosQrOrderVoiceAlert {
     try {
       final p = await SharedPreferences.getInstance();
       _voiceName = p.getString(_voiceNameKey);
+      _packId = p.getString(_packIdKey);
+      if (!kPosPackVoices.any((v) => v.id == _packId)) _packId = null;
       _rate = (p.getDouble(_rateKey) ?? 0.45).clamp(0.25, 0.75);
     } catch (_) {}
   }
@@ -129,20 +139,159 @@ class PosQrOrderVoiceAlert {
     } catch (_) {}
   }
 
+  // ─── Chọn cách đọc ───────────────────────────────────────────────
+
+  PosVoicePlan? _plan;
+  PosTtsProbe _probe = const PosTtsProbe();
+  Future<PosVoicePlan>? _planning;
+
+  /// Cách đọc đang dùng (null = chưa dò xong).
+  PosVoicePlan? get plan => _plan;
+
+  /// Việc cần làm trên đúng máy này để nghe được món.
+  String get guide => posVoiceGuide(_probe);
+
+  /// Giọng trong app do khách chọn; null = tự động.
+  String? _packId;
+  String? get packVoiceId => _packId;
+  static const _packIdKey = 'pos_voice_pack_id';
+
+  Future<String?> _openPack(PosPackVoice v) =>
+      _channel.invokeMethod<String>('voiceOpen', {'asset': v.asset, 'id': v.id});
+
+  Future<int?> _openProgress() async {
+    try {
+      return await _channel.invokeMethod<int>('voiceProgress');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Giọng đang chọn; máy không bung được thì dùng giọng đầu tiên trong app.
+  Future<PosVoicePack?> _loadPack() async =>
+      await PosVoicePack.load(id: _packId, open: _openPack) ?? (_packId == null ? null : await PosVoicePack.load());
+
+  /// Chọn giọng có sẵn trong app (null = tự động). false = máy không dùng được giọng này, giữ giọng cũ.
+  Future<bool> setPackVoice(String? id) async {
+    await _loadPrefs();
+    if (id != null && await PosVoicePack.load(id: id, open: _openPack) == null) return false;
+    // Đang dò bộ đọc của máy: chờ xong, để kết quả dò không đè lên giọng vừa chọn.
+    await _planning;
+    _packId = id;
+    _plan = id == null ? null : const PosVoicePlan(PosVoiceRoute.pack);
+    try {
+      final p = await SharedPreferences.getInstance();
+      await (id == null ? p.remove(_packIdKey) : p.setString(_packIdKey, id));
+    } catch (_) {}
+    await _ensurePlan();
+    return true;
+  }
+
+  /// Máy đọc được bằng bộ đọc quen dùng thì giữ nguyên, không dò gì thêm.
+  /// [refresh]: dò lại khi mở màn bếp / mở bảng giọng đọc, phòng khi khách vừa cài bộ đọc mới.
+  Future<PosVoicePlan> _ensurePlan({bool refresh = false}) {
+    final cur = _plan;
+    if (cur != null && (!refresh || cur.route == PosVoiceRoute.system)) return Future.value(cur);
+    return _planning ??= _makePlan().whenComplete(() => _planning = null);
+  }
+
+  Future<PosVoicePlan> _makePlan() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return _plan = const PosVoicePlan(PosVoiceRoute.system);
+    }
+    await _loadPrefs();
+    if (_packId != null && await _loadPack() != null) return _plan = const PosVoicePlan(PosVoiceRoute.pack);
+    var sys = false;
+    try {
+      sys = await _channel.invokeMethod<bool>('viReady').timeout(const Duration(seconds: 12)) == true;
+    } catch (e) {
+      debugPrint('POS TTS hỏi tiếng Việt: $e');
+    }
+    if (!sys) {
+      try {
+        _probe = PosTtsProbe.fromMap(
+            await _channel.invokeMethod<Map<dynamic, dynamic>>('ttsEngines').timeout(const Duration(seconds: 25)));
+      } catch (e) {
+        debugPrint('POS TTS dò bộ đọc: $e');
+      }
+    }
+    final next = planPosVoice(
+      systemHasVi: sys,
+      engines: _probe.engines,
+      packReady: !sys && await PosVoicePack.load() != null,
+    );
+    debugPrint('POS TTS cách đọc: $next');
+    if (next.route == PosVoiceRoute.engine) {
+      try {
+        await _channel.invokeMethod<bool>('useEngine', {'engine': next.engine}).timeout(const Duration(seconds: 12));
+      } catch (_) {}
+    }
+    return _plan = next;
+  }
+
+  /// Đọc bằng giọng đóng sẵn trong app. false = không có gói / bị dừng.
+  Future<bool> _speakPack(String text) async {
+    final pack = await _loadPack();
+    if (pack == null) return false;
+    try {
+      final pcm = pack.render(text);
+      if (pcm.isEmpty) return false;
+      return await _channel.invokeMethod<bool>('playPcm', {
+            'pcm': pcm.buffer.asUint8List(pcm.offsetInBytes, pcm.lengthInBytes),
+            'rate': pack.sampleRate,
+            // Thanh tốc độ của app: 0,45 là mức mặc định.
+            'speed': _rate / 0.45,
+          }) ==
+          true;
+    } catch (e) {
+      debugPrint('POS TTS gói giọng: $e');
+      return false;
+    }
+  }
+
+  /// Dòng mô tả cách đọc trong bảng «Giọng đọc» khi máy không có bộ đọc tiếng Việt quen dùng.
+  String _planNote() {
+    if (_packId != null) return 'Đang dùng giọng có sẵn trong app, đọc được cả khi mất mạng.';
+    switch (_plan?.route) {
+      case PosVoiceRoute.pack:
+        return 'Máy này không có bộ đọc tiếng Việt nên app dùng giọng có sẵn trong app, đọc được cả khi mất mạng.';
+      case PosVoiceRoute.engine:
+        return 'Bộ đọc mặc định của máy không có tiếng Việt nên app dùng bộ đọc khác đã cài trên máy.';
+      default:
+        return posVoiceGuide(_probe);
+    }
+  }
+
   Future<void> preview() => speak(
         'Xin chào. Đây là giọng đọc. Đã thanh toán chuyển khoản thành công.',
       );
 
   Future<void> showSettingsSheet(BuildContext context) async {
     await _loadPrefs();
-    final voices = await listVoices();
+    Future<List<PosTtsVoiceOption>> machineVoices(PosVoicePlan p) async =>
+        p.route == PosVoiceRoute.system || p.route == PosVoiceRoute.engine ? await listVoices() : const [];
+    // Đã biết cách đọc thì mở bảng ngay, dò lại bộ đọc của máy ở phía sau (máy yếu dò mất vài giây).
+    final known = _plan;
+    final fresh = _ensurePlan(refresh: true);
+    var plan = known ?? await fresh;
+    var voices = await machineVoices(plan);
     if (!context.mounted) return;
+    StateSetter? redraw;
+    if (known != null) {
+      unawaited(fresh.then((p) async {
+        final changed = p.route != plan.route;
+        plan = p;
+        if (changed) voices = await machineVoices(p);
+        redraw?.call(() {});
+      }));
+    }
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => SafeArea(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
+        redraw = setLocal;
+        return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
             child: Column(
@@ -163,10 +312,26 @@ class PosQrOrderVoiceAlert {
                   onChanged: (v) => setLocal(() => _rate = v),
                   onChangeEnd: (v) => unawaited(setRate(v)),
                 ),
-                if (voices.isEmpty)
-                  Text(tr(
-                      'Máy chưa có giọng tiếng Việt — loa sẽ phát tiếng bíp. Cài Google Text-to-Speech + gói tiếng Việt để nghe đọc.'))
-                else
+                if (plan.route != PosVoiceRoute.system) Text(tr(_planNote())),
+                // Nguồn giọng: giấy phép yêu cầu ghi tên.
+                if (plan.route == PosVoiceRoute.pack)
+                  Text(posPackVoice(_packId).credit, style: TextStyle(fontSize: 11)),
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                  const SizedBox(height: 8),
+                  PosPackVoicePicker(
+                    selected: _packId,
+                    tr: tr,
+                    progress: _openProgress,
+                    onPick: (id) async {
+                      final ok = await setPackVoice(id);
+                      plan = await _ensurePlan();
+                      if (ctx.mounted) setLocal(() {});
+                      if (ok) unawaited(preview());
+                      return ok;
+                    },
+                  ),
+                ],
+                if (voices.isNotEmpty)
                   SizedBox(
                     height: 220,
                     child: ListView.builder(
@@ -181,6 +346,7 @@ class PosQrOrderVoiceAlert {
                           subtitle: Text(v.locale),
                           trailing: on ? const Icon(Icons.check) : null,
                           onTap: () async {
+                            if (_packId != null) plan = await setPackVoice(null).then((_) => _ensurePlan());
                             await setVoice(v);
                             if (ctx.mounted) setLocal(() {});
                           },
@@ -196,9 +362,10 @@ class PosQrOrderVoiceAlert {
               ],
             ),
           ),
-        ),
-      ),
+        );
+      }),
     );
+    redraw = null;
   }
 
   static bool _isKdsOnlyGuestAlert(String reason) =>
@@ -330,6 +497,7 @@ class PosQrOrderVoiceAlert {
 
   Future<void> stopSpeaking() async {
     if (kIsWeb) return;
+    _packQueue.clear();
     try {
       await _channel.invokeMethod('stop');
     } catch (_) {}
@@ -345,6 +513,21 @@ class PosQrOrderVoiceAlert {
         .join('. ');
     if (text.isEmpty || kIsWeb) return;
     await _loadPrefs();
+    final plan = await _ensurePlan();
+    if (plan.route == PosVoiceRoute.pack) {
+      if (!append) {
+            _packQueue.clear();
+        unawaited(_channel.invokeMethod('stop').catchError((_) => null));
+      }
+      _packQueue.add(text);
+      if (!_packBusy) unawaited(_drainPack());
+      return;
+    }
+    if (plan.route == PosVoiceRoute.chime) {
+      // Không đọc được: kêu chuông, đừng đọc tiếng Việt bằng giọng Anh.
+      await PosKdsAlert.playBell();
+      return;
+    }
     try {
       await _channel.invokeMethod('speak', {
         'text': text,
@@ -357,12 +540,28 @@ class PosQrOrderVoiceAlert {
     }
   }
 
+  final List<String> _packQueue = [];
+  bool _packBusy = false;
+
+  /// Gói giọng phát lần lượt từng câu; bấm đọc lại thì bỏ câu đang phát.
+  Future<void> _drainPack() async {
+    _packBusy = true;
+    try {
+      while (_packQueue.isNotEmpty) {
+        await _speakPack(_packQueue.removeAt(0));
+      }
+    } finally {
+      _packBusy = false;
+    }
+  }
+
   /// Âm lượng loa ngoài: {music, musicMax, viAvailable}. null trên web / lỗi kênh.
   Future<Map<String, dynamic>?> audioState() async {
     if (kIsWeb) return null;
     try {
       final r = await _channel.invokeMethod<Map<dynamic, dynamic>>('audioState');
-      return r == null ? null : Map<String, dynamic>.from(r);
+      if (r == null) return null;
+      return Map<String, dynamic>.from(r)..['viAvailable'] = (await _ensurePlan()).canSpeak;
     } catch (_) {
       return null;
     }
@@ -388,5 +587,6 @@ class PosQrOrderVoiceAlert {
   Future<void> warmUp() async {
     await _loadPrefs();
     await _applyOptions();
+    await _ensurePlan(refresh: true);
   }
 }

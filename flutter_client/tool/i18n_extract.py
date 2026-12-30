@@ -82,9 +82,11 @@ KEEP_VIETNAMESE = re.compile(r"Quý khách|^Chào .*(?:anh/chị|cửa hàng)|^H
 # app_legal_pages.dart: long legal documents, kept in their source language on purpose.
 # pos_resource_words.dart: bảng chữ thay «bàn» → «phòng» / «ghế». Dịch riêng từng chữ («lịch», «của ghế») là hỏng câu ghép.
 # vietnam_admin_units.dart: tên tỉnh / xã phường.
+# vi_speech_text.dart, pos_voice_text.dart: lời đọc cho loa, bảng phiên âm; luôn đọc tiếng Việt.
 # pos_unit_defaults.dart: tên đơn vị là chữ lưu vào món, hiện nguyên văn. pos_cup_label_tracking.dart: mẫu lọc ghi chú và chữ in trên tem.
 SKIP_LITERAL_FILES = {"app_legal_pages.dart", "pos_resource_words.dart", "vietnam_admin_units.dart",
-                      "vi_speech_text.dart", "pos_unit_defaults.dart", "pos_cup_label_tracking.dart"}
+                      "vi_speech_text.dart", "pos_voice_text.dart", "pos_unit_defaults.dart",
+                      "pos_cup_label_tracking.dart"}
 # Arguments compared with data or written to a log, not shown.
 SKIP_CALLS = {"RegExp", "debugPrint", "print", "contains", "startsWith", "endsWith",
               "indexOf", "split", "replaceAll", "replaceFirst", "speak"}

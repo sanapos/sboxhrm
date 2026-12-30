@@ -113,7 +113,6 @@
   "Lỗi tải APK: {0}\nThử mở trình duyệt: {1}": "APK download error: {0}\nTry opening in the browser: {1}",
   "Lỗi tải/cài APK: {0}": "APK download / install error: {0}",
   "Màn Window / trình duyệt": "Windows screen / browser",
-  "Máy chưa có giọng tiếng Việt — loa sẽ phát tiếng bíp. Cài Google Text-to-Speech + gói tiếng Việt để nghe đọc.": "This device has no Vietnamese voice — the speaker will beep. Install Google Text-to-Speech + the Vietnamese voice pack to hear it read aloud.",
   "Máy chỉ có 1 màn hình — dùng chế độ Window (link) hoặc gắn màn phụ.": "This device has only 1 screen — use Window mode (link) or attach a secondary display.",
   "Máy in Sunmi: {0} — xử lý rồi bấm In lại": "Sunmi printer: {0} — fix it, then tap Reprint",
   "Máy in Sunmi: {0} — xử lý rồi in lại": "Sunmi printer: {0} — fix it, then reprint",

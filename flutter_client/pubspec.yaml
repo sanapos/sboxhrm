@@ -154,6 +154,12 @@ flutter:
     - assets/w600k_mbf.onnx
     # Gói ngôn ngữ en/ko/ja/zh (VI → ngôn ngữ đích), nạp khi người dùng chọn ngôn ngữ.
     - assets/l10n/
+    # Giọng Việt cho máy không có bộ đọc tiếng Việt (Sunmi D2, T2…). Chỉ kèm app bán hàng và màn bếp.
+    # Cách tạo tệp: tool/voice/NGUON-GIONG.md.
+    - path: assets/voice/
+      flavors:
+        - pos
+        - kds
     - assets/fonts/BeVietnamPro-Regular.ttf
     - assets/fonts/BeVietnamPro-Bold.ttf
 
