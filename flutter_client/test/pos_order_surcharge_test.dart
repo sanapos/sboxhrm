@@ -46,9 +46,9 @@ const _five = {
 };
 const _off = {'enableSurcharge': false, 'enableDeliveryFee': false};
 
-String _extra(Object? fees) => jsonEncode({
+String _extra(Object? fees, {String tax = 'included'}) => jsonEncode({
       'receiptStore': {'name': 'Cà phê Mộc', 'address': '12 Nguyễn Huệ', 'phone': '0909123456'},
-      'sellTax': {'mode': 'included', 'vatRate': 8},
+      'sellTax': {'mode': tax, 'vatRate': 8},
       if (fees != null) 'fees': fees,
     });
 
@@ -504,11 +504,25 @@ void main() {
       await staff(t, srv, () async {
         await open(t, 'Bàn 1');
         expect([see('Phí dịch vụ'), see('+2.500 đ')], everyElement(findsOneWidget));
+        expect(see('Thuế VAT'), findsNothing, reason: 'giá đã gồm thuế thì không cộng thêm');
         expect(see('52.500'), findsWidgets);
         await add(t, 'Trà đào');
         await _until(t, () => srv.at('t1')!.fee == '4000 · 5%', 'lưu món là lưu luôn phí');
       });
     });
+
+    for (final size in const [Size(360, 760), Size(1280, 800)]) {
+      testWidgets('thuế tính trên cả đơn: chân giỏ ghi đủ phí và thuế, cộng lại đúng bằng tổng (${size.width.round()})', (t) async {
+        final srv = _Server(_extra(_five, tax: 'order_total'))..orders['o1'] = _Order('o1', 't1', qty: {'p1': 2});
+        await staff(t, srv, () async {
+          await open(t, 'Bàn 1');
+          // Trước đây 50.000 tiền món + 2.500 phí mà tổng 56.500, không ghi 4.000 là gì.
+          expect([see('Phí dịch vụ'), see('+2.500'), see('Thuế VAT'), see('+4.000')], everyElement(findsOneWidget));
+          expect(see('56.500'), findsWidgets);
+          await shot(t, 'thue-chan-gio-${size.width.round()}');
+        }, size: size);
+      });
+    }
 
     testWidgets('thu ngân đã bỏ phí thì không tự thu lại; đơn của app cũ vẫn là 5%', (t) async {
       final srv = _Server(_extra(_five))

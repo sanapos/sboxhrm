@@ -76,13 +76,17 @@ class _DeferredScreenState extends State<DeferredScreen> {
 
   void _retry() => setState(() => _loading = _start());
 
+  /// Chốt một lần lúc dựng. Màn mở đầu tiên trên web dựng qua bước chờ; lần vẽ sau (xoay máy, bật toàn màn hình) mà đổi
+  /// sang dựng thẳng thì màn con bị thay mới, mất chữ đang gõ và tải lại hết.
+  late final bool _direct = widget.lib?.isReady ?? false;
+
   @override
   Widget build(BuildContext context) {
-    if (widget.lib?.isReady ?? false) return widget.builder();
+    if (_direct) return widget.builder();
     return FutureBuilder<void>(
       future: _loading,
       builder: (context, snap) {
-        if (snap.connectionState == ConnectionState.done && !snap.hasError) {
+        if ((widget.lib?.isReady ?? false) || (snap.connectionState == ConnectionState.done && !snap.hasError)) {
           return widget.builder();
         }
         if (snap.hasError) {

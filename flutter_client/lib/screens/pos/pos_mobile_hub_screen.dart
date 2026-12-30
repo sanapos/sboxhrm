@@ -33,6 +33,7 @@ class PosMobileHubScreen extends StatefulWidget {
     this.initialTab = 2,
     this.restoreLastTab = true,
     this.bottomBarBuilder,
+    this.screenFor,
   });
 
   final int initialTab;
@@ -46,6 +47,10 @@ class PosMobileHubScreen extends StatefulWidget {
     String currentModuleCode,
     ValueChanged<int> switchTab,
   )? bottomBarBuilder;
+
+  /// Khung chính đưa màn «Hàng hóa», «Hóa đơn» của nó (kèm khóa) vào ô: xoay ngang thành khung máy tính bảng thì màn đi
+  /// theo, còn nguyên bộ lọc và hộp thoại đang hỏi. Trả null thì hub tự dựng.
+  final Widget? Function(String moduleCode)? screenFor;
 
   @override
   State<PosMobileHubScreen> createState() => PosMobileHubScreenState();
@@ -351,10 +356,9 @@ class PosMobileHubScreenState extends State<PosMobileHubScreen> {
         index: _tab,
         children: [
           _lazyTab(0, const PosOverviewScreen(key: ValueKey('pos_overview'))),
-          _lazyTab(1, const PosProductsScreen(key: ValueKey('pos_products'))),
+          _lazyTab(1, widget.screenFor?.call('PosProducts') ?? const PosProductsScreen(key: ValueKey('pos_products'))),
           _lazyTab(2, const PosSellScreen(key: ValueKey('pos_sell'))),
-          _lazyTab(
-              3, const PosSaleOrderListScreen(key: ValueKey('pos_orders'))),
+          _lazyTab(3, widget.screenFor?.call('PosSaleOrders') ?? const PosSaleOrderListScreen(key: ValueKey('pos_orders'))),
           _lazyTab(4, const PosMoreScreen(key: ValueKey('pos_more'))),
         ],
       ),

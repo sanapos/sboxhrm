@@ -21560,6 +21560,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (_tab.discount > 0) (tr('Giảm giá đơn'), -_tab.discount, Colors.red.shade700),
         if (_tab.surchargeDue > 0) (trLabel(_storeSettings.surchargeDisplayName), _tab.surchargeDue, Colors.orange.shade800),
         if (_tab.deliveryFeeDue > 0) (tr('Phí GH'), _tab.deliveryFeeDue, Colors.orange.shade800),
+        if (_tab.voucherDiscount > 0) (tr('Voucher'), -_tab.voucherDiscount, Colors.red.shade700),
+        if (_tab.pointsDiscount > 0) (tr('Đổi điểm'), -_tab.pointsDiscount, Colors.red.shade700),
+        if (_vatAmount > 0) (tr('Thuế VAT'), _vatAmount, Colors.orange.shade800),
       ];
 
   String _signedMoney(double v) => '${v < 0 ? '-' : '+'}${_moneyFmt.format(v.abs())}';

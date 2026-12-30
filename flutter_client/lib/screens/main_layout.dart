@@ -910,6 +910,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
 
   void _bumpModuleVisit(int index) {
     if (_keepScreenAlive(index)) return;
+    // Điện thoại: khung POS giữ sẵn các ô đã mở (Hàng hóa ↔ Hóa đơn), đổi ô không phải là mở lại màn.
+    if (!_wideLayout && PosHubModules.isPrimary(_screenModuleCode(index))) return;
     // Màn vừa rời còn giữ (desktop / web) và chưa quá hạn → hiện lại ngay, không tải lại.
     final left = _keptAliveLeftAt[index];
     if (_keptAliveIndices.contains(index) &&
@@ -2754,6 +2756,10 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
             key: const ValueKey('pos_mobile_hub'),
             initialTab: PosHubModules.tabIndexForModule(moduleCode),
             restoreLastTab: false,
+            screenFor: (code) {
+              final i = _navIndexForModule(code);
+              return i == null ? null : _getScreenForIndex(i);
+            },
             // Giữ nguyên thanh dưới của app (Trang chủ · … · Thêm) — không đổi sang bộ ô POS khác kiểu.
             bottomBarBuilder: (ctx, currentModule, switchTab) =>
                 _buildModernBottomNav(

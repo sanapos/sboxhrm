@@ -150,7 +150,13 @@ void main() {
   }
 
   // Màn nào cũng phải giữ: màn bán đang có giỏ, màn nhân viên đang gõ tìm. Trước đây chỉ Thiết lập SBOX đi theo khi đổi khung.
-  for (final (ma, lop) in [('PosSell', '_PosSellBody'), ('Employee', 'EmployeesScreen')]) {
+  // «Hàng hóa», «Hóa đơn» trên điện thoại nằm trong khung POS riêng.
+  for (final (ma, lop) in [
+    ('PosSell', '_PosSellBody'),
+    ('Employee', 'EmployeesScreen'),
+    ('PosProducts', 'PosProductsScreen'),
+    ('PosSaleOrders', 'PosSaleOrderListScreen'),
+  ]) {
     for (final (ten, doc, ngang) in [
       ('điện thoại', const Size(390, 844), const Size(844, 390)),
       ('iPad mini', const Size(744, 1133), const Size(1133, 744)),
@@ -171,9 +177,35 @@ void main() {
     }
   }
 
+  testWidgets('Điện thoại: đổi ô Hàng hóa ↔ Hóa đơn thì màn cũ còn nguyên, về Trang chủ rồi mở lại mới tải mới', (t) async {
+    await khung(t, const Size(390, 844), () async {
+      State man(String lop) => t.state(find.byWidgetPredicate((w) => '${w.runtimeType}' == lop, skipOffstage: false));
+      Future<void> mo(String ma) async {
+        NavigationNotifier.goToModule(ma);
+        await cho(t, 6);
+      }
+
+      await mo('PosProducts');
+      final hang = man('PosProductsScreen');
+      await mo('PosSaleOrders');
+      expect(identical(man('PosProductsScreen'), hang), isTrue);
+      await mo('PosProducts');
+      expect(identical(man('PosProductsScreen'), hang), isTrue);
+      NavigationNotifier.leavePosHubToAppHome();
+      await cho(t, 6);
+      expect(hang.mounted, isFalse);
+      await mo('PosProducts');
+      expect(man('PosProductsScreen').mounted, isTrue);
+    });
+  });
+
   // Mặt trái của việc giữ màn: đổi chi nhánh thì phải là màn mới. «Thiết lập SBOX» nằm ở thanh dưới, «Nhân viên» mở từ menu.
   for (final (ten, size) in [('điện thoại', const Size(390, 844)), ('máy tính', const Size(1280, 800))]) {
-    for (final (ma, lop) in [('SettingsHub', 'SettingsHubScreen'), ('Employee', 'EmployeesScreen')]) {
+    for (final (ma, lop) in [
+      ('SettingsHub', 'SettingsHubScreen'),
+      ('Employee', 'EmployeesScreen'),
+      ('PosSaleOrders', 'PosSaleOrderListScreen'),
+    ]) {
       testWidgets('Đổi chi nhánh trên $ten khi đang mở $ma: dựng màn mới, không giữ dữ liệu chi nhánh cũ', (t) async {
         await khung(t, size, () async {
           MobileBottomNavPrefs.mainCustomized = true; // bộ ô mặc định: Trang chủ · Bán hàng · Chấm công · Thiết lập SBOX · Thêm
