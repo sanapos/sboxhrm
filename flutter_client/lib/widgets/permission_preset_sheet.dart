@@ -163,7 +163,7 @@ class _PermissionPresetSheetState extends State<PermissionPresetSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Áp dụng mẫu cho ${roles.length} vai trò?')),
-        content: Text(tr('Quyền hiện có của ${roles.map((r) => _roleLabel[r] ?? r).join(', ')} sẽ được thay bằng mẫu đã chọn. '
+        content: Text(tr('Quyền hiện có của ${roles.map((r) => trRole(_roleLabel[r] ?? r)).join(', ')} sẽ được thay bằng mẫu đã chọn. '
             'Có thể chỉnh lại từng quyền sau khi áp dụng.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
@@ -212,7 +212,7 @@ class _PermissionPresetSheetState extends State<PermissionPresetSheet> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                tr(widget.focusRole == null ? 'Mẫu phân quyền dựng sẵn' : 'Nạp mẫu cho ${_roleLabel[widget.focusRole] ?? widget.focusRole}'),
+                tr(widget.focusRole == null ? 'Mẫu phân quyền dựng sẵn' : 'Nạp mẫu cho ${trRole(_roleLabel[widget.focusRole] ?? widget.focusRole!)}'),
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
             ),
@@ -300,7 +300,7 @@ class _PermissionPresetSheetState extends State<PermissionPresetSheet> {
             Row(children: [
               Icon(_roleIcon[role] ?? Icons.badge_outlined, size: 18, color: HrmPageChrome.primaryNavy),
               const SizedBox(width: 6),
-              Text(tr('Vai trò ${_roleLabel[role] ?? role}'),
+              Text(tr('Vai trò ${trRole(_roleLabel[role] ?? role)}'),
                   style: const TextStyle(fontSize: 12, color: SboxColors.slate500, fontWeight: FontWeight.w600)),
               const Spacer(),
               if (chosen != null)

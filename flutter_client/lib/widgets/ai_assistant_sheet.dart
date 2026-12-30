@@ -3022,7 +3022,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                     unawaited(_api.discardAiAction(a.id));
                     setState(() => a.state = 'discarded');
                   },
-                  child: Text(tr('Bỏ')),
+                  child: Text(trAs('Bỏ', 'Bỏ thẻ này')),
                 ),
               ]),
             ]),

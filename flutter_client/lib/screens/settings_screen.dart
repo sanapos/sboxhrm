@@ -440,7 +440,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   child: Text(
                     // Tên vai trò tiếng Việt («Admin» → «Quản trị viên») như màn Phân quyền.
-                    tr(PermissionRoleOptions.displayNameOf(user?.role ?? 'Employee')),
+                    trRole(PermissionRoleOptions.displayNameOf(user?.role ?? 'Employee')),
                     style: TextStyle(
                       color: Theme.of(context).primaryColor,
                       fontSize: 12,
@@ -698,7 +698,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 8),
                   _buildInfoRow('Email', user?.email ?? 'N/A'),
-                  _buildInfoRow('Vai trò', user?.role == null ? '—' : PermissionRoleOptions.displayNameOf(user!.role)),
+                  _buildInfoRow('Vai trò', user?.role == null ? '—' : trRole(PermissionRoleOptions.displayNameOf(user!.role))),
                   if (!profileLoaded)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),

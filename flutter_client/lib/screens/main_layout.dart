@@ -3680,7 +3680,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
                   const SizedBox(height: 1),
                   Text(
                     // Mã vai trò (Admin / Waiter…) → tên hiển thị tiếng Việt như trang Phân quyền.
-                    tr(PermissionRoleOptions.displayNameOf(user?.role ?? 'Employee')),
+                    trRole(PermissionRoleOptions.displayNameOf(user?.role ?? 'Employee')),
                     style: const TextStyle(
                       color: onDark ? SboxColors.brand100 : SboxColors.slate600,
                       fontSize: 12,
