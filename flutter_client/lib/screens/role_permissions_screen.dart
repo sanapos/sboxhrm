@@ -21,6 +21,10 @@ import '../widgets/notification_overlay.dart';
 import 'account_data_scope_panel.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../theme/sbox_tokens.dart';
+
+/// Bề rộng cột tên, cột từng quyền và cột «Toàn quyền» của bảng quyền.
+typedef _TableColumns = ({double name, double box, double all});
+
 class RolePermissionsScreen extends StatefulWidget {
   const RolePermissionsScreen({super.key});
 
@@ -997,7 +1001,17 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     );
   }
 
-  Widget _buildPermissionRow(Map<String, dynamic> perm) {
+  /// Bề rộng các cột của bảng quyền theo chỗ đang có: đủ chỗ thì 200 + 6 × 100 + 90, hẹp hơn thì co đều tới 150 + 7 × 60.
+  /// null = không đủ chỗ cho bảy cột thì hiện dạng thẻ. Trước đây bảng rộng cứng, cửa sổ hẹp mất hẳn các cột bên phải.
+  static _TableColumns? _tableColumns(double width) {
+    const full = 890.0, least = 570.0;
+    if (width >= full) return (name: 200, box: 100, all: 90);
+    if (width < least) return null;
+    final t = (width - least) / (full - least);
+    return (name: 150 + 50 * t, box: 60 + 40 * t, all: 60 + 30 * t);
+  }
+
+  Widget _buildPermissionRow(Map<String, dynamic> perm, _TableColumns cols) {
     final modKey = perm['module'] as String?;
     final globalIndex = _permissionIndex(modKey ?? '');
     if (globalIndex < 0) return const SizedBox.shrink();
@@ -1012,7 +1026,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
       child: Row(
         children: [
           SizedBox(
-            width: 200,
+            width: cols.name,
             child: Row(
               children: [
                 Container(
@@ -1039,9 +1053,9 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
             ),
           ),
           for (final f in _permissionFlags)
-            _buildPermissionCheckbox(globalIndex, f, perm[f] ?? false, modKey),
+            _buildPermissionCheckbox(globalIndex, f, perm[f] ?? false, modKey, cols.box),
           SizedBox(
-            width: 90,
+            width: cols.all,
             child: Center(
               child: Checkbox(
                 value: allChecked,
@@ -1058,32 +1072,41 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     );
   }
 
-  Widget _buildGroupedPermissionSections() {
-    final visible = _visiblePermissions();
+  /// Các dòng đang hiện, chia theo nhóm, đúng thứ tự trên trang.
+  List<(String, List<Map<String, dynamic>>)> _visibleByGroup() {
     final byGroup = <String, List<Map<String, dynamic>>>{};
-    for (final p in visible) {
+    for (final p in _visiblePermissions()) {
       final gid =
           PermissionRoleCatalog.groupIdForModule(p['module'] as String?) ??
               'other';
       byGroup.putIfAbsent(gid, () => []).add(p);
     }
-
-    final sectionOrder = [
-      ..._packageVisibleGroups.map((g) => g.id),
-      'other',
+    return [
+      for (final gid in [..._packageVisibleGroups.map((g) => g.id), 'other'])
+        if (byGroup[gid] case final items?) (gid, items),
     ];
+  }
 
+  Widget _buildGroupedPermissionSections(_TableColumns cols) {
     return Column(
       children: [
-        for (final gid in sectionOrder)
-          if (byGroup.containsKey(gid)) ...[
-            _buildGroupSectionHeader(gid, byGroup[gid]!),
-            ...byGroup[gid]!.map(_buildPermissionRow),
-            const Divider(height: 1, color: SboxColors.slate200),
-          ],
+        for (final (gid, items) in _visibleByGroup()) ...[
+          _buildGroupSectionHeader(gid, items),
+          for (final p in items) _buildPermissionRow(p, cols),
+          const Divider(height: 1, color: SboxColors.slate200),
+        ],
       ],
     );
   }
+
+  /// Quyền dạng thẻ: điện thoại, và cửa sổ không đủ chỗ cho bảng.
+  List<Widget> _permissionCards() => [
+        for (final (gid, items) in _visibleByGroup()) ...[
+          _buildGroupSectionHeader(gid, items),
+          for (final p in items) _buildPermissionCard(p),
+          const SizedBox(height: 8),
+        ],
+      ];
 
   Widget _buildGroupSectionHeader(
       String groupId, List<Map<String, dynamic>> items) {
@@ -1729,7 +1752,6 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     }
 
     // Step 2: Show permissions for selected role
-    final visible = _visiblePermissions();
     return Column(
       children: [
         // Header with back and role info
@@ -1819,167 +1841,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                         ]),
                       ),
                     _buildGroupFilterBar(),
-                    for (final gid in [
-                      ..._packageVisibleGroups.map((g) => g.id),
-                      'other',
-                    ]) ...[
-                      if (visible.any((p) =>
-                          (PermissionRoleCatalog.groupIdForModule(
-                                  p['module'] as String?) ??
-                              'other') ==
-                          gid)) ...[
-                        _buildGroupSectionHeader(
-                          gid,
-                          visible
-                              .where((p) =>
-                                  (PermissionRoleCatalog.groupIdForModule(
-                                          p['module'] as String?) ??
-                                      'other') ==
-                                  gid)
-                              .toList(),
-                        ),
-                        ...visible
-                            .where((p) =>
-                                (PermissionRoleCatalog.groupIdForModule(
-                                        p['module'] as String?) ??
-                                    'other') ==
-                                gid)
-                            .map((perm) {
-                          final modKey = perm['module'] as String?;
-                          final index = _permissionIndex(modKey ?? '');
-                    // allChecked: chỉ tính các quyền module thực sự hỗ trợ
-                    final supportedPerms = [
-                      'canView',
-                      'canCreate',
-                      'canEdit',
-                      'canDelete',
-                      'canExport',
-                      'canApprove'
-                    ].where((p) => _moduleSupports(modKey, p));
-                    final allChecked = supportedPerms.isNotEmpty &&
-                        supportedPerms.every((p) => perm[p] == true);
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                    color: SboxColors.slate200),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(6),
-                                        decoration: BoxDecoration(
-                                          color: _getModuleColor(perm['module'])
-                                              .withValues(alpha: 0.1),
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                        ),
-                                        child: Icon(
-                                            _getModuleIcon(perm['module']),
-                                            size: 16,
-                                            color: _getModuleColor(
-                                                perm['module'])),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          tr(perm['moduleDisplayName'] ??
-                                              perm['module']),
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 14),
-                                        ),
-                                      ),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(tr(allChecked ? 'Toàn quyền' : ''),
-                                              style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: SboxColors.slate500)),
-                                          Checkbox(
-                                            value: allChecked,
-                                            onChanged: _perm.canEdit('Role')
-                                                ? (value) =>
-                                                    _toggleAllForModule(
-                                                        index, value ?? false)
-                                                : null,
-                                            activeColor:
-                                                HrmPageChrome.primaryNavy,
-                                            materialTapTargetSize:
-                                                MaterialTapTargetSize
-                                                    .shrinkWrap,
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 4,
-                                    runSpacing: 4,
-                                    children: [
-                                      if (_moduleSupports(
-                                          perm['module'], 'canView'))
-                                        _mobilePermChip(
-                                            _posActionLabel(
-                                                perm['module'], 'canView'),
-                                            index,
-                                            'canView',
-                                            perm['canView'] ?? false),
-                                      if (_moduleSupports(
-                                          perm['module'], 'canCreate'))
-                                        _mobilePermChip(
-                                            _posActionLabel(
-                                                perm['module'], 'canCreate'),
-                                            index,
-                                            'canCreate',
-                                            perm['canCreate'] ?? false),
-                                      if (_moduleSupports(
-                                          perm['module'], 'canEdit'))
-                                        _mobilePermChip('Sửa', index, 'canEdit',
-                                            perm['canEdit'] ?? false),
-                                      if (_moduleSupports(
-                                          perm['module'], 'canDelete'))
-                                        _mobilePermChip(
-                                            'Xóa',
-                                            index,
-                                            'canDelete',
-                                            perm['canDelete'] ?? false),
-                                      if (_moduleSupports(
-                                          perm['module'], 'canExport'))
-                                        _mobilePermChip(
-                                            'Xuất',
-                                            index,
-                                            'canExport',
-                                            perm['canExport'] ?? false),
-                                      if (_moduleSupports(
-                                          perm['module'], 'canApprove'))
-                                        _mobilePermChip(
-                                            _posActionLabel(
-                                                perm['module'], 'canApprove'),
-                                            index,
-                                            'canApprove',
-                                            perm['canApprove'] ?? false),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }),
-                        const SizedBox(height: 8),
-                      ],
-                    ],
+                    ..._permissionCards(),
                   ],
                 ),
         ),
@@ -1987,9 +1849,90 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     );
   }
 
+  Widget _buildPermissionCard(Map<String, dynamic> perm) {
+    final module = perm['module'] as String?;
+    final index = _permissionIndex(module ?? '');
+    // Chỉ tính các quyền module thực sự hỗ trợ.
+    final supported =
+        _permissionFlags.where((f) => _moduleSupports(module, f)).toList();
+    final allChecked =
+        supported.isNotEmpty && supported.every((f) => perm[f] == true);
+    final color = _getModuleColor(perm['module']);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: SboxColors.slate200),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(_getModuleIcon(perm['module']),
+                      size: 16, color: color),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    tr(perm['moduleDisplayName'] ?? perm['module']),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
+                ),
+                Text(tr(allChecked ? 'Toàn quyền' : ''),
+                    style: const TextStyle(
+                        fontSize: 11, color: SboxColors.slate500)),
+                Checkbox(
+                  value: allChecked,
+                  onChanged: _perm.canEdit('Role')
+                      ? (value) => _toggleAllForModule(index, value ?? false)
+                      : null,
+                  activeColor: HrmPageChrome.primaryNavy,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final f in supported)
+                  _mobilePermChip(
+                    switch (f) {
+                      'canEdit' => 'Sửa',
+                      'canDelete' => 'Xóa',
+                      'canExport' => 'Xuất',
+                      _ => _posActionLabel(module, f),
+                    },
+                    index,
+                    f,
+                    perm[f] ?? false,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _mobilePermChip(String label, int index, String permType, bool value) {
     return GestureDetector(
-      onTap: () => _togglePermission(index, permType),
+      onTap: _perm.canEdit('Role')
+          ? () => _togglePermission(index, permType)
+          : null,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
@@ -2144,7 +2087,38 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     );
   }
 
-  Widget _buildPermissionsTable() {
+  Widget _buildPermissionsTable() => LayoutBuilder(
+      // Trừ lề 20 và viền 1 của khung bảng, lề 16 của từng dòng (hai bên).
+      builder: (context, box) =>
+          _buildPermissionsPane(_tableColumns(box.maxWidth - 74)));
+
+  Widget _buildPermissionsPane(_TableColumns? cols) {
+    final quickSelect = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _selectAllPermissions,
+          icon: const Icon(Icons.check_box, size: 18),
+          label: Text(tr('Chọn tất cả')),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: HrmPageChrome.primaryNavy,
+            side: const BorderSide(color: HrmPageChrome.primaryNavy),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: _deselectAllPermissions,
+          icon: const Icon(Icons.check_box_outline_blank, size: 18),
+          label: Text(tr('Bỏ tất cả')),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: SboxColors.danger,
+            side: const BorderSide(color: SboxColors.danger),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ),
+      ],
+    );
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -2192,40 +2166,14 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                         color: SboxColors.slate600,
                       ),
                     ),
+                    if (cols == null) ...[
+                      const SizedBox(height: 10),
+                      quickSelect,
+                    ],
                   ],
                 ),
               ),
-              // Quick select buttons
-              Flexible(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _selectAllPermissions,
-                      icon: const Icon(Icons.check_box, size: 18),
-                      label: Text(tr('Chọn tất cả')),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: HrmPageChrome.primaryNavy,
-                        side: const BorderSide(color: HrmPageChrome.primaryNavy),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _deselectAllPermissions,
-                      icon: const Icon(Icons.check_box_outline_blank, size: 18),
-                      label: Text(tr('Bỏ tất cả')),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: SboxColors.danger,
-                        side: const BorderSide(color: SboxColors.danger),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              if (cols != null) Flexible(child: quickSelect),
             ],
           ),
         ),
@@ -2233,65 +2181,70 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
         SliverToBoxAdapter(child: _buildGroupFilterBar()),
         SliverPadding(
           padding: const EdgeInsets.all(20),
-          sliver: SliverToBoxAdapter(
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: SboxColors.slate200),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    decoration: const BoxDecoration(
-                      color: SboxColors.slate50,
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(12)),
-                      border:
-                          Border(bottom: BorderSide(color: SboxColors.slate200)),
-                    ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 200,
-                          child: Text(tr('${_visiblePermissions().length} chức năng'),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: SboxColors.slate600),
-                          ),
-                        ),
-                        _buildHeaderCheckbox('Xem danh sách', 'canView'),
-                        _buildHeaderCheckbox('Thêm mới', 'canCreate'),
-                        _buildHeaderCheckbox('Chỉnh sửa', 'canEdit'),
-                        _buildHeaderCheckbox('Xóa', 'canDelete'),
-                        _buildHeaderCheckbox('Xuất Excel', 'canExport'),
-                        _buildHeaderCheckbox('Phê duyệt', 'canApprove'),
-                        SizedBox(
-                            width: 90,
-                            child: Text(tr('Toàn quyền'),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: SboxColors.slate600))),
-                      ],
-                    ),
-                  ),
-                  _buildGroupedPermissionSections(),
-                ],
-              ),
-            ),
-          ),
+          sliver: cols == null
+              ? SliverList.list(children: _permissionCards())
+              : SliverToBoxAdapter(child: _buildTable(cols)),
         ),
       ],
     );
   }
 
-  Widget _buildHeaderCheckbox(String label, String permissionType) {
+  Widget _buildTable(_TableColumns cols) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: SboxColors.slate200),
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: const BoxDecoration(
+              color: SboxColors.slate50,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+              border: Border(bottom: BorderSide(color: SboxColors.slate200)),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: cols.name,
+                  child: Text(tr('${_visiblePermissions().length} chức năng'),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: SboxColors.slate600),
+                  ),
+                ),
+                _buildHeaderCheckbox('Xem danh sách', 'canView', cols.box),
+                _buildHeaderCheckbox('Thêm mới', 'canCreate', cols.box),
+                _buildHeaderCheckbox('Chỉnh sửa', 'canEdit', cols.box),
+                _buildHeaderCheckbox('Xóa', 'canDelete', cols.box),
+                _buildHeaderCheckbox('Xuất Excel', 'canExport', cols.box),
+                _buildHeaderCheckbox('Phê duyệt', 'canApprove', cols.box),
+                SizedBox(width: cols.all, child: _columnTitle('Toàn quyền')),
+              ],
+            ),
+          ),
+          _buildGroupedPermissionSections(cols),
+        ],
+      ),
+    );
+  }
+
+  Widget _columnTitle(String label) => Text(
+        tr(label),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            color: SboxColors.slate600,
+            fontSize: 12),
+      );
+
+  Widget _buildHeaderCheckbox(
+      String label, String permissionType, double width) {
     final canEdit = _perm.canEdit('Role');
     return SizedBox(
-      width: 100,
+      width: width,
       child: InkWell(
         onTap: canEdit
             ? () {
@@ -2302,33 +2255,28 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                 _setAllPermissions(permissionType, !allSelected);
               }
             : null,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                tr(label),
-                style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: SboxColors.slate600,
-                    fontSize: 12),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const Icon(Icons.unfold_more, size: 14, color: SboxColors.slate400),
-          ],
+        // Mũi tên nằm dưới chữ: để cùng hàng thì «Xem danh sách» bị cắt.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(
+            children: [
+              _columnTitle(label),
+              const Icon(Icons.unfold_more,
+                  size: 14, color: SboxColors.slate400),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildPermissionCheckbox(
-      int index, String permissionType, bool value, String? module) {
+  Widget _buildPermissionCheckbox(int index, String permissionType, bool value,
+      String? module, double width) {
     final canEdit = _perm.canEdit('Role');
     // Đầu cột ghi chung «Thêm», «Duyệt»; ở bán hàng ô mang nghĩa riêng (Thanh toán, Được in…) nên ghi ngay dưới ô.
     final label = _posActionLabel(module, permissionType);
     return SizedBox(
-      width: 100,
+      width: width,
       child: _moduleSupports(module, permissionType)
           ? Column(
               mainAxisSize: MainAxisSize.min,
@@ -2342,7 +2290,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                 ),
                 if (label != _posActionLabel(null, permissionType))
                   Text(tr(label),
-                      maxLines: 1,
+                      maxLines: 3,
+                      textAlign: TextAlign.center,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 11, color: SboxColors.slate500)),
