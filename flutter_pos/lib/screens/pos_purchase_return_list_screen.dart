@@ -233,8 +233,8 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
       await _refreshExpandedDetail(r.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không thể hoàn thành',
+        title: 'Không hoàn thành được phiếu trả hàng nhập',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -251,7 +251,7 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
       _openEditor(returnId: copy.id);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không sao chép được');
+          title: 'Không sao chép được phiếu trả hàng nhập', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -287,8 +287,8 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
       await _load(page: _page);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu trả hàng nhập',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -328,8 +328,8 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
       await _refreshExpandedDetail(r.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu trả hàng nhập',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }

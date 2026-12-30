@@ -252,7 +252,7 @@ class ApiService implements PayrollApi {
         return {
           'isSuccess': false,
           'message': normalized['message']?.toString() ??
-              'Export thất bại: ${response.statusCode}',
+              'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.',
         };
       }
     } catch (_) {}
@@ -260,7 +260,7 @@ class ApiService implements PayrollApi {
       'isSuccess': false,
       'message': body.trim().isNotEmpty
           ? body.trim()
-          : 'Export thất bại: ${response.statusCode}',
+          : 'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.',
     };
   }
 
@@ -892,10 +892,7 @@ class ApiService implements PayrollApi {
       ).timeout(const Duration(seconds: 10));
       return _handleResponse(response);
     } catch (e) {
-      return {
-        'isSuccess': false,
-        'message': 'Không thể tải danh sách gói dịch vụ: $e',
-      };
+      return _connectionFailure(e, fallback: 'Không tải được danh sách gói dịch vụ. Thử lại sau ít phút.');
     }
   }
 
@@ -911,10 +908,7 @@ class ApiService implements PayrollApi {
       return _handleResponse(response);
     } catch (e) {
       debugPrint('❌ Seed error: $e');
-      return {
-        'isSuccess': false,
-        'message': 'Không thể cài dữ liệu mẫu: $e',
-      };
+      return _connectionFailure(e, fallback: 'Không cài được dữ liệu mẫu. Thử lại sau ít phút.');
     }
   }
 
@@ -932,10 +926,7 @@ class ApiService implements PayrollApi {
       return _handleResponse(response);
     } catch (e) {
       debugPrint('❌ Delete sample error: $e');
-      return {
-        'isSuccess': false,
-        'message': 'Không thể xóa dữ liệu mẫu: $e',
-      };
+      return _connectionFailure(e, fallback: 'Không xóa được dữ liệu mẫu. Thử lại sau ít phút.');
     }
   }
 
@@ -1439,7 +1430,7 @@ class ApiService implements PayrollApi {
       return _handleResponse(response);
     } catch (e) {
       debugPrint('Error getting my employee: $e');
-      return {'isSuccess': false, 'message': e.toString()};
+      return _connectionFailure(e);
     }
   }
 
@@ -1596,10 +1587,10 @@ class ApiService implements PayrollApi {
       }
       return {
         'success': false,
-        'message': data['message'] ?? 'Import thất bại'
+        'message': data['message'] ?? 'Không nhập được file. Kiểm tra file rồi thử lại.'
       };
     } catch (e) {
-      return {'success': false, 'message': e.toString()};
+      return _connectionFailure(e, fallback: 'Không nhập được file. Kiểm tra file rồi thử lại.');
     }
   }
 
@@ -1629,10 +1620,10 @@ class ApiService implements PayrollApi {
       }
       return {
         'success': false,
-        'message': data['message'] ?? 'Import thất bại'
+        'message': data['message'] ?? 'Không nhập được file. Kiểm tra file rồi thử lại.'
       };
     } catch (e) {
-      return {'success': false, 'message': e.toString()};
+      return _connectionFailure(e, fallback: 'Không nhập được file. Kiểm tra file rồi thử lại.');
     }
   }
 
@@ -1796,10 +1787,7 @@ class ApiService implements PayrollApi {
       };
     } catch (e) {
       debugPrint('❌ Error importing attendances: $e');
-      return {
-        'success': false,
-        'message': e.toString(),
-      };
+      return _connectionFailure(e, fallback: 'Không nhập được dữ liệu chấm công. Kiểm tra file rồi thử lại.');
     }
   }
 
@@ -5595,7 +5583,7 @@ class ApiService implements PayrollApi {
       final result = _handleResponse(response);
       if (response.statusCode == 404 && result['isSuccess'] != true) {
         result['message'] =
-            'Máy chủ chưa có API lưu ảnh hiện trường (404). Cần cập nhật backend SBOX lên bản mới nhất.';
+            'Máy chủ chưa lưu được ảnh hiện trường. Thử lại sau ít phút.';
       }
       return result;
     } catch (e) {
@@ -7172,7 +7160,7 @@ class ApiService implements PayrollApi {
       return _handleResponse(response);
     } catch (e) {
       debugPrint('Error uploading file: $e');
-      return {'isSuccess': false, 'message': 'Lỗi tải ảnh: $e'};
+      return _connectionFailure(e, fallback: 'Không tải được ảnh lên. Thử lại hoặc chọn ảnh khác.');
     }
   }
 
@@ -7214,7 +7202,7 @@ class ApiService implements PayrollApi {
       return _handleResponse(response);
     } catch (e) {
       debugPrint('Error uploading customer-display media: $e');
-      return {'isSuccess': false, 'message': 'Lỗi tải media: $e'};
+      return _connectionFailure(e, fallback: 'Không tải được tệp lên. Thử lại hoặc chọn tệp khác.');
     }
   }
 
@@ -7241,7 +7229,7 @@ class ApiService implements PayrollApi {
       return _handleResponse(response);
     } catch (e) {
       debugPrint('Error adding asset image: $e');
-      return {'isSuccess': false, 'message': 'Lỗi thêm ảnh: $e'};
+      return _connectionFailure(e, fallback: 'Không thêm được ảnh. Thử lại hoặc chọn ảnh khác.');
     }
   }
 
@@ -7271,7 +7259,7 @@ class ApiService implements PayrollApi {
       );
       return _handleResponse(response);
     } catch (e) {
-      return {'isSuccess': false, 'message': 'Lỗi nhập kho: $e'};
+      return _connectionFailure(e, fallback: 'Không nhập được kho. Thử lại sau ít phút.');
     }
   }
 
@@ -7299,7 +7287,7 @@ class ApiService implements PayrollApi {
       );
       return _handleResponse(response);
     } catch (e) {
-      return {'isSuccess': false, 'message': 'Lỗi xuất kho: $e'};
+      return _connectionFailure(e, fallback: 'Không xuất được kho. Thử lại sau ít phút.');
     }
   }
 
@@ -7330,7 +7318,7 @@ class ApiService implements PayrollApi {
       final response = await sharedHttpClient.get(uri, headers: _headers);
       return _handleResponse(response);
     } catch (e) {
-      return {'isSuccess': false, 'message': 'Lỗi lấy lịch sử: $e'};
+      return _connectionFailure(e, fallback: 'Không tải được lịch sử. Thử lại sau ít phút.');
     }
   }
 
@@ -7342,7 +7330,7 @@ class ApiService implements PayrollApi {
       );
       return _handleResponse(response);
     } catch (e) {
-      return {'isSuccess': false, 'message': 'Lỗi lấy tổng quan kho: $e'};
+      return _connectionFailure(e, fallback: 'Không tải được tổng quan kho. Thử lại sau ít phút.');
     }
   }
 
@@ -9926,7 +9914,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'isSuccess': false,
-        'message': 'Export failed: ${response.statusCode}'
+        'message': 'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.'
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -9954,7 +9942,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'isSuccess': false,
-        'message': 'Export failed: ${response.statusCode}'
+        'message': 'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.'
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -9992,7 +9980,7 @@ class ApiService implements PayrollApi {
       }
       return {
         'isSuccess': false,
-        'message': 'Export failed: ${response.statusCode}'
+        'message': 'Không xuất được file (lỗi ${response.statusCode}). Thử lại sau ít phút.'
       };
     } catch (e) {
       return _connectionFailure(e);
@@ -14061,7 +14049,7 @@ class ApiService implements PayrollApi {
                       ? 'File quá lớn. Vui lòng chọn file nhỏ hơn.'
                       : response.statusCode == 429
                           ? 'Thao tác quá nhiều lần trong thời gian ngắn. Vui lòng đợi khoảng 1 phút rồi thử lại.'
-                          : 'Lỗi: ${response.statusCode}',
+                          : 'Máy chủ báo lỗi ${response.statusCode}. Thử lại sau ít phút.',
           'statusCode': response.statusCode
         };
       }
@@ -14109,9 +14097,9 @@ class ApiService implements PayrollApi {
       if (response.statusCode == 413) {
         message = 'File quá lớn. Vui lòng chọn file nhỏ hơn.';
       } else if (response.statusCode == 502 || response.statusCode == 503) {
-        message = 'Server đang bảo trì. Vui lòng thử lại sau.';
+        message = 'Máy chủ đang bảo trì. Vui lòng thử lại sau.';
       } else {
-        message = 'Lỗi xử lý dữ liệu (${response.statusCode})';
+        message = 'Máy chủ báo lỗi ${response.statusCode}. Thử lại sau ít phút.';
       }
       return {
         'isSuccess': false,
@@ -15338,7 +15326,7 @@ class ApiService implements PayrollApi {
       final response = await http.Response.fromStream(await request.send());
       return _handleResponse(response);
     } catch (e) {
-      return {'isSuccess': false, 'message': 'Lỗi tải ảnh: $e'};
+      return _connectionFailure(e, fallback: 'Không tải được ảnh lên. Thử lại hoặc chọn ảnh khác.');
     }
   }
 
@@ -17089,7 +17077,7 @@ class ApiService implements PayrollApi {
       return result;
     } catch (e) {
       debugPrint('Error uploading POS product image: $e');
-      return {'isSuccess': false, 'message': 'Lỗi tải ảnh: $e'};
+      return _connectionFailure(e, fallback: 'Không tải được ảnh lên. Thử lại hoặc chọn ảnh khác.');
     }
   }
 
@@ -19817,7 +19805,7 @@ class ApiService implements PayrollApi {
           'isSuccess': false,
           'statusCode': 404,
           'message':
-              'Không xem được sổ (404). Máy chủ cần bản API có /api/hkd/preview.',
+              'Máy chủ chưa xem trước được sổ này. Thử lại sau ít phút.',
         };
       }
       return _handleResponse(response);
@@ -24019,7 +24007,7 @@ class ApiService implements PayrollApi {
     } catch (e) {
       return _connectionFailure(e);
     }
-    return {'isSuccess': false, 'message': 'API gán máy in không khả dụng (404)'};
+    return {'isSuccess': false, 'message': 'Máy chủ chưa trả lời phần gán máy in. Thử lại sau ít phút.'};
   }
 
   Future<Map<String, dynamic>> _mutateProductPrinterApi(
@@ -24047,7 +24035,7 @@ class ApiService implements PayrollApi {
     } catch (e) {
       return _connectionFailure(e);
     }
-    return {'isSuccess': false, 'message': 'API gán máy in không khả dụng (404)'};
+    return {'isSuccess': false, 'message': 'Máy chủ chưa trả lời phần gán máy in. Thử lại sau ít phút.'};
   }
 
   Future<Map<String, dynamic>> getPosProductPrinterCategories() async {
@@ -24273,7 +24261,7 @@ class ApiService implements PayrollApi {
         if (url.contains('product-printers')) return _connectionFailure(e);
       }
     }
-    return {'isSuccess': false, 'message': 'Export Excel không khả dụng (404)'};
+    return {'isSuccess': false, 'message': 'Máy chủ chưa xuất được Excel. Thử lại sau ít phút.'};
   }
 
   Future<Map<String, dynamic>> importPosProductPrintersExcelFile(
@@ -24299,7 +24287,7 @@ class ApiService implements PayrollApi {
         if (base.contains('product-printers')) return _connectionFailure(e);
       }
     }
-    return {'isSuccess': false, 'message': 'Import Excel không khả dụng (404)'};
+    return {'isSuccess': false, 'message': 'Máy chủ chưa nhập được Excel. Thử lại sau ít phút.'};
   }
 
   Future<Map<String, dynamic>> createPosPrintJob({

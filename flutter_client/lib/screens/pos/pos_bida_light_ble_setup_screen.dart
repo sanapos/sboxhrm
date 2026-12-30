@@ -107,7 +107,7 @@ class _PosBidaLightBleSetupScreenState extends State<PosBidaLightBleSetupScreen>
       onError: (Object e) {
         if (!mounted) return;
         setState(() => _scanning = false);
-        _say(e.toString(), error: true);
+        _say(_errorText(e), error: true);
       },
       onDone: () {
         if (mounted) setState(() => _scanning = false);
@@ -142,7 +142,7 @@ class _PosBidaLightBleSetupScreenState extends State<PosBidaLightBleSetupScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _say(e.toString(), error: true);
+      _say(_errorText(e), error: true);
     }
   }
 
@@ -259,7 +259,7 @@ class _PosBidaLightBleSetupScreenState extends State<PosBidaLightBleSetupScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _say(e.toString(), error: true);
+      _say(_errorText(e), error: true);
     }
   }
 
@@ -276,7 +276,7 @@ class _PosBidaLightBleSetupScreenState extends State<PosBidaLightBleSetupScreen>
       if (st.state != 'testing') _say(_deviceMessage(st), error: true);
       await Future<void>.delayed(const Duration(seconds: 3));
     } catch (e) {
-      _say(e.toString(), error: true);
+      _say(_errorText(e), error: true);
     } finally {
       if (mounted) setState(() => _testingIndex = null);
     }
@@ -342,8 +342,16 @@ class _PosBidaLightBleSetupScreenState extends State<PosBidaLightBleSetupScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _say(e.toString(), error: true);
+      _say(_errorText(e), error: true);
     }
+  }
+
+  /// Lỗi do chính app báo thì có sẵn câu tiếng Việt; lỗi của Bluetooth trên máy chỉ là mã.
+  static String _errorText(Object e) {
+    debugPrint('Bida light BLE: $e');
+    return e is ZkBleException
+        ? e.message
+        : 'Chưa kết nối được với bộ đèn. Bật Bluetooth, đứng gần bộ đèn rồi thử lại.';
   }
 
   String _deviceMessage(ZkBleProvStatus st) {

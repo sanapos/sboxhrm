@@ -3,11 +3,11 @@ import 'package:zkteco_flutter_client/utils/pos_print_orchestrator.dart';
 
 void main() {
   group('In nhiều máy, một máy lỗi (B14)', () {
-    test('nêu tên máy lỗi và tỉ lệ', () {
-      final msg = posPartialPrintFailureMessage(failedNames: ['Bếp LAN', ''], total: 3)!;
-      expect(msg, contains('«Bếp LAN»'));
-      expect(msg, contains('«Máy in»'));
-      expect(msg, contains('2/3'));
+    test('nêu tên máy lỗi, còn mấy máy đã in', () {
+      expect(posPartialPrintFailureMessage(failedNames: ['Máy in Bếp LAN', ''], total: 3),
+          'Máy in Bếp LAN chưa in được, 1 máy in khác đã in. Kiểm tra máy in rồi in lại ở máy in đó.');
+      expect(posPartialPrintFailureMessage(failedNames: ['Bếp LAN', 'Quầy bar'], total: 2),
+          'Máy in Bếp LAN, Quầy bar chưa in được. Kiểm tra máy in đã bật, còn giấy rồi in lại.');
     });
 
     test('không máy lỗi → không báo', () {
@@ -21,9 +21,7 @@ void main() {
     });
 
     test('nhiều máy lỗi → vẫn liệt kê tên, bỏ lý do riêng', () {
-      final msg = posPartialPrintFailureMessage(failedNames: ['A', 'B'], total: 3, reason: 'x')!;
-      expect(msg, contains('«A», «B»'));
-      expect(msg, contains('2/3'));
+      expect(posPartialPrintFailureMessage(failedNames: ['A', 'B'], total: 3, reason: 'x'), startsWith('Máy in A, B chưa in được, 1 '));
     });
   });
 }

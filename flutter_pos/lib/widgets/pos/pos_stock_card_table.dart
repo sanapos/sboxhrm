@@ -462,7 +462,7 @@ class _PosStockCardViewState extends State<PosStockCardView> {
       } else {
         // Trước đây xuất lỗi thì im lặng, bấm nút không thấy gì xảy ra.
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: res['message']?.toString() ?? tr('Không xuất được thẻ kho'));
+            .showError(title: 'Không xuất được thẻ kho', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } finally {
       if (mounted) setState(() => _exporting = false);

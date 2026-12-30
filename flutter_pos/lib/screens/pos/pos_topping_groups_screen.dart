@@ -186,8 +186,8 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
       await _load();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không lưu được',
+        title: 'Không lưu được nhóm topping',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -468,8 +468,8 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
       await _load();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không lưu được',
+        title: 'Không lưu được món áp dụng',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -498,8 +498,8 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
       await _load();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được nhóm topping',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

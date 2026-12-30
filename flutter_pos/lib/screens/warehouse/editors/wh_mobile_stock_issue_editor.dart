@@ -176,7 +176,7 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
     final res = await _api.createPosStockIssueDoc(_config.kind, _headerBody());
     if (res['isSuccess'] != true || res['data'] == null) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không tạo được phiếu');
+          title: 'Không tạo được phiếu xuất kho', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return null;
     }
     _applyDoc(_docFromRes(res));
@@ -218,7 +218,7 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
       });
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không thêm được hàng');
+          title: 'Không thêm được hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -400,7 +400,7 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
       );
       if (lineRes['isSuccess'] != true) {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: lineRes['message']?.toString() ?? 'Không lưu được dòng');
+            title: 'Không lưu được phiếu xuất kho', message: lineRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         return false;
       }
       _applyDoc(_docFromRes(lineRes));
@@ -409,7 +409,7 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
     final hdr = await _api.updatePosStockIssueDoc(_config.kind, id, _headerBody());
     if (hdr['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: hdr['message']?.toString() ?? 'Không lưu được phiếu');
+          title: 'Không lưu được phiếu xuất kho', message: hdr['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return false;
     }
     return true;
@@ -497,7 +497,7 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: result.errorMessage ?? res['message']?.toString() ?? '');
+          title: 'Không hoàn thành được phiếu xuất kho', message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

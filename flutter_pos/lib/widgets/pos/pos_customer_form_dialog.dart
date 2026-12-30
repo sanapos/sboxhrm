@@ -128,7 +128,7 @@ class _PosCustomerFormDialogState extends State<PosCustomerFormDialog> {
       Navigator.pop(context, res['data']);
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+          .showError(title: 'Không lưu được khách hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

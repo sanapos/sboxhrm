@@ -1,12 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sbox_pos/models/pos_sale_order.dart';
 import 'package:sbox_pos/models/pos_store_printer.dart';
 import 'package:sbox_pos/screens/pos/setup_wizard/pos_setup_printers.dart';
 import 'package:sbox_pos/utils/pos_kitchen_fanout.dart';
 import 'package:sbox_pos/utils/pos_kitchen_print.dart';
 import 'package:sbox_pos/utils/pos_local_printers_store.dart';
 import 'package:sbox_pos/utils/pos_print_orchestrator.dart';
+import 'package:sbox_pos/utils/pos_print_problem.dart';
 import 'package:sbox_pos/utils/pos_printer_auto_detect.dart';
 
 /// Cửa hàng chỉ có máy in bếp gắn riêng ở thiết bị khác (chưa chia sẻ): trước đây phiếu bếp vẫn được gửi lên máy chủ
@@ -48,6 +50,19 @@ void main() {
     expect(failed.single.error, kitchenNoSharedPrinterMessage);
     expect(failed.single.lines, 1);
     expect(sw.elapsed, lessThan(const Duration(seconds: 20)), reason: 'không chờ Agent 120 giây');
+  });
+
+  test('quán chưa có máy in phiếu kho: một lần «Báo kho» chỉ giữ một phiếu, mỗi mặt hàng một lần', () async {
+    PosPrintOrchestrator.instance.debugPrinters = [];
+    final order = PosSaleOrder(id: 'o1', orderNo: 'HD1', status: 'Completed', lines: [
+      PosSaleOrderLine(productId: 'a', productName: 'Bia Sapporo', qty: 2, unitPrice: 30000),
+      PosSaleOrderLine(productId: 'b', productName: 'Trà đào', qty: 1, unitPrice: 25000),
+    ]);
+    final result = await printWarehouseSlipForOrder(order: order);
+    expect(result.anySuccess, isFalse);
+    final slip = result.toPendingJobs(order: order).single;
+    expect(slip.errorMessage, warehouseNoPrinterMessage);
+    expect([for (final l in slip.lines) l.productName], ['Bia Sapporo', 'Trà đào']);
   });
 
   test('trình «Bắt đầu bán hàng»: máy in riêng của thiết bị khác không tính là đã có máy nhận Báo bếp', () async {

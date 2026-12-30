@@ -125,7 +125,7 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
       } else {
         NotificationOverlayManager().showError(
           title: 'Không tải thêm được',
-          message: res['message']?.toString() ?? 'Lỗi kết nối',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     });
@@ -359,7 +359,7 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Đồng bộ thất bại',
-        message: res['message']?.toString() ?? 'Lỗi đồng bộ',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

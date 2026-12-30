@@ -7,6 +7,7 @@ import '../../models/pos_print_template.dart';
 import '../../models/pos_product.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/pos_print_template_v2.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_print_template_loader.dart';
 import '../../utils/pos_print_template_v2_codec.dart';
 import '../../models/pos_price_list.dart';
@@ -305,7 +306,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Không tạo được bản in: $e'))),
+        SnackBar(content: Text('${tr('Không tạo được bản in.')} ${tr(AppErrorUtils.userMessage(e))}')),
       );
     }
   }
@@ -410,13 +411,13 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
         if (cloudOk) {
           NotificationOverlayManager().showSuccess(
             title: 'Đã gửi in tem',
-            message: '${tr(_countText)} (cloud)',
+            message: tr(_countText),
           );
           return;
         }
         NotificationOverlayManager().showWarning(
-          title: 'Cloud tem lỗi',
-          message: tr('Đang in thẳng từ máy này…'),
+          title: 'Máy in tem dùng chung chưa nhận lệnh',
+          message: tr('Đang in thẳng từ máy này.'),
         );
       }
     }
@@ -468,7 +469,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
     } else {
       NotificationOverlayManager().showError(
         title: 'In tem thất bại',
-        message: tr('Kiểm tra kết nối, khổ giấy và giao thức TSPL/ESC/POS'),
+        message: tr('Kiểm tra máy in đã bật, đúng khổ giấy và đúng loại lệnh in (TSPL hoặc ESC/POS) trong thiết lập máy in.'),
       );
     }
   }

@@ -422,7 +422,7 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
       await _loadOrder(order.id);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Không xác nhận được', message: res['message']?.toString() ?? 'Lỗi');
+          title: 'Không xác nhận được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -663,7 +663,7 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
       }
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+          .showError(title: 'Không lưu được đơn hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -689,7 +689,7 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+          .showError(title: 'Không hoàn thành được đơn hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

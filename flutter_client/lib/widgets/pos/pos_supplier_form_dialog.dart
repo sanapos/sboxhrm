@@ -148,7 +148,7 @@ class _PosSupplierFormDialogState extends State<PosSupplierFormDialog> {
       Navigator.pop(context, res['data']);
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+          .showError(title: 'Không lưu được nhà cung cấp', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

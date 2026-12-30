@@ -2,6 +2,7 @@
  "m": {
   "\nA7/web cần Agent trên máy đang cắm máy in": "\nA7/web needs Agent on the device the printer is plugged into",
   "\nBấm để xem từng hóa đơn": "\nTap to view each invoice",
+  "\nChưa có thiết bị nào nhận in cho máy in này": "\nNo device is receiving jobs for this printer",
   "   Phép năm, lễ, việc riêng có lương, nghỉ bù, ốm dùng phép năm.\n\n": "   Annual leave, holidays, paid personal leave, compensatory leave; sick leave uses annual leave.\n\n",
   "   Việc riêng không lương, nghỉ dài hạn không lương.\n\n": "   Unpaid personal leave, unpaid long-term leave.\n\n",
   "   Ốm hưởng BHXH (cần giấy nghỉ), thai sản DN + đối soát BHXH.\n\n": "   Sick leave covered by social insurance (leave certificate required); maternity leave paid by the company + social insurance reconciliation.\n\n",
@@ -31,6 +32,7 @@
   " + giờ đầu": " + first hour",
   " Dòng «Lương — phần đã ứng trước» không có phiếu riêng nên tổng dưới đây nhỏ hơn số trên báo cáo.": " The “Salary — portion already advanced” line has no separate voucher, so the total below is smaller than the figure in the report.",
   " Gán trên máy này chỉ khi in local. Qua Agent dùng gán máy Agent.": " Assignments on this device apply only to local printing. Printing via Agent uses the Agent printer assignment.",
+  " Gán ở đây chỉ áp dụng khi in thẳng từ máy này. In ở máy in dùng chung thì theo phần gán của máy in đó.": " Assignments here apply only when printing straight from this device. Shared printers follow their own assignments.",
   " Ngày làm nhiều ca: cộng thời gian các ca. Không có ca: so với giờ chuẩn / ngày trong hồ sơ lương.": " Days with multiple shifts: the shift durations are added up. No shifts: compared with the standard hours / day in the salary profile.",
   " gần đầy": " almost full",
   " hoặc ": " or ",
@@ -89,10 +91,12 @@
   " — bấm nút dưới một lần": " — tap the button below once",
   " — bắt đầu tính quá giờ": " — overtime charging starts",
   " — chưa có Agent nhận": " — no Agent receiving",
+  " — chưa có thiết bị nào nhận in": " — no device is receiving prints",
   " — chưa thu": " — not collected",
   " — có mã bị trùng": " — some codes are duplicated",
   " — hãng đã hủy, cần Đồng bộ": " — cancelled at the provider, sync needed",
   " — tự gửi khi máy đó thoát bàn": " — sent automatically when that device leaves the table",
+  " — đang nhận in": " — receiving prints",
   " — đã thu": " — collected",
   "![mô tả ảnh](/images/...) · > trích dẫn · bảng | A | B |": "![image description](/images/...) · > quote · table | A | B |",
   "# Trợ giúp": "# Help",
@@ -1041,6 +1045,7 @@
   "Bảo lưu thẻ (ốm, công tác): thẻ hội viên → «Thẻ / gói» → Bảo lưu N ngày; hết bảo lưu hạn thẻ tự cộng thêm": "Freeze a card (illness, business trip): member card → “Card / package” → Freeze N days; when the freeze ends the card's expiry is extended automatically",
   "Bảo mật & hỗ trợ": "Security & support",
   "Bấm + để chọn nhiều cùng một loại": "Tap + to select several of the same kind",
+  "Bấm Lưu để dùng mẫu này. Máy in nhiệt nên dùng mẫu soạn theo khối.": "Tap Save to use this template. For thermal printers, a block-based template works better.",
   "Bấm Lưu, rồi «Thử kết nối» để kiểm tra phí giao.": "Tap Save, then “Test connection” to check the shipping fee.",
   "Bấm Thêm món để chọn hàng — chạm tên để ghi chú, chạm giá để chiết khấu": "Tap Add item to choose products — tap the name to add a note, tap the price to apply a discount",
   "Bấm Thêm để đặt lịch ngày này.": "Tap Add to schedule this day.",
@@ -1247,6 +1252,7 @@
   "Bếp D": "Kitchen D",
   "Bếp K58": "Kitchen K58",
   "Bếp K80": "Kitchen K80",
+  "Bếp có thể đã làm các món này, in lại thì dễ làm trùng.": "The kitchen may have made these already. Reprinting could get them made twice.",
   "Bếp và bar dùng 2 máy: mỗi máy mở KDS riêng; món tự hiện theo phân trạm in bếp đã gán cho mặt hàng.": "If the kitchen and bar use 2 devices: open a separate KDS on each; items appear automatically based on the kitchen print station assigned to each product.",
   "Bếp và bar dùng 2 máy: trên mỗi máy bấm nút «Tất cả món» rồi chọn trạm của máy đó (theo máy in bếp). Máy nhớ trạm, chỉ hiện món đã gán cho trạm.": "If the kitchen and bar use 2 devices: on each device tap the “All items” button and choose its station (by kitchen printer). The device remembers the station and shows only the items assigned to it.",
   "Bề cao": "Height",
@@ -1286,6 +1292,10 @@
   "Bỏ mẫu của khách": "Remove customer template",
   "Bỏ mẫu này": "Discard this template",
   "Bỏ mẫu riêng của khách": "Remove customer's own template",
+  "Bỏ phiếu": "Discard ticket",
+  "Bỏ phiếu nào?": "Which tickets to discard?",
+  "Bỏ phiếu này": "Discard this ticket",
+  "Bỏ phiếu này?": "Discard this ticket?",
   "Bỏ qua câu này": "Skip this question",
   "Bỏ qua hàng đang tồn 0 ở chi nhánh này": "Skip items with 0 stock at this branch",
   "Bỏ qua lệnh trùng": "Skip duplicate commands",
@@ -1662,6 +1672,7 @@
   "Chưa chọn máy in bếp. Mở biểu tượng máy in, kết nối USB/LAN.": "No kitchen printer selected. Open the printer icon and connect USB/LAN.",
   "Chưa chọn máy in hóa đơn cloud": "No cloud invoice printer selected",
   "Chưa chọn máy in phiếu ăn": "No meal-ticket printer selected",
+  "Chưa chọn máy in để chia sẻ": "No printer chosen to share",
   "Chưa chọn mẫu đang dùng — bấm «Dùng mẫu này» trên một mẫu để máy bán hàng in theo mẫu đó.": "No template in use — tap «Use this template» on a template so POS devices print with it.",
   "Chưa chọn ngành": "No industry selected",
   "Chưa chọn ngày hẹn": "No appointment date selected",
@@ -1677,6 +1688,7 @@
   "Chưa chọn — hết giờ chỉ báo, không tự tính tiền quá giờ": "Not selected — only alerts when time is up, no automatic overtime charge",
   "Chưa chọn — mỗi phiếu sẽ mở hộp thoại in": "Not selected — a print dialog opens for each voucher",
   "Chưa cài lại": "Not reinstalled yet",
+  "Chưa cài máy in Sunmi": "Sunmi printer not set up",
   "Chưa cài máy in Sunmi trên máy này": "Sunmi printer is not installed on this device",
   "Chưa cài máy in Sunmi trên máy này. Bấm để mở thiết lập máy in": "Sunmi printer is not installed on this device. Tap to open printer settings",
   "Chưa cài máy in hóa đơn — két mở qua cổng RJ11 của máy in": "No receipt printer set up — the cash drawer opens via the printer's RJ11 port",
@@ -1787,8 +1799,10 @@
   "Chưa có máy chấm công mobile được duyệt": "No approved mobile attendance devices",
   "Chưa có máy chấm công nào được kết nối": "No attendance devices connected",
   "Chưa có máy cùng loại (bếp/tem) nào đang gán món để copy.": "No printer of the same type (kitchen/label) with assigned items to copy from.",
+  "Chưa có máy cùng loại (bếp/tem) nào đang gán món để sao chép.": "No printer of the same kind (kitchen/label) has items assigned to copy from.",
   "Chưa có máy in Hóa đơn": "No invoice printer yet",
   "Chưa có máy in hóa đơn (máy cục bộ hoặc qua Print Agent).": "No receipt printer (local device or via Print Agent).",
+  "Chưa có máy in hóa đơn nào được chia sẻ. Trên thiết bị nối với máy in, mở Thiết lập SBOX › Máy in và bật «Chia sẻ máy in của thiết bị này».": "No receipt printer is shared yet. On the device connected to the printer, open SBOX Setup › Printer and turn on «Share this device's printers».",
   "Chưa có máy in hóa đơn trên máy này hoặc máy Agent được chia sẻ. Phiếu treo — không gửi cloud.": "No invoice printer on this device or the shared Agent device. The ticket is held — not sent to the cloud.",
   "Chưa có máy in hóa đơn được chia sẻ (Print Agent). Không mở hộp thoại in trình duyệt.": "No shared receipt printer (Print Agent). The browser print dialog will not open.",
   "Chưa có máy in hóa đơn được chia sẻ (Print Agent). Phiếu treo — không gửi cloud.": "No shared invoice printer (Print Agent). The ticket is held — not sent to the cloud.",
@@ -1807,6 +1821,7 @@
   "Chưa có máy in tem": "No label printer",
   "Chưa có máy in trên máy này. Tài khoản của bạn không có quyền thêm máy in.": "There is no printer on this device yet. Your account does not have permission to add printers.",
   "Chưa có máy in vai trò «Báo xuất kho». Vào Thiết lập SBOX › Máy in, sửa máy nhiệt rồi bật Báo xuất kho.": "No printer has the «Warehouse release» role yet. Go to SBOX Setup › Printer, edit a thermal printer and turn on Warehouse release.",
+  "Chưa có máy in để chia sẻ": "No printer to share yet",
   "Chưa có máy nhiệt với vai trò «Báo kho / xuất kho».\n": "No thermal printer with the \"Stock alert / issue\" role.\n",
   "Chưa có máy nhận Báo bếp": "No kitchen ticket printer yet",
   "Chưa có máy nhận lệnh in": "No device takes print jobs yet",
@@ -1816,6 +1831,7 @@
   "Chưa có máy tem": "No label printer",
   "Chưa có máy tem khổ lớn: thêm máy tem 100×150 trong Máy in nội bộ (vai trò «Tem vận đơn») hoặc qua Agent. ": "No large-format label printer: add a 100×150 label printer under Internal printers (role “Waybill label”) or via Agent. ",
   "Chưa có máy tem khổ lớn: thêm máy tem 100×150 ở Thiết lập SBOX › Máy in (vai trò «Tem vận đơn») hoặc qua Agent. Chưa có máy tem thì vẫn mở link in của hãng như trước.": "No large-format label printer yet: add a 100×150 label printer in SBOX Setup › Printer (role «Shipping label») or via Agent. Without a label printer, the carrier's print link still opens as before.",
+  "Chưa có máy tem khổ lớn: thêm máy tem 100×150 ở Thiết lập SBOX › Máy in (vai trò «Tem vận đơn»), hoặc dùng máy tem thiết bị khác đã chia sẻ. Chưa có máy tem thì vẫn mở link in của hãng như trước.": "No large-format label printer yet: add a 100×150 label printer in SBOX Setup › Printer (role «Shipping label»), or use a label printer shared by another device. Without a label printer, the carrier's print link still opens as before.",
   "Chưa có máy tem thì vẫn mở link in của hãng như trước.": "Without a label printer, the carrier's print link opens as before.",
   "Chưa có máy tem vận đơn": "No waybill label printer",
   "Chưa có mã": "No code yet",
@@ -1895,6 +1911,7 @@
   "Chưa có sự kiện": "No events yet",
   "Chưa có thao tác nào qua Trợ lý ảo.": "No actions through the assistant yet.",
   "Chưa có thay đổi nào.": "No changes yet.",
+  "Chưa có thiết bị nào nhận in cho máy in này. Trên thiết bị nối với máy in, mở Thiết lập SBOX › Máy in và bật «Chia sẻ máy in của thiết bị này».": "No device is receiving jobs for this printer. On the device connected to it, open SBOX Setup › Printer and turn on «Share this device's printers».",
   "Chưa có thiết bị nào đang chia sẻ (đều tắt hoặc đã đóng app).": "No device is sharing right now (all off or app closed).",
   "Chưa có thiết bị nào đăng nhập": "No devices signed in",
   "Chưa có thiết lập lương — chưa có quỹ phép năm.": "No payroll setup — no annual leave balance.",
@@ -1946,6 +1963,7 @@
   "Chưa có đơn nào.": "No requests yet.",
   "Chưa có đơn online": "No online orders",
   "Chưa có đơn trong kỳ": "No orders in this period",
+  "Chưa có đơn tạm. Thêm hàng rồi bấm «Giữ đơn» hoặc «+» tab mới để lưu lên máy chủ.": "No draft orders yet. Add items, then tap «Hold order» or the «+» new tab to save to the server.",
   "Chưa có đơn đã xác nhận": "No confirmed orders",
   "Chưa có đơn.": "No orders yet.",
   "Chưa có đề nghị thanh toán / tạm ứng.": "No payment / advance requests.",
@@ -1992,17 +2010,21 @@
   "Chưa gồm tăng ca, thưởng phạt, tạm ứng và thuế TNCN.": "Excludes overtime, bonuses/penalties, advances and personal income tax.",
   "Chưa gộp được Print Agent": "Couldn't merge Print Agent",
   "Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại": "Not all scanned codes reached the server — check the network and try again",
+  "Chưa gửi hết mã đã quét lên máy chủ. Kiểm tra kết nối rồi thử lại.": "Not all scanned codes reached the server. Check the connection and try again.",
   "Chưa gửi thông báo nào cho nhân viên.": "No notifications sent to employees yet.",
   "Chưa gửi về máy chủ": "Not sent to the server yet",
   "Chưa gửi vị trí hôm nay": "No location sent today",
   "Chưa gửi được": "Not sent yet",
   "Chưa gửi được ghi âm — kiểm tra mạng rồi nói lại.": "Couldn't send the recording — check your network and say it again.",
+  "Chưa gửi được lệnh in": "The print job couldn't be sent",
   "Chưa gửi được lệnh khởi động lại — bấm «Khởi động lại» để máy nhận múi giờ mới.": "Could not send the restart command — tap «Restart» so the device picks up the new time zone.",
+  "Chưa gửi được phiếu kho": "The warehouse slip couldn't be sent",
   "Chưa hoàn tác được.": "Couldn't undo.",
   "Chưa hoàn tất đăng ký tài khoản": "Account sign-up not completed",
   "Chưa hoạt động": "Not active yet",
   "Chưa học gì. Thử nói với trợ lý: «nhớ giúp tôi, ts là trà sữa».": "Nothing learned yet. Try telling the assistant: “remember, ts means milk tea”.",
   "Chưa hủy món": "No items cancelled",
+  "Chưa in": "Not printed",
   "Chưa in bếp": "Not printed to kitchen",
   "Chưa in sau 90s": "Not printed after 90s",
   "Chưa khuôn mặt": "No face",
@@ -2015,15 +2037,18 @@
   "Chưa kết nối Wi-Fi": "Not connected to Wi-Fi",
   "Chưa kết nối máy chấm công": "No attendance device connected",
   "Chưa kết nối được": "Couldn't connect",
+  "Chưa kết nối được với bộ đèn. Bật Bluetooth, đứng gần bộ đèn rồi thử lại.": "Couldn't connect to the light set. Turn on Bluetooth, stand near the light set and try again.",
   "Chưa liên hệ lần nào": "Never contacted",
   "Chưa liên kết Zalo": "Zalo not linked",
   "Chưa liên kết và đã có mã liên kết (mã dùng 7 ngày).": "Not linked and a link code exists (code valid for 7 days).",
   "Chưa lưu": "Not saved",
   "Chưa lưu dòng — đóng sheet, đợi 1 giây rồi tách lại": "Line not saved — close the sheet, wait 1 second, then split again",
+  "Chưa lưu lên máy chủ": "Not saved to the server",
   "Chưa lưu mã loa": "Speaker code not saved",
   "Chưa lưu xong": "Not fully saved",
   "Chưa lưu được": "Not saved",
   "Chưa lưu được ghi chú": "Could not save the note",
+  "Chưa lưu được hàng hóa. Kiểm tra kết nối rồi thử lại.": "The product couldn't be saved. Check the connection and try again.",
   "Chưa lưu được múi giờ cho máy, chưa gửi lệnh đặt giờ.": "Could not save the device time zone; time-setting command not sent.",
   "Chưa lưu được mẫu": "Could not save the template",
   "Chưa lưu được thứ tự": "Could not save the order",
@@ -2038,6 +2063,7 @@
   "Chưa mở được đơn": "Could not open order",
   "Chưa nghe rõ": "Didn't catch that",
   "Chưa nhấn Đang làm quá số phút này thì tính là trễ.": "If you haven't tapped In progress after this many minutes, it counts as late.",
+  "Chưa nhận được dữ liệu phiếu. Tải lại rồi thử lại.": "The slip data hasn't arrived. Reload and try again.",
   "Chưa nhận được giọng nói qua AI": "AI did not receive any voice",
   "Chưa nhập khóa — đang dùng Gemini": "No key entered — using Gemini",
   "Chưa nhập số tiền": "No amount entered",
@@ -2077,12 +2103,14 @@
   "Chưa thấy máy in Bluetooth BLE. Máy in Bluetooth thường: ghép trong Windows, cài driver của hãng (cổng COM), ": "No Bluetooth BLE printer found. For a regular Bluetooth printer: pair it in Windows, install the maker's driver (COM port), ",
   "Chưa thấy máy in Bluetooth BLE. Máy in Bluetooth thường: ghép trong Windows, cài driver của hãng (cổng COM), rồi chọn kết nối «Máy in trên Windows».": "No Bluetooth BLE printer found. For a regular Bluetooth printer: pair it in Windows, install the maker's driver (COM port), then choose the «Windows printer» connection.",
   "Chưa thấy máy in Bluetooth. iPhone/iPad chỉ nối được máy in Bluetooth BLE (4.0+); máy in Bluetooth thường (Classic/SPP) không dùng được trên iOS — hãy dùng LAN/WiFi.": "No Bluetooth printer found. iPhone/iPad can only connect to Bluetooth BLE (4.0+) printers; regular Bluetooth (Classic/SPP) printers don't work on iOS — use LAN/WiFi.",
+  "Chưa thấy máy in đang chia sẻ": "Shared printer not found",
   "Chưa thực hiện được": "Could not perform",
   "Chưa triển khai": "Not rolled out",
   "Chưa trả": "Unpaid",
   "Chưa tính đi trễ / về sớm": "Late / early leave not calculated",
   "Chưa tạo vận đơn": "No waybill created",
   "Chưa tạo được": "Could not create",
+  "Chưa tạo được bản in. Kiểm tra kết nối mạng rồi thử lại.": "The printout couldn't be created. Check the network connection and try again.",
   "Chưa tạo được link": "Could not create the link",
   "Chưa tải hết — thu hẹp khoảng ngày": "Not fully loaded — narrow the date range",
   "Chưa tải được bảng quyền": "Permissions could not be loaded",
@@ -2093,6 +2121,7 @@
   "Chưa tải được danh sách size / biến thể — thử lại sau": "Could not load the size / variant list — try again later",
   "Chưa tải được menu": "Could not load the menu",
   "Chưa tải được phụ thu & phí giao hàng từ máy chủ — bấm «Thử lại» rồi sửa lại.": "Surcharges & delivery fees not loaded from the server — tap «Retry» and edit again.",
+  "Chưa tải được đơn vừa bán. Mở Đơn hàng để in lại.": "The order you just sold couldn't be loaded. Open Orders to reprint.",
   "Chưa tải đủ thông tin hàng": "Item details not fully loaded",
   "Chưa tập 90 ngày qua": "No workouts in the last 90 days",
   "Chưa tốt": "Not good",
@@ -2119,6 +2148,7 @@
   "Chưa đăng nhập": "Not signed in",
   "Chưa được cấp quyền vị trí": "Location permission not granted",
   "Chưa đạt mục tiêu": "Target not met",
+  "Chưa đặt được cho cả cửa hàng.": "Couldn't apply it to the whole store.",
   "Chưa đặt được cho cả cửa hàng: thử lại": "Could not apply to the whole store: try again",
   "Chưa đặt được giờ máy": "Could not set device time",
   "Chưa đặt được lịch": "Could not book",
@@ -2432,6 +2462,7 @@
   "Chọn máy in bếp": "Select kitchen printer",
   "Chọn máy in bếp USB": "Select USB kitchen printer",
   "Chọn máy in bếp trên Windows": "Select a kitchen printer on Windows",
+  "Chọn máy in khác": "Choose another printer",
   "Chọn máy in muốn chia sẻ": "Choose printers to share",
   "Chọn máy in tem 60×40": "Choose a 60×40 label printer",
   "Chọn máy in tem · thiết kế mã QR bàn": "Choose label printer · design table QR code",
@@ -2550,6 +2581,7 @@
   "Chọn đối tác": "Select partner",
   "Chọn độ tiềm năng khách từ 0 đến 10": "Select the customer's potential from 0 to 10",
   "Chọn ảnh (1920px)": "Choose image (1920px)",
+  "Chọn ảnh nhỏ hơn 2 MB.": "Choose a photo smaller than 2 MB.",
   "Chọn ảnh đơn hàng": "Choose an order photo",
   "Chống «đá món, đá bill» — chỉnh ở «Kiểm soát hủy / trả»": "Prevents «item and bill skimming» — adjust in «Void & return control»",
   "Chống ảnh giả (người thật)": "Anti-spoofing (live person)",
@@ -2713,10 +2745,14 @@
   "Cài hàng, bàn mẫu để thử rồi xóa": "Load sample goods and tables, delete later",
   "Cài lại app / xóa dữ liệu": "Reinstall app / clear data",
   "Cài lại app / xóa dữ liệu có thể làm mất đơn chưa gửi": "Reinstalling the app / clearing data may lose unsent orders",
+  "Cài máy in": "Set up a printer",
+  "Cài máy in tem ở Thiết lập SBOX › Máy in rồi in lại.": "Set up a label printer in SBOX Setup › Printer, then reprint.",
+  "Cài máy in tem ở Thiết lập SBOX › Máy in, hoặc bỏ phiếu nếu không cần tem.": "Set up a label printer in SBOX Setup › Printer, or discard the slip if no label is needed.",
   "Cài máy quét": "Set up scanner",
   "Cài máy quét / máy kiểm kho": "Set up scanner / stock-count device",
   "Cài một gói ngành để có sẵn mẫu việc và checklist.": "Install an industry pack to get ready-made task templates and checklists.",
   "Cài ngay trên máy đang mở web thì phiếu in thẳng, không chờ máy chủ.": "If it is installed on the same PC that opens the web, tickets print directly without waiting for the server.",
+  "Cài trên máy này": "Set up on this device",
   "Cài trên máy tính Windows nối với máy in (USB hoặc cùng mạng LAN) rồi đăng nhập một lần: máy in hiện ở danh sách bên dưới, web, điện thoại và máy tính bảng của cửa hàng đều in được.": "Install it on the Windows PC connected to the printer (USB or the same LAN) and sign in once: its printers appear in the list below, and the web, phones and tablets of the store can all print to them.",
   "Cài đặt Android": "Android settings",
   "Cài đặt cá nhân": "Personal settings",
@@ -2754,6 +2790,7 @@
   "Các lựa chọn (mỗi dòng một lựa chọn)": "Options (one per line)",
   "Các máy cloud không còn trong danh sách máy của Agent sẽ bị xóa. ": "Cloud devices no longer in the Agent's device list will be deleted. ",
   "Các máy cloud không còn trong danh sách máy của Agent sẽ bị xóa. Món đã gán máy đó được trả về trạng thái chưa gán.": "Cloud printers no longer in the Agent's printer list will be deleted. Items assigned to them return to unassigned.",
+  "Các món này chưa gán máy in nào và quán chưa có máy in bếp chung. Cài ở Thiết lập SBOX › Máy in rồi bấm In lại.": "These items have no printer assigned, and the store has no general kitchen printer. Set one up in SBOX Setup › Printer, then tap Reprint.",
   "Các món vừa chọn trong mục này chưa được lưu.": "The items you picked for this entry are not saved yet.",
   "Các mục có lợi nhuận âm (doanh thu thấp hơn giá vốn) trong kỳ.": "Entries with negative profit (revenue below cost of goods) in this period.",
   "Các mục dưới đây dành cho kỹ thuật viên. Người dùng cửa hàng ": "The items below are for technicians. Store users ",
@@ -2762,6 +2799,7 @@
   "Các mục trong bản tin": "Brief sections",
   "Các ngày vắng không phép": "Unexcused absence days",
   "Các ngày đi trễ": "Late days",
+  "Các phiếu này sẽ không in nữa.": "These tickets won't be printed anymore.",
   "Các phiếu này sẽ không được in nữa (vẫn xem lại được ở «Tất cả 24h»).": "These slips will no longer be printed (still viewable in «All 24h»).",
   "Các phiếu này sẽ không được in nữa.": "These slips will no longer be printed.",
   "Các quy tắc hệ thống luôn áp dụng — giúp số liệu doanh thu, kho, công nợ và hóa đơn khớp nhau.": "Rules the system always applies — keeping revenue, stock, debts and invoices consistent.",
@@ -2895,6 +2933,7 @@
   "Có / không": "Yes / No",
   "Có / không có hóa đơn": "With / without invoice",
   "Có AI hỗ trợ": "AI assisted",
+  "Có bàn chưa lưu được vị trí. Tải lại sơ đồ rồi thử lại.": "Some tables' positions couldn't be saved. Reload the floor plan and try again.",
   "Có bổ sung": "Has add-on",
   "Có ca dùng chung một lần chấm: nếu nhân viên làm cả hai ca trong ngày, giờ của ca sau nằm ở các cột cuối.": "Some shifts share a punch number: if an employee works both shifts in a day, the later shift's times go in the last columns.",
   "Có ca hôm nay mà chưa chấm công": "Scheduled today but has not punched in",
@@ -2905,6 +2944,7 @@
   "Có dùng bàn / phòng khi bán không, tính tiền theo giờ thế nào": "Using tables / rooms, and time billing",
   "Có giá bán": "With selling price",
   "Có gợi ý của AI. Cả ngày dùng chung một lần gọi AI — bản gửi theo giờ hẹn dùng lại gợi ý này.": "Includes AI tips. The whole day shares one AI call — the scheduled send reuses these tips.",
+  "Có hàng chưa gán máy in kho.": "Some products have no warehouse printer assigned.",
   "Có hóa đơn thu tiền chưa rõ kết quả — bấm thanh toán lại để xác nhận trước": "A payment has an unknown result — tap pay again to confirm it first",
   "Có khai Định lượng NVL thì khi bán vẫn trừ nguyên vật liệu.": "If a material recipe is set, raw materials are still deducted on sale.",
   "Có khiếu nại": "Disputed",
@@ -2925,6 +2965,7 @@
   "Có mã hàng & ĐVT": "Has product code & unit",
   "Có mã vạch": "Has barcode",
   "Có mã vạch sản phẩm": "With product barcode",
+  "Có món chưa gán máy in bếp.": "Some items have no kitchen printer assigned.",
   "Có món chưa ra phiếu bếp — mở bàn và báo bếp lại": "Some items have no kitchen ticket — open the table and send to kitchen again",
   "Có mạng lại — đang gửi": "Back online — sending",
   "Có mạng sẽ tự mở bàn trên máy chủ và lưu món. Mất mạng chỉ thu tiền mặt.": "With network, the table is opened on the server automatically and items are saved. Without network, only cash payments are accepted.",
@@ -3549,6 +3590,8 @@
   "Dọn": "Clean",
   "Dọn host (Docker + rác deploy)": "Clean host (Docker + deploy leftovers)",
   "Dọn máy in cũ": "Clean up old printers",
+  "Dọn máy in không còn dùng?": "Clean up unused printers?",
+  "Dọn máy in không còn thiết bị nào chia sẻ": "Clean up printers no device shares",
   "Dọn máy không còn trên Agent?": "Clean up devices no longer on the Agent?",
   "Dọn máy ngoài Agent (không Agent)": "Clean devices outside the Agent (no Agent)",
   "Dọn ngay": "Clean now",
@@ -3606,6 +3649,7 @@
   "File máy này": "This device's file",
   "File mẫu": "Sample file",
   "File nhiều nghìn dòng mất khoảng nửa phút.": "Files with thousands of rows take about half a minute.",
+  "File nhà cung cấp trả về bị hỏng. Thử lại sau ít phút.": "The file from the provider is damaged. Try again in a few minutes.",
   "File trên server (/downloads)": "File on server (/downloads)",
   "File vân tay đã trên server.\nCó thể Copy sang máy khác.": "The fingerprint file is on the server.\nIt can be copied to another device.",
   "File đã có cột rõ ràng / rất nhiều dòng: dùng «Nhập Excel» thường.": "File already has clear columns / very many rows: use the regular «Import Excel».",
@@ -3953,6 +3997,7 @@
   "Giữ": "Keep",
   "Giữ 35 ngày.": "Kept for 35 days.",
   "Giữ WiFi hiện tại, sang gán đèn": "Keep current WiFi, go to light assignment",
+  "Giữ app mở để các máy khác của quán in qua máy này.": "Keep the app open so the store's other devices can print through this one.",
   "Giữ bàn / phòng / ghế cho khách theo giờ, thu cọc, nhận khách khi đến; salon tự xếp thợ rảnh.": "Hold tables / rooms / chairs for customers by time, collect deposits, check guests in on arrival; salons auto-assign a free staff member.",
   "Giữ ca đang có, làm thêm ca này": "Keep your current shift and also work this one",
   "Giữ chi nhánh, phòng ban, phân quyền, ca mẫu, máy in, mẫu in, thanh toán, hóa đơn điện tử, sơ đồ bàn, máy chấm công, tài khoản ngân hàng.": "Keeps branches, departments, permissions, shift templates, printers, print templates, payment settings, e-invoices, table map, attendance devices and bank accounts.",
@@ -3989,6 +4034,7 @@
   "Gán PT": "Assign PT",
   "Gán PT cho hội viên ở màn Check-in hội viên → lịch sử tập → «PT & thể trạng» → «Gán PT».": "Assign a PT to a member in Member check-in → training history → «PT & body condition» → «Assign PT».",
   "Gán TẤT CẢ bàn QR cho chi nhánh": "Assign ALL QR tables to the branch",
+  "Gán các mặt hàng này cho máy in kho ở Thiết lập SBOX › Máy in rồi bấm In lại, hoặc bỏ phiếu nếu kho đã nhận hàng.": "Assign these products to a warehouse printer in SBOX Setup › Printer and tap Reprint, or discard the slip if the warehouse already has the goods.",
   "Gán món báo bếp": "Assign items for kitchen notice",
   "Gán món báo kho": "Assign items for stock notice",
   "Gán món in tem": "Assign items for label printing",
@@ -4224,6 +4270,7 @@
   "Hiện không hoạt động": "Currently inactive",
   "Hiện lúc đăng ký": "Show at registration",
   "Hiện lại": "Show again",
+  "Hiện máy in không còn chia sẻ": "Show printers no longer shared",
   "Hiện máy trống không Agent": "Show idle devices without Agent",
   "Hiện mã QR nổi ở màn chính": "Show QR code pop-up on the main screen",
   "Hiện nút chọn xuất / không xuất hóa đơn": "Show the button to choose whether to issue an invoice",
@@ -4310,6 +4357,8 @@
   "Hàng bán trong kỳ": "Goods sold in period",
   "Hàng bắt buộc seri chỉ bán số nguyên.": "Serial-required goods can only be sold in whole numbers.",
   "Hàng cha ≠ tổng biến thể": "Parent ≠ sum of variants",
+  "Hàng chưa gán máy in kho": "Products without a warehouse printer",
+  "Hàng chưa gán máy in kho.": "The products have no warehouse printer assigned.",
   "Hàng chưa khai bảo hành — nhập số tháng nếu có": "No warranty set for this item — enter months if any",
   "Hàng cân (thịt, rau, bánh…): quét mã in từ cân → tự thêm đúng trọng lượng / tiền.": "Weighed items (meat, vegetables, bread...): scan the code printed by the scale to automatically add the exact weight / amount.",
   "Hàng có biến thể (size, màu…): chọn biến thể khi thêm — quét mã vạch của biến thể sẽ chọn sẵn.": "Products with variants (size, colour…): pick the variant when adding — scanning a variant's barcode selects it automatically.",
@@ -4349,6 +4398,7 @@
   "Hàng nhập nhiều nhất": "Most purchased products",
   "Hàng nào cần nhập tuần này? Lập sẵn phiếu nhập": "Which items need restocking this week? Prepare a purchase receipt",
   "Hàng nào tồn lâu không bán được?": "Which goods have sat in stock without selling?",
+  "Hàng này chưa có đơn vị cơ bản. Tải lại hàng hóa rồi thử lại.": "This product has no basic unit yet. Reload the product and try again.",
   "Hàng phải mua": "Required goods",
   "Hàng sai quy cách": "Wrong specification",
   "Hàng seri chỉ bán số nguyên": "Serial items can only be sold in whole numbers",
@@ -4402,9 +4452,12 @@
   "Hóa đơn K80": "Invoice K80",
   "Hóa đơn VAT đã xuất": "VAT invoices issued",
   "Hóa đơn bán hàng và mã QR trên mọi máy bán hàng": "Sales receipts and QR codes on every POS",
+  "Hóa đơn chưa in đủ": "Bills not all printed",
+  "Hóa đơn chưa in. Bấm In lại để in ngay, hoặc bỏ phiếu nếu khách không cần.": "The bill hasn't printed. Tap Reprint to print now, or discard it if the customer doesn't need it.",
   "Hóa đơn chốt ngày khác": "Bills closed on another day",
   "Hóa đơn có KM": "Invoices with promotion",
   "Hóa đơn có khuyến mãi": "Invoices with promotion",
+  "Hóa đơn có thể đã in": "The bill may have printed",
   "Hóa đơn dùng voucher": "Invoices using vouchers",
   "Hóa đơn ghi": "Invoice says",
   "Hóa đơn gốc": "Original invoice",
@@ -4628,6 +4681,7 @@
   "Hội viên vừa quét ở máy: cửa KHÔNG mở.": "A member just scanned at the device: the door did NOT open.",
   "Hội viên đang hoạt động": "Active members",
   "Hộp cơm / phần ăn": "Meal box / portion",
+  "Hộp in của máy báo lỗi. Thử lại, hoặc khởi động lại máy in.": "The device's print dialog reported an error. Try again, or restart the printer.",
   "Hộp thoại in của hệ thống": "System print dialog",
   "Hộp thoại đầy đủ (ngày, lý do, xoá)…": "Full dialog (date, reason, delete)…",
   "HỢP ĐỒNG": "CONTRACT",
@@ -4717,6 +4771,7 @@
   "In kèm ghi chú trên hóa đơn này. Không đổi số liệu bán.": "Prints the note along with this invoice. Sales figures do not change.",
   "In lại nhiều lần": "Reprinted multiple times",
   "In lại phiếu cũ dễ làm bếp làm trùng món. Bỏ qua các phiếu này?": "Reprinting old tickets may make the kitchen duplicate dishes. Skip these tickets?",
+  "In lại phiếu này": "Reprint this ticket",
   "In lệnh ESC/POS thô qua hàng đợi in Windows — giữ cắt giấy, mở két. ": "Prints raw ESC/POS commands through the Windows print queue — keeps paper cut and cash drawer kick. ",
   "In lệnh ESC/POS thô qua hàng đợi in Windows — giữ cắt giấy, mở két. Driver «Generic / Text Only» hoặc driver hãng đều dùng được.": "Sends raw ESC/POS commands through the Windows print queue — keeps paper cut and cash drawer opening. Either the «Generic / Text Only» driver or the manufacturer's driver works.",
   "In mã QR dán bàn": "Print table QR codes",
@@ -4726,10 +4781,12 @@
   "In phiếu báo giá": "Print quotation",
   "In phiếu bếp qua Agent khi đơn chuyển sang «Đã xác nhận» ": "Print the kitchen ticket via Agent when the order becomes \"Confirmed\" ",
   "In phiếu bếp qua Agent khi đơn chuyển sang «Đã xác nhận» (tự động hoặc thu ngân bấm xác nhận).": "Print the kitchen ticket via Agent when the order becomes «Confirmed» (automatically, or when the cashier taps confirm).",
+  "In phiếu bếp ở máy in dùng chung khi đơn chuyển sang «Đã xác nhận» (tự động hoặc thu ngân bấm xác nhận).": "Print the kitchen ticket on the shared printer when the order becomes «Confirmed» (automatically, or when the cashier taps confirm).",
   "In phiếu chuyển": "Print transfer slip",
   "In phiếu khi bấm Làm xong": "Print the ticket when Done is tapped",
   "In phiếu khi bấm Ra món": "Print slip when pressing Serve",
   "In phiếu mã": "Print code slips",
+  "In phiếu này ở máy in nào?": "Which printer should print this ticket?",
   "In phiếu qua mạng": "Print tickets over the network",
   "In phiếu tiếp nhận?": "Print the intake slip?",
   "In phiếu trả": "Print return slip",
@@ -4775,6 +4832,7 @@
   "In ép lên máy chọn, chỉ món đang treo.": "Force-print to the selected device, only the pending items.",
   "In được HĐ nhưng không in bếp: gán máy + mẫu phiếu bếp riêng; gửi bếp trước khi thanh toán": "Invoice prints but kitchen ticket doesn't: assign a separate device + kitchen ticket template, and send to kitchen before payment",
   "In ấn": "Printing",
+  "In ở máy in khác": "Print on another printer",
   "Job in lỗi 24h": "Print jobs failed in 24h",
   "KCT": "Not taxed",
   "KCT — không chịu thuế": "KCT — not subject to tax",
@@ -4906,6 +4964,7 @@
   "Khách của tôi": "My customers",
   "Khách dùng": "Customer used",
   "Khách gửi form tư vấn (trang sboxpos.com / sboxhrm.com, form trong app, tải tài liệu) thì bot nhắn ngay cho bạn trên Zalo: tên, SĐT, cửa hàng, gói quan tâm.": "When a customer submits a consultation form (sboxpos.com / sboxhrm.com pages, in-app form, document downloads), the bot messages you on Zalo right away: name, phone, store, plan of interest.",
+  "Khách gửi món là in phiếu bếp ngay ở máy in dùng chung": "Print the kitchen ticket on the shared printer as soon as the customer sends an order",
   "Khách gửi đơn → trạng thái «Đã xác nhận» ngay, không chờ gọi lại.": "When a guest sends an order it becomes \"Confirmed\" immediately, with no callback wait.",
   "Khách hàng & chiết khấu": "Customers & discounts",
   "Khách hàng & khuyến mãi": "Customers & promotions",
@@ -5027,23 +5086,28 @@
   "Không ai vi phạm trong kỳ": "No violations in this period",
   "Không bán được": "Unsold",
   "Không bán được: còn tồn nhưng không bán trong kỳ.": "Unsold: in stock but not sold in the period.",
+  "Không báo bếp được": "Couldn't send to the kitchen",
   "Không báo hết món được": "Could not mark as sold out",
   "Không báo được giá": "Cannot get a quote",
   "Không bảo hành": "No warranty",
+  "Không bật được khuyến mãi": "Couldn't turn on the promotion",
   "Không bắt buộc. Chọn chức danh thì tài khoản dùng bảng quyền của chức danh đó thay cho bảng quyền của vai trò.": "Optional. If you choose a title, the account uses that title's permissions instead of its role's permissions.",
   "Không bắt buộc. Liên kết để nhân viên xem công, lương, gửi đơn của mình.": "Optional. Link so the employee can view their own attendance and pay, and submit requests.",
   "Không bắt buộc. Để trống = không trừ NVL khi bán.": "Optional. Leave blank to not deduct raw materials when selling.",
+  "Không bỏ gán được máy in": "Couldn't unassign the printer",
   "Không bỏ được mẫu": "Couldn't discard the template",
   "Không bỏ được nội dung riêng": "Can't remove the custom content",
   "Không ca": "No shift",
   "Không check-in được": "Cannot check in",
   "Không chia sẻ được": "Cannot share",
+  "Không chia sẻ được máy in": "Couldn't share the printer",
   "Không cho bán đơn không gắn bàn": "Block sales on orders not linked to a table",
   "Không cho gửi / duyệt đơn vượt số phép còn lại": "Don't allow submitting / approving requests beyond remaining leave",
   "Không cho khách ngoài quán tự mở đơn từ tem QR. ": "Prevent guests outside the shop from opening an order from the QR label. ",
   "Không cho ra được": "Exit not allowed",
   "Không cho vào": "Entry not allowed",
   "Không cho đặt": "Not bookable",
+  "Không chuyển được bàn": "Couldn't move the table",
   "Không chấm": "No punch",
   "Không chấm công được": "Cannot punch",
   "Không chấm công: không bắt buộc chấm — tránh dùng nếu vẫn muốn phạt quên chấm": "No timekeeping: punching is not required — avoid it if you still want to penalize missing punches",
@@ -5059,9 +5123,11 @@
   "Không copy được sinh trắc.": "Cannot copy biometrics.",
   "Không cài được": "Couldn't install",
   "Không cài được dữ liệu mẫu": "Couldn't install sample data",
+  "Không cài được dữ liệu mẫu. Thử lại sau ít phút.": "Couldn't install the sample data. Try again in a few minutes.",
   "Không còn hồ sơ nhân viên": "No more employee records",
   "Không còn món nào để báo": "No items left to send",
   "Không còn ngày phép để trả tiền.": "No leave days left to pay out.",
+  "Không còn phiếu nào chưa in": "No tickets left to print",
   "Không còn phiếu tồn 🎉": "No outstanding slips 🎉",
   "Không còn trong kho": "No longer in stock",
   "Không còn việc chờ duyệt": "Nothing pending approval",
@@ -5218,6 +5284,7 @@
   "Không có suất ăn trong khoảng đã chọn": "No meals in the selected period",
   "Không có số liệu": "No data",
   "Không có thao tác nào trong khoảng đã chọn": "No actions in the selected period",
+  "Không có thiết bị nhận in": "No device receiving prints",
   "Không có thông báo phù hợp": "No matching notifications",
   "Không có tài khoản app": "No app account",
   "Không có tài khoản phù hợp": "No matching accounts",
@@ -5273,7 +5340,9 @@
   "Không giới hạn hạn mức ứng": "No advance limit",
   "Không giới hạn hạn mức ứng cho kỳ này": "No advance limit for this period",
   "Không gán được hồ sơ lương cho nhân viên.": "Cannot assign a payroll profile to the employee.",
+  "Không gán được máy in": "Couldn't assign the printer",
   "Không gán được mã PLU": "Unable to assign PLU code",
+  "Không gán được mã cân cho món": "Couldn't assign the scale code to the item",
   "Không gán — theo thiết lập máy in chung": "Not assigned — use general printer settings",
   "Không gắn NCC": "No supplier",
   "Không gắn NCC (phiếu không ghi công nợ NCC)": "No supplier (receipt not recorded in supplier payables)",
@@ -5284,6 +5353,7 @@
   "Không gọi được máy chủ": "Couldn't reach the server",
   "Không gọi được máy chủ — in theo mẫu tem lưu trên máy, có thể là mẫu cũ.": "Could not reach the server — printing with the template saved on this device, which may be outdated.",
   "Không gồm phiếu chi nhập hàng (vào giá vốn), trả hàng khách (giảm doanh thu), hoàn cọc đặt chỗ.": "Excludes purchase payment vouchers (go into cost of goods), customer returns (reduce revenue) and booking deposit refunds.",
+  "Không gộp được bàn": "Couldn't merge the tables",
   "Không gỡ được": "Cannot remove",
   "Không gỡ được thiết bị. Thử lại.": "Cannot remove the device. Try again.",
   "Không gửi bếp được: kiểm tra ngành hàng F&B + máy in bếp + mẫu phiếu bếp là mặc định": "Cannot send to kitchen: check the F&B category + kitchen printer + kitchen ticket template is the default",
@@ -5294,12 +5364,20 @@
   "Không gửi được hạch toán": "Could not submit settlement",
   "Không gửi được khiếu nại": "Could not send dispute",
   "Không gửi được lệnh": "Cannot send the command",
+  "Không gửi được lệnh đổi IP. Kiểm tra máy in đã bật và cùng mạng với máy này.": "Couldn't send the IP change. Check that the printer is on and on the same network as this device.",
   "Không gửi được tới máy tem. Kiểm tra máy tem trong Máy in nội bộ, hoặc bật in qua Agent trên máy có cắm máy tem.": "Unable to send to the label printer. Check the label printer in Internal printers, or enable printing via Agent on the device with the label printer attached.",
   "Không gửi được tới máy tem. Kiểm tra máy tem ở Thiết lập SBOX › Máy in, hoặc bật in qua Agent trên máy có cắm máy tem.": "Could not send to the label printer. Check the label printer in SBOX Setup › Printer, or turn on printing via Agent on the computer connected to it.",
   "Không gửi được xác nhận": "Could not send confirmation",
   "Không gửi được yêu cầu duyệt": "Could not send the approval request",
   "Không gửi được, vui lòng thử lại": "Could not send, please try again",
   "Không hiện": "Hidden",
+  "Không hiện được món trên POS": "Couldn't show the item on POS",
+  "Không hoàn thành được phiếu": "Couldn't complete the slip",
+  "Không hoàn thành được phiếu kiểm kho": "Couldn't complete the stock count",
+  "Không hoàn thành được phiếu nhập": "Couldn't complete the goods receipt",
+  "Không hoàn thành được phiếu trả hàng nhập": "Couldn't complete the purchase return",
+  "Không hoàn thành được phiếu xuất kho": "Couldn't complete the warehouse release note",
+  "Không hoàn thành được đơn hàng": "Couldn't complete the order",
   "Không hoàn tác được": "Cannot be undone",
   "Không hoàn tác được. Chỉ xóa được tài khoản chưa có dữ liệu nghiệp vụ (đơn từ, ca làm, phiếu lương…) — còn dữ liệu thì hệ thống từ chối và báo lý do.\n\nNhân viên nghỉ việc hoặc tạm nghỉ: dùng «Khóa» — không đăng nhập được, dữ liệu được giữ.": "This can't be undone. Only accounts without business data (requests, shifts, payslips…) can be deleted — otherwise the system refuses and tells you why.\n\nFor staff who quit or are on leave: use «Lock» — they can't sign in and their data is kept.",
   "Không hoàn tác được. Lịch sử thao tác của tài khoản được giữ lại nhưng không đăng nhập được nữa.\n\nNếu nhân viên chỉ tạm nghỉ, nên dùng «Khóa» thay vì xóa.": "This cannot be undone. The account's activity history is kept but it can no longer sign in.\n\nIf the employee is only taking a break, use \"Lock\" instead of deleting.",
@@ -5310,9 +5388,18 @@
   "Không hạn": "No expiry",
   "Không hỏi được trạng thái lệnh in (mất mạng?) — lệnh có thể đã in, ": "Couldn't check the print job status (offline?) — the job may already have printed, ",
   "Không hỏi được trạng thái lệnh in (mất mạng?) — lệnh có thể đã in, kiểm tra máy in trước khi in lại.": "Couldn't check the print job status (offline?) — the job may already have printed, check the printer before reprinting.",
+  "Không hủy được lịch hẹn": "Couldn't cancel the appointment",
+  "Không hủy được phiếu kiểm kho": "Couldn't cancel the stock count",
+  "Không hủy được phiếu nhập": "Couldn't cancel the goods receipt",
   "Không hủy được phiếu thu nợ": "Could not cancel the debt payment receipt",
+  "Không hủy được phiếu trả hàng": "Couldn't cancel the return slip",
+  "Không hủy được phiếu trả hàng nhập": "Couldn't cancel the purchase return",
+  "Không hủy được phiếu xuất kho": "Couldn't cancel the warehouse release note",
   "Không hủy được thay đổi.": "Cannot revert the change.",
+  "Không hủy được vận đơn": "Couldn't cancel the waybill",
   "Không hủy được yêu cầu": "Cannot cancel the request",
+  "Không hủy được đơn": "Couldn't cancel the order",
+  "Không hủy được đặt bàn": "Couldn't cancel the table reservation",
   "Không in hóa đơn": "Don't print invoice",
   "Không in hóa đơn: máy in Online? Mẫu hóa đơn đã đặt mặc định cho cửa hàng? In thử từ Cài đặt → Mẫu in": "Invoice won't print: is the printer Online? Is the invoice template set as the store default? Test print from Settings → Print templates",
   "Không in hóa đơn: máy in Online? Mẫu hóa đơn đã đặt mặc định cho cửa hàng? In thử từ Thiết lập SBOX → Mẫu in": "Invoice won't print: is the printer Online? Is the invoice template set as the store default? Test print from SBOX Setup → Print template",
@@ -5322,6 +5409,8 @@
   "Không in thẳng — mở link in của hãng": "No direct print — opens the provider's print link",
   "Không in được": "Unable to print",
   "Không in được bằng mẫu Word": "Unable to print with the Word template",
+  "Không in được phiếu kiểm kho": "Couldn't print the stock count",
+  "Không in được phiếu trả hàng nhập": "Couldn't print the purchase return",
   "Không in được — kiểm tra cấu hình máy in": "Cannot print — check the printer configuration",
   "Không khung": "No frame",
   "Không khôi phục được": "Unable to restore",
@@ -5335,32 +5424,57 @@
   "Không kết nối được máy chủ — kiểm tra mạng rồi thử lại.": "Cannot reach the server — check the network and try again.",
   "Không kết nối được máy chủ.": "Could not connect to the server.",
   "Không kết nối được máy in ": "Couldn't connect to printer ",
+  "Không kết nối được máy in của máy này. Kiểm tra máy in đã bật, còn giấy.": "Couldn't connect to this device's printer. Check that it is on and has paper.",
   "Không kết nối được máy in trên máy này": "Could not connect to the printer on this device",
   "Không làm nữa": "Stop doing this",
   "Không lưu máy hóa đơn": "Don't save invoice device",
   "Không lưu sửa đổi. Đã mở phiếu in.": "Edits not saved. The print voucher was opened.",
+  "Không lưu được biến thể": "Couldn't save the variant",
   "Không lưu được bán số lẻ": "Cannot save fractional-quantity setting",
   "Không lưu được bán số lẻ.": "Cannot save fractional-quantity setting.",
+  "Không lưu được báo giá": "Couldn't save the quote",
   "Không lưu được ca": "Cannot save the shift",
   "Không lưu được chính sách tính lương": "Cannot save payroll policy",
   "Không lưu được chữ ký": "Couldn't save the signature",
   "Không lưu được cảnh báo cho chủ": "Could not save owner alerts",
   "Không lưu được cổng chuyển khoản": "Couldn't save the transfer gateway",
   "Không lưu được file trên máy": "Cannot save the file on this device",
+  "Không lưu được hàng hóa": "Couldn't save the product",
+  "Không lưu được hồ sơ hộ kinh doanh": "Couldn't save the household-business profile",
   "Không lưu được hồ sơ lương.": "Cannot save the payroll profile.",
+  "Không lưu được khuyến mãi": "Couldn't save the promotion",
   "Không lưu được khách hàng (lỗi mạng)": "Unable to save the customer (network error)",
+  "Không lưu được kết nối Tingee": "Couldn't save the Tingee connection",
   "Không lưu được logo": "Couldn't save the logo",
   "Không lưu được lời riêng": "Unable to save custom message",
+  "Không lưu được máy in": "Couldn't save the printer",
   "Không lưu được mã MoMo theo chi nhánh": "Could not save MoMo codes per branch",
   "Không lưu được mã QR tĩnh": "Couldn't save the static QR code",
+  "Không lưu được món áp dụng": "Couldn't save the items it applies to",
+  "Không lưu được mẫu in": "Couldn't save the print template",
+  "Không lưu được nhà cung cấp": "Couldn't save the supplier",
+  "Không lưu được nhóm topping": "Couldn't save the topping group",
   "Không lưu được nội dung riêng": "Unable to save custom content",
+  "Không lưu được phiếu kiểm kho": "Couldn't save the stock count",
+  "Không lưu được phiếu nhập": "Couldn't save the goods receipt",
+  "Không lưu được phiếu thu chi": "Couldn't save the cash voucher",
+  "Không lưu được phiếu trả hàng nhập": "Couldn't save the purchase return",
+  "Không lưu được phiếu xuất kho": "Couldn't save the warehouse release note",
   "Không lưu được phạm vi": "Cannot save scope",
+  "Không lưu được sơ đồ": "Couldn't save the floor plan",
+  "Không lưu được thay đổi": "Couldn't save the changes",
+  "Không lưu được thiết lập": "Couldn't save the settings",
   "Không lưu được thiết lập QR thanh toán": "Couldn't save payment QR settings",
   "Không lưu được thiết lập loa MoMo": "Could not save MoMo speaker settings",
   "Không lưu được thiết lập lần chấm.": "Could not save the punch number settings.",
+  "Không lưu được thiết lập đèn bàn": "Couldn't save the table light settings",
+  "Không lưu được thứ tự hàng hóa": "Couldn't save the product order",
+  "Không lưu được thứ tự khu": "Couldn't save the area order",
   "Không lưu được thực đơn": "Cannot save the menu",
   "Không lưu được tài khoản.": "Cannot save the account.",
   "Không lưu được vai trò": "Cannot save the role",
+  "Không lưu được voucher": "Couldn't save the voucher",
+  "Không lưu được đơn hàng": "Couldn't save the order",
   "Không lưu được đơn offline": "Cannot save the offline order",
   "Không lưu được đơn vị": "Cannot save the unit",
   "Không lưu được ảnh QR": "Couldn't save QR image",
@@ -5371,6 +5485,7 @@
   "Không lấy được mã": "Could not get a code",
   "Không lấy được nhãn": "Cannot get the label",
   "Không lấy được nhãn in": "Cannot get the print label",
+  "Không lấy được nhãn vận đơn": "Couldn't get the shipping label",
   "Không lấy được vị trí — kiểm tra GPS": "Cannot get location — check GPS",
   "Không lần nào": "Never",
   "Không lập được hợp đồng": "Cannot create the contract",
@@ -5382,6 +5497,7 @@
   "Không mua > 90 ngày": "No purchase > 90 days",
   "Không mở Facebook được vì chưa có tên hoặc số điện thoại": "Cannot open Facebook because there is no name or phone number",
   "Không mở chốt được": "Cannot open the close-out",
+  "Không mở kinh doanh được": "Couldn't put the product back on sale",
   "Không mở lại được": "Cannot reopen",
   "Không mở màn phụ gắn trên máy — mở link trên TV / máy khác": "Don't open the built-in second screen — open the link on a TV / another device",
   "Không mở xem trước in PDF": "Unable to open PDF print preview",
@@ -5392,6 +5508,7 @@
   "Không mở được cân USB": "Cannot open the USB scale",
   "Không mở được cổng cân (đang mở ở tab / phần mềm khác?)": "Cannot open the scale port (already open in another tab / program?)",
   "Không mở được cửa": "Cannot open the door",
+  "Không mở được file hóa đơn": "Couldn't open the invoice file",
   "Không mở được hóa đơn": "Cannot open the invoice",
   "Không mở được hộp chọn file.": "Couldn't open the file picker.",
   "Không mở được két — kiểm tra máy in hóa đơn / két RJ11": "Unable to open the cash drawer — check the receipt printer / RJ11 drawer",
@@ -5401,11 +5518,15 @@
   "Không mở được thư viện ảnh": "Could not open the photo gallery",
   "Không mở được trang quản lý": "Cannot open the management page",
   "Không nghỉ": "No break",
+  "Không ngừng kinh doanh được": "Couldn't take the product off sale",
   "Không nhân bản được": "Cannot duplicate",
   "Không nhân viên nào có khoản này trong kỳ": "No employee has this item in this period",
   "Không nhận được bàn": "Could not seat guests",
   "Không nhận được ghế": "Could not seat guest",
   "Không nhận được phòng": "Could not check in",
+  "Không nhập được dữ liệu chấm công. Kiểm tra file rồi thử lại.": "Couldn't import the attendance data. Check the file and try again.",
+  "Không nhập được file. Kiểm tra file rồi thử lại.": "Couldn't import the file. Check the file and try again.",
+  "Không nhập được kho. Thử lại sau ít phút.": "Couldn't receive the stock. Try again in a few minutes.",
   "Không nhập được số đếm": "Couldn't import counts",
   "Không nạp được TFLite MobileFaceNet trên thiết bị. Sẽ chuyển sang xác thực qua server. Vui lòng gửi log này cho kỹ thuật:": "Unable to load TFLite MobileFaceNet on this device. Switching to server verification. Please send this log to technical support:",
   "Không parse được mẫu V2 preview": "Cannot parse the V2 preview template",
@@ -5422,10 +5543,19 @@
   "Không rõ kết nối": "Connection unknown",
   "Không rõ lỗi": "Unknown error",
   "Không rõ người mở": "Opened by unknown",
+  "Không sao chép được bảng giá": "Couldn't copy the price list",
+  "Không sao chép được phiếu kiểm kho": "Couldn't copy the stock count",
+  "Không sao chép được phiếu nhập": "Couldn't copy the goods receipt",
+  "Không sao chép được phiếu trả hàng nhập": "Couldn't copy the purchase return",
+  "Không sao chép được phiếu xuất kho": "Couldn't copy the warehouse release note",
+  "Không sao chép được đơn": "Couldn't copy the order",
   "Không so sánh được": "Unable to compare",
   "Không so sánh được cước": "Cannot compare shipping fees",
   "Không sắp xếp được": "Cannot sort",
   "Không sửa chứng từ đã hoàn thành — muốn đảo ngược thì Hủy phiếu; mọi thay đổi tồn đều có dòng trong Thẻ kho.": "Do not edit completed documents — to reverse one, cancel the receipt; every stock change has a line in the Stock card.",
+  "Không sửa được bàn": "Couldn't edit the table",
+  "Không sửa được giá": "Couldn't change the price",
+  "Không sửa được tồn kho": "Couldn't change the stock",
   "Không thanh toán nếu dịch vụ hoặc thành phần dịch vụ trong combo chưa có NV": "Cannot pay if a service or a service component in the combo has no employee assigned",
   "Không thanh toán được: thiếu quyền Duyệt PosSell, hoặc cửa hàng bật Ca thu ngân mà chưa mở ca": "Cannot pay: missing the PosSell approve permission, or the store uses Cashier shifts and no shift is open",
   "Không theo ca, không tính trễ/sớm/tăng ca": "No shifts; late / early / overtime not calculated",
@@ -5435,12 +5565,16 @@
   "Không thiết bị nào đang chia sẻ máy in này nên chưa in. Bật «Chia sẻ máy in» ở thiết bị cắm máy in rồi in lại.": "No device is sharing this printer, so nothing was printed. Turn on «Share printer» on the device the printer is plugged into, then print again.",
   "Không thu hồi được": "Cannot revoke",
   "Không thu phí.": "No fee.",
+  "Không thu được nợ": "Couldn't collect the debt",
   "Không thuế / HĐ bán hàng": "No tax / sales invoice",
   "Không thuộc diện": "Not applicable",
   "Không thuộc diện hưởng phép năm theo chính sách cửa hàng (chỉ áp dụng lương tháng).": "Not entitled to annual leave under the store policy (monthly salary only).",
   "Không thêm": "Don't add",
+  "Không thêm được bàn": "Couldn't add the table",
+  "Không thêm được khu": "Couldn't add the area",
   "Không thêm được máy in A4": "Couldn't add the A4 printer",
   "Không thêm được đơn vị": "Cannot add the unit",
+  "Không thêm được ảnh. Thử lại hoặc chọn ảnh khác.": "Couldn't add the photo. Try again or choose another one.",
   "Không thấy IP nội bộ. Kết nối Wi-Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.": "No internal IP found. Connect to Wi-Fi or LAN (same network as the printer) and try again.",
   "Không thấy SBOX-Gateway. Kiểm tra mạch đã reset / chưa cấu hình WiFi, ": "SBOX-Gateway not found. Check whether the board was reset / has no WiFi configured, ",
   "Không thấy SBOX-Gateway. Kiểm tra mạch đã reset / chưa cấu hình WiFi, hoặc dùng cách SoftAP bên dưới.": "No SBOX-Gateway found. Check that the board has been reset / has no WiFi configured, or use the SoftAP method below.",
@@ -5469,12 +5603,15 @@
   "Không thời hạn": "No expiry",
   "Không trích xuất được đặc trưng": "Unable to extract facial features",
   "Không trả góp": "No installments",
+  "Không trả hàng được": "Couldn't return the items",
   "Không trả được bàn còn món.": "Cannot release a table that still has items.",
   "Không trả được tiền phép.": "Cannot pay out leave.",
   "Không trừ": "No deduction",
   "Không trừ BHXH tháng có từ 14 ngày không làm, không lương": "Do not deduct social insurance in months with 14 or more unpaid/absent days",
   "Không trừ kho cửa hàng": "Does not deduct store stock",
   "Không trừ tồn thành phẩm": "Don't deduct finished-goods stock",
+  "Không tách được bàn": "Couldn't split the table",
+  "Không tách được hóa đơn": "Couldn't split the bill",
   "Không tìm thấy báo cáo": "Report not found",
   "Không tìm thấy báo giá": "Quotation not found",
   "Không tìm thấy chức năng phù hợp": "No matching feature found",
@@ -5506,7 +5643,12 @@
   "Không tạo được QR": "Cannot generate QR",
   "Không tạo được QR từ VA hiện tại.": "Cannot generate a QR from the current VA.",
   "Không tạo được Word": "Cannot create the Word file",
+  "Không tạo được biến thể": "Couldn't create the variant",
+  "Không tạo được bản in khổ A4. Thử lại, hoặc bấm In để dùng hộp in của máy.": "Couldn't create the A4 printout. Try again, or tap Print to use this device's print dialog.",
+  "Không tạo được bản in khổ trang trên máy này.": "Couldn't create a full-page printout on this device.",
+  "Không tạo được bản in.": "Couldn't create the printout.",
   "Không tạo được bảng báo giá": "Unable to create the quotation table",
+  "Không tạo được bảng giá": "Couldn't create the price list",
   "Không tạo được chu kỳ": "Could not create the period",
   "Không tạo được file": "Cannot create the file",
   "Không tạo được hàng hóa": "Unable to create the product",
@@ -5520,19 +5662,23 @@
   "Không tạo được mã ghép.": "Could not create pairing code.",
   "Không tạo được mẫu Word": "Unable to create the Word template",
   "Không tạo được phiếu chuyển quỹ": "Couldn't create the fund transfer voucher",
+  "Không tạo được phiếu kiểm kho": "Couldn't create the stock count",
   "Không tạo được phiếu nhập": "Couldn't create the purchase receipt",
+  "Không tạo được phiếu xuất kho": "Couldn't create the warehouse release note",
   "Không tạo được tài khoản.": "Cannot create the account.",
   "Không tạo được vận đơn": "Cannot create the waybill",
   "Không tạo được đơn": "Cannot create the order",
   "Không tạo được ảnh PNG": "Unable to create the PNG image",
   "Không tạo được ảnh tem QR": "Cannot generate the QR label image",
   "Không tải lên được": "Unable to upload",
+  "Không tải lại được đơn": "Couldn't reload the order",
   "Không tải máy in": "Don't load printers",
   "Không tải thêm được": "Could not load more",
   "Không tải được": "Unable to load",
   "Không tải được QR — dùng thông tin bên dưới": "Unable to load QR — use the information below",
   "Không tải được bài viết": "Cannot load the post",
   "Không tải được báo cáo KPI": "Cannot load the KPI report",
+  "Không tải được báo cáo công nợ": "Couldn't load the debt report",
   "Không tải được báo cáo doanh thu": "Could not load the revenue report",
   "Không tải được báo cáo hoa hồng": "Could not load the commission report",
   "Không tải được báo cáo sản lượng": "Cannot load the output report",
@@ -5555,7 +5701,9 @@
   "Không tải được danh sách bán": "Cannot load the sales list",
   "Không tải được danh sách ca": "Cannot load the shift list",
   "Không tải được danh sách chứng từ": "Couldn't load the document list",
+  "Không tải được danh sách gói dịch vụ. Thử lại sau ít phút.": "Couldn't load the service packages. Try again in a few minutes.",
   "Không tải được danh sách hóa đơn": "Cannot load the invoice list",
+  "Không tải được danh sách khách": "Couldn't load the customer list",
   "Không tải được danh sách lô": "Cannot load the batch list",
   "Không tải được danh sách lô hết hạn": "Couldn't load expired lots",
   "Không tải được danh sách món": "Could not load the item list",
@@ -5576,6 +5724,7 @@
   "Không tải được hội viên": "Unable to load members",
   "Không tải được hộp duyệt": "Could not load the approval inbox",
   "Không tải được hợp đồng": "Cannot load the contract",
+  "Không tải được khuyến mãi": "Couldn't load the promotions",
   "Không tải được khách": "Cannot load customers",
   "Không tải được lô hàng": "Could not load the batch",
   "Không tải được lượt tập": "Unable to load workout sessions",
@@ -5585,17 +5734,22 @@
   "Không tải được lịch sử mua": "Cannot load purchase history",
   "Không tải được lịch sử thao tác": "Unable to load action history",
   "Không tải được lịch sử.": "Cannot load history.",
+  "Không tải được lịch sử. Thử lại sau ít phút.": "Couldn't load the history. Try again in a few minutes.",
   "Không tải được lịch tập": "Unable to load training schedule",
   "Không tải được lộ trình": "Cannot load the route",
   "Không tải được màn hình (mạng chập chờn).": "Unable to load the screen (unstable network).",
+  "Không tải được máy in": "Couldn't load the printers",
   "Không tải được mẫu": "Cannot load the template",
   "Không tải được mẫu phân quyền": "Cannot load the permission template",
   "Không tải được mẫu tem ly — in theo mẫu dựng sẵn.": "Could not load the cup label template — printing with the built-in template.",
+  "Không tải được nhà cung cấp": "Couldn't load the suppliers",
+  "Không tải được nhãn của hãng vận chuyển. Kiểm tra mạng rồi thử lại.": "Couldn't load the carrier's label. Check the network and try again.",
   "Không tải được nhật ký": "Unable to load the log",
   "Không tải được nội dung chứng từ": "Unable to load voucher content",
   "Không tải được phiếu": "Cannot load the voucher",
   "Không tải được phiếu lương": "Could not load payslips",
   "Không tải được phiếu nhập còn nợ": "Cannot load unpaid purchase receipts",
+  "Không tải được phiếu nhập gần nhất": "Couldn't load the latest goods receipt",
   "Không tải được phiếu phạt": "Unable to load the penalty ticket",
   "Không tải được phiếu trả hàng": "Could not load the return voucher",
   "Không tải được phiếu ăn": "Cannot load meal tickets",
@@ -5605,6 +5759,7 @@
   "Không tải được quyền": "Could not load permissions",
   "Không tải được quyền module": "Cannot load module permissions",
   "Không tải được size / ĐVT / topping của hàng — đóng form, mở lại rồi sửa (lưu lúc này sẽ làm mất các thiết lập đó)": "Could not load this item's sizes / units / toppings — close the form, reopen it and edit again (saving now would erase those settings)",
+  "Không tải được size, biến thể": "Couldn't load the sizes and variants",
   "Không tải được số liệu": "Couldn't load data",
   "Không tải được số liệu HĐĐT": "Could not load e-invoice figures",
   "Không tải được số liệu căn tin": "Cannot load canteen data",
@@ -5613,7 +5768,9 @@
   "Không tải được sổ seri": "Cannot load the serial ledger",
   "Không tải được sổ tay": "Could not load the quick list",
   "Không tải được sổ đối chiếu": "Cannot load the reconciliation ledger",
+  "Không tải được thiết bị đang chia sẻ": "Couldn't load the sharing devices",
   "Không tải được thiết lập bản tin": "Couldn't load brief settings",
+  "Không tải được thiết lập sổ sách": "Couldn't load the bookkeeping settings",
   "Không tải được thiết lập thông báo": "Cannot load notification settings",
   "Không tải được thuế khi bán": "Could not load the VAT on sale",
   "Không tải được thông báo": "Couldn't load notifications",
@@ -5626,9 +5783,12 @@
   "Không tải được thực đơn": "Cannot load the menu",
   "Không tải được tình trạng cửa hàng": "Could not load store status",
   "Không tải được tệp": "Unable to load the file",
+  "Không tải được tệp lên. Thử lại hoặc chọn tệp khác.": "Couldn't upload the file. Try again or choose another file.",
+  "Không tải được tệp mẫu": "Couldn't download the template file",
   "Không tải được tồn kho": "Cannot load stock",
   "Không tải được tồn kho đi": "Couldn't load source stock",
   "Không tải được tổng kết ca": "Cannot load the shift summary",
+  "Không tải được tổng quan kho. Thử lại sau ít phút.": "Couldn't load the stock overview. Try again in a few minutes.",
   "Không tải được tổng quan thuế": "Cannot load the tax overview",
   "Không tải được tổng quan tài sản": "Cannot load the asset overview",
   "Không tải được việc chờ duyệt": "Couldn't load pending approvals",
@@ -5636,11 +5796,16 @@
   "Không tải được đơn còn nợ": "Cannot load orders with balance",
   "Không tải được đơn online": "Cannot load online orders",
   "Không tải được đơn vị quy đổi hiện có — thử lưu lại": "Could not load the existing conversion units — try saving again",
+  "Không tải được đơn. Kiểm tra kết nối rồi thử lại.": "Couldn't load the order. Check the connection and try again.",
   "Không tải được đối soát": "Cannot load reconciliation",
+  "Không tải được ảnh lên": "Couldn't upload the photo",
+  "Không tải được ảnh lên. Thử lại hoặc chọn ảnh khác.": "Couldn't upload the photo. Try again or choose another one.",
   "Không tắt được SBOX Print Agent. Hãy thoát chương trình đó rồi mở lại SBOX POS.": "Couldn't close SBOX Print Agent. Exit that program, then reopen SBOX POS.",
+  "Không tắt được khuyến mãi": "Couldn't turn off the promotion",
   "Không upload video lên server SBOX (nặng máy chủ). ": "Videos are not uploaded to the SBOX server (heavy on the server). ",
   "Không upload video lên server SBOX — để trên Google Drive / CDN rồi dán link": "Videos are not uploaded to SBOX — keep them on Google Drive / a CDN and paste the link",
   "Không vào được WiFi — kiểm tra tên / mật khẩu, WiFi phải là 2.4 GHz": "Cannot join WiFi — check the name / password; the WiFi must be 2.4 GHz",
+  "Không vẽ được bản in.": "Couldn't draw the printout.",
   "Không xem thử được": "Couldn't preview",
   "Không xem trước được": "Unable to preview",
   "Không xem trước được.": "Cannot preview.",
@@ -5652,6 +5817,8 @@
   "Không xuất được": "Cannot export",
   "Không xuất được Excel": "Cannot export Excel",
   "Không xuất được file": "Cannot export the file",
+  "Không xuất được kho. Thử lại sau ít phút.": "Couldn't issue the stock. Try again in a few minutes.",
+  "Không xuất được sổ": "Couldn't export the book",
   "Không xuất được thẻ kho": "Could not export the stock card",
   "Không xác nhận hủy được": "Cannot confirm the cancellation",
   "Không xác nhận được": "Cannot confirm",
@@ -5665,9 +5832,20 @@
   "Không xóa log máy để sửa công — dùng phiếu sửa / bổ sung công cho quản lý duyệt, lịch sử chấm vẫn giữ nguyên.": "Do not delete device logs to fix attendance — use a correction / supplement request for a manager to approve; the punch history stays intact.",
   "Không xóa phiếu đã hoàn thành — hủy phiếu để giữ lịch sử và đúng tồn kho.": "Do not delete completed receipts — cancel the receipt to keep the history and the correct stock.",
   "Không xóa đơn đã bán — đơn sai thì hủy hoặc trả hàng để giữ lịch sử và đúng kho.": "Do not delete sold orders — for a wrong order, cancel it or process a return to keep the history and keep stock correct.",
+  "Không xóa được biến thể": "Couldn't delete the variant",
+  "Không xóa được bàn": "Couldn't delete the table",
+  "Không xóa được dòng hàng": "Couldn't delete the line",
   "Không xóa được dữ liệu mẫu": "Couldn't delete sample data",
+  "Không xóa được dữ liệu mẫu. Thử lại sau ít phút.": "Couldn't delete the sample data. Try again in a few minutes.",
+  "Không xóa được hàng hóa": "Couldn't delete the product",
   "Không xóa được hóa đơn": "Cannot delete the invoice",
   "Không xóa được khóa": "Cannot delete the key",
+  "Không xóa được nhóm": "Couldn't delete the group",
+  "Không xóa được nhóm topping": "Couldn't delete the topping group",
+  "Không xóa được phiếu kiểm kho": "Couldn't delete the stock count",
+  "Không xóa được phiếu nhập": "Couldn't delete the goods receipt",
+  "Không xóa được phiếu trả hàng nhập": "Couldn't delete the purchase return",
+  "Không xóa được phiếu xuất kho": "Couldn't delete the warehouse release note",
   "Không xóa được tài khoản": "Unable to delete the account",
   "Không xóa được đơn hàng": "Couldn't delete the order",
   "Không xóa được.": "Cannot delete.",
@@ -5684,12 +5862,14 @@
   "Không đo": "Not measured",
   "Không đóng (<14 ngày)": "Not contributed (<14 days)",
   "Không đóng BHXH": "No social insurance",
+  "Không đóng được bàn": "Couldn't close the table",
   "Không đúng vị trí được phân công": "Not at the assigned location",
   "Không đăng ký được": "Cannot register",
   "Không đăng nhập thay được": "Couldn't log in as this user",
   "Không đặt IP tĩnh qua app được": "Can't set a static IP from the app",
   "Không đặt lại được": "Couldn't reset",
   "Không đặt lại được mật khẩu.": "Cannot reset the password.",
+  "Không đặt được mẫu mặc định": "Couldn't set the default template",
   "Không đặt được mặc định": "Cannot set as default",
   "Không đặt được tài khoản mặc định": "Couldn't set the default account",
   "Không đến": "No-show",
@@ -5705,6 +5885,7 @@
   "Không đọc được ảnh": "Couldn't read the image",
   "Không đọc được ảnh (dùng PNG / JPG)": "Unable to read image (use PNG / JPG)",
   "Không đối chiếu được dòng hàng. Vui lòng thử lại.": "Couldn't match item lines. Please try again.",
+  "Không đồng bộ được hành trình": "Couldn't sync the tracking",
   "Không đồng phục": "No uniform",
   "Không đổi so với 30 ngày trước": "No change vs the previous 30 days",
   "Không đổi so với 7 ngày trước": "No change vs the previous 7 days",
@@ -5719,6 +5900,7 @@
   "Không đổi được trạng thái": "Cannot change status",
   "Không đổi được trạng thái món": "Cannot change item status",
   "Không đổi được trạng thái.": "Cannot change status.",
+  "Không đổi được tên khu": "Couldn't rename the area",
   "Không đổi được tạm tính": "Could not change the pre-bill",
   "Không đủ nguyên vật liệu": "Not enough ingredients",
   "Không đủ phép — không thể gửi / duyệt.": "Not enough leave — cannot submit / approve.",
@@ -5726,6 +5908,7 @@
   "Không ước tính được": "Cannot estimate",
   "Không ảnh hưởng cỡ / đậm của từng hàng hóa": "Does not affect each item's size / bold",
   "Không ảnh hưởng kho / doanh thu.": "Does not affect stock / revenue.",
+  "Không ẩn được món khỏi POS": "Couldn't hide the item from POS",
   "Không — cân tự gửi liên tục": "No — the scale sends continuously",
   "Khảo sát": "Survey",
   "Khấu hao": "Depreciation",
@@ -5784,6 +5967,7 @@
   "Kiểm tra": "Check",
   "Kiểm tra / nghiệm thu": "Inspection / acceptance",
   "Kiểm tra Viettel Post — tắt Sandbox nếu dùng token production": "Check Viettel Post — turn off Sandbox if using a production token",
+  "Kiểm tra dây cắm và nguồn máy in. Máy đang nối cáp với máy tính thì rút ra.": "Check the printer's cable and power. If this device is cabled to a computer, unplug it.",
   "Kiểm tra khóa": "Key check",
   "Kiểm tra kết nối mạng rồi thử lại. Bảng đang hiện dữ liệu của lần tải trước.": "Check your network connection and try again. The table is showing data from the previous load.",
   "Kiểm tra kết nối rồi mở lại ứng dụng.": "Check your connection, then reopen the app.",
@@ -5794,8 +5978,15 @@
   "Kiểm tra lại cấu hình IP máy.": "Re-check the device IP configuration.",
   "Kiểm tra lại trước khi tạo: loại hàng, đơn vị, giá. Size ghi dạng «M 30.000; L 38k». ": "Double-check before creating: item type, unit, price. Write sizes as \"M 30.000; L 38k\". ",
   "Kiểm tra lại trước khi tạo: loại hàng, đơn vị, giá. Size ghi dạng «M 30.000; L 38k». Topping được gom thành nhóm topping và gắn vào các nhóm / món ghi ở «Gắn vào». Món đã có trong cửa hàng được bỏ chọn sẵn.": "Double-check before creating: item type, unit, price. Sizes are written as «M 30.000; L 38k». Toppings are grouped into topping groups and attached to the categories / dishes listed under «Attach to». Dishes already in the store are unchecked by default.",
+  "Kiểm tra lại đơn hàng trước khi thử lại.": "Check the order before trying again.",
   "Kiểm tra máy in / hỏi bếp trước. In lại khi chắc chắn chưa có phiếu (tránh làm món 2 lần).": "Check the printer / ask the kitchen first. Reprint only when sure there is no ticket (to avoid cooking twice).",
+  "Kiểm tra máy in đã bật, còn giấy rồi bấm In lại.": "Check that the printer is on and has paper, then tap Reprint.",
+  "Kiểm tra máy in đã bật, còn giấy rồi in lại.": "Check that the printer is on and has paper, then reprint.",
+  "Kiểm tra máy in đã bật, cùng mạng với máy bán hàng rồi bấm In lại.": "Check that the printer is on and on the same network as the POS device, then tap Reprint.",
+  "Kiểm tra máy in đã bật, dây cắm hoặc Bluetooth còn nối rồi bấm In lại.": "Check that the printer is on and its cable or Bluetooth is connected, then tap Reprint.",
+  "Kiểm tra máy in đã bật, đúng khổ giấy và đúng loại lệnh in (TSPL hoặc ESC/POS) trong thiết lập máy in.": "Check that the printer is on, and that the paper size and command type (TSPL or ESC/POS) are right in the printer settings.",
   "Kiểm tra máy in — thử in lại": "Check the printer — try printing again",
+  "Kiểm tra mạng của máy này rồi bấm In lại.": "Check this device's network, then tap Reprint.",
   "Kiểm tra mạng ngay": "Check network now",
   "Kiểm tra trước khi tạo phiếu": "Check before creating the receipt",
   "Kiểm tra «Nhận tin từ Zalo (webhook)» báo «Hoạt động»; báo lỗi thì bấm «Đăng ký lại»": "Check that «Receive messages from Zalo (webhook)» shows «Active»; if it shows an error, tap «Register again»",
@@ -5868,6 +6059,7 @@
   "Kết nối máy tem trong cửa hàng rồi in. Không tạo phiếu chờ khi chưa có máy.": "Connect the shop's label printer, then print. No pending ticket is created while there is no printer.",
   "Kết nối máy vân tay, khuôn mặt": "Connect fingerprint and face devices",
   "Kết nối nhà cung cấp, thuế ghi trên hóa đơn điện tử": "Provider connection, tax on e-invoices",
+  "Kết nối được": "Connection works",
   "Kết nối, khổ cuộn tem, khe giấy": "Connection, label roll size, paper gap",
   "Kết nối, đồng bộ, điều khiển máy chấm công vân tay / khuôn mặt": "Connect, sync and control fingerprint / face attendance devices",
   "Kết quả buổi tập": "Workout result",
@@ -5929,6 +6121,7 @@
   "Link của máy này": "This device's link",
   "Link màn hình phụ": "2nd screen link",
   "Link mở bot": "Bot open link",
+  "Link nhận trạng thái đơn": "Link for order status updates",
   "Link trang quản lý của hãng (tùy chọn)": "Provider's management page link (optional)",
   "Link đặt online": "Online ordering link",
   "Link, thông số… chèn được trường {Ma_Hang}": "Links, specs… can include the {Ma_Hang} field",
@@ -6112,6 +6305,7 @@
   "Lưu giỏ này": "Save this cart",
   "Lưu giỏ này thành sổ": "Save this cart as an entry",
   "Lưu gói": "Save plan",
+  "Lưu hàng hóa trước rồi mới thêm hàng cùng loại.": "Save the product first, then add products of the same type.",
   "Lưu mã theo chi nhánh": "Save codes per branch",
   "Lưu mẫu": "Save template",
   "Lưu mẫu QR": "Save QR template",
@@ -6469,6 +6663,7 @@
   "Máy Android 6 vẽ màn khách dạng ảnh (nhẹ, không video). Máy Android 7 trở lên luôn dùng màn đầy đủ": "Android 6 devices draw the customer screen as an image (light, no video). Android 7 and later devices always use the full screen",
   "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in» — máy in trong nhận Hóa đơn, và nhận luôn Báo bếp nếu quán chưa có máy in bếp riêng. Có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp đi máy đó, không về máy cầm tay.": "POS devices with a built-in printer (Sunmi, iMin) or a USB printer: tap «Auto-detect printers» — the built-in printer handles invoices, and kitchen tickets too if the shop has no separate kitchen printer. With a separate kitchen printer (LAN / via Print Agent), kitchen tickets go to that printer, not the handheld.",
   "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.": "POS device with a built-in printer (Sunmi, iMin) or a USB printer plugged in: tap «Auto-detect printer». If there is only one printer, it prints everything: Invoice, End-of-day summary, Kitchen order, Kitchen cancel. If the shop already has a separate kitchen printer (LAN / via Print Agent), kitchen slips still go to that printer. Label printers are detected separately for printing labels.",
+  "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN, hoặc cắm ở thiết bị khác đã chia sẻ) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.": "POS device with a built-in printer (Sunmi, iMin) or a USB printer plugged in: tap «Auto-detect printers». If there is only one printer, it prints everything: Bill, Summary, Kitchen ticket, Kitchen cancellation. If the store already has a separate kitchen printer (LAN, or plugged into another device that shares it), kitchen tickets still go to that printer. Label printers are detected separately for printing labels.",
   "Máy POS, điện thoại khác in qua thiết bị này. Thiết bị này cần mở app và có mạng.": "Other POS devices and phones print through this device. This device must have the app open and be online.",
   "Máy ZK Offline: kiểm tra mạng máy + SN trên Cài đặt → Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK device offline: check the device network and SN in Settings → Attendance device; call 0973 024 042 if the error persists",
   "Máy ZK Offline: kiểm tra mạng máy + SN ở Thiết lập SBOX › Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK device Offline: check the device network + SN in SBOX Setup › Attendance devices; call 0973 024 042 if it still fails",
@@ -6508,6 +6703,13 @@
   "Máy chủ SBOX": "SBOX server",
   "Máy chủ chưa bật kết nối Google Drive — liên hệ SBOX để kích hoạt.": "The server has not enabled the Google Drive connection — contact SBOX to activate it.",
   "Máy chủ chưa hỗ trợ xem trước": "The server does not support preview yet",
+  "Máy chủ chưa lưu được ảnh hiện trường. Thử lại sau ít phút.": "The server couldn't save the on-site photo. Try again in a few minutes.",
+  "Máy chủ chưa nhận thiết bị này": "The server hasn't accepted this device",
+  "Máy chủ chưa nhập được Excel. Thử lại sau ít phút.": "The server couldn't import the Excel file. Try again in a few minutes.",
+  "Máy chủ chưa trả danh sách hàng. Thử lại sau ít phút.": "The server hasn't returned the product list. Try again in a few minutes.",
+  "Máy chủ chưa trả lời phần gán máy in. Thử lại sau ít phút.": "The server couldn't load the printer assignments. Try again in a few minutes.",
+  "Máy chủ chưa xem trước được sổ này. Thử lại sau ít phút.": "The server couldn't preview this book. Try again in a few minutes.",
+  "Máy chủ chưa xuất được Excel. Thử lại sau ít phút.": "The server couldn't export the Excel file. Try again in a few minutes.",
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "The server pre-issues a range of numbers to each device. Each offline order uses one number — ",
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — nhờ vậy chủ quán biết có đơn nào «biến mất» không.": "The server pre-issues a range of numbers to each device. Each offline order uses one number — so the owner can tell whether any order has «disappeared».",
   "Máy chủ dựng file PDF khổ A4": "The server builds an A4-size PDF file",
@@ -6516,19 +6718,23 @@
   "Máy chủ không nhận yêu cầu in hộ.": "The server did not accept the print-for-others request.",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "The server did not return the label template within 8 seconds — printing with the built-in template.",
   "Máy chủ không trả về mã hồ sơ lương.": "The server did not return a payroll profile code.",
+  "Máy chủ không trả về đơn này. Tải lại danh sách rồi thử lại.": "The server didn't return this order. Reload the list and try again.",
   "Máy chủ phản hồi chậm — chưa rõ đã nhận thanh toán hay chưa. KHÔNG thu tiền lần nữa bằng ": "The server is responding slowly — not sure whether the payment was received. DO NOT collect money again by ",
   "Máy chủ phản hồi chậm — chưa rõ đã nhận thanh toán hay chưa. KHÔNG thu tiền lần nữa bằng cách khác: bấm «Hoàn thành» lại để kiểm tra (đã nhận thì máy chủ trả lại đúng đơn đó, không tạo đơn trùng).": "The server is responding slowly — it is unclear whether the payment was received. DO NOT collect the money again another way: tap «Completed» again to check (if it was received, the server returns that same order without creating a duplicate).",
   "Máy chủ phản hồi chậm — chưa rõ đã nhận thanh toán hay chưa. KHÔNG thu tiền lần nữa bằng cách khác: bấm «Thanh toán» lại để kiểm tra (đã nhận thì máy chủ trả lại đúng đơn đó, không tạo đơn trùng).": "The server is responding slowly — it is unclear whether the payment was received. DO NOT collect the money again another way: tap «Payment» again to check (if it was received, the server returns that same order without creating a duplicate).",
   "Máy chủ phản hồi chậm — cửa hàng có thể đã được tạo. ": "The server is responding slowly — the store may already have been created. ",
   "Máy chủ phản hồi chậm — cửa hàng có thể đã được tạo. Hãy thử đăng nhập bằng mã và email vừa nhập trước khi đăng ký lại.": "The server is responding slowly — the store may already have been created. Try signing in with the code and email you just entered before registering again.",
+  "Máy chủ trả lời chậm. Thử lại sau ít phút.": "The server is slow to respond. Try again in a few minutes.",
   "Máy chủ từ chối": "Server rejected",
   "Máy chủ từ chối hủy món": "The server refused to void the item",
   "Máy chủ từ chối khóa thiết bị — kiểm tra «Bật điều khiển đèn» trong Thiết lập → Đèn bàn bi-a": "Server rejected the device lock — check «Turn on light control» in Setup → Billiard table lights",
   "Máy chủ từ chối khóa thiết bị — kiểm tra «Bật điều khiển đèn» ở Thiết lập SBOX › Đèn bàn bi-a": "The server rejected the device key — check «Turn on light control» in SBOX Setup › Billiard table light",
   "Máy chủ từ chối lưu đơn": "The server refused to save the order",
+  "Máy chủ đang bảo trì. Vui lòng thử lại sau.": "The server is under maintenance. Please try again later.",
   "Máy chủ đã ghi nhận thanh toán nhưng bước sau bị lỗi — mở Đơn hàng để kiểm tra / in lại, không thu tiền lần nữa.": "The server recorded the payment but a later step failed — open Orders to check / reprint, do not collect payment again.",
   "Máy còn bảo hành": "Devices in warranty",
   "Máy có biểu tượng máy in là máy giữ máy in cho máy khác in qua (Agent) — cần mạng tốt nhất.": "A device with a printer icon holds the printer for other devices to print through (Agent) — it needs the best network.",
+  "Máy có biểu tượng máy in đang in hộ các máy khác, cần mạng tốt nhất.": "Devices with a printer icon print for the other devices, so they need the best network.",
   "Máy có màn phụ gắn liền luôn tự mở. Bật để trình duyệt tự mở cửa sổ trên màn hình thứ 2": "Devices with a built-in second screen always open it. Turn on to have the browser open a window on the second monitor",
   "Máy của tôi": "My device",
   "Máy cửa hàng (Agent)": "Store device (Agent)",
@@ -6546,6 +6752,7 @@
   "Máy in & thiết bị": "Printers & devices",
   "Máy in (trên máy này)": "Printers (on this device)",
   "Máy in A4 (Agent)": "A4 printer (Agent)",
+  "Máy in A4 dùng chung": "Shared A4 printer",
   "Máy in A4 trên máy tính này (hóa đơn, chứng từ khổ trang)": "A4 printers on this PC (invoices, full-page documents)",
   "Máy in KDS · âm thanh": "KDS printer · sound",
   "Máy in LAN": "LAN printer",
@@ -6565,7 +6772,13 @@
   "Máy in cần được xử lý (xem đèn báo trên máy)": "The printer needs attention (check its indicator light)",
   "Máy in cắm dây mạng trong quán. Đo bằng cách thử kết nối mỗi 2 phút.": "A printer connected by network cable in the shop. Measured by testing the connection every 2 minutes.",
   "Máy in của các lệnh đã bị xóa — dùng «Chuyển tất cả»": "Printer of deleted jobs — use \"Move all\"",
+  "Máy in của phiếu không còn trong quán": "This slip's printer is no longer in the store",
+  "Máy in của phiếu không còn trong quán.": "This slip's printer is no longer in the store.",
+  "Máy in của phiếu không còn trong quán. Chọn máy in khác rồi in lại.": "This slip's printer is no longer in the store. Choose another printer, then reprint.",
+  "Máy in của thiết bị này": "This device's printer",
+  "Máy in dùng chung mà không còn thiết bị nào chia sẻ sẽ bị xóa. Món đã gán máy đó trở về chưa gán.": "Shared printers that no device shares anymore will be deleted. Items assigned to them become unassigned.",
   "Máy in dừng giữa chừng": "Printer stopped midway",
+  "Máy in gán cho món không còn trong quán. Gán lại ở Thiết lập SBOX › Máy in.": "The printer assigned to the item is no longer in the store. Reassign it in SBOX Setup › Printer.",
   "Máy in gắn Agent đang tắt trên cửa hàng": "The Agent's printer is turned off in the store",
   "Máy in gắn Agent đang tắt trên cửa hàng. Bấm để xem máy in cloud": "The Agent's printer is turned off in the store. Tap to view cloud printers",
   "Máy in gặp lỗi giấy": "The printer has a paper problem",
@@ -6577,6 +6790,7 @@
   "Máy in hóa đơn offline. Phiếu treo — không chuyển máy khác.": "Receipt printer offline. Ticket on hold — not switched to another device.",
   "Máy in hết giấy": "The printer is out of paper",
   "Máy in hệ thống": "System printer",
+  "Máy in hộ máy khác": "Device printing for others",
   "Máy in iMin": "iMin printer",
   "Máy in iMin (máy này)": "iMin printer (this device)",
   "Máy in iMin chưa kết nối / chưa bật": "iMin printer is not connected / not turned on",
@@ -6584,18 +6798,32 @@
   "Máy in iMin tích hợp": "Built-in iMin printer",
   "Máy in iMin đang mở nắp": "iMin printer cover is open",
   "Máy in khác lớp mạng (cần đổi IP)": "Printer on a different subnet (IP change needed)",
+  "Máy in không còn trong quán.": "The printer is no longer in the store.",
+  "Máy in không nhận được phiếu. Kiểm tra máy in đã bật, dây cắm hoặc mạng rồi in lại.": "The printer didn't receive the slip. Check its power and its cable or network, then reprint.",
   "Máy in kim (TM-U220…)": "Dot-matrix printer (TM-U220…)",
   "Máy in kẹt giấy": "The printer has a paper jam",
   "Máy in laser A4": "A4 laser printer",
   "Máy in lỗi": "Label printer (Bluetooth / LAN / USB)",
   "Máy in mất liên lạc khi đang in — phiếu CÓ THỂ đã ra giấy. Kiểm tra máy in / bếp trước khi in lại.": "Printer lost connection while printing — the ticket MAY have printed. Check the printer / kitchen before reprinting.",
+  "Máy in mất liên lạc khi đang in, phiếu có thể đã ra giấy. Xem máy in trước khi in lại.": "The printer lost contact while printing, and the slip may have come out. Check the printer before reprinting.",
+  "Máy in mất liên lạc khi đang in. Xem máy in hoặc hỏi bếp trước khi bấm In lại.": "The printer lost contact while printing. Check the printer or ask the kitchen before tapping Reprint.",
+  "Máy in mất liên lạc khi đang in. Xem máy in trước khi bấm In lại.": "The printer lost contact while printing. Check the printer before tapping Reprint.",
   "Máy in nhiệt và máy bán hàng (Android) vẫn in theo mẫu thường.": "Thermal printers and POS devices (Android) still print with the regular template.",
   "Máy in nhận thêm chức năng": "Printer has more functions",
+  "Máy in này cài trên chính máy đang dùng. Kiểm tra máy in đã bật, còn giấy, dây cắm hoặc mạng rồi bấm In lại.": "This printer is set up on this very device. Check its power, paper, cable or network, then tap Reprint.",
+  "Máy in này cắm ở thiết bị khác của quán. Mở SBOX trên thiết bị đó rồi bấm In lại.": "This printer is plugged into another store device. Open SBOX on that device, then tap Reprint.",
+  "Máy in này cắm ở thiết bị khác của quán. Trên thiết bị đó, mở Thiết lập SBOX › Máy in, sửa máy in này rồi bật «Dùng cho máy khác». Xong thì bấm In lại.": "This printer is plugged into another store device. On that device, open SBOX Setup › Printer, edit this printer and turn on «Use for other devices». Then tap Reprint.",
+  "Máy in này cắm ở thiết bị khác, chỉ in được khi thiết bị đó đang mở SBOX và chia sẻ máy in. Muốn in thẳng từ máy này: thêm máy in nhiệt và bật vai trò Báo bếp.": "This printer is plugged into another device and prints only while that device has SBOX open and shares its printer. To print straight from this device, add a thermal printer and turn on the Kitchen ticket role.",
   "Máy in này thuộc thiết bị khác, chỉ in được khi thiết bị đó bật Agent. Muốn in thẳng từ máy này: thêm máy in nhiệt và bật vai trò Báo bếp.": "That printer belongs to another device and only prints when that device runs the Agent. To print directly from this device: add a thermal printer and turn on the Kitchen ticket role.",
+  "Máy in này đang tắt ở Thiết lập SBOX nên máy khác không in qua được. Bấm để xem.": "This printer is off in SBOX Setup, so other devices can't print through it. Tap to view.",
+  "Máy in này đã bị xóa hoặc tắt ở Thiết lập SBOX › Máy in. Bấm In lại để in ở máy in khác của quán.": "This printer was deleted or turned off in SBOX Setup › Printer. Tap Reprint to use another of the store's printers.",
   "Máy in nối với máy tính này không in được": "The printer connected to this computer could not print",
   "Máy in nội bộ trên thiết bị khác ({0})": "Local printers on other devices ({0})",
   "Máy in phiếu ăn": "Meal ticket printer",
+  "Máy in sẵn của máy Sunmi chưa in được. Kiểm tra giấy, nắp máy in rồi in lại.": "The built-in Sunmi printer couldn't print. Check the paper and cover, then reprint.",
+  "Máy in sẵn của máy Sunmi chưa in được. Kiểm tra giấy, nắp máy in rồi thử lại.": "The built-in Sunmi printer couldn't print. Check the paper and cover, then try again.",
   "Máy in tem (Bluetooth / LAN / USB)": "Label printer (Bluetooth / LAN / USB)",
+  "Máy in tem dùng chung chưa nhận lệnh": "The shared label printer hasn't taken the job",
   "Máy in thiết bị": "Device printer",
   "Máy in trong nhận thêm phiếu bếp": "The internal printer also receives kitchen slips",
   "Máy in trên Windows": "Windows printer",
@@ -6606,13 +6834,19 @@
   "Máy in trên máy này đã có trong danh sách gán món của cả cửa hàng": "This device's printer is already in the store-wide item assignment list",
   "Máy in trùng địa chỉ": "Printer with duplicate address",
   "Máy in văn phòng · giấy decal A4 3×8": "Office printer · A4 sticker paper 3×8",
+  "Máy in vẫn kết nối nhưng giấy chưa ra. Kiểm tra giấy, nắp máy in rồi bấm In lại.": "The printer is connected but no paper came out. Check the paper and cover, then tap Reprint.",
+  "Máy in vừa chọn không còn trong quán. Chọn máy in khác.": "The printer you chose is no longer in the store. Choose another printer.",
   "Máy in đang bị gỡ khỏi Windows": "The printer is being removed from Windows",
   "Máy in đang chia sẻ ({0})": "Shared printers ({0})",
+  "Máy in đang chia sẻ đã bị tắt": "The shared printer is turned off",
+  "Máy in đang chia sẻ đã bị tắt ở Thiết lập SBOX": "The shared printer is turned off in SBOX Setup",
   "Máy in đang in phiếu này": "The printer is printing this slip",
+  "Máy in đang in phiếu vừa gửi, không gửi thêm lần nữa.": "The printer is printing the slip you just sent, so it wasn't sent again.",
   "Máy in đang ngoại tuyến (tắt máy hoặc rút cáp)": "The printer is offline (powered off or unplugged)",
   "Máy in đang tạm dừng trong Windows": "The printer is paused in Windows",
   "Máy in đang để DHCP": "Printer is set to DHCP",
   "Máy in đang để DHCP — router có thể đổi IP, app sẽ mất máy in.": "Printer is set to DHCP — the router may change its IP and the app will lose the printer.",
+  "Máy in đã bật ở Tùy chọn in": "The printer turned on in Print options",
   "Máy in đã dùng IP tĩnh": "Printer already uses a static IP",
   "Máy in đã gỡ": "Removed printer",
   "Máy in đã lưu": "Saved printer",
@@ -6644,6 +6878,8 @@
   "Máy nguồn → máy đích: chép vân tay / khuôn mặt sang máy khác cùng cửa hàng. Máy nguồn giữ nguyên; người đã có trên máy đích (cùng PIN) bị ghi đè.": "Source → target device: copies fingerprints / faces to another device in the same store. The source device is unchanged; people already on the target device (same PIN) are overwritten.",
   "Máy nhiệt in phiếu bếp, máy tem in tem ly và tem mã vạch. Muốn giống một máy đã gán sẵn: bấm «Gán nhanh giống máy khác». Món đang thuộc máy khác: bấm «Chuyển» để đổi.": "Thermal printers print kitchen tickets; label printers print cup and barcode labels. To copy a printer that is already set up, tap «Quick assign same as another device». For items that belong to another printer, tap «Transfer» to change it.",
   "Máy này (offline)": "This device (offline)",
+  "Máy này chưa bật máy in nào. Bật ở Thiết lập SBOX › Máy in.": "No printer is turned on for this device. Turn one on in SBOX Setup › Printer.",
+  "Máy này chưa chia sẻ máy in nào. Mở Thiết lập SBOX › Máy in, bật «Chia sẻ máy in của thiết bị này» rồi chọn máy in.": "This device isn't sharing any printer. Open SBOX Setup › Printer, turn on «Share this device's printers», then choose a printer.",
   "Máy này chưa có máy in Báo bếp, máy in ở thiết bị khác chưa chia sẻ nên phiếu bếp không in được. ": "This device has no kitchen printer, and printers on other devices are not shared, so the kitchen slip cannot be printed. ",
   "Máy này chưa có máy in Báo bếp, máy in ở thiết bị khác chưa chia sẻ nên phiếu bếp không in được. Thêm máy in có vai trò «Báo bếp» trên máy này, hoặc bật «Dùng cho máy khác» ở thiết bị đang cắm máy in.": "This device has no kitchen printer and the printers on other devices are not shared, so kitchen slips cannot print. Add a printer with the «Kitchen ticket» role here, or turn on «Use for other devices» on the device the printer is connected to.",
   "Máy này chưa có máy in Báo bếp. Phiếu chế biến của cửa hàng đang gửi tới:": "This device has no Kitchen ticket printer. The store's kitchen tickets are sent to:",
@@ -6658,17 +6894,23 @@
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / máy in gắn sẵn). Giỏ hàng vẫn giữ trên máy.": "This device has no internal kitchen printer connected (LAN / USB / built-in printer). The cart is still kept on this device.",
   "Máy này không dùng được giọng vừa chọn, app giữ giọng cũ.": "This device cannot use the selected voice, so the app kept the previous one.",
   "Máy này không hỗ trợ USB host — dùng mã vạch cân.": "This device does not support USB host — use the scale barcode.",
+  "Máy này không in hộ máy khác nữa. Bật lại ở Thiết lập SBOX › Máy in › Máy in cloud.": "This device no longer prints for others. Turn it back on in SBOX Setup › Printer › Cloud printer.",
+  "Máy này không in được khổ trang.": "This device can't print full pages.",
   "Máy này không lấy vân tay / khuôn mặt từ xa được — trên máy vào Menu → Người dùng → ": "This device cannot fetch fingerprint / face remotely — on the device go to Menu → Users → ",
   "Máy này không phải Sunmi có máy in gắn liền": "This is not a Sunmi device with a built-in printer",
   "Máy này sẽ bị đăng xuất và phải đăng nhập lại mới dùng được. Chỗ trống được trả lại cho gói ngay.": "This device will be logged out and must log in again to be used. The freed slot is returned to your plan immediately.",
   "Máy này tự gửi phần chưa lưu khi máy đó thoát bàn hoặc hết hạn giữ bàn — món hai máy cùng giữ, ": "This device sends the unsaved part automatically when that device leaves the table or its table hold expires — items from both devices are kept, ",
+  "Máy này đang bật chia sẻ nhưng chưa chọn máy in nào. Bấm để chọn.": "Sharing is on for this device, but no printer is chosen. Tap to choose.",
+  "Máy này đang chia sẻ máy in Sunmi nhưng chưa cài máy in đó. Bấm để cài.": "This device shares a Sunmi printer that isn't set up yet. Tap to set it up.",
   "Máy này đang chạy SBOX Print Agent riêng để nhận lệnh in. SBOX POS nay tự làm việc đó.": "This PC runs a separate SBOX Print Agent to receive print jobs. SBOX POS now does that itself.",
   "Máy này đang chỉ xem bàn, chưa thanh toán được.\n\n": "This device is view-only for tables and cannot take payment yet.\n\n",
   "Máy này đang chỉ xem bàn, chưa thanh toán được.\n\nMáy đang giữ bàn cần «Thoát bàn» hoặc về sơ đồ bàn trước.": "This device is view-only for this table and cannot take payment yet.\n\nThe device holding the table must first «Exit table» or go back to the table map.",
   "Máy này đang giữ": "Held by this device",
   "Máy này đang giữ link chung": "This device holds the shared link",
   "Máy này đang là máy bếp": "This device is currently the kitchen device",
+  "Máy này đang mất mạng nên chưa gửi được phiếu tới máy in.": "This device is offline, so the slip couldn't be sent to the printer.",
   "Máy này đo mạng trong thời gian chọn rồi tự tắt. Mỗi máy cần xem bấm riêng.": "This device measures the network for the chosen time, then stops by itself. Start it on each device you want to check.",
+  "Máy này đã giữ quyền sửa đơn. Mở lại bàn để tải đơn mới nhất.": "This device can edit the order now. Reopen the table to load the latest order.",
   "Máy này đổ chuông cả khi app bán hàng đang đóng": "This device rings even when the sales app is closed",
   "Máy nội bộ máy này: gán từng món (không gán Tất cả/nhóm lên server — tránh đè Agent).": "This device's local setup: assign dishes one by one (don't assign All / category to the server — avoids overwriting the Agent).",
   "Máy phụ chỉ cần mở link, không đăng nhập. Máy thu ngân phải đang mở bán hàng để đẩy hóa đơn": "The second device just opens the link, no login. The cashier must have the sales screen open to push the bill",
@@ -6786,6 +7028,8 @@
   "Món bán nhiều mà ít ai thêm topping = cơ hội mời khách. Màu theo tỷ lệ: xanh ≥ 30%, vàng 15–30%, đỏ < 15%.": "Items that sell a lot but rarely get toppings = chance to upsell. Color by ratio: green ≥ 30%, yellow 15–30%, red < 15%.",
   "Món bán ra mà chưa khai định lượng": "Items sold without a recipe quantity set",
   "Món bị hủy ở bếp nhiều nhất": "Most cancelled in the kitchen",
+  "Món chưa gán máy in bếp": "Items without a kitchen printer",
+  "Món chưa gán máy in bếp và quán chưa có máy in bếp chung.": "The items have no kitchen printer assigned, and the store has no general kitchen printer.",
   "Món chưa khai định lượng": "Items without recipe quantity",
   "Món chưa khai định lượng bán ra không trừ nguyên liệu (báo cáo NVL liệt kê riêng). Topping và món khai là dịch vụ cũng khai định lượng được.": "Items without a recipe do not deduct ingredients when sold (the raw-material report lists them separately). Toppings and items set up as services can also have a recipe.",
   "Món chưa lưu lên máy chủ": "Items not saved to server",
@@ -6811,9 +7055,11 @@
   "Món tính giờ tự thêm khi mở bàn": "Time item added when a table is opened",
   "Món tính giờ tự thêm khi mở phiên": "Time item added when a session is opened",
   "Món tốn nguyên liệu nhất": "Most ingredient-costly dishes",
+  "Món vừa thêm chưa lưu xong. Đợi 1–2 giây rồi bấm Báo bếp lại.": "The item you just added isn't saved yet. Wait 1–2 seconds, then send to the kitchen again.",
   "Món đang làm / đã xong": "Dishes in progress / ready",
   "Món đang làm, âm báo, đọc món, tự in": "In-progress items, sounds, voice, auto-print",
   "Món đã báo bếp hết": "Items reported sold out to the kitchen",
+  "Món đã báo bếp, chỉ phiếu giấy chưa in. Cài máy in ở Thiết lập SBOX › Máy in, hoặc bỏ phiếu nếu bếp đã nhận món.": "The items were sent to the kitchen; only the paper ticket didn't print. Set up a printer in SBOX Setup › Printer, or discard the ticket if the kitchen already has the items.",
   "Món đã có trong cửa hàng được bỏ chọn sẵn.": "Dishes already in the store are unchecked by default.",
   "Món đã gán máy đó được trả về trạng thái chưa gán.": "Dishes assigned to that device return to unassigned.",
   "Món đã gửi bếp bị hủy / giảm số lượng": "Items sent to kitchen voided / quantity reduced",
@@ -6876,6 +7122,7 @@
   "Mất mạng không ghi nợ được — thu đủ tiền mặt": "Debt can't be recorded when offline — collect the full amount in cash",
   "Mất mạng lâu nhất (giây)": "Longest offline time (sec)",
   "Mất mạng lúc bấm Thanh toán: cứ bấm lại — hệ thống nhận ra cùng đơn, không tạo đơn / trừ kho / thu tiền hai lần": "Network lost when you press Pay: just press again — the system recognizes the same order, so it won't create the order, deduct stock or take payment twice",
+  "Mất mạng nên chưa biết kết quả, phiếu có thể đã ra giấy. Xem máy in trước khi in lại.": "The network dropped, so the result is unknown. The slip may have printed. Check the printer before reprinting.",
   "Mất mạng vẫn báo bếp ra máy in trên máy này và thu tiền mặt với số hóa đơn OFF-…; có mạng tự gửi lên máy chủ. Không nhận chuyển khoản, bán nợ, voucher, điểm khi offline.": "Without a network you can still send kitchen tickets to this device's printer and take cash with OFF-… bill numbers; they upload to the server automatically once online. Bank transfers, credit sales, vouchers and points are not accepted offline.",
   "Mất mạng — chưa mở bàn được": "Offline — can't open the table yet",
   "Mất mạng — chưa mở được bàn này": "Offline — can't open this table yet",
@@ -6889,6 +7136,7 @@
   "Mẫu Word chưa được dùng": "Word template not in use yet",
   "Mẫu Word hóa đơn chỉ dùng khi in từ trình duyệt (web) mà không có máy in hóa đơn / Print Agent. ": "The Word invoice template is only used when printing from the browser (web) without a receipt printer / Print Agent. ",
   "Mẫu Word hóa đơn chỉ dùng khi in từ trình duyệt (web) mà không có máy in hóa đơn / Print Agent. Máy in nhiệt và máy bán hàng (Android) vẫn in theo mẫu thường.": "The Word invoice template is only used when printing from the browser (web) without a receipt printer / Print Agent. Thermal printers and POS devices (Android) still print with the regular template.",
+  "Mẫu Word hóa đơn chỉ dùng khi in từ trình duyệt (web) mà quán không có máy in hóa đơn dùng chung. Máy in nhiệt và máy bán hàng (Android) vẫn in theo mẫu thường.": "The Word bill template is only used when printing from the browser (web) and the store has no shared receipt printer. Thermal printers and POS devices (Android) still print with the regular template.",
   "Mẫu Word: Cài đặt → Mẫu in → «Tải file Word của bạn» (.docx; file PDF hãy mở bằng Word rồi Lưu thành .docx). Hệ thống giữ nguyên bố cục gốc và AI tự gợi ý chỗ gắn trường dữ liệu (tên khách, SĐT, ngày, tổng tiền, bảng hàng…)": "Word template: Settings → Print templates → «Upload your Word file» (.docx; open a PDF in Word and Save as .docx). The system keeps the original layout and AI suggests where to insert data fields (customer name, phone, date, total, item table…)",
   "Mẫu Word: Thiết lập SBOX → Mẫu in → Thêm mẫu → «Tải file Word của bạn» (.docx; file PDF hãy mở bằng Word rồi Lưu thành .docx). Hệ thống giữ nguyên bố cục gốc và AI tự gợi ý chỗ gắn trường dữ liệu (tên khách, SĐT, ngày, tổng tiền, bảng hàng…)": "Word templates: SBOX setup → Print templates → Add template → “Upload your Word file” (.docx; open PDFs in Word and save as .docx). The original layout is kept and AI suggests where to place data fields (customer name, phone, date, total, item table…)",
   "Mẫu báo giá A4": "A4 quotation template",
@@ -6925,6 +7173,7 @@
   "Mẫu tem": "Label template",
   "Mẫu tem (trình soạn tem)": "Label template (label editor)",
   "Mẫu tem chưa lưu. Thoát sẽ mất các thay đổi.": "The label template is not saved. Leaving will discard your changes.",
+  "Mẫu tem không vẽ được chữ. Mở Mẫu in › Tem báo bếp để kiểm tra lại mẫu.": "The label template couldn't draw its text. Open Print template › Kitchen label and check the template.",
   "Mẫu tem ly không đọc được — in theo mẫu dựng sẵn.": "The cup label template cannot be read — printing with the built-in template.",
   "Mẫu tem mới": "New label template",
   "Mẫu trắng": "Blank template",
@@ -7111,6 +7360,7 @@
   "Một lần đi trễ sẽ bị phạt bao nhiêu": "Penalty per late arrival",
   "Một màn «Ca làm việc» cho mọi việc về ca: nhân viên xem lịch và gửi yêu cầu, quản lý xếp ca theo định mức và duyệt tập trung.": "One «Work shifts» screen for everything about shifts: employees view the schedule and send requests; managers assign by quota and approve in one place.",
   "Một máy có thể vừa hóa đơn vừa bếp nếu gắn 2 mẫu / 2 máy vật lý khác nhau": "One device can serve both bills and the kitchen if you attach 2 different templates / 2 physical devices",
+  "Một máy in chưa in": "One printer hasn't printed",
   "Một mặt hàng bán theo nhiều đơn vị (lon / lốc / thùng), mỗi đơn vị có giá và mã vạch riêng; tồn kho luôn quy về đơn vị cơ bản. Bảng giá cho giá riêng theo nhóm khách hoặc khoảng ngày.": "One item can be sold in several units (can / pack / case), each with its own price and barcode; stock is always converted to the base unit. A price list can set separate prices by customer group or date range.",
   "Một mục sổ tay tối đa 100 món": "A quick-list entry holds up to 100 items",
   "Một người làm cả combo": "One person does the whole combo",
@@ -7143,6 +7393,7 @@
   "Mở POS › Đặt lịch (màn «Đặt chỗ / lịch hẹn») → bấm «Thêm»; hoặc trên màn bán: Menu › «Đặt bàn» / «Đặt phòng» / «Đặt lịch» tùy ngành": "Open POS › Bookings (screen «Reservations / appointments») → tap «Add»; or on the sell screen: Menu › «Book table» / «Book room» / «Book appointment» depending on the industry",
   "Mở SDK chọn ngân hàng": "Open bank selection SDK",
   "Mở SDK ngân hàng": "Open bank SDK",
+  "Mở Thiết lập SBOX › Máy in, sửa máy in nhiệt rồi bật «Báo kho / xuất kho». Không cần phiếu giấy thì bỏ phiếu.": "Open SBOX Setup › Printer, edit the thermal printer and turn on «Warehouse ticket / stock issue». If no paper slip is needed, discard it.",
   "Mở Thiết lập máy in": "Open printer setup",
   "Mở Zalo, tìm bot của bạn và nhắn một tin bất kỳ (ví dụ «hi»).": "Open Zalo, find your bot and send it any message (e.g. «hi»).",
   "Mở app không cần nhập mật khẩu": "Open the app without typing your password",
@@ -7187,6 +7438,7 @@
   "Mở lại hóa đơn để sửa số lượng hoặc bỏ món, kẻo quên thu tiền.": "Reopen the bill to change the quantity or remove items, so the payment is not missed.",
   "Mở lại năm": "Reopen year",
   "Mở lại phiếu": "Reopen slip",
+  "Mở lại trong 5 phút thì phiếu tự in.": "Turn it back on within 5 minutes and the slip prints by itself.",
   "Mở menu góc phải → Yêu cầu đổi ca": "Open the top-right menu → Shift change request",
   "Mở màn Hàng hóa (nhóm, giá, size, tồn kho…)": "Open Products (categories, prices, sizes, stock…)",
   "Mở màn bán hàng": "Open sales screen",
@@ -7213,6 +7465,7 @@
   "Mở từ Báo cáo POS → Hóa đơn điện tử, hoặc Thiết lập SBOX → Hóa đơn điện tử → Quản lý, hoặc menu HĐĐT của từng đơn trong Đơn hàng.": "Open from POS reports → E-invoice, or SBOX Setup → E-invoice → Manage, or the e-invoice menu of each order in Orders.",
   "Mở từng phiếu xem giờ Trước / Sau khi duyệt, lý do, số lần trong tháng, luồng duyệt; từ chối phải ghi lý do": "Open each ticket to see the times Before / After approval, the reason, the number of times this month and the approval flow; rejecting requires a reason",
   "Mở «Chấm công Mobile» sau khi được duyệt": "Open «Mobile attendance» after approval",
+  "Mở Đơn hàng để in lại.": "Open Orders to reprint.",
   "Mở đơn bán hàng": "Open sales order",
   "Mở đơn theo từng bàn, gọi thêm món và thanh toán sau": "Open an order per table, add items and pay later",
   "Mở đơn và bấm «In tem vận đơn» để in lại.": "Open the order and tap \"Print shipping label\" to reprint.",
@@ -7726,6 +7979,7 @@
   "Nhập SSID 2.4GHz (đã gợi ý từ WiFi điện thoại nếu có). ": "Enter the 2.4GHz SSID (suggested from the phone's WiFi if available). ",
   "Nhập SSID 2.4GHz (đã gợi ý từ WiFi điện thoại nếu có). Nút quét WiFi chỉ dùng khi cấu hình SoftAP.": "Enter the 2.4GHz SSID (suggested from your phone's WiFi if available). The WiFi scan button is only used for SoftAP setup.",
   "Nhập STK bên dưới rồi bấm \"Gắn STK\" → duyệt trong app ngân hàng để active.": "Enter the account number below and tap \"Link account\" → approve in the bank app to activate.",
+  "Nhập STK bên dưới rồi bấm \"Gắn STK\" → duyệt trong app ngân hàng để kích hoạt.": "Enter the account number below and tap \"Link account\" → approve in the bank app to activate.",
   "Nhập SĐT và địa chỉ giao hàng": "Enter the phone number and delivery address",
   "Nhập URL Google Sheet và nhấn \"Test\" để kiểm tra kết nối. Nếu chưa chia sẻ, hãy share cho service account email quyền Viewer.": "Enter the Google Sheet URL and press \"Test\" to check the connection. If you haven't shared it yet, share it with the service account email with Viewer permission.",
   "Nhập chức vụ": "Enter position",
@@ -7795,9 +8049,11 @@
   "Nhập số lượng theo Dài, Rộng, Cao": "Enter quantity by Length, Width, Height",
   "Nhập số món (≥ 2) và giá đồng giá": "Enter the number of items (≥ 2) and the flat price",
   "Nhập số ngày và lý do.": "Enter the number of days and the reason.",
+  "Nhập số tiền khách trả rồi bấm lại.": "Enter the amount the customer pays, then tap again.",
   "Nhập số tiền phí ship cố định (vd 30000)": "Enter the fixed shipping fee (e.g. 30000)",
   "Nhập số tiền phạt lớn hơn 0 cho từng lỗi": "Enter a penalty amount greater than 0 for each violation",
   "Nhập số tiền thu": "Enter amount collected",
+  "Nhập số tiền trả rồi bấm lại.": "Enter the amount to pay, then tap again.",
   "Nhập số đếm ngay lúc đếm từng mặt hàng — để cuối buổi mới nhập dễ lệch vì hàng đã bán thêm.": "Enter the counted quantity right when you count each item — entering it at the end of the shift can easily cause discrepancies because more items may have been sold.",
   "Nhập số đếm từ Excel / Dán": "Import counts from Excel / Paste",
   "Nhập tay": "Manual entry",
@@ -7940,6 +8196,7 @@
   "Nền trang": "Page background",
   "Nền đen chữ trắng": "White text on black",
   "Nối máy chấm công đời cũ lên máy chủ": "Connect old attendance devices to server",
+  "Nối điện thoại vào WiFi SBOX-Gateway-XXXX (mật khẩu sbox12345) rồi bấm Thêm gateway để cài lại. Dữ liệu chấm công vẫn còn.": "Connect your phone to the SBOX-Gateway-XXXX WiFi (password sbox12345), then tap Add gateway to set it up again. Attendance data is kept.",
   "Nối điện thoại vào WiFi SBOX-Gateway-XXXX (mật khẩu sbox12345), ": "Connect the phone to WiFi SBOX-Gateway-XXXX (password sbox12345), ",
   "Nồi cơm điện SR-CX188": "Rice cooker SR-CX188",
   "Nồi cơm điện tử 1,8L": "Electric rice cooker 1.8L",
@@ -8041,7 +8298,9 @@
   "Phiếu bảo hành": "Warranty tickets",
   "Phiếu bếp / hóa đơn gửi qua máy chủ tới máy giữ máy in.": "Kitchen slips / invoices are sent through the server to the printer-hosting device.",
   "Phiếu bếp chưa in": "Kitchen ticket not printed",
+  "Phiếu bếp chưa in đủ": "Kitchen tickets not all printed",
   "Phiếu bếp chờ": "Pending kitchen slips",
+  "Phiếu bếp có thể đã in": "The kitchen ticket may have printed",
   "Phiếu bếp lỗi": "Failed kitchen slips",
   "Phiếu bếp treo": "Stuck kitchen slips",
   "Phiếu chi chờ": "Pending payment vouchers",
@@ -8058,17 +8317,34 @@
   "Phiếu chi được ghi vào Thu chi, nhân viên nhận thông báo.": "The payment voucher is recorded in Income & expense and the employee gets a notification.",
   "Phiếu chi: ": "Payment voucher: ",
   "Phiếu chưa có hàng để lưu thành mẫu": "The document has no items to save as a template",
+  "Phiếu chưa gửi được tới máy in.": "The slip couldn't be sent to the printer.",
+  "Phiếu chưa gửi được vì mất mạng": "The slip couldn't be sent: no network",
+  "Phiếu chưa in được": "The slip couldn't print",
+  "Phiếu chưa in được. Kiểm tra máy in đã bật, còn giấy.": "The slip couldn't print. Check that the printer is on and has paper.",
+  "Phiếu chưa in. Bấm In lại để in ngay, hoặc bỏ phiếu nếu kho đã nhận hàng.": "The slip hasn't printed. Tap Reprint to print now, or discard it if the warehouse already has the goods.",
+  "Phiếu chưa in. Bấm In lại để in ngay, hoặc bỏ phiếu nếu không cần nữa.": "The slip hasn't printed. Tap Reprint to print now, or discard it if it's no longer needed.",
   "Phiếu chưa thanh toán": "Unpaid vouchers",
+  "Phiếu chưa xóa được. Tải lại rồi thử lại.": "The slip couldn't be deleted. Reload and try again.",
   "Phiếu chưa được tiếp nhận sẽ bị xoá và không thể khôi phục.": "Slips that have not been accepted will be deleted and cannot be restored.",
   "Phiếu có VAT chưa ghi số HĐ": "Receipts with VAT but no invoice number",
   "Phiếu có thể đã in": "Ticket may have printed",
+  "Phiếu có thể đã in rồi": "The slip may have printed already",
   "Phiếu giao hàng": "Delivery slip",
+  "Phiếu giấy chưa in. Bấm In lại để in ngay, hoặc bỏ phiếu nếu bếp đã nhận món.": "The paper ticket hasn't printed. Tap Reprint to print now, or discard it if the kitchen already has the items.",
   "Phiếu gần đây": "Recent slips",
   "Phiếu hoàn thành": "Completed slips",
   "Phiếu hạch toán sẽ trả về nhân viên để bổ sung/sửa khoản chi và đính kèm. Nhập nội dung cần bổ sung:": "The settlement will be returned to the employee to add/fix expenses and attachments. Enter what needs to be added:",
+  "Phiếu hủy": "Cancellation slip",
+  "Phiếu hủy bếp chưa in": "Kitchen cancellation slip not printed",
+  "Phiếu hủy bếp chưa in đủ": "Kitchen cancellation slips not all printed",
+  "Phiếu hủy bếp có thể đã in": "Kitchen cancellation ticket may have printed",
   "Phiếu hủy món": "Dish cancel slip",
   "Phiếu in": "Print slip",
+  "Phiếu in của cả quán": "The whole store's print jobs",
   "Phiếu in lấy TK từ Hồ sơ thương mại — chưa cấu hình": "Printed slips take the bank account from the business profile — not configured yet",
+  "Phiếu kho chưa in": "Warehouse slip not printed",
+  "Phiếu kho chưa in đủ": "Warehouse slips not all printed",
+  "Phiếu kho có thể đã in": "Warehouse slip may have printed",
   "Phiếu khách trả hàng có NGÀY TRẢ trong kỳ (đơn gốc có thể bán ở kỳ trước).": "Customer return vouchers with a RETURN DATE in the period (the original order may have been sold in an earlier period).",
   "Phiếu kiểm kho có số đếm chưa lưu. Thoát sẽ mất các số vừa nhập.": "The stock count has unsaved counts. Leaving will lose the numbers just entered.",
   "Phiếu kiểm kho theo mã": "Stock count sheet by code",
@@ -8085,6 +8361,8 @@
   "Phiếu nhập kho": "Stock receipts",
   "Phiếu nhập thiếu số hóa đơn": "Purchase receipts missing invoice number",
   "Phiếu nhập tạm": "Draft goods receipt",
+  "Phiếu này chỉ in được ở máy Sunmi có sẵn máy in. Chọn máy in khác rồi in lại.": "This slip only prints on a Sunmi device with a built-in printer. Choose another printer, then reprint.",
+  "Phiếu này vừa gửi in": "This slip was just sent to print",
   "Phiếu phạt chấm công": "Attendance penalty tickets",
   "Phiếu phạt chấm công đã duyệt": "Approved attendance penalty tickets",
   "Phiếu phạt tự động": "Auto penalty tickets",
@@ -8107,18 +8385,25 @@
   "Phiếu thu, phiếu chi": "Receipt & payment vouchers",
   "Phiếu thu: ": "Receipt voucher: ",
   "Phiếu thường không in trên máy tem — chuyển riêng": "Slips normally don't print on the label printer — switch separately",
+  "Phiếu trước chưa gửi xong, đợi vài giây.": "The previous ticket is still being sent. Wait a few seconds.",
   "Phiếu trả": "Return slip",
   "Phiếu trả hàng NCC": "Supplier return vouchers",
+  "Phiếu trả hàng chưa in": "Return slip not printed",
   "Phiếu trả hàng có thay đổi chưa lưu. Thoát sẽ mất các dòng hàng vừa nhập.": "The return has unsaved changes. Leaving will lose the lines just entered.",
+  "Phiếu trả hàng có thể đã in": "The return slip may have printed",
   "Phiếu trả hàng nhập tạm": "Draft purchase return slip",
   "Phiếu tài chính & chốt lương": "Financial vouchers & payroll closing",
   "Phiếu tạm tính": "Pre-bill",
   "Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "Pre-bills / invoices not fully paid will print this QR code when there is no dynamic VietQR.",
+  "Phiếu tạm tính chưa in": "Pre-bill not printed",
+  "Phiếu tạm tính chưa in đủ": "Pre-bills not all printed",
+  "Phiếu tạm tính có thể đã in": "The pre-bill may have printed",
   "Phiếu tồn cần ưu tiên": "Stock slips to prioritize",
   "Phiếu tổng (nhận mọi món báo bếp)": "Master ticket (receives all kitchen-notified items)",
   "Phiếu tự động": "Auto slips",
   "Phiếu tự động sinh khi có log vi phạm (xem Tài chính nhân sự → tab Thưởng & phạt, lọc «Phiếu phạt tự động»)": "Tickets are created automatically from violation logs (see HR finance → Bonus & penalty tab, filter “Automatic penalty tickets”)",
   "Phiếu vào «In treo» — bật «Chia sẻ máy in» ở thiết bị cắm máy in rồi bấm In lại.": "The slip went to «Pending prints» — turn on «Share printer» on the device the printer is plugged into, then tap Print again.",
+  "Phiếu vẫn chưa in": "The ticket still hasn't printed",
   "Phiếu xuất hủy / nội bộ không được xuất quá tồn thực, và (khi tắt bán âm) không được lấy phần đang giữ chỗ cho bàn": "Write-off / internal issue slips can't issue more than real stock and (when negative selling is off) can't take the quantity held for tables",
   "Phiếu xuất kho tạm": "Draft warehouse release note",
   "Phiếu xuất kho đã gửi tới máy in": "Warehouse release note sent to the printer",
@@ -8132,6 +8417,7 @@
   "Phiếu đã duyệt": "Approved vouchers",
   "Phiếu đã duyệt, trừ vào lương.": "Approved vouchers, deducted from salary.",
   "Phiếu đã duyệt: bấm «Chi / thu» khi chi tiền — phiếu chi tự ghi vào Sổ quỹ": "Approved requests: tap «Pay / Collect» when paying out — the payment voucher is recorded in the Cash book automatically",
+  "Phiếu đã in từ trước": "The ticket was already printed",
   "Phiếu đã được gửi — bạn sẽ nhận thông báo khi có phản hồi.": "The ticket was sent — you'll be notified when there's a reply.",
   "Phiếu ẩn danh: hệ thống không tiết lộ người gửi cho bất kỳ ai. Trao đổi trực tiếp tại đây, người gửi vẫn nhận được thông báo.": "Anonymous ticket: the system never reveals the sender to anyone. Discuss right here; the sender still gets notified.",
   "Phát hiện cấu hình xung đột": "Conflicting configuration detected",
@@ -8352,8 +8638,24 @@
   "Quá hẹn trả": "Overdue for return",
   "Quá sớm, quá muộn, chấm nhiều lần": "Too early, too late, multiple punches",
   "Quán bán qua nửa đêm (nhậu, karaoke, bi-a) nên bật để doanh thu sau 0 giờ không nhảy sang ngày mới.": "Shops open past midnight (pubs, karaoke, billiards) should turn this on so sales after 0:00 don't jump to the new day.",
+  "Quán chưa có máy in bếp": "The store has no kitchen printer yet",
+  "Quán chưa có máy in bếp nên không in phiếu giấy.": "The store has no kitchen printer, so no paper ticket is printed.",
+  "Quán chưa có máy in bếp. Cài ở Thiết lập SBOX › Máy in.": "The store has no kitchen printer yet. Set one up in SBOX Setup › Printer.",
+  "Quán chưa có máy in cho loại phiếu này. Cài ở Thiết lập SBOX › Máy in.": "The store has no printer for this kind of slip. Set one up in SBOX Setup › Printer.",
+  "Quán chưa có máy in dùng chung. Cài ở Thiết lập SBOX › Máy in.": "The store has no shared printer yet. Set one up in SBOX Setup › Printer.",
+  "Quán chưa có máy in hóa đơn": "The store has no receipt printer yet",
+  "Quán chưa có máy in hóa đơn. Cài ở Thiết lập SBOX › Máy in.": "The store has no receipt printer yet. Set one up in SBOX Setup › Printer.",
+  "Quán chưa có máy in phiếu kho": "The store has no warehouse slip printer yet",
+  "Quán chưa có máy in phiếu kho.": "The store has no warehouse slip printer yet.",
+  "Quán chưa có máy in tem": "The store has no label printer yet",
+  "Quán chưa có máy in tem. Cài ở Thiết lập SBOX › Máy in.": "The store has no label printer yet. Set one up in SBOX Setup › Printer.",
+  "Quán chưa có thiết bị nào chia sẻ máy in.": "No device in the store is sharing a printer.",
   "Quán dùng màn hình bếp (KDS) thay máy in bếp thì bỏ qua mục Báo bếp.": "If the shop uses a kitchen screen (KDS) instead of a kitchen printer, skip the kitchen ticket item.",
   "Quán ăn / cafe": "Eatery / cafe",
+  "Quán đã có máy in bếp": "The store now has a kitchen printer",
+  "Quán đã có máy in hóa đơn": "The store now has a receipt printer",
+  "Quán đã có máy in phiếu kho": "The store now has a warehouse slip printer",
+  "Quán đã có máy in tem": "The store now has a label printer",
   "Quán/cửa hàng chỉ chấm 1 lần trên máy (toàn bộ log là CheckIn): chọn «Chỉ chấm vào».": "If the store punches only once on the device (all logs are CheckIn): choose “Check-in only”.",
   "Quãng đường": "Distance",
   "Quét IP Zywell / Xprinter / HPRT": "Scan Zywell / Xprinter / HPRT IPs",
@@ -8538,6 +8840,7 @@
   "Sao chép tuần": "Copy week",
   "Sao chép tuần này sang các tuần sau": "Copy this week to following weeks",
   "Sao lưu gần nhất": "Latest backup",
+  "Sau 1 phút máy in chưa in thì app sẽ báo lại.": "If nothing has printed after 1 minute, the app will tell you.",
   "Sau buổi tập": "After workout",
   "Sau bán": "After sale",
   "Sau bán: đơn hàng, in lại, hủy, trả hàng": "After the sale: orders, reprint, cancel, return",
@@ -8813,6 +9116,7 @@
   "Số tiền thực duyệt (có thể thấp hơn số yêu cầu).": "Actual approved amount (may be lower than the requested amount).",
   "Số tiền tối đa mỗi kỳ": "Max amount per period",
   "Số tiền từng nguồn": "Amount per source",
+  "Số tiền vượt công nợ": "Amount exceeds the debt",
   "Số tiền xin ứng": "Advance amount requested",
   "Số tiền được trừ vào các phiếu nhập còn nợ, phiếu cũ trước.": "The amount is deducted from outstanding purchase receipts, oldest first.",
   "Số trên chip = tổng chi các bản quyết toán duyệt trong tháng (dòng phụ «Ứng công tác» không cộng vào).": "The number on the chip = total spent on settlements approved in the month (the \"Business trip advance\" sub-row is not added).",
@@ -9036,6 +9340,8 @@
   "Tem bảo hành": "Warranty label",
   "Tem bếp 40×30": "Kitchen label 40×30",
   "Tem bếp 50×30": "Kitchen label 50×30",
+  "Tem chưa gửi được tới máy in tem. Kiểm tra máy in ở Thiết lập SBOX › Máy in.": "The labels couldn't be sent to the label printer. Check the printer in SBOX Setup › Printer.",
+  "Tem chưa in. Bấm In lại để in ngay, hoặc bỏ phiếu nếu không cần tem.": "The label hasn't printed. Tap Reprint to print now, or discard it if no label is needed.",
   "Tem cân": "Weighing label",
   "Tem cân 40×30": "Weighing label 40×30",
   "Tem cân 50×30": "Weighing label 50×30",
@@ -9060,9 +9366,11 @@
   "Tem ly / báo bếp": "Cup label / kitchen notice",
   "Tem ly / tem bếp": "Cup label / kitchen label",
   "Tem ly chuẩn": "Standard cup label",
+  "Tem ly chưa in": "Cup label not printed",
   "Tem ly có giá bán": "Cup label with price",
   "Tem ly có mã vạch": "Cup label with barcode",
   "Tem ly có thương hiệu": "Cup label with brand",
+  "Tem ly có thể đã in": "The cup label may have printed",
   "Tem ly có tên quán": "Cup label with shop name",
   "Tem ly không theo mẫu": "Cup label not following your template",
   "Tem ly nhỏ": "Small cup label",
@@ -9070,6 +9378,7 @@
   "Tem ly tên món to": "Cup label with large item name",
   "Tem mang đi": "Takeaway label",
   "Tem mã vạch + giá": "Barcode + price label",
+  "Tem mã vạch chưa in": "Barcode label not printed",
   "Tem mã vạch thường": "Standard barcode label",
   "Tem mã vạch đơn hàng": "Order barcode label",
   "Tem mã vạch, tem cân, tem thông số": "Barcode, scale and spec labels",
@@ -9224,16 +9533,26 @@
   "Thi đấu / body": "Competition / body",
   "Thiết bị báo lỗi": "Device reported an error",
   "Thiết bị chia sẻ đang tắt": "Sharing device is off",
+  "Thiết bị cắm máy in chưa nhận lệnh sau 2 phút. Kiểm tra thiết bị đó đang mở SBOX, có mạng rồi in lại.": "The device the printer is plugged into hasn't taken the job after 2 minutes. Check that it has SBOX open and is online, then reprint.",
+  "Thiết bị cắm máy in chưa tải được đơn. Kiểm tra mạng của thiết bị đó rồi in lại.": "The device the printer is plugged into couldn't load the order. Check that device's network, then reprint.",
+  "Thiết bị cắm máy in gặp lỗi khi in. Kiểm tra máy in rồi in lại.": "The device the printer is plugged into had an error while printing. Check the printer, then reprint.",
+  "Thiết bị cắm máy in không đọc được phiếu này. Cập nhật SBOX trên thiết bị đó rồi in lại.": "The device the printer is plugged into can't read this slip. Update SBOX on that device, then reprint.",
+  "Thiết bị cắm máy in tắt hoặc mất mạng quá 5 phút nên phiếu chưa in. Mở lại thiết bị đó rồi in lại.": "The device the printer is plugged into was off or offline for over 5 minutes, so the slip didn't print. Turn that device back on, then reprint.",
+  "Thiết bị cắm máy in vẫn mở nhưng không in được. Kiểm tra máy in đã bật, còn giấy, dây cắm chặt rồi bấm In lại.": "The device the printer is plugged into is on but can't print. Check the printer's power, paper and cable, then tap Reprint.",
   "Thiết bị hợp lệ — SN đã có trên server (hiện Offline)": "Valid device — SN exists on the server (shows Offline)",
   "Thiết bị hợp lệ — máy đang Online": "Valid device — device is Online",
+  "Thiết bị khác đã tắt chia sẻ ở máy này": "Another device turned off sharing on this device",
   "Thiết bị không hỗ trợ chuyển HTML sang PDF": "This device does not support converting HTML to PDF",
   "Thiết bị không trả lời — thử lại": "Device not responding — try again",
   "Thiết bị nhận thông báo": "Notification devices",
+  "Thiết bị này chưa có máy in bếp. Thêm máy in USB, LAN hoặc máy in sẵn của Sunmi, hoặc chọn máy in thiết bị khác đã chia sẻ.": "This device has no kitchen printer yet. Add a USB, LAN or built-in Sunmi printer, or choose a printer shared by another device.",
   "Thiết bị này chưa có máy in — thêm ở tab «Trên máy này» rồi chọn ở đây để chia sẻ": "This device has no printer yet — add one in the «On this machine» tab, then select it here to share",
   "Thiết bị này chưa có máy in — thêm ở tab «Trên máy này» › Máy in nội bộ, rồi chọn ở đây để chia sẻ": "This device has no printer yet — add one in «On this device» › Local printers, then pick it here to share",
   "Thiết bị này chưa hỗ trợ nối cân trực tiếp — dùng app Windows hoặc Chrome / Edge trên máy tính.": "This device doesn't support connecting a scale directly — use the Windows app or Chrome / Edge on a computer.",
   "Thiết bị này không hỗ trợ Bluetooth LE": "This device does not support Bluetooth LE",
   "Thiết bị này không phải bộ đèn bi-a SBOX": "This device is not an SBOX billiards light set",
+  "Thiết bị này kêu ting khi in hộ phiếu bếp cho máy khác.": "This device chimes when it prints a kitchen ticket for another device.",
+  "Thiết bị đang chia sẻ chưa chọn máy in nào nên chưa dọn được.": "The sharing device hasn't chosen any printer, so the clean-up can't run yet.",
   "Thiết bị đang chia sẻ máy in": "Devices sharing printers",
   "Thiết bị đang cắm máy in bật chia sẻ → điện thoại, máy thu ngân, web khác in nhờ qua thiết bị đó.\n": "The device with the printer plugged in turns on sharing → phones, cashier devices and other web sessions print through that device.\n",
   "Thiết bị đang cắm máy in bật chia sẻ → điện thoại, máy thu ngân, web khác in nhờ qua thiết bị đó.\nMáy in chỉ dùng trên một thiết bị thì không cần chia sẻ — xem ở tab «Trên máy này».": "The device connected to the printer turns on sharing → other phones, cashier devices and the web print through it.\nA printer used on only one device does not need sharing — see the «On this device» tab.",
@@ -9463,6 +9782,8 @@
   "Thêm menu bằng ảnh": "Add menu from a photo",
   "Thêm máy bếp (KDS)": "Add kitchen device (KDS)",
   "Thêm máy in (USB hoặc mạng LAN) trong Cài đặt Windows, rồi thử lại": "Add the printer (USB or LAN) in Windows Settings, then try again",
+  "Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in thiết bị khác đã chia sẻ. Gán vai Hóa đơn cho máy ở quầy, vai Báo bếp cho máy ở bếp / bar.": "Add a Bluetooth / LAN / USB printer on this device, or use a printer shared by another device. Assign the Bill role to the counter printer and the Kitchen ticket role to the kitchen / bar printer.",
+  "Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in thiết bị khác đã chia sẻ. Gán vai Hóa đơn cho máy ở quầy.": "Add a Bluetooth / LAN / USB printer on this device, or use a printer shared by another device. Assign the Bill role to the counter printer.",
   "Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in đã chia sẻ qua Print Agent. Gán vai Hóa đơn cho máy ở quầy, vai Báo bếp cho máy ở bếp / bar.": "Add a Bluetooth / LAN / USB printer on this device, or use a printer shared via Print Agent. Assign the receipt role to the counter printer and the kitchen role to the kitchen / bar printer.",
   "Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in đã chia sẻ qua Print Agent. Gán vai Hóa đơn cho máy ở quầy.": "Add a Bluetooth / LAN / USB printer on this device, or use a printer shared via Print Agent. Assign the receipt role to the counter printer.",
   "Thêm máy in LAN, Bluetooth, USB": "Add LAN, Bluetooth, USB printers",
@@ -9472,8 +9793,10 @@
   "Thêm máy in tem (USB / Bluetooth / LAN) ở Thiết lập SBOX › Máy in.": "Add a label printer (USB / Bluetooth / LAN) in SBOX Setup › Printer.",
   "Thêm máy in trên máy này trước, rồi chọn máy đó ở đây để chia sẻ": "Add a printer on this device first, then select it here to share",
   "Thêm máy in ở Thiết lập SBOX › Máy in trước khi in thử": "Add a printer in SBOX Setup › Printer before test printing",
+  "Thêm máy in ở tab «Trên máy này» trước, rồi chọn máy in đó ở đây.": "Add a printer in the «On this machine» tab first, then choose it here.",
   "Thêm máy in, số bản in, hàng đợi in": "Add printers, copies, print queue",
   "Thêm máy tem 100×150 (vai trò «Tem vận đơn») trong Máy in nội bộ hoặc Agent.": "Add a 100×150 label printer (role \"Shipping label\") in Internal Printers or Agent.",
+  "Thêm máy tem 100×150 (vai trò «Tem vận đơn») ở Thiết lập SBOX › Máy in, hoặc dùng máy tem thiết bị khác đã chia sẻ.": "Add a 100×150 label printer (role «Shipping label») in SBOX Setup › Printer, or use a label printer shared by another device.",
   "Thêm máy tem 100×150 (vai trò «Tem vận đơn») ở Thiết lập SBOX › Máy in, hoặc in qua Agent.": "Add a 100×150 label printer (role «Shipping label») in SBOX Setup › Printer, or print via Agent.",
   "Thêm máy → In thử. Gán món và vai trò Hóa đơn / Báo bếp — bán trên máy này in ngay, không cần Agent.": "Add device → Test print. Assign items and the Bill / Kitchen alert role — sales on this device print immediately, no Agent needed.",
   "Thêm mã QR thanh toán dưới phần tổng": "Add a payment QR code below the total",
@@ -9671,9 +9994,11 @@
   "Thử lưu lại": "Try saving again",
   "Thử lại": "Try again",
   "Thử lại bàn còn món.": "Try again with the tables that still have items.",
+  "Thử lại hoặc chọn ảnh khác.": "Try again or choose another image.",
   "Thử lại sau": "Try again later",
   "Thử lại sau hoặc mở tệp rồi chia sẻ từ ứng dụng xem tệp": "Try again later, or open the file and share it from the file viewer app",
   "Thử lại sau vài giây, hoặc về sơ đồ rồi chạm lại vào bàn": "Try again in a few seconds, or go back to the map and tap the table again",
+  "Thử lại sau ít phút.": "Try again in a few minutes.",
   "Thử lại trên màn chứng từ.": "Try again from the voucher screen.",
   "Thử một đơn để kiểm tra in hóa đơn, báo bếp, nhận tiền": "Try an order to check invoice printing, kitchen tickets, payments",
   "Thử nghiệm: https://testapi.meinvoice.vn/api/integration": "Test: https://testapi.meinvoice.vn/api/integration",
@@ -9715,6 +10040,8 @@
   "Ting khi in phiếu từ máy khác": "Beep when a ticket is printed from another device",
   "Tingee / loa MoMo · khớp & không khớp": "Tingee / MoMo speaker · matched & unmatched",
   "Tingee QR thanh toán": "Tingee QR payment",
+  "Tingee chưa nhận yêu cầu": "Tingee hasn't accepted the request",
+  "Tingee đã xác nhận khoản thanh toán.": "Tingee confirmed the payment.",
   "Tingee: khách quét QR số tài khoản ảo (bán hàng, QR bàn, đơn online). Chuyển khoản xong, SBOX tự xác nhận đơn, báo đã thanh toán, tắt QR.": "Tingee: the customer scans a virtual-account QR (sales, table QR, online orders). After the transfer, SBOX confirms the order automatically, reports it as paid and closes the QR.",
   "Tiêu đề 18 · 600": "Title 18 · 600",
   "Tiêu đề Google": "Google title",
@@ -10719,6 +11046,7 @@
   "Tắt = mọi bộ relay bị từ chối và giữ nguyên trạng thái đèn hiện tại": "Off = all relay sets are rejected and the current light state is kept",
   "Tắt QR order tại bàn?": "Turn off QR order at the table?",
   "Tắt Sandbox nếu dùng production.": "Turn Sandbox off when using production.",
+  "Tắt chia sẻ máy in ở thiết bị kia?": "Turn off printer sharing on that device?",
   "Tắt chia sẻ ở các thiết bị khác": "Turn off sharing on other devices",
   "Tắt chuông thông báo vào giờ nghỉ": "Mute notification sound during break time",
   "Tắt chế độ khóa món": "Turn off item lock mode",
@@ -11317,6 +11645,7 @@
   "Vị trí & lộ trình NV": "Employee location & route",
   "Vị trí GPS": "GPS location",
   "Vị trí chấm công, GPS, khuôn mặt, ảnh hiện trường, tự duyệt": "Punch location, GPS, face, on-site photo, auto-approval",
+  "Vị trí các bàn chưa lưu được. Tải lại sơ đồ rồi thử lại.": "The table positions couldn't be saved. Reload the floor plan and try again.",
   "Vị trí gần nhất": "Nearest location",
   "Vị trí nhóm sản phẩm": "Product category position",
   "Vị trí ô: ": "Cell position: ",
@@ -11384,6 +11713,7 @@
   "Xem máy in cloud": "View cloud printers",
   "Xem nhân viên này trên bảng lịch": "View this employee on the calendar",
   "Xem nợ từ những đơn nào": "See which orders the debt comes from",
+  "Xem phiếu": "View tickets",
   "Xem phiếu nhập": "View purchase receipts",
   "Xem phiếu trả": "View return voucher",
   "Xem rác app": "View app junk",
@@ -11700,6 +12030,8 @@
   "chưa gắn nhân viên": "not linked to an employee",
   "chưa hoàn tất được đơn": "could not complete the order",
   "chưa in": "Not printed",
+  "chưa in phiếu giấy": "paper ticket not printed",
+  "chưa in tem ly": "cup label not printed",
   "chưa kết nối được dịch vụ in": "print service not connected",
   "chưa liên hệ": "not contacted",
   "chưa nhận tiền": "payment not received",
@@ -11708,6 +12040,7 @@
   "chưa trả": "not paid",
   "chưa tải hết": "not all loaded",
   "chưa xếp ca": "no shift assigned",
+  "chưa đặt tên": "unnamed",
   "chấm": "punch",
   "chấm công bù": "make-up punch",
   "chấm công thô": "raw punches",
@@ -12105,6 +12438,8 @@
   "phiếu bếp": "kitchen ticket",
   "phiếu chi": "payment voucher",
   "phiếu chi danh mục «Mua tài sản» không tính chi phí. Cọc khách bỏ = cọc khách hủy / không đến. ": "payment vouchers in the “Asset purchase” category are not counted as expense. Forfeited customer deposit = deposit of a customer who cancelled / did not show up. ",
+  "phiếu giấy có thể đã in": "the paper ticket may have printed",
+  "phiếu hủy bếp": "kitchen cancellation slip",
   "phiếu kho": "stock voucher",
   "phiếu kỳ trước — nên có thể lớn hơn tổng tiền đã trả trên các phiếu nhập trong kỳ dưới đây ": "vouchers from previous periods — so it may be larger than the total paid on the purchase receipts in the period below ",
   "phiếu nhập": "purchase receipt",
@@ -12190,6 +12525,7 @@
   "sửa công": "edit attendance",
   "sửa giá": "edit price",
   "sửa số lượng hoặc bỏ món, kẻo quên thu tiền": "change the quantity or remove items, so the payment is not missed",
+  "tem ly": "cup label",
   "thanh lý / mất": "disposed / lost",
   "thanh toán": "payment",
   "thanh toán, bảo hành từng dòng, thời gian thực hiện. Có mạng hãy in / xuất lại trước khi gửi khách.": "payment, per-line warranty, execution time. When online, reprint / re-export before sending to the customer.",
@@ -12503,6 +12839,7 @@
   "Đang dùng ca thu ngân": "Cashier shifts in use",
   "Đang dùng cho cả cửa hàng": "In use for the whole store",
   "Đang dùng giọng có sẵn trong app, đọc được cả khi mất mạng.": "Using a built-in voice. It also works offline.",
+  "Đang dùng mẫu có sẵn thay thế.": "Using the built-in template instead.",
   "Đang dùng mức mặc định": "Using the default rates",
   "Đang dùng được": "Available",
   "Đang dựng bản in báo giá…": "Building the quotation print…",
@@ -12514,6 +12851,7 @@
   "Đang gán": "Assigning",
   "Đang gửi WiFi và khóa thiết bị… bộ đèn đang vào mạng, chờ tối đa 1 phút": "Sending WiFi and device key… the lights are joining the network, wait up to 1 minute",
   "Đang gửi món gọi lúc mất mạng": "Sending items ordered while offline",
+  "Đang gửi phiếu bếp": "Sending the kitchen ticket",
   "Đang gửi sang máy đích…": "Sending to the target device…",
   "Đang hiện dữ liệu lần tải trước.": "Showing data from the last load.",
   "Đang hoàn tác…": "Undoing…",
@@ -12524,6 +12862,7 @@
   "Đang hủy lệnh in…": "Cancelling the print job…",
   "Đang in": "Printing",
   "Đang in hộ máy khác": "Printing for other devices",
+  "Đang in thẳng từ máy này.": "Printing straight from this device.",
   "Đang in thẳng từ máy này…": "Printing directly from this device…",
   "Đang in…": "Printing…",
   "Đang khiếu nại": "Disputed",
@@ -12542,6 +12881,7 @@
   "Đang lọc: ca lệch quỹ / đang mở": "Filtering: shifts with differences / still open",
   "Đang lỗ": "Losing money",
   "Đang lỗ (giá bán thấp hơn giá vốn)": "Selling at a loss (price below cost)",
+  "Đang mở bản theo mẫu có sẵn.": "Opening the version from the built-in template.",
   "Đang mở hợp đồng…": "Opening contract…",
   "Đang mở màn hình bếp…": "Opening kitchen display…",
   "Đang mở nội dung báo giá…": "Opening quotation content…",
@@ -12598,6 +12938,7 @@
   "Đang tải việc chờ duyệt…": "Loading pending approvals…",
   "Đang tải yêu cầu…": "Loading requests…",
   "Đang tập": "Training",
+  "Đang tắt hoặc mất mạng": "Off or offline",
   "Đang tắt xác thực GPS": "GPS verification is off",
   "Đang tắt xác thực khuôn mặt": "Face verification is off",
   "Đang tắt — chỉ bật trên đúng 1 thiết bị đang cắm máy in": "Off — turn on only on the one device connected to the printer",
@@ -12740,6 +13081,7 @@
   "Đã báo xong": "Reported",
   "Đã báo xong — chờ quản lý duyệt": "Reported — awaiting manager approval",
   "Đã bảo lưu thẻ": "Card on hold",
+  "Đã bật chia sẻ máy in": "Printer sharing is on",
   "Đã bật in hộ máy khác": "Printing for other devices enabled",
   "Đã bật loa bếp": "Kitchen speaker on",
   "Đã bật máy chủ mở cửa": "Door-opening server on",
@@ -12760,6 +13102,7 @@
   "Đã bỏ giao": "Unassigned",
   "Đã bỏ giới hạn cửa hàng của đại lý": "Removed the agent's store limit",
   "Đã bỏ giới hạn riêng — cửa hàng dùng theo gói": "Custom limit removed — the store follows its plan",
+  "Đã bỏ khỏi danh sách, không in thêm.": "Removed from the list. It won't print again.",
   "Đã bỏ lưu": "Unsaved",
   "Đã bỏ mẫu của khách": "Customer template removed",
   "Đã bỏ phiếu này": "This ticket has been withdrawn",
@@ -12816,6 +13159,7 @@
   "Đã có máy tem nhận tem vận đơn. Nhãn GHTK / GHN / Viettel Post / SPX và tem tự giao in thẳng ra máy tem.": "A label printer receives waybill labels. GHTK / GHN / Viettel Post / SPX labels and self-delivery labels print straight to the label printer.",
   "Đã có mẫu cùng tên — thay bằng các dòng đang soạn?": "A template with this name exists — replace it with the current lines?",
   "Đã có phiếu — bỏ khỏi hàng chờ": "Ticket exists — remove from queue",
+  "Đã có thiết bị khác chia sẻ máy in": "Another device already shares a printer",
   "Đã có trong phiếu": "Already in the slip",
   "Đã có tài khoản ngân hàng ở trên → hóa đơn in VietQR động; mã tĩnh chỉ dùng khi không tạo được mã động.": "A bank account is set above → receipts print a dynamic VietQR; the static code is only used when a dynamic code can't be created.",
   "Đã có vận đơn": "Waybill exists",
@@ -12849,6 +13193,8 @@
   "Đã duyệt ứng lương": "Salary advance approved",
   "Đã duyệt — trợ lý dùng bài này ngay": "Approved — the assistant uses this article now",
   "Đã duyệt, trợ lý dùng ngay": "Approved. The assistant uses it now",
+  "Đã dán mã HTML": "HTML code pasted",
+  "Đã dọn máy in không còn dùng": "Unused printers cleaned up",
   "Đã dọn máy ngoài Agent": "Devices outside the Agent cleaned up",
   "Đã dời lịch": "Rescheduled",
   "Đã ghi": "Recorded",
@@ -12902,6 +13248,7 @@
   "Đã gửi lệnh lấy vân tay": "Fingerprint capture command sent",
   "Đã gửi lệnh mở cửa": "Open-door command sent",
   "Đã gửi lệnh mở két": "Cash drawer open command sent",
+  "Đã gửi lệnh tắt chia sẻ ở các thiết bị khác": "Told the other devices to stop sharing",
   "Đã gửi mail": "Mail sent",
   "Đã gửi nhắc": "Reminder sent",
   "Đã gửi phiếu bếp": "Kitchen ticket sent",
@@ -12948,11 +13295,16 @@
   "Đã hủy yêu cầu. Bạn có thể đăng ký lại.": "Request cancelled. You can register again.",
   "Đã in": "Printed",
   "Đã in cho khách mà đơn không về": "Printed for the customer but the order never arrived",
+  "Đã in hóa đơn": "Bill printed",
+  "Đã in lại hóa đơn": "Bill reprinted",
+  "Đã in phiếu bếp": "Kitchen ticket printed",
   "Đã in phiếu bếp tại máy (mất mạng)": "Kitchen ticket printed on the device (offline)",
   "Đã in ra máy in Sunmi của máy này": "Printed on this device's Sunmi printer",
   "Đã in tem QR": "QR label printed",
   "Đã in tem QR tài sản": "Asset QR label printed",
   "Đã in tem vận đơn": "Waybill label printed",
+  "Đã in thử": "Test page printed",
+  "Đã in xong": "Printing finished",
   "Đã khôi phục": "Restored",
   "Đã khôi phục máy in": "Printer restored",
   "Đã khớp": "Matched",
@@ -13124,6 +13476,7 @@
   "Đã thêm vào phiếu": "Added to document",
   "Đã thích": "Liked",
   "Đã thôi in hộ": "Stopped printing for other devices",
+  "Đã thử nhiều lần mà phiếu chưa in. Kiểm tra máy in rồi in lại.": "Tried several times but the slip didn't print. Check the printer, then reprint.",
   "Đã thực hiện": "Done",
   "Đã tiếp nhận": "Received",
   "Đã tiếp nhận bảo hành": "Warranty claim received",
@@ -13170,6 +13523,7 @@
   "Đã tải tối đa 90 ngày": "Loaded up to 90 days",
   "Đã tập": "Trained",
   "Đã tập · đánh giá": "Practiced · Rated",
+  "Đã tắt chia sẻ ở thiết bị kia": "Sharing turned off on that device",
   "Đã tắt chế độ khóa món": "Item-lock mode turned off",
   "Đã tắt chế độ rảnh tay.": "Hands-free is off.",
   "Đã tắt quét liên tục": "Continuous scan off",
@@ -13288,6 +13642,7 @@
   "Đóng ca lệch tiền": "Shift closed with cash difference",
   "Đóng cửa sổ app vẫn nhận lệnh in. App tự mở cùng Windows.": "Print jobs still arrive with the window closed. The app starts with Windows.",
   "Đóng cửa sổ app vẫn nhận lệnh in. Có thể gỡ Print Agent cũ.": "Print jobs still arrive with the window closed. You can uninstall the old Print Agent.",
+  "Đóng cửa sổ app, máy này vẫn in hộ các máy khác. App tự mở cùng Windows.": "This device keeps printing for the others even with the app window closed. The app starts with Windows.",
   "Đóng dấu công ty lên chữ ký khi in, xuất hoặc gửi.": "Stamp the company seal on the signature when printing, exporting or sending.",
   "Đóng dấu khi xuất?": "Stamp when exporting?",
   "Đóng hồ sơ": "Close file",
@@ -13436,6 +13791,7 @@
   "Đơn trước giờ này tính vào ngày KD hôm trước. ": "Orders before this time count toward the previous business day. ",
   "Đơn trước giờ này tính vào ngày hôm trước. Món báo hết cũng tự mở bán lại từ giờ này.": "Orders before this time count toward the previous day. Sold-out items also go back on sale from this time.",
   "Đơn tăng ca": "Overtime requests",
+  "Đơn tạm trên máy chủ": "Draft orders on the server",
   "Đơn tạm, bàn đang mở, đơn QR / online chưa hoàn tất: CHƯA trừ kho, chỉ giữ chỗ — bàn khác không bán được phần đã giữ": "Held orders, open tables, unfinished QR / online orders: stock is NOT deducted yet, only reserved — other tables cannot sell the reserved quantity",
   "Đơn tối thiểu (đ) — để trống: không giới hạn": "Minimum order (đ) — leave empty: no limit",
   "Đơn từ": "Requests",
@@ -13448,6 +13804,7 @@
   "Đơn vị token (khoảng 3–4 ký tự). Mặc định 2048": "Token unit (about 3–4 characters). Default 2048",
   "Đơn vị tính & bảng giá": "Units & price list",
   "Đơn vị tính *": "Unit *",
+  "Đơn vị tính và biến thể chưa lưu được. Mở lại phần này rồi lưu lần nữa.": "The units and variants couldn't be saved. Reopen this section and save again.",
   "Đơn vị vận chuyển": "Carrier",
   "Đơn vị: ": "Unit: ",
   "Đơn xác nhận → hoàn thành bán hàng COD (trừ tồn), thu tiền khi giao.": "Confirmed order → COD sale completed (stock deducted), cash collected on delivery.",
@@ -13456,6 +13813,7 @@
   "Đơn đã duyệt": "Approved orders",
   "Đơn đã huỷ": "Order cancelled",
   "Đơn đã hủy — cần hủy hóa đơn": "Order cancelled — the invoice must be cancelled",
+  "Đơn đã lưu, chỉ hóa đơn giấy chưa in. Cài máy in ở Thiết lập SBOX › Máy in, hoặc bỏ phiếu nếu khách không cần.": "The order is saved; only the paper bill didn't print. Set up a printer in SBOX Setup › Printer, or discard the slip if the customer doesn't need it.",
   "Đơn đã thanh toán hoặc đã đóng": "Order paid or closed",
   "Đơn đã thanh toán — xuất lại ở Danh sách đơn / Quản lý HĐĐT.": "Order paid — issue again from the Order list / E-invoice management.",
   "Đơn đã thu cách khác": "Order paid by another method",
@@ -13673,6 +14031,7 @@
   "Đồng bộ VTP": "Sync VTP",
   "Đồng bộ hàng loạt": "Bulk sync",
   "Đồng bộ hành trình": "Sync trip",
+  "Đồng bộ lên máy chủ": "Sync to the server",
   "Đồng bộ nhân viên với máy chấm công": "Sync employees with attendance devices",
   "Đồng bộ sinh trắc học": "Biometric sync",
   "Đồng bộ thất bại": "Sync failed",
@@ -13765,8 +14124,10 @@
   "Đội ngũ SBOX": "SBOX Team",
   "Đội ngũ SBOX hỗ trợ qua hotline (có Zalo) và email.": "The SBOX team supports you via hotline (Zalo available) and email.",
   "Đợi khoảng 1 phút rồi mới in lại": "Wait about 1 minute before reprinting",
+  "Đợi khoảng 1 phút, giấy chưa ra thì bấm In lại.": "Wait about a minute. If no paper comes out, tap Reprint.",
   "Đợi lưu xong rồi thử lại": "Wait for saving to finish, then try again",
   "Đợi lưu xong rồi xóa hóa đơn": "Wait for saving to finish, then delete the invoice",
+  "Đợi vài giây rồi tải lại trang.": "Wait a few seconds, then reload the page.",
   "Đợt / chiến dịch": "Round / campaign",
   "Đợt / chiến dịch mới": "New round / campaign",
   "Đợt thanh toán": "Payment installment",
@@ -13904,6 +14265,7 @@
   "Ảnh lưu vào Google Drive của bạn": "Photos saved to your Google Drive",
   "Ảnh mới sẽ lưu trên máy chủ SBOX. Ảnh cũ vẫn nằm trên Drive của bạn.": "New photos will be stored on the SBOX server. Old photos stay on your Drive.",
   "Ảnh nên 1920×1080 (ngang) hoặc 1080×1920 (dọc); video MP4 H.264 720p/1080p dưới 50MB. Màn phụ A6 trắng: rút cáp USB debug rồi mở lại POS.": "Images should be 1920×1080 (landscape) or 1080×1920 (portrait); video MP4 H.264 720p/1080p under 50MB. Blank A6 secondary screen: unplug the USB debug cable and reopen POS.",
+  "Ảnh quá lớn": "Photo too large",
   "Ảnh quá lớn — chụp lại hoặc bớt ảnh": "Image too large — retake or use fewer images",
   "Ảnh quảng cáo": "Ad image",
   "Ảnh sau": "After photo",
@@ -13922,6 +14284,7 @@
   "Ẩn danh: không ai kể cả quản trị thấy tên / bộ phận; người gửi vẫn theo dõi và trao đổi trong «Của tôi»": "Anonymous: no one, including admins, sees your name / department; the sender can still follow up and chat in «Mine»",
   "Ẩn hướng dẫn": "Hide guide",
   "Ẩn khỏi xếp ca mới; lịch, chấm công, lương đã có giữ nguyên": "Hidden from new scheduling; existing schedules, attendance and payroll stay unchanged",
+  "Ẩn máy in không còn chia sẻ": "Hide printers no longer shared",
   "Ẩn máy trống không Agent": "Hide idle devices without Agent",
   "Ẩn số tiền": "Hide amounts",
   "Ẩn đăng ký": "Hide registration",
@@ -14016,6 +14379,7 @@
   "• Máy in mạng: chọn kết nối LAN và nhập IP máy in (nhanh, không cần driver).": "• Network printer: choose LAN connection and enter the printer IP (fast, no driver needed).",
   "• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n": "• Thermal printer: invoices, kitchen notices, stock notices… · Label printer: barcode labels / kitchen labels.\n",
   "• Máy in ở đây chỉ in cho chính máy này (Bluetooth / LAN / USB / Sunmi), không qua PC Agent.\n• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy khác của cửa hàng cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n• Chữ tiếng Việt lỗi: Hãng = Xprinter/Zywell + Chế độ chữ = «In ảnh» hoặc «Tự động» (không dùng UTF-8 thuần trên XP-80C).\n• Máy in dùng chung cho web và các máy khác: thêm ở Thiết lập SBOX › Máy in › Máy in cloud.": "• Printers here print only for this device (Bluetooth / LAN / USB / Sunmi), without PC Agent.\n• Turn on the «Bill» role on a thermal printer: at payment this device prints at once; if other store devices also have «Bill» on, one more bill prints on each of them.\n• Thermal printer: bills, kitchen tickets, stock release… · Label printer: barcode / kitchen labels.\n• Garbled Vietnamese: Brand = Xprinter/Zywell + Text mode = «Print as image» or «Automatic» (don't use plain UTF-8 on XP-80C).\n• Printers shared by the web and other devices: add them in SBOX Setup › Printer › Cloud printer.",
+  "• Máy in ở đây chỉ in cho chính máy này (Bluetooth / LAN / USB / Sunmi), không qua thiết bị khác.\n• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy khác của cửa hàng cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n• Chữ tiếng Việt lỗi: Hãng = Xprinter/Zywell + Chế độ chữ = «In ảnh» hoặc «Tự động» (không dùng UTF-8 thuần trên XP-80C).\n• Máy in dùng chung cho web và các máy khác: thêm ở Thiết lập SBOX › Máy in › Máy in cloud.": "• Printers here print only for this device (Bluetooth / LAN / USB / Sunmi), not through another device.\n• Turn on the «Bill» role on a thermal printer: at payment this device prints at once; if other store devices also have «Bill» on, one more bill prints on each of them.\n• Thermal printer: bills, kitchen tickets, stock release… · Label printer: barcode / kitchen labels.\n• Garbled Vietnamese: Brand = Xprinter/Zywell + Text mode = «Print as image» or «Automatic» (don't use plain UTF-8 on XP-80C).\n• Printers shared by the web and other devices: add them in SBOX Setup › Printer › Cloud printer.",
   "• Máy tính Windows cùng mạng: mở SBOX Print Agent → «Khác lớp mạng…» → chọn máy Epson → «Đổi IP» (dùng ARP + ping, cần quyền quản trị).": "• Windows computer on the same network: open SBOX Print Agent → «Different subnet…» → choose the Epson printer → «Change IP» (uses ARP + ping, requires administrator rights).",
   "• Mã NV: nếu trống sẽ lấy SĐT hoặc CCCD làm mã\n": "• Employee code: if empty, the phone number or ID number is used as the code\n",
   "• Mạch ESP vẫn hoạt động bình thường (WiFi, IP máy giữ nguyên).\n": "• The ESP board keeps working normally (WiFi and device IP unchanged).\n",
@@ -16010,6 +16374,10 @@
    "Discard {0} unprinted tickets?"
   ],
   [
+   "Bỏ {0} phiếu này?",
+   "Discard these {0} tickets?"
+  ],
+  [
    "Bỏ {0} {1}–{2}, xếp ca này thay",
    "Remove {0} {1}–{2} and assign this shift instead"
   ],
@@ -16538,6 +16906,14 @@
    "Invoice no. not yet entered — {0}"
   ],
   [
+   "Chưa có thiết bị nào nhận in cho máy in {0}.",
+   "No device is receiving jobs for printer {0}."
+  ],
+  [
+   "Chưa có thiết bị nào nhận in cho máy in {0}. Trên thiết bị nối với máy in, mở Thiết lập SBOX › Máy in và bật «Chia sẻ máy in của thiết bị này».",
+   "No device is receiving jobs for printer {0}. On the device connected to it, open SBOX Setup › Printer and turn on «Share this device's printers»."
+  ],
+  [
    "Chưa có thẻ còn hạn → thẻ mới đến {0}",
    "No valid card yet → new card valid until {0}"
   ],
@@ -16804,6 +17180,10 @@
   [
    "Chỉ in {0} / {1} dòng — xuất Excel để xem đủ.",
    "Printing only {0} / {1} rows — export to Excel to see all."
+  ],
+  [
+   "Chỉ in {0} phiếu mới",
+   "Print only the {0} new tickets"
   ],
   [
    "Chỉ key của đại lý \"{0}\" hoặc key chung (chưa gán đại lý).",
@@ -17334,6 +17714,10 @@
    "{0} SEO suggestions still to review"
   ],
   [
+   "Còn {0} hàng cùng loại chưa bỏ được. Bấm Lưu lần nữa.",
+   "{0} products of the same type couldn't be removed. Tap Save again."
+  ],
+  [
    "Còn {0} hàng hóa chưa kiểm. Bạn có chắc muốn hoàn thành?",
    "{0} products have not been counted. Are you sure you want to finish?"
   ],
@@ -17392,6 +17776,10 @@
   [
    "Còn {0} phiên đang mở. Đóng trước khi tắt tài nguyên phục vụ.",
    "{0} sessions still open. Close them before turning off service resources."
+  ],
+  [
+   "Còn {0} trong {1} phiếu chưa in",
+   "{0} of {1} tickets still not printed"
   ],
   [
    "Còn {0} tổng mua để lên hạng {1}",
@@ -17496,6 +17884,10 @@
   [
    "Có thể là máy in tem · cổng {0}",
    "Possibly a label printer · port {0}"
+  ],
+  [
+   "Có thể lấy trên máy chấm công ở Menu → Người dùng, PIN {0}.",
+   "You can enroll on the attendance device in Menu → Users, PIN {0}."
   ],
   [
    "Có {0} dấu hiệu bất thường — cần kiểm tra ngay",
@@ -19722,6 +20114,10 @@
    "Print QR · {0}"
   ],
   [
+   "In cả {0} phiếu",
+   "Print all {0} tickets"
+  ],
+  [
    "In lúc {0} · SBOX POS",
    "Printed at {0} · SBOX POS"
   ],
@@ -19736,6 +20132,10 @@
   [
    "In lại {0} lệnh?",
    "Reprint {0} jobs?"
+  ],
+  [
+   "In lại {0} phiếu",
+   "Reprint {0} tickets"
   ],
   [
    "In lại {0} phiếu?",
@@ -19800,6 +20200,10 @@
   [
    "In {0} phiếu bếp trên «{1}»?",
    "Print {0} kitchen slips on “{1}”?"
+  ],
+  [
+   "In {0} phiếu ở máy in nào?",
+   "Which printer should print the {0} tickets?"
   ],
   [
    "In {0} tem",
@@ -20086,6 +20490,10 @@
    "No product with code \"{0}\""
   ],
   [
+   "Không có lệnh in và không thiết bị nào nhận in trong {0} ngày. Chỉ tắt (bật lại được), không xóa.",
+   "No print jobs, and no device receiving them, for {0} days. This only turns them off (you can turn them back on); nothing is deleted."
+  ],
+  [
    "Không có lịch nào để chép{0}",
    "No schedules to copy{0}"
   ],
@@ -20198,12 +20606,24 @@
    "Could not connect to printer {0}"
   ],
   [
+   "Không kết nối được máy in {0} ({1})",
+   "Couldn't connect to printer {0} ({1})"
+  ],
+  [
    "Không kết nối được máy in {0} ({1}) — {2} rồi bấm In lại",
    "Couldn't connect to printer {0} ({1}) — {2}, then tap Reprint"
   ],
   [
    "Không kết nối được máy in {0} ({1}) — {2} rồi bấm {3}",
    "Cannot connect to printer {0} ({1}) — {2}, then tap {3}"
+  ],
+  [
+   "Không kết nối được máy in {0} ({1}).",
+   "Couldn't connect to printer {0} ({1})."
+  ],
+  [
+   "Không kết nối được máy in {0}.",
+   "Couldn't connect to printer {0}."
   ],
   [
    "Không kết nối được máy in «{0}» — kiểm tra nguồn / dây mạng; đặt IP cố định cho máy in (router hay đổi IP).",
@@ -20520,6 +20940,10 @@
   [
    "Không vẽ được bản in: {0}",
    "Cannot render print output: {0}"
+  ],
+  [
+   "Không xuất được file (lỗi {0}). Thử lại sau ít phút.",
+   "Couldn't export the file (error {0}). Try again in a few minutes."
   ],
   [
    "Không xuất được file: {0}",
@@ -21662,6 +22086,10 @@
    "Fixed ADMS server: {0} (cannot be changed)."
   ],
   [
+   "Máy chủ báo lỗi {0}. Thử lại sau ít phút.",
+   "The server returned error {0}. Try again in a few minutes."
+  ],
+  [
    "Máy chủ không phản hồi ({0})",
    "Server not responding ({0})"
   ],
@@ -21702,6 +22130,10 @@
    "Sunmi printer error ({0}) — check paper / cover, then reprint"
   ],
   [
+   "Máy in Sunmi báo lỗi: {0}. Kiểm tra giấy, nắp máy in.",
+   "The Sunmi printer reports: {0}. Check the paper and cover."
+  ],
+  [
    "Máy in chưa có Agent ({0})",
    "Printer has no Agent ({0})"
   ],
@@ -21738,6 +22170,22 @@
    "This printer is not on the server yet. Close this screen, reopen SBOX Setup › Printer, then assign the items again. Details: {0}"
   ],
   [
+   "Máy in này cắm ở thiết bị khác của quán, kết nối lần cuối lúc {0} hôm nay. Mở SBOX trên thiết bị đó rồi bấm In lại.",
+   "This printer is plugged into another store device, last connected at {0} today. Open SBOX on that device, then tap Reprint."
+  ],
+  [
+   "Máy in này cắm ở thiết bị khác của quán, kết nối lần cuối {0} lúc {1}. Mở SBOX trên thiết bị đó rồi bấm In lại.",
+   "This printer is plugged into another store device, last connected on {0} at {1}. Open SBOX on that device, then tap Reprint."
+  ],
+  [
+   "Máy in này in qua thiết bị khác của quán, kết nối lần cuối lúc {0} hôm nay. Mở SBOX trên thiết bị đó rồi bấm In lại.",
+   "This printer prints through another store device, last connected at {0} today. Open SBOX on that device, then tap Reprint."
+  ],
+  [
+   "Máy in này in qua thiết bị khác của quán, kết nối lần cuối {0} lúc {1}. Mở SBOX trên thiết bị đó rồi bấm In lại.",
+   "This printer prints through another store device, last connected on {0} at {1}. Open SBOX on that device, then tap Reprint."
+  ],
+  [
    "Máy in trên máy này · Bill {0}",
    "Printer on this device · Bill {0}"
   ],
@@ -21750,12 +22198,80 @@
    "Printer {0} (USB)"
   ],
   [
+   "Máy in {0} chưa có trong SBOX Print Agent. Mở SBOX Print Agent trên máy tính nối máy in rồi thêm máy in này.",
+   "Printer {0} isn't in SBOX Print Agent yet. Open SBOX Print Agent on the computer connected to the printer and add it."
+  ],
+  [
+   "Máy in {0} chưa in hết món. Kiểm tra giấy rồi in lại.",
+   "Printer {0} hasn't printed all the items. Check the paper, then reprint."
+  ],
+  [
+   "Máy in {0} chưa in phiếu",
+   "Printer {0} hasn't printed the slip"
+  ],
+  [
+   "Máy in {0} chưa in phiếu này. Kiểm tra giấy, nắp máy in rồi bấm In lại.",
+   "Printer {0} hasn't printed this slip. Check the paper and cover, then tap Reprint."
+  ],
+  [
+   "Máy in {0} chưa in phiếu này. Kiểm tra giấy, nắp máy in rồi in lại.",
+   "Printer {0} hasn't printed this slip. Check the paper and cover, then reprint."
+  ],
+  [
+   "Máy in {0} chưa in phiếu. Kiểm tra giấy, nắp máy in.",
+   "Printer {0} hasn't printed the slip. Check the paper and cover."
+  ],
+  [
+   "Máy in {0} chưa in được",
+   "Printer {0} couldn't print"
+  ],
+  [
+   "Máy in {0} chưa in được, {1} máy in khác đã in. Kiểm tra máy in rồi in lại ở máy in đó.",
+   "Printer {0} couldn't print; {1} other printers did. Check the printer, then reprint on it."
+  ],
+  [
+   "Máy in {0} chưa in được. Kiểm tra máy in đã bật, còn giấy rồi in lại.",
+   "Printer {0} couldn't print. Check that it is on and has paper, then reprint."
+  ],
+  [
+   "Máy in {0} chưa in được. Kiểm tra máy in đã bật, còn giấy.",
+   "Printer {0} couldn't print. Check that it is on and has paper."
+  ],
+  [
+   "Máy in {0} chưa nhận bản in thử. Kiểm tra máy in rồi thử lại.",
+   "Printer {0} hasn't taken the test print. Check the printer and try again."
+  ],
+  [
+   "Máy in {0} chưa được chia sẻ",
+   "Printer {0} isn't shared"
+  ],
+  [
    "Máy in {0} chỉ in chứng từ khổ trang — phiếu nhiệt hãy gán cho máy in nhiệt",
    "{0} printers only print full-page documents — assign thermal slips to a thermal printer"
   ],
   [
+   "Máy in {0} cắm ở thiết bị khác của quán và chưa được chia sẻ.",
+   "Printer {0} is plugged into another store device and isn't shared."
+  ],
+  [
+   "Máy in {0} cắm ở thiết bị khác của quán đang tắt hoặc mất mạng.",
+   "Printer {0} is plugged into another store device, which is off or offline."
+  ],
+  [
    "Máy in {0} hết giấy",
    "Printer {0} is out of paper"
+  ],
+  [
+   "Máy in {0} in qua thiết bị khác của quán đang tắt hoặc mất mạng.",
+   "Printer {0} prints through another store device, which is off or offline."
+  ],
+  [
+   "Máy in {0} không còn trong quán",
+   "Printer {0} is no longer in the store"
+  ],
+  [
+   "Máy in {0} không còn trong quán.",
+   "Printer {0} is no longer in the store."
   ],
   [
    "Máy in {0} không trả lời dò cấu hình (hãng chưa hỗ trợ: HPRT, Gprinter, Epson…).\n\n",
@@ -21778,16 +22294,40 @@
    "Printer {0} refused the connection"
   ],
   [
+   "Máy in {0} đang báo lỗi",
+   "Printer {0} reports an error"
+  ],
+  [
+   "Máy in {0} đang báo lỗi. Kiểm tra máy in đã bật, còn giấy.",
+   "Printer {0} reports an error. Check that it is on and has paper."
+  ],
+  [
    "Máy in {0} đang bận phục vụ máy khác",
    "Printer {0} is busy with another device"
+  ],
+  [
+   "Máy in {0} đang tắt hoặc mất mạng",
+   "Printer {0} is off or offline"
   ],
   [
    "Máy in {0} đang ở {1} — khác lớp mạng nên chưa in được.",
    "Printer {0} is at {1} — on a different subnet, so it cannot print yet."
   ],
   [
+   "Máy in {0} đã kết nối lại",
+   "Printer {0} is connected again"
+  ],
+  [
+   "Máy in {0} đã kết nối lại.",
+   "Printer {0} is connected again."
+  ],
+  [
    "Máy in «{0}»",
    "Printer «{0}»"
+  ],
+  [
+   "Máy in «{0}» chưa lưu được lên máy chủ. Kiểm tra mạng rồi bấm Đồng bộ.",
+   "Printer «{0}» couldn't be saved to the server. Check the network, then tap Sync."
   ],
   [
    "Máy in «{0}» cài ở máy khác và chưa chia sẻ. Ở máy đó vào Thiết lập SBOX › Máy in › Máy in cloud, bật «Chia sẻ máy in của thiết bị này», hoặc chọn máy in khác.",
@@ -21796,6 +22336,10 @@
   [
    "Máy in đang chia sẻ ({0})",
    "Shared printers ({0})"
+  ],
+  [
+   "Máy in đang in {0} phiếu",
+   "The printer is printing {0} tickets"
   ],
   [
    "Máy in: {0}",
@@ -22226,6 +22770,10 @@
    "Every appointment must be linked to 1 {0}.\nCreate a {1} first, then book."
   ],
   [
+   "Một máy in chỉ nên do một thiết bị chia sẻ, nếu không dễ in trùng.\n\nĐang chia sẻ:\n{0}\n\nVẫn bật chia sẻ trên máy này?",
+   "A printer should be shared by only one device, otherwise jobs may print twice.\n\nSharing now:\n{0}\n\nTurn on sharing on this device anyway?"
+  ],
+  [
    "Một máy · {0} app SBOX",
    "One device · {0} SBOX apps"
   ],
@@ -22246,8 +22794,16 @@
    "Newly assigned {0}"
   ],
   [
+   "Mới in {0}/{1} phiếu. Phiếu còn lại nằm ở «In treo».",
+   "Only {0}/{1} tickets printed. The rest are in «Pending prints»."
+  ],
+  [
    "Mới in {0}/{1} tem ly",
    "Printed {0}/{1} cup labels"
+  ],
+  [
+   "Mới lưu được {0} trong {1} biến thể. Bấm Lưu lần nữa.",
+   "Only {0} of {1} variants were saved. Tap Save again."
   ],
   [
    "Mới phát sinh so với {0}",
@@ -22260,6 +22816,14 @@
   [
    "Mới về {0}",
    "Newly arrived {0}"
+  ],
+  [
+   "Mời {0} (PIN {1}) nhìn vào camera trên máy {2}. Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.",
+   "Ask {0} (PIN {1}) to look at the camera on device {2}. If the enrollment screen doesn't appear, enroll on the device in Menu → Users."
+  ],
+  [
+   "Mời {0} (PIN {1}) đặt ngón tay 3 lần trên máy {2}. Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.",
+   "Ask {0} (PIN {1}) to place a finger 3 times on device {2}. If the enrollment screen doesn't appear, enroll on the device in Menu → Users."
   ],
   [
    "Mời {0} nhìn vào camera trên máy {1}. Nếu máy không hiện màn đăng ký, lấy trực tiếp trên máy: Menu → Người dùng → tìm PIN {2}.",
@@ -22328,6 +22892,10 @@
   [
    "Mở đơn theo từng {0}, gọi thêm món và thanh toán sau",
    "Open an order per {0}, add items and pay later"
+  ],
+  [
+   "Mở địa chỉ này bằng trình duyệt: {0}",
+   "Open this address in a browser: {0}"
   ],
   [
    "Mở: {0} · Đóng: {1}",
@@ -23006,12 +23574,20 @@
    "Unprinted vouchers ({0})"
   ],
   [
+   "Phiếu còn nợ {0} đ.",
+   "{0} đ is still owed on this voucher."
+  ],
+  [
    "Phiếu hôm nay ({0})",
    "Today's vouchers ({0})"
   ],
   [
    "Phiếu hủy món chưa ghi được ({0})",
    "Void slips not recorded ({0})"
+  ],
+  [
+   "Phiếu in của cả quán · {0} phiếu chưa in",
+   "The whole store's print jobs · {0} not printed"
   ],
   [
    "Phiếu in đính kèm TK hồ sơ: {0}",
@@ -23104,6 +23680,10 @@
   [
    "Phiếu tự động từ «{0}» — số tiền, loại, danh mục, ngày theo chứng từ gốc; hủy / trả hàng ở màn bán hàng.",
    "Voucher auto-created from «{0}» — amount, type, category and date follow the source document; cancel / return on the sales screen."
+  ],
+  [
+   "Phiếu vẫn ở trạng thái {0} nên chưa đổi được. Tải lại rồi thử lại.",
+   "The slip is still {0}, so it couldn't be changed. Reload and try again."
   ],
   [
    "Phiếu vẫn ở trạng thái {0} — chưa cập nhật được trên server",
@@ -26486,6 +27066,10 @@
    "There are still {0} rows of the same kind on the server. Please try saving again."
   ],
   [
+   "Vẫn in {0} phiếu",
+   "Print {0} tickets anyway"
+  ],
+  [
    "Vẫn trùng giờ {0}",
    "Still overlaps {0}"
   ],
@@ -28562,6 +29146,10 @@
    "{0} locked"
   ],
   [
+   "{0} không còn trên máy chủ nên đã bỏ khỏi giỏ",
+   "{0} is no longer on the server, so it was removed from the cart"
+  ],
+  [
    "{0} không còn trên server — đã xóa khỏi tab",
    "{0} no longer exists on the server — removed from the tab"
   ],
@@ -28830,6 +29418,10 @@
    "{0} printers"
   ],
   [
+   "{0} máy in chưa in",
+   "{0} printers haven't printed"
+  ],
+  [
    "{0} máy in nội bộ",
    "{0} internal printers"
   ],
@@ -28892,6 +29484,10 @@
   [
    "{0} món / hàng đang bán",
    "{0} items / products on sale"
+  ],
+  [
+   "{0} món chưa in phiếu giấy",
+   "paper ticket not printed for {0}"
   ],
   [
    "{0} món có bán hoặc có giá vốn trong kỳ.",
@@ -29478,6 +30074,10 @@
    "{0} receipt vouchers"
   ],
   [
+   "{0} phiếu vẫn chưa in",
+   "{0} tickets still haven't printed"
+  ],
+  [
    "{0} phiếu · Tổng lương {1} đ · Khấu trừ {2} đ",
    "{0} payslips · Gross {1} VND · Deductions {2} VND"
   ],
@@ -29498,12 +30098,20 @@
    "{0} vouchers · refunded {1}"
   ],
   [
+   "{0} phiếu đã hơn 30 phút",
+   "{0} tickets are over 30 minutes old"
+  ],
+  [
    "{0} phiếu — vào Kho → Nhập hàng để kiểm tra và hoàn thành",
    "{0} vouchers — go to Stock → Purchase receipts to check and complete"
   ],
   [
    "{0} phiếu • {1} đ",
    "{0} vouchers • {1} đ"
+  ],
+  [
+   "{0} phiếu, mỗi món một phiếu",
+   "{0} tickets, one per item"
   ],
   [
    "{0} phép",
@@ -30062,6 +30670,10 @@
    "{0} · no Agent device is on"
   ],
   [
+   "{0} · chưa có thiết bị nào nhận in",
+   "{0} · no device is receiving prints"
+  ],
+  [
    "{0} · chạm ngày xem ai trễ / vắng",
    "{0} · tap a day to see who was late / absent"
   ],
@@ -30196,6 +30808,10 @@
   [
    "{0} · nghỉ phép",
    "{0} · on leave"
+  ],
+  [
+   "{0} · nhận in ở: {1}",
+   "{0} · received by: {1}"
   ],
   [
    "{0} · ra nghỉ trưa",
@@ -31586,6 +32202,10 @@
    "«{0}» will no longer be suggested on this item."
   ],
   [
+   "«{0}» sẽ không in hộ máy khác nữa.\nChỉ nên bật chia sẻ trên thiết bị đang cắm máy in.",
+   "«{0}» will no longer print for other devices.\nOnly turn sharing on for the device the printer is plugged into."
+  ],
+  [
    "«{0}» sẽ ẩn khỏi menu bán trên mọi máy cho tới khi mở bán lại. Chỉ hết trong hôm nay thì dùng «Hết hôm nay».",
    "«{0}» will be hidden from the sales menu on all devices until put back on sale. If it's only out for today, use «Out today»."
   ],
@@ -31828,6 +32448,10 @@
   [
    "Đang in trên {0}…",
    "Printing on {0}…"
+  ],
+  [
+   "Đang in {0}/{1}…",
+   "Printing {0}/{1}…"
   ],
   [
    "Đang kết nối {0}…",
@@ -32098,12 +32722,20 @@
    "Review «{0}»"
   ],
   [
+   "Đã báo bếp {0} món",
+   "Sent {0} items to the kitchen"
+  ],
+  [
    "Đã báo bếp: {0} — sẽ in phiếu hủy cho phần trả đã gửi bếp.",
    "Already sent to kitchen: {0} — a cancellation slip will be printed for the returned part that was sent."
   ],
   [
    "Đã báo chế biến {0} món",
    "Sent {0} items to the kitchen"
+  ],
+  [
+   "Đã báo hủy {0} món",
+   "Told the kitchen to cancel {0} items"
   ],
   [
    "Đã bật loa lên {0}/{1} để nghe đọc món. Chỉnh bằng nút âm lượng của máy.",
@@ -32574,6 +33206,10 @@
    "Assigned {0} items on this device. Printing via Agent still follows the Agent printer assignment."
   ],
   [
+   "Đã gán {0} món trên máy này. In ở máy in dùng chung vẫn theo phần gán của máy in đó.",
+   "{0} items assigned on this device. Shared printers still follow their own assignments."
+  ],
+  [
    "Đã gán {0} nhân viên cho «{1}»",
    "Assigned {0} employees to «{1}»"
   ],
@@ -32610,12 +33246,20 @@
    "Sent {0} items to the kitchen"
   ],
   [
+   "Đã gửi bản in thử tới {0}",
+   "Test print sent to {0}"
+  ],
+  [
    "Đã gửi giờ {0} xuống máy. Bấm «Khởi động lại» máy để máy nhận múi giờ mới.",
    "Sent time {0} to the device. Tap «Restart» on the device so it picks up the new time zone."
   ],
   [
    "Đã gửi lúc {0}",
    "Sent at {0}"
+  ],
+  [
+   "Đã gửi lại {0} phiếu",
+   "{0} tickets sent again"
   ],
   [
    "Đã gửi lệnh \"{0}\" thành công",
@@ -32964,6 +33608,10 @@
   [
    "Đã lưu · thêm {0} khóa AI",
    "Saved · added {0} AI keys"
+  ],
+  [
+   "Đã lưu · {0}",
+   "Saved · {0}"
   ],
   [
    "Đã lưu — bản tin sẽ gửi lúc {0} mỗi sáng",
@@ -33426,6 +34074,10 @@
    "Rejected device change for {0}"
   ],
   [
+   "Đã tự in lại {0} phiếu bếp",
+   "{0} kitchen tickets reprinted automatically"
+  ],
+  [
    "Đã tự thêm {0} chức năng cần có",
    "Automatically added {0} required features"
   ],
@@ -33850,6 +34502,10 @@
    "Orders with {0}"
   ],
   [
+   "Đơn có {0} món, giỏ mới hiện {1} món. Tải lại danh mục hàng rồi mở lại đơn.",
+   "The order has {0} items but the cart shows only {1}. Reload the product list, then reopen the order."
+  ],
+  [
    "Đơn cần kiểm tra ({0})",
    "Orders to check ({0})"
   ],
@@ -33948,6 +34604,10 @@
   [
    "Đơn vẫn ở trạng thái {0} — chưa hủy được trên server",
    "The order is still {0} — it could not be cancelled on the server"
+  ],
+  [
+   "Đơn vẫn ở trạng thái {0}. Tải lại danh sách rồi thử lại.",
+   "The order is still {0}. Reload the list and try again."
   ],
   [
    "Đơn vị {0}",
@@ -34528,6 +35188,10 @@
   [
    "Ẩn «{0}» khỏi catalog mẫu.",
    "Hide «{0}» from the sample catalog."
+  ],
+  [
+   "Ẩn đơn {0} khỏi danh sách?\n\n• Không hoàn kho thêm (kho đã xử lý trước đó)\n• Chỉ xóa khỏi màn hình — dữ liệu vẫn lưu trên máy chủ\n\nDùng cho đơn đã hủy, đơn tạm, hoặc đơn đã trả hết 100%.",
+   "Hide order {0} from the list?\n\n• No additional restocking (stock was already handled)\n• Only removed from the screen — data is still saved on the server\n\nFor cancelled orders, draft orders, or orders returned 100%."
   ],
   [
    "Ẩn đơn {0} khỏi danh sách?\n\n• Không hoàn kho thêm (kho đã xử lý trước đó)\n• Chỉ xóa khỏi màn hình — dữ liệu vẫn lưu trên server\n\nDùng cho đơn đã hủy, đơn tạm, hoặc đơn đã trả hết 100%.",

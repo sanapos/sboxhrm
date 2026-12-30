@@ -9,6 +9,7 @@ import '../screens/main_layout.dart';
 import '../services/api_service.dart';
 import '../services/system_notification_service.dart';
 import '../services/signalr_service.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/notification_display_utils.dart';
 import '../utils/notification_navigation.dart';
 import '../widgets/pos/pos_theme.dart';
@@ -183,7 +184,7 @@ class _PosNotificationsScreenState extends State<PosNotificationsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = AppErrorUtils.userMessage(e);
         _loading = false;
       });
     }

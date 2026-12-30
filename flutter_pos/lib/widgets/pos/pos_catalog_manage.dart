@@ -232,7 +232,7 @@ class _PosCatalogManageDialogState extends State<_PosCatalogManageDialog> {
 
     if (name.isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không lưu được thay đổi',
         message: tr('Tên không được để trống'),
       );
       return;
@@ -257,8 +257,8 @@ class _PosCatalogManageDialogState extends State<_PosCatalogManageDialog> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Cập nhật thất bại',
+        title: 'Không lưu được thay đổi',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -305,8 +305,8 @@ class _PosCatalogManageDialogState extends State<_PosCatalogManageDialog> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Xóa thất bại',
+        title: 'Không xóa được',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

@@ -13,6 +13,7 @@ import '../services/api_service.dart';
 import '../widgets/pos/pos_docx_template_review.dart';
 import '../widgets/pos/pos_print_template_gallery.dart';
 import '../widgets/notification_overlay.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/pos_barcode_print.dart';
 import '../utils/pos_label_design_painter.dart';
 import '../utils/pos_label_printer_service.dart';
@@ -153,7 +154,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Không chọn được mẫu',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -173,8 +174,8 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       await _load(keepId: t.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không đặt được mặc định',
+        title: 'Không đặt được mẫu mặc định',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -376,8 +377,8 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       _dirty = true;
     });
     NotificationOverlayManager().showSuccess(
-      title: 'HTML thuần',
-      message: tr('Đã gắn HTML. Bấm Lưu để ghi. In nhiệt nên dùng JSON V2.'),
+      title: 'Đã dán mã HTML',
+      message: tr('Bấm Lưu để dùng mẫu này. Máy in nhiệt nên dùng mẫu soạn theo khối.'),
     );
   }
 
@@ -425,7 +426,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
     if (_selected == null) return false;
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Nhập tên mẫu in'));
+      NotificationOverlayManager().showError(title: 'Không lưu được mẫu in', message: tr('Nhập tên mẫu in'));
       return false;
     }
     setState(() => _saving = true);
@@ -469,8 +470,8 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
         return true;
       }
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không lưu được',
+        title: 'Không lưu được mẫu in',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return false;
     }
@@ -488,7 +489,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
         await _load(keepId: _selected!.id);
         return true;
       }
-      NotificationOverlayManager().showError(title: 'Lỗi', message: res['message']?.toString() ?? 'Không lưu được');
+      NotificationOverlayManager().showError(title: 'Không lưu được mẫu in', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return false;
     }
     final v2 = _v2Template!.copyWith(
@@ -526,8 +527,8 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       return true;
     }
     NotificationOverlayManager().showError(
-      title: 'Lỗi',
-      message: res['message']?.toString() ?? 'Không lưu được',
+      title: 'Không lưu được mẫu in',
+      message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
     );
     return false;
   }
@@ -797,7 +798,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       if (!mounted) return;
       NotificationOverlayManager().showError(
         title: 'Không nhập được file',
-        message: '$e',
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }
@@ -1073,12 +1074,12 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
         if (ok) {
           NotificationOverlayManager().showSuccess(
             title: 'In thử',
-            message: tr('Đã gửi mẫu → ${picked.name}'),
+            message: tr('Đã gửi bản in thử tới ${picked.name}'),
           );
         } else {
           NotificationOverlayManager().showError(
             title: 'In thử thất bại',
-            message: tr('Sunmi/Agent không nhận mẫu (${picked.name})'),
+            message: tr('Máy in ${picked.name} chưa nhận bản in thử. Kiểm tra máy in rồi thử lại.'),
           );
         }
         return;
@@ -1155,7 +1156,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       if (!mounted) return;
       NotificationOverlayManager().showError(
         title: 'In thử thất bại',
-        message: e.toString(),
+        message: AppErrorUtils.userMessage(e),
       );
     } finally {
       if (mounted) setState(() => _testingPrint = false);
@@ -1582,7 +1583,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tr('Mẫu Word hóa đơn chỉ dùng khi in từ trình duyệt (web) mà không có máy in hóa đơn / Print Agent. '
+                    tr('Mẫu Word hóa đơn chỉ dùng khi in từ trình duyệt (web) mà quán không có máy in hóa đơn dùng chung. '
                         'Máy in nhiệt và máy bán hàng (Android) vẫn in theo mẫu thường.'),
                     style: const TextStyle(fontSize: 13, color: SboxColors.slate700),
                   ),

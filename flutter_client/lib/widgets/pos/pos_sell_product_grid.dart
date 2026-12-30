@@ -12,6 +12,7 @@ import '../../services/pos_network_monitor.dart';
 import '../../services/pos_offline_service.dart';
 import '../../services/pos_product_image_cache.dart';
 import '../../services/pos_sell_catalog_cache.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/screen_refresh_notifier.dart';
 import '../../utils/pos_category_tree.dart';
 import '../../utils/pos_combo_stock.dart';
@@ -952,7 +953,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       }
       // Không ghi cache từ trang lẻ — _syncFullCatalog ghi khi đã đủ danh mục.
     } catch (e) {
-      error = e.toString();
+      error = AppErrorUtils.userMessage(e);
     }
     if (!mounted || gen != _loadGen) {
       if (mounted && gen == _loadGen) {

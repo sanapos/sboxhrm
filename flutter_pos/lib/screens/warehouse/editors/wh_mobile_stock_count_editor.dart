@@ -477,7 +477,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
           _apply(PosStockCount.fromJson(res['data'] as Map<String, dynamic>));
         } else {
           NotificationOverlayManager().showError(
-              title: 'Lỗi', message: res['message']?.toString() ?? 'Không tạo được phiếu');
+              title: 'Không tạo được phiếu kiểm kho', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     }
@@ -561,7 +561,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
     });
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không tạo được phiếu');
+          title: 'Không tạo được phiếu kiểm kho', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return null;
     }
     final c = PosStockCount.fromJson(res['data'] as Map<String, dynamic>);
@@ -622,7 +622,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
       });
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không thêm được hàng');
+          title: 'Không thêm được hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -674,7 +674,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
           }
         }
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: lineRes['message']?.toString() ?? 'Không lưu được dòng');
+            title: 'Không lưu được phiếu kiểm kho', message: lineRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         return false;
       }
       _apply(PosStockCount.fromJson(lineRes['data'] as Map<String, dynamic>));
@@ -687,7 +687,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
     final noteRes = await _api.updatePosStockCount(id, {'note': note});
     if (noteRes['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: noteRes['message']?.toString() ?? 'Không lưu được ghi chú');
+          title: 'Không lưu được phiếu kiểm kho', message: noteRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return false;
     }
     _savedNote = note;
@@ -706,7 +706,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
     setState(() => _saving = false);
     if (!drained) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: tr('Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại'));
+          title: 'Không lưu được phiếu kiểm kho', message: tr('Chưa gửi hết mã đã quét lên máy chủ. Kiểm tra kết nối rồi thử lại.'));
       return;
     }
     if (ok) NotificationOverlayManager().showSuccess(title: 'Đã lưu nháp', message: _countNo);
@@ -724,7 +724,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
     setState(() => _saving = false);
     if (!drained) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: tr('Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại'));
+          title: 'Không hoàn thành được phiếu kiểm kho', message: tr('Chưa gửi hết mã đã quét lên máy chủ. Kiểm tra kết nối rồi thử lại.'));
       return;
     }
     // Lưu số đếm TRƯỚC khi hỏi: hộp xác nhận phải hiện đúng tồn sổ lúc đếm và chênh lệch máy chủ sẽ ghi (tồn trên màn là
@@ -753,7 +753,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: result.errorMessage ?? res['message']?.toString() ?? '');
+          title: 'Không hoàn thành được phiếu kiểm kho', message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -881,7 +881,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
       setState(() => _apply(PosStockCount.fromJson(res['data'] as Map<String, dynamic>)));
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không đổi được kiểm mù');
+          title: 'Không đổi được kiểm mù', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

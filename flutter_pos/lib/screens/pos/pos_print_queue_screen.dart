@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/api_datetime.dart';
 import '../../utils/pos_print_orchestrator.dart';
+import '../../utils/pos_print_problem.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_theme.dart';
@@ -170,7 +171,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
     final problem = (i['problem'] ?? '').toString();
     switch (problem) {
       case 'no_agent':
-        return (label: 'Không có máy Agent', color: SboxColors.dangerText, bg: SboxColors.dangerSoft);
+        return (label: 'Không có thiết bị nhận in', color: SboxColors.dangerText, bg: SboxColors.dangerSoft);
       case 'printer_removed':
         return (label: 'Máy in đã xóa', color: SboxColors.dangerText, bg: SboxColors.dangerSoft);
       case 'failed':
@@ -309,7 +310,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
     final failed = (d['failed'] as num?)?.toInt() ?? 0;
     final firstErr = (d['errors'] as List? ?? const [])
         .whereType<Map>()
-        .map((e) => '${e['message'] ?? ''}')
+        .map((e) => posPlainPrintReason('${e['message'] ?? ''}'))
         .firstWhere((m) => m.isNotEmpty, orElse: () => '');
     if (failed == 0) {
       NotificationOverlayManager().showSuccess(title: doneTitle, message: tr('$ok lệnh'));
@@ -488,7 +489,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
       final v => '$v',
     };
     if (p['requiresAgent'] == true) {
-      return agents.isEmpty ? '$conn · chưa có máy Agent nào bật' : '$conn · Agent: ${agents.join(', ')}';
+      return agents.isEmpty ? '$conn · chưa có thiết bị nào nhận in' : '$conn · nhận in ở: ${agents.join(', ')}';
     }
     return conn;
   }
@@ -583,7 +584,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
       if ((i['requestedByName'] ?? '').toString().isNotEmpty) 'gửi bởi ${i['requestedByName']}',
       if (created != null) '${created.hour.toString().padLeft(2, '0')}:${created.minute.toString().padLeft(2, '0')} · ${_ago(i)}',
     ].join(' · ');
-    final err = (i['errorMessage'] ?? '').toString();
+    final err = posPlainPrintReason((i['errorMessage'] ?? '').toString());
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       elevation: 0,

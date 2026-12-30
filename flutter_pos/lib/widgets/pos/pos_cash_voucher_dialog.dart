@@ -155,8 +155,8 @@ class _PosCashVoucherDialogState extends State<_PosCashVoucherDialog> {
       Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không tạo được phiếu',
+        title: 'Không lưu được phiếu thu chi',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

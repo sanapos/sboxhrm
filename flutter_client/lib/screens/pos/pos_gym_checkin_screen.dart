@@ -1710,13 +1710,20 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
     if (res?['isSuccess'] == true) {
       NotificationOverlayManager().showInfo(
           title: face ? 'Đã gửi lệnh lấy khuôn mặt' : 'Đã gửi lệnh lấy vân tay',
-          message: tr('Mời ${m['customerName']} ${face ? 'nhìn vào camera' : 'đặt ngón tay 3 lần'} trên máy '
-              '${m['deviceName']}. Nếu máy không hiện màn đăng ký, lấy trực tiếp trên máy: '
-              'Menu → Người dùng → tìm PIN ${m['pin']}.'));
+          // Số PIN đứng đầu câu: tên khách, tên máy dài thì phần bị rút là cuối câu.
+          message: face
+              ? 'Mời ${m['customerName']} (PIN ${m['pin']}) nhìn vào camera trên máy ${m['deviceName']}. '
+                  'Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.'
+              : 'Mời ${m['customerName']} (PIN ${m['pin']}) đặt ngón tay 3 lần trên máy ${m['deviceName']}. '
+                  'Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.');
     } else {
+      final why = '${res?['message'] ?? ''}'.trim();
       NotificationOverlayManager().showError(
           title: 'Không gửi được lệnh',
-          message: tr('${res?['message'] ?? ''} — có thể lấy trực tiếp trên máy: Menu → Người dùng → PIN ${m['pin']}.'));
+          message: [
+            if (why.isNotEmpty) why.endsWith('.') ? why : '$why.',
+            'Có thể lấy trên máy chấm công ở Menu → Người dùng, PIN ${m['pin']}.',
+          ].join(' '));
     }
   }
 

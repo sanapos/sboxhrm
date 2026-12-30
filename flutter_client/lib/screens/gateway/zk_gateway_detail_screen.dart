@@ -589,10 +589,8 @@ class _ZkGatewayDetailScreenState extends State<ZkGatewayDetailScreen> {
       appNotification.showSuccess(
         title: tr('Đã reset cấu hình mạch ESP'),
         message: tr(
-          'Mạch đang reboot về chế độ cấu hình. '
-          'Nối điện thoại vào WiFi SBOX-Gateway-XXXX (mật khẩu sbox12345), '
-          'rồi bấm Thêm gateway để cấu hình lại. '
-          'Dữ liệu trên máy chấm công không bị xóa.',
+          'Nối điện thoại vào WiFi SBOX-Gateway-XXXX (mật khẩu sbox12345) rồi bấm Thêm gateway để cài lại. '
+          'Dữ liệu chấm công vẫn còn.',
         ),
       );
       // Sau reset, gateway ngắt LAN → dừng timer và về danh sách.

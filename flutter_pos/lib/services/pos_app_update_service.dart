@@ -394,7 +394,7 @@ class PosAppUpdateService {
       return null;
     } catch (e) {
       debugPrint('PosAppUpdateService.downloadAndInstall: $e');
-      return 'Lỗi tải/cài APK: $e';
+      return 'Chưa tải hoặc cài được bản mới. Kiểm tra mạng, bộ nhớ trống rồi thử lại.';
     }
   }
 }

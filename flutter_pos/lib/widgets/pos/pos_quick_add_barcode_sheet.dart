@@ -377,7 +377,7 @@ class _QuickAddBarcodeSheetState extends State<_QuickAddBarcodeSheet> {
     NotificationOverlayManager().showError(
       title: 'Không thêm được',
       message:
-          tr((res['message'] ?? res['errors'] ?? 'Lỗi lưu hàng hóa').toString()),
+          tr((res['message'] ?? res['errors'] ?? 'Chưa lưu được hàng hóa. Kiểm tra kết nối rồi thử lại.').toString()),
     );
   }
 

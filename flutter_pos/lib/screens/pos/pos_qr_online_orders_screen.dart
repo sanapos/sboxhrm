@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_qty_rules.dart';
 import '../../utils/pos_shipping_label_print.dart';
 import '../../widgets/hrm_page_chrome.dart';
@@ -326,7 +327,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không cập nhật được',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -433,7 +434,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Chưa in bếp',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -614,7 +615,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      _toastResult('Lỗi mạng', '$e', success: false);
+      _toastResult('Không tạo được vận đơn', AppErrorUtils.userMessage(e), success: false);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -653,14 +654,14 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
         }
       } else {
         _toastResult(
-          'Không lấy được nhãn in',
+          'Không lấy được nhãn vận đơn',
           (data['message'] ?? data['Message'] ?? res['message'] ?? '')
               .toString(),
           success: false,
         );
       }
     } catch (e) {
-      if (mounted) _toastResult('Lỗi mạng', '$e', success: false);
+      if (mounted) _toastResult('Không lấy được nhãn vận đơn', AppErrorUtils.userMessage(e), success: false);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -683,14 +684,14 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
         await _load();
       } else {
         _toastResult(
-          'Đồng bộ thất bại',
+          'Không đồng bộ được hành trình',
           (data['message'] ?? data['Message'] ?? res['message'] ?? '')
               .toString(),
           success: false,
         );
       }
     } catch (e) {
-      if (mounted) _toastResult('Lỗi mạng', '$e', success: false);
+      if (mounted) _toastResult('Không đồng bộ được hành trình', AppErrorUtils.userMessage(e), success: false);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -723,14 +724,14 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
         await _load();
       } else {
         _toastResult(
-          'Hủy thất bại',
+          'Không hủy được vận đơn',
           (data['message'] ?? data['Message'] ?? res['message'] ?? '')
               .toString(),
           success: false,
         );
       }
     } catch (e) {
-      if (mounted) _toastResult('Lỗi mạng', '$e', success: false);
+      if (mounted) _toastResult('Không hủy được vận đơn', AppErrorUtils.userMessage(e), success: false);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -366,8 +366,8 @@ class _PosPurchaseReceiptListScreenState
       await _refreshExpandedDetail(r.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không thể hoàn thành',
+        title: 'Không hoàn thành được phiếu nhập',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -427,7 +427,7 @@ class _PosPurchaseReceiptListScreenState
       _openEditor(receiptId: copy.id);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không sao chép được');
+          title: 'Không sao chép được phiếu nhập', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -464,8 +464,8 @@ class _PosPurchaseReceiptListScreenState
       await _load(page: _page);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu nhập',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -506,8 +506,8 @@ class _PosPurchaseReceiptListScreenState
       await _refreshExpandedDetail(r.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu nhập',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }

@@ -247,7 +247,7 @@ class _PosVouchersScreenState extends State<PosVouchersScreen> {
       _load();
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+          .showError(title: 'Không lưu được voucher', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

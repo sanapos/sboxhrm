@@ -118,8 +118,8 @@ class PosProductEditorPage extends StatefulWidget {
     // Không tải được danh sách size: dừng — mở hộp với danh sách rỗng rồi lưu là xóa hết size trên máy chủ.
     if (variantsRes['isSuccess'] != true || variantsRes['data'] is! List) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: 'Chưa tải được danh sách size / biến thể — thử lại sau',
+        title: 'Không tải được size, biến thể',
+        message: 'Kiểm tra kết nối rồi thử lại.',
       );
       return false;
     }
@@ -1443,8 +1443,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     if (picked == null) return;
     if (picked.bytes.length > 2 * 1024 * 1024) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Ảnh không được vượt quá 2 MB'),
+        title: 'Ảnh quá lớn',
+        message: tr('Chọn ảnh nhỏ hơn 2 MB.'),
       );
       return;
     }
@@ -1499,7 +1499,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     if (_blockSaveWhileIncomplete()) return;
     if (_nameCtrl.text.trim().isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không lưu được hàng hóa',
         message: _isService
             ? 'Vui lòng nhập tên dịch vụ'
             : 'Vui lòng nhập tên hàng',
@@ -1508,7 +1508,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     }
     if (_isCombo && _comboLines.isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không lưu được hàng hóa',
         message: tr('Combo cần ít nhất 1 hàng thành phần'),
       );
       return;
@@ -1787,8 +1787,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       }
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Lưu thất bại',
+        title: 'Không lưu được hàng hóa',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -1858,7 +1858,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     final canDelete = perm.canDelete('PosProducts');
     if (!canEdit && !canDelete) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không có quyền',
         message: tr('Bạn không có quyền quản lý danh mục'),
       );
       return;
@@ -1950,7 +1950,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   Future<void> _generateVariants() async {
     if (!_isEditing) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không tạo được biến thể',
         message: tr('Lưu sản phẩm trước khi tạo biến thể'),
       );
       return;
@@ -1963,7 +1963,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         .toList();
     if (attrs.isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không tạo được biến thể',
         message: tr('Nhập ít nhất một thuộc tính và giá trị'),
       );
       return;
@@ -1985,8 +1985,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Tạo biến thể thất bại',
+        title: 'Không tạo được biến thể',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -2006,8 +2006,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Cập nhật thất bại',
+        title: 'Không lưu được biến thể',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -4394,7 +4394,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           (result.extraUnits.isNotEmpty || result.variants.isNotEmpty)) {
         NotificationOverlayManager().showError(
           title: 'Dữ liệu chưa được lưu',
-          message: tr('Thiết lập chưa ghi lên server. Vui lòng thử Lưu lại hoặc bấm Lưu hàng hóa.'),
+          message: tr('Đơn vị tính và biến thể chưa lưu được. Mở lại phần này rồi lưu lần nữa.'),
         );
       } else {
         if (wasClean && mounted) _cleanSig = _formSig();
@@ -4407,7 +4407,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       }
     } else {
       NotificationOverlayManager().showWarning(
-        title: 'Chưa lưu lên server',
+        title: 'Chưa lưu lên máy chủ',
         message: tr('Bấm «Lưu» trên form hàng hóa để ghi đơn vị tính và biến thể vào hệ thống.'),
       );
     }
@@ -6035,7 +6035,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     } else {
       NotificationOverlayManager().showError(
         title: unit == null ? 'Không thêm được đơn vị' : 'Không lưu được đơn vị',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

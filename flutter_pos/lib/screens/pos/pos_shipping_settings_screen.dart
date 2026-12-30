@@ -272,7 +272,7 @@ class _PosShippingSettingsScreenState extends State<PosShippingSettingsScreen> {
     if (ok) {
       final fee = data['fee'] ?? data['Fee'] ?? 0;
       NotificationOverlayManager().showSuccess(
-        title: 'Kết nối OK',
+        title: 'Kết nối được',
         message: tr('Ước tính phí: $fee đ'),
       );
     } else {
@@ -363,7 +363,7 @@ class _PosShippingSettingsScreenState extends State<PosShippingSettingsScreen> {
                   ? 'Đang kiểm tra máy tem…'
                   : _labelPrinterReady!
                       ? 'Đã có máy tem nhận tem vận đơn. Nhãn GHTK / GHN / Viettel Post / SPX và tem tự giao in thẳng ra máy tem.'
-                      : 'Chưa có máy tem khổ lớn: thêm máy tem 100×150 ở Thiết lập SBOX › Máy in (vai trò «Tem vận đơn») hoặc qua Agent. Chưa có máy tem thì vẫn mở link in của hãng như trước.'),
+                      : 'Chưa có máy tem khổ lớn: thêm máy tem 100×150 ở Thiết lập SBOX › Máy in (vai trò «Tem vận đơn»), hoặc dùng máy tem thiết bị khác đã chia sẻ. Chưa có máy tem thì vẫn mở link in của hãng như trước.'),
               style: TextStyle(fontSize: 12, color: SboxColors.slate600),
             ),
             const SizedBox(height: 8),
@@ -923,7 +923,7 @@ class _ViettelPostWebhookGuide extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: text));
     if (!context.mounted) return;
     NotificationOverlayManager().showSuccess(
-      title: 'Đã copy',
+      title: 'Đã sao chép',
       message: label,
       duration: const Duration(seconds: 2),
     );
@@ -1075,7 +1075,7 @@ class _GhtkWebhookGuide extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: text));
     if (!context.mounted) return;
     NotificationOverlayManager().showSuccess(
-      title: 'Đã copy',
+      title: 'Đã sao chép',
       message: label,
       duration: const Duration(seconds: 2),
     );
@@ -1204,7 +1204,7 @@ class _SpxWebhookGuide extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: text));
     if (!context.mounted) return;
     NotificationOverlayManager().showSuccess(
-      title: 'Đã copy',
+      title: 'Đã sao chép',
       message: label,
       duration: const Duration(seconds: 2),
     );
@@ -1338,7 +1338,7 @@ class _HashWebhookGuide extends StatelessWidget {
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: url));
                 NotificationOverlayManager().showSuccess(
-                    title: 'Đã copy', message: 'Link webhook', duration: const Duration(seconds: 2));
+                    title: 'Đã sao chép', message: 'Link nhận trạng thái đơn', duration: const Duration(seconds: 2));
               },
             ),
           ]),

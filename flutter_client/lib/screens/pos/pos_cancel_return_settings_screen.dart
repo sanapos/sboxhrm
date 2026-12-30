@@ -69,8 +69,8 @@ class _PosCancelReturnSettingsScreenState
       setState(() => _settings = r.settings);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: r.error ?? 'Không lưu được',
+        title: 'Không lưu được thiết lập',
+        message: r.error ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load();
     }
@@ -91,7 +91,7 @@ class _PosCancelReturnSettingsScreenState
       if (r.settings != null) _settings = r.settings;
     });
     if (r.settings == null) {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: r.error ?? 'Không lưu được');
+      NotificationOverlayManager().showError(title: 'Không lưu được thiết lập', message: r.error ?? 'Kiểm tra kết nối rồi thử lại.');
       await _load();
     }
   }

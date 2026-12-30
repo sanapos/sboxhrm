@@ -25,12 +25,13 @@ import '../../services/pos_network_monitor.dart';
 import '../../services/pos_offline_service.dart';
 import '../../services/signalr_service.dart';
 import '../../utils/permission_navigation.dart';
-import '../../utils/pos_print_orchestrator.dart';
 import '../../utils/pos_owner_password_gate.dart';
 import '../../utils/pos_device_identity.dart';
 import '../../utils/pos_draft_open.dart';
 import '../../utils/pos_floor_realtime.dart';
 import '../../utils/pos_kitchen_print.dart';
+import '../../utils/pos_kitchen_slip_send.dart';
+import '../../utils/pos_print_alert.dart';
 import '../../utils/pos_pending_print_store.dart';
 import '../../utils/pos_print_template_runtime.dart' show PosKitchenSlipInfo;
 import '../../utils/pos_resource_words.dart';
@@ -103,6 +104,7 @@ class PosResourceFloorScreen extends StatefulWidget {
     this.pendingOpenToken = 0,
     this.paneActive = true,
     this.onKitchenPrintFailed,
+    this.onOpenPendingPrints,
     this.beforeOpenOrder,
   });
 
@@ -112,6 +114,9 @@ class PosResourceFloorScreen extends StatefulWidget {
   /// Báo bếp từ sơ đồ in lỗi / treo → đưa phiếu vào «In treo» của màn bán. Máy chủ đã đánh dấu «đã báo bếp»
   /// trước khi in: phiếu mất mà không vào hàng chờ thì món chìm luôn.
   final void Function(PendingKitchenPrintJob job)? onKitchenPrintFailed;
+
+  /// Mở hộp «Phiếu chưa in» của màn bán.
+  final VoidCallback? onOpenPendingPrints;
 
   /// Nhúng trong màn bán hàng (không push route).
   final bool embedded;
@@ -1376,7 +1381,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           if (!PosNetworkMonitor.instance.reachable.value) return _openResourceOffline(r);
           NotificationOverlayManager().showError(
             title: 'Không mở được',
-            message: probe['message']?.toString() ?? 'Lỗi',
+            message: probe['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
           );
           return;
         }
@@ -1507,7 +1512,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không mở được',
-        message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
       return;
     }
@@ -1658,8 +1663,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         await _reload();
       } else {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: _resText(res['message']?.toString() ?? 'Không hủy được', of: r),
+          title: _resText('Không hủy được đặt bàn', of: r),
+          message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
         );
       }
       return false;
@@ -1672,7 +1677,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
           title: tr('Không nhận được ${_nounOf(r)}'),
-          message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
+          message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
         );
         return false;
       }
@@ -1726,8 +1731,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: posResourceText(res['message']?.toString() ?? 'Không thu được cọc',
+        title: 'Không thu được cọc',
+        message: posResourceText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
             posBookingNoun(_sellProfile, noun: _nounOf(r)), keep: const ['Đặt bàn · Duyệt']),
       );
     }
@@ -2244,7 +2249,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Không đặt được',
-        message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
     }
   }
@@ -2908,8 +2913,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload(silent: true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: _resText(res['message']?.toString() ?? 'Không gửi được', of: r),
+        title: 'Không báo bếp được',
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
       await _reload(silent: true);
     }
@@ -2931,37 +2936,15 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       'orderNote': data['orderNote'],
       'guests': data['guestCount'],
     });
-    var sender = '';
-    var queued = false;
-    var printLines = <KitchenTicketLine>[];
-    void fail(List<KitchenTicketLine> lines, String error,
-        {String? id, String? printerId, String? printerName}) {
-      queued = true;
-      final cb = widget.onKitchenPrintFailed;
-      if (cb != null) {
-        cb(PendingKitchenPrintJob(
-          id: id ?? 'kitchen_floor_${printerId ?? ''}_${DateTime.now().millisecondsSinceEpoch}',
-          isCancel: false,
-          tableName: tableName,
-          senderName: sender,
-          orderNo: orderNo,
-          lines: lines,
-          slipInfo: slipInfo,
-          printerId: printerId,
-          printerName: printerName,
-          errorMessage: error,
-        ));
-      }
-      NotificationOverlayManager().showWarning(
-        title: 'Phiếu bếp chưa in',
-        message: tr('$tableName: ${lines.length} món chưa ra phiếu bếp — ${cb != null ? 'mở «In treo» để in lại' : error}'),
-        relatedEntityType: kPosPrintNotifyKind,
-        duration: const Duration(seconds: 8),
-      );
-    }
-
+    final keep = widget.onKitchenPrintFailed;
+    PosPrintAlert alert([String sent = '']) => PosPrintAlert(
+          sent: sent,
+          place: tableName,
+          canOpen: () => mounted,
+          onOpen: widget.onOpenPendingPrints,
+        );
     try {
-      sender = (await PosDeviceIdentity.get()).name;
+      final sender = (await PosDeviceIdentity.get()).name;
       final settings = await PosSellPrintSettings.load();
       if (!settings.kitchenSlipPrintMode.shouldPrintOnBaoBep) return;
 
@@ -2986,41 +2969,28 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         ));
       }
       if (lines.isEmpty) return;
-      printLines = lines;
 
-      final ok = await printKitchenCompactSlip(
+      final r = await sendKitchenSlips(
+        idPrefix: 'kitchen',
         tableName: tableName,
         isCancel: false,
         lines: lines,
         senderName: sender,
         orderNo: orderNo,
         slipInfo: slipInfo,
-        waitForCompletion: false,
-        showFeedback: false,
-        onCloudHang: ({
-          required String jobId,
-          required String printerId,
-          required String printerName,
-          required List<KitchenTicketLine> lines,
-          String? referenceNo,
-        }) =>
-            fail(
-                lines,
-                PosPrintOrchestrator.instance
-                    .hangReason(jobId, printerName, printerId: printerId),
-                id: 'kitchen_hang_$jobId', printerId: printerId, printerName: printerName),
-        onPrinterFailed: ({
-          required String printerId,
-          required String printerName,
-          required List<KitchenTicketLine> lines,
-          required String errorMessage,
-        }) =>
-            fail(lines, errorMessage, printerId: printerId, printerName: printerName),
+        keep: (job) => keep?.call(job),
+        onLate: (late) => alert().add(late, kept: keep != null),
       );
-      if (!ok && !queued) fail(lines, 'Gửi lệnh in thất bại — kiểm tra máy in / giấy');
+      final sent = _sellProfile.usesKitchenNotify
+          ? tr('Đã báo bếp ${lines.length} món')
+          : tr('Đã báo chế biến ${lines.length} món');
+      if (r.unprinted != null) {
+        alert(sent).add(r.unprinted!, kept: keep != null);
+      } else if (r.noPrinterNote.isNotEmpty) {
+        showKitchenSent(sent, place: tableName, note: r.noPrinterNote);
+      }
     } catch (e) {
       debugPrint('Floor kitchen print: $e');
-      if (!queued && printLines.isNotEmpty) fail(printLines, 'Lỗi in phiếu bếp: $e');
     }
   }
 
@@ -3265,8 +3235,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: _resText('Lỗi chuyển bàn', of: r),
-        message: _resText(res['message']?.toString() ?? 'Không chuyển được', of: r),
+        title: _resText('Không chuyển được bàn', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
     }
   }
@@ -3286,8 +3256,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (!mounted) return;
     if (orderRes['isSuccess'] != true || orderRes['data'] is! Map) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Không tải được đơn để tách'),
+        title: _resText('Không tách được bàn', of: r),
+        message: tr('Không tải được đơn. Kiểm tra kết nối rồi thử lại.'),
       );
       return;
     }
@@ -3384,8 +3354,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       }
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: _resText(res['message']?.toString() ?? 'Không tách được', of: r),
+        title: _resText('Không tách được bàn', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
     }
   }
@@ -3404,8 +3374,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (!mounted) return;
     if (orderRes['isSuccess'] != true || orderRes['data'] is! Map) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Không tải được đơn để tách bill'),
+        title: 'Không tách được hóa đơn',
+        message: tr('Không tải được đơn. Kiểm tra kết nối rồi thử lại.'),
       );
       return;
     }
@@ -3601,8 +3571,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: _resText('Lỗi gộp bàn', of: r),
-        message: _resText(res['message']?.toString() ?? 'Không gộp được', of: r),
+        title: _resText('Không gộp được bàn', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
     }
   }
@@ -3636,7 +3606,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: lock ? 'Không chốt được giờ' : 'Không mở chốt được',
-        message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
     }
   }
@@ -3720,7 +3690,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (res['isSuccess'] != true && mounted) {
       NotificationOverlayManager().showError(
         title: tr('Không đổi được tạm tính'),
-        message: _resText(res['message']?.toString() ?? 'Lỗi không xác định', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
     }
     await _reload();
@@ -3754,8 +3724,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: _resText(res['message']?.toString() ?? 'Không đóng được', of: r),
+        title: _resText('Không đóng được bàn', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
     }
   }
@@ -3946,7 +3916,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: _resText('Không trả được bàn', of: r),
-        message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
       return;
     }
@@ -4029,9 +3999,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ??
-            (isEdit ? 'Không sửa được nhóm' : 'Không thêm được'),
+        title: isEdit ? 'Không đổi được tên khu' : 'Không thêm được khu',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -4079,8 +4048,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi xóa nhóm',
-        message: _resText(res['message']?.toString() ?? 'Không xóa được', keep: [a.name]),
+        title: 'Không xóa được nhóm',
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', keep: [a.name]),
       );
     }
   }
@@ -4204,9 +4173,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                                 await _reload();
                               } else {
                                 NotificationOverlayManager().showError(
-                                  title: 'Lỗi',
+                                  title: 'Không lưu được thứ tự khu',
                                   message: res['message']?.toString() ??
-                                      'Không lưu thứ tự',
+                                      'Kiểm tra kết nối rồi thử lại.',
                                 );
                               }
                             },
@@ -4486,8 +4455,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (!mounted) return;
       if (areaRes['isSuccess'] != true || areaRes['data'] is! Map) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi tạo nhóm',
-          message: areaRes['message']?.toString() ?? 'Không tạo được nhóm',
+          title: 'Không tạo được nhóm',
+          message: areaRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         return;
       }
@@ -4664,8 +4633,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi xóa',
-        message: _resText(res['message']?.toString() ?? 'Không xóa được', of: r),
+        title: _resText('Không xóa được bàn', of: r),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: r),
       );
     }
   }
@@ -4935,8 +4904,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: _resText(res['message']?.toString() ?? (isEdit ? 'Không sửa được' : 'Không thêm được'), of: existing),
+        title: _resText(isEdit ? 'Không sửa được bàn' : 'Không thêm được bàn', of: existing),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', of: existing),
       );
     }
   }
@@ -5012,9 +4981,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi lưu sơ đồ',
+        title: 'Không lưu được sơ đồ',
         message: _resText(res['message']?.toString() ??
-            (saved == 0 ? 'Máy chủ không ghi được vị trí (0 bàn).' : 'Không lưu layout')),
+            (saved == 0 ? 'Vị trí các bàn chưa lưu được. Tải lại sơ đồ rồi thử lại.' : 'Có bàn chưa lưu được vị trí. Tải lại sơ đồ rồi thử lại.')),
       );
     }
   }

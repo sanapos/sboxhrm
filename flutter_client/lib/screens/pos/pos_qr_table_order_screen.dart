@@ -290,7 +290,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không lưu được',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -405,7 +405,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
     setState(() => _busy = false);
     if (res['isSuccess'] != true) {
       NotificationOverlayManager()
-          .showError(title: 'Không lưu được', message: res['message']?.toString() ?? 'Thử lại');
+          .showError(title: 'Không lưu được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return;
     }
     await _load(silent: true);
@@ -436,7 +436,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
           title: 'Chi nhánh bàn', message: tr('Đã gán ${(res['data'] as Map?)?['updated'] ?? 0} bàn — đơn QR sẽ ghi về chi nhánh này'));
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Không lưu được', message: res['message']?.toString() ?? 'Thử lại');
+          .showError(title: 'Không lưu được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -448,7 +448,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không lưu được',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -801,8 +801,8 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
         if (path.isNotEmpty) return path;
       }
       NotificationOverlayManager().showError(
-        title: 'Upload ảnh',
-        message: res['message']?.toString() ?? tr('Không tải được ảnh'),
+        title: 'Không tải được ảnh lên',
+        message: res['message']?.toString() ?? tr('Thử lại hoặc chọn ảnh khác.'),
       );
       return null;
     } finally {
@@ -1387,7 +1387,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
               SwitchListTile(
                 title: Text(tr('Tự in bếp khi đơn online được xác nhận')),
                 subtitle: Text(tr(
-                    'In phiếu bếp qua Agent khi đơn chuyển sang «Đã xác nhận» '
+                    'In phiếu bếp ở máy in dùng chung khi đơn chuyển sang «Đã xác nhận» '
                     '(tự động hoặc thu ngân bấm xác nhận).')),
                 value: _onlineAutoPrintKitchen,
                 onChanged: _busy
@@ -1592,7 +1592,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
                 child: SwitchListTile(
                   title: Text(tr('Tự in phiếu bếp')),
                   subtitle: Text(tr(_autoPrint
-                      ? 'Khách gửi món là in phiếu qua Agent'
+                      ? 'Khách gửi món là in phiếu bếp ngay ở máy in dùng chung'
                       : 'Tắt: thu ngân bấm Báo bếp để in thủ công')),
                   value: _autoPrint,
                   onChanged: _busy ? null : _setAutoPrint,

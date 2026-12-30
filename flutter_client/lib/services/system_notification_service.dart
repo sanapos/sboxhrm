@@ -113,7 +113,7 @@ class SystemNotificationService {
 
     // Nội dung dài (liệt kê nhiều mặt hàng, món…) làm thông báo bung che màn hình → rút gọn.
     title = SboxAppVariant.rebrand(title);
-    final clippedBody = PosNotifyFocus.clip(SboxAppVariant.rebrand(body), max: 120);
+    final clippedBody = PosNotifyFocus.clip(SboxAppVariant.rebrand(body), max: 200);
 
     String? trayId;
     if (payload != null && payload.contains('|')) {

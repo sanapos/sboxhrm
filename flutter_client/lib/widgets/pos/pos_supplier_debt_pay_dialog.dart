@@ -77,13 +77,13 @@ class _PosSupplierDebtPayDialogState extends State<PosSupplierDebtPayDialog> {
     final amount = _parseAmount();
     if (amount <= 0) {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: tr('Nhập số tiền thanh toán'));
+          .showError(title: 'Chưa nhập số tiền', message: tr('Nhập số tiền trả rồi bấm lại.'));
       return;
     }
     if (amount > _balanceDue + 0.001) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Vượt công nợ phiếu (${_moneyFmt.format(_balanceDue)} đ)'),
+        title: 'Số tiền vượt công nợ',
+        message: tr('Phiếu còn nợ ${_moneyFmt.format(_balanceDue)} đ.'),
       );
       return;
     }
@@ -104,8 +104,8 @@ class _PosSupplierDebtPayDialogState extends State<PosSupplierDebtPayDialog> {
       Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không thanh toán được',
+        title: 'Không thanh toán được',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -242,7 +242,7 @@ class _PosSupplierPayAllDialogState extends State<_PosSupplierPayAllDialog> {
   Future<void> _submit() async {
     final amount = double.tryParse(_amountCtrl.text.replaceAll(RegExp(r'[^\d]'), '')) ?? 0;
     if (amount <= 0) {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Nhập số tiền thanh toán'));
+      NotificationOverlayManager().showError(title: 'Chưa nhập số tiền', message: tr('Nhập số tiền trả rồi bấm lại.'));
       return;
     }
     setState(() => _saving = true);

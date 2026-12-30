@@ -693,7 +693,7 @@ class _PosPurchaseReceiptEditorScreenState
       if (!mounted) return;
       if (res['isSuccess'] != true || res['data'] is! Map) {
         NotificationOverlayManager().showError(
-            title: tr('Lỗi'), message: res['message']?.toString() ?? tr('Không tải được phiếu'));
+            title: 'Không tải được phiếu nhập gần nhất', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         return;
       }
       final r = PosPurchaseReceipt.fromJson(Map<String, dynamic>.from(res['data'] as Map));
@@ -1617,8 +1617,8 @@ class _PosPurchaseReceiptEditorScreenState
         );
         if (!completeCheck.ok) {
           NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: completeCheck.errorMessage ?? 'Không xác nhận được trạng thái phiếu',
+            title: 'Không hoàn thành được phiếu nhập',
+            message: completeCheck.errorMessage ?? 'Kiểm tra kết nối rồi thử lại.',
           );
           return;
         }
@@ -1641,7 +1641,7 @@ class _PosPurchaseReceiptEditorScreenState
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+          .showError(title: 'Không lưu được phiếu nhập', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -1667,8 +1667,8 @@ class _PosPurchaseReceiptEditorScreenState
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? '',
+        title: 'Không hoàn thành được phiếu nhập',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -1706,8 +1706,8 @@ class _PosPurchaseReceiptEditorScreenState
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu nhập',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -1750,8 +1750,8 @@ class _PosPurchaseReceiptEditorScreenState
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu nhập',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

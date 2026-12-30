@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../models/pos_store_printer.dart';
 import '../../services/api_service.dart';
 import '../../services/pos_product_printer_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_device_product_printers.dart';
 import '../../utils/pos_kitchen_direct_connect.dart';
 import '../../utils/pos_local_printers_store.dart';
@@ -215,7 +216,7 @@ Future<bool> copyProductAssignmentsFromLocal({
   if (res['isSuccess'] != true || res['data'] is! List) {
     NotificationOverlayManager().showError(
       title: 'Không tải máy in',
-      message: res['message']?.toString() ?? 'Thử lại',
+      message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
     );
     return false;
   }
@@ -234,7 +235,7 @@ Future<bool> copyProductAssignmentsFromLocal({
   if (sources.isEmpty) {
     NotificationOverlayManager().showWarning(
       title: 'Không có máy nguồn',
-      message: tr('Chưa có máy cùng loại (bếp/tem) nào đang gán món để copy.'),
+      message: tr('Chưa có máy cùng loại (bếp/tem) nào đang gán món để sao chép.'),
     );
     return false;
   }
@@ -341,7 +342,7 @@ Future<bool> copyProductAssignmentsFromLocal({
     if (r['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không gán được',
-        message: r['message']?.toString() ?? 'Lỗi máy chủ',
+        message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return false;
     }
@@ -463,7 +464,7 @@ class _PosProductPrinterAssignmentScreenState
         NotificationOverlayManager().showError(
           title: 'Không tải được danh sách',
           message: res['message']?.toString() ??
-              tr('API gán máy in lỗi — thử lại'),
+              tr('Kiểm tra kết nối rồi thử lại.'),
         );
       }
     } catch (e) {
@@ -487,7 +488,7 @@ class _PosProductPrinterAssignmentScreenState
       } else if (mounted) {
         NotificationOverlayManager().showError(
           title: 'Không tải được danh sách',
-          message: tr('Lỗi mạng khi tải máy in / sản phẩm'),
+          message: tr('Kiểm tra kết nối rồi thử lại.'),
         );
       }
     } finally {
@@ -556,11 +557,11 @@ class _PosProductPrinterAssignmentScreenState
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Dọn máy không còn trên Agent?')),
+        title: Text(tr('Dọn máy in không còn dùng?')),
         content: Text(
           tr(
-            'Các máy cloud không còn trong danh sách máy của Agent sẽ bị xóa. '
-            'Món đã gán máy đó được trả về trạng thái chưa gán.',
+            'Máy in dùng chung mà không còn thiết bị nào chia sẻ sẽ bị xóa. '
+            'Món đã gán máy đó trở về chưa gán.',
           ),
         ),
         actions: [
@@ -595,15 +596,15 @@ class _PosProductPrinterAssignmentScreenState
           title: 'Chưa dọn',
           message: tr(
             data['reason']?.toString() == 'no_agents'
-                ? 'Cửa hàng chưa có Print Agent.'
-                : 'Agent chưa khai báo chip máy in — không xóa tự động.',
+                ? 'Quán chưa có thiết bị nào chia sẻ máy in.'
+                : 'Thiết bị đang chia sẻ chưa chọn máy in nào nên chưa dọn được.',
           ),
         );
       } else {
         final deleted = _readInt(data, 'deletedPrinters') ?? 0;
         final freed = _readInt(data, 'freedProducts') ?? 0;
         NotificationOverlayManager().showSuccess(
-          title: deleted > 0 ? 'Đã dọn máy ngoài Agent' : 'Không có máy cần dọn',
+          title: deleted > 0 ? 'Đã dọn máy in không còn dùng' : 'Không có máy cần dọn',
           message: tr('Xóa $deleted máy · trả $freed món về chưa gán'),
         );
       }
@@ -640,7 +641,7 @@ class _PosProductPrinterAssignmentScreenState
         actions: [
           if (_orphanEmpty.isNotEmpty)
             IconButton(
-              tooltip: tr('Dọn máy ngoài Agent (không Agent)'),
+              tooltip: tr('Dọn máy in không còn thiết bị nào chia sẻ'),
               onPressed: _loading ? null : _cleanupOrphans,
               icon: Badge(
                 label: Text('${_orphanEmpty.length}'),
@@ -649,8 +650,8 @@ class _PosProductPrinterAssignmentScreenState
             ),
           IconButton(
             tooltip: _showOrphans
-                ? tr('Ẩn máy trống không Agent')
-                : tr('Hiện máy trống không Agent'),
+                ? tr('Ẩn máy in không còn chia sẻ')
+                : tr('Hiện máy in không còn chia sẻ'),
             onPressed: _loading
                 ? null
                 : () => setState(() => _showOrphans = !_showOrphans),
@@ -792,7 +793,7 @@ class _PosProductPrinterAssignmentScreenState
                                     '${purpose.titleVi}\n'
                                     '${p.isDeviceLocal ? 'Trên máy này' : 'Máy in cloud'}'
                                     ' · ${p.productCount} sản phẩm'
-                                    '${p.isDeviceLocal || p.hasOnlineAgent ? '' : '\nA7/web cần Agent trên máy đang cắm máy in'}',
+                                    '${p.isDeviceLocal || p.hasOnlineAgent ? '' : '\nChưa có thiết bị nào nhận in cho máy in này'}',
                                   ),
                                   style: TextStyle(
                                     fontSize: 12,
@@ -977,7 +978,7 @@ class _PosPrinterManageProductsScreenState
       } else if (mounted) {
         NotificationOverlayManager().showError(
           title: 'Không tải được danh sách',
-          message: res['message']?.toString() ?? 'Vui lòng thử lại',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } catch (e) {
@@ -985,7 +986,7 @@ class _PosPrinterManageProductsScreenState
       if (mounted) {
         NotificationOverlayManager().showError(
           title: 'Không tải được danh sách',
-          message: tr('Lỗi tải sản phẩm — kiểm tra mạng / thử lại'),
+          message: tr('Kiểm tra kết nối rồi thử lại.'),
         );
       }
     } finally {
@@ -1007,7 +1008,7 @@ class _PosPrinterManageProductsScreenState
         if (mounted) {
           NotificationOverlayManager().showError(
             title: 'Không gỡ được',
-            message: res['message']?.toString() ?? 'Thử lại',
+            message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
           );
         }
         return;
@@ -1107,8 +1108,8 @@ class _PosPrinterManageProductsScreenState
         await _loadAssigned();
       } else {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không bỏ được',
+          title: 'Không bỏ gán được máy in',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } finally {
@@ -1542,7 +1543,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
         if (_lastProductsError != null) err = _lastProductsError;
       }
     } catch (e) {
-      err = e.toString();
+      err = AppErrorUtils.userMessage(e);
       debugPrint('AddProductsSheet._load: $e');
     } finally {
       if (mounted) {
@@ -1580,7 +1581,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
             .toList();
       } else {
         _products = [];
-        _lastProductsError = 'API không trả danh sách sản phẩm (items)';
+        _lastProductsError = 'Máy chủ chưa trả danh sách hàng. Thử lại sau ít phút.';
       }
     } else {
       _products = [];
@@ -1715,7 +1716,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
           .showWarning(title: 'Gán máy in', message: message);
     } else if (error) {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi gán máy in', message: message);
+          .showError(title: 'Không gán được máy in', message: message);
     } else {
       NotificationOverlayManager()
           .showSuccess(title: 'Gán máy in', message: message);
@@ -1821,7 +1822,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
         );
         _snack(
           'Đã gán ${localIds.length} món trên máy này. '
-          'In qua Agent vẫn theo gán máy Agent.',
+          'In ở máy in dùng chung vẫn theo phần gán của máy in đó.',
         );
         if (mounted) Navigator.pop(context, true);
         return;
@@ -1932,7 +1933,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
       if (mounted) Navigator.pop(context, true);
     } catch (e, st) {
       debugPrint('AssignProducts error: $e\n$st');
-      _snack('Lỗi: $e', error: true);
+      _snack(AppErrorUtils.userMessage(e), error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2029,7 +2030,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
                       tr(
                         '${purpose.titleVi}: chọn nhanh (hết trang / cả nhóm) rồi bấm Gán hoặc Chuyển. '
                         '${purpose.bannerVi}'
-                        '${_mineLocal ? ' Gán trên máy này chỉ khi in local. Qua Agent dùng gán máy Agent.' : ''}',
+                        '${_mineLocal ? ' Gán ở đây chỉ áp dụng khi in thẳng từ máy này. In ở máy in dùng chung thì theo phần gán của máy in đó.' : ''}',
                       ),
                       style: TextStyle(
                         fontSize: 12,

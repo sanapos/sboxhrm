@@ -127,8 +127,8 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
     } else if (itemsRes['isSuccess'] != true) {
       setState(() => _loading = false);
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: itemsRes['message']?.toString() ?? 'Không tải được dòng giá',
+        title: 'Không tải được bảng giá',
+        message: itemsRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -293,8 +293,8 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
       await _loadAll();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không lưu được bảng giá',
+        title: 'Không lưu được bảng giá',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

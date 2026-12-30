@@ -139,8 +139,8 @@ class _PosQuoteDocumentWordingScreenState
     setState(() => _saving = false);
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-        title: 'Chưa khôi phục',
-        message: res['message']?.toString() ?? tr('Không khôi phục được'),
+        title: 'Không khôi phục được',
+        message: res['message']?.toString() ?? tr('Kiểm tra kết nối rồi thử lại.'),
       );
       return;
     }

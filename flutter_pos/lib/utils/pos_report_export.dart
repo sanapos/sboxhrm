@@ -1,3 +1,4 @@
+import 'app_error_utils.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -33,8 +34,8 @@ class PosReportExport {
   }) async {
     if (rows.isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Thông báo',
-        message: tr('Không có dữ liệu để xuất'),
+        title: 'Không có dữ liệu để xuất',
+        message: tr('Chọn khoảng thời gian khác rồi thử lại.'),
       );
       return false;
     }
@@ -82,8 +83,8 @@ class PosReportExport {
       final bytes = ExcelReportBuilder.encodeReport(wb);
       if (bytes == null || !isValidXlsxBytes(bytes)) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: tr('Không tạo được file Excel hợp lệ.'),
+          title: 'Không xuất được Excel',
+          message: tr('Vui lòng thử lại.'),
         );
         return false;
       }
@@ -100,7 +101,7 @@ class PosReportExport {
     } catch (e) {
       if (context.mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Lỗi', message: tr('Không thể xuất Excel: $e'));
+            .showError(title: 'Không xuất được Excel', message: AppErrorUtils.userMessage(e));
       }
       return false;
     }
@@ -191,7 +192,7 @@ class PosReportExport {
     } catch (e) {
       if (context.mounted) {
         NotificationOverlayManager()
-            .showError(title: 'Xuất PNG', message: tr('Lỗi xuất PNG: $e'));
+            .showError(title: 'Không xuất được ảnh', message: AppErrorUtils.userMessage(e));
       }
       return false;
     }

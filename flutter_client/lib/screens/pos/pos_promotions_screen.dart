@@ -51,7 +51,7 @@ class _PosPromotionsScreenState extends State<PosPromotionsScreen> {
           : [];
     });
     if (res['isSuccess'] != true) {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: res['message']?.toString() ?? 'Không tải được');
+      NotificationOverlayManager().showError(title: 'Không tải được khuyến mãi', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -69,7 +69,7 @@ class _PosPromotionsScreenState extends State<PosPromotionsScreen> {
     if (res['isSuccess'] == true) {
       _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: on ? 'Không bật được khuyến mãi' : 'Không tắt được khuyến mãi', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -511,7 +511,7 @@ class _PosPromotionEditorPageState extends State<PosPromotionEditorPage> {
     if (res['isSuccess'] == true) {
       Navigator.pop(context, true);
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: res['message']?.toString() ?? 'Không lưu được');
+      NotificationOverlayManager().showError(title: 'Không lưu được khuyến mãi', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

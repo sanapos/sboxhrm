@@ -56,7 +56,7 @@ Future<bool> printOrSharePosHtml({
     if (posNeedsServerPdf) {
       final pdf = await ApiService().renderPosPrintPreviewPdf(posPagePrintHtml(html));
       if (!_pdfBytesOk(pdf)) {
-        posHtmlPrintLastError = 'Không tạo được PDF từ máy chủ — kiểm tra kết nối mạng';
+        posHtmlPrintLastError = 'Chưa tạo được bản in. Kiểm tra kết nối mạng rồi thử lại.';
         return false;
       }
       return _printPdfCopies(pdf!, title, copies);
@@ -65,7 +65,7 @@ Future<bool> printOrSharePosHtml({
     final canHtml =
         info.canConvertHtml || defaultTargetPlatform == TargetPlatform.android;
     if (!canHtml) {
-      posHtmlPrintLastError = 'Thiết bị không hỗ trợ chuyển HTML sang PDF';
+      posHtmlPrintLastError = 'Máy này không in được khổ trang.';
       return false;
     }
     // Android: mở hộp in hệ thống ngay, PDF dựng trong lúc hộp đang mở — trước đây chờ WebView
@@ -93,7 +93,7 @@ Future<bool> printOrSharePosHtml({
     if (!_pdfBytesOk(bytes)) {
       debugPrint('printOrSharePosHtml: convertHtml lỗi ($convertError) — thử in qua hộp in hệ thống');
       if (!info.canPrint) {
-        posHtmlPrintLastError = 'Không tạo được PDF (${convertError ?? 'PDF rỗng'})';
+        posHtmlPrintLastError = 'Không tạo được bản in khổ trang trên máy này.';
         return false;
       }
       // Một số máy (WebView ngoài màn hình) chỉ dựng PDF được trong lúc hộp in hệ thống đang mở.
@@ -121,7 +121,7 @@ Future<bool> printOrSharePosHtml({
     }
   } catch (e) {
     debugPrint('printOrSharePosHtml: $e');
-    posHtmlPrintLastError = '$e';
+    posHtmlPrintLastError = 'Hộp in của máy báo lỗi. Thử lại, hoặc khởi động lại máy in.';
   }
   posHtmlPrintLastError ??= 'Máy không có dịch vụ in / chia sẻ';
   return false;
@@ -139,7 +139,7 @@ Future<bool> _printPdfCopies(Uint8List pdf, String title, int copies) async {
     }
     return printed;
   } catch (e) {
-    posHtmlPrintLastError = '$e';
+    posHtmlPrintLastError = 'Hộp in của máy báo lỗi. Thử lại, hoặc khởi động lại máy in.';
     return false;
   }
 }

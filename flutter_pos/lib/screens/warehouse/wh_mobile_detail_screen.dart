@@ -278,8 +278,8 @@ class _WhMobileDocDetailScreenState extends State<WhMobileDocDetailScreen> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? '',
+        title: 'Không hoàn thành được phiếu',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -449,8 +449,8 @@ class _WhMobileDocDetailScreenState extends State<WhMobileDocDetailScreen> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? '',
+        title: 'Không xóa được phiếu',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

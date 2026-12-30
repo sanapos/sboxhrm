@@ -60,7 +60,7 @@ Future<bool> printWithPosDocxTemplate(
   if (res['isSuccess'] != true || res['data'] is! List) {
     NotificationOverlayManager().showError(
       title: tr('Không in được bằng mẫu Word'),
-      message: '${res['message'] ?? ''} — ${tr('dùng mẫu HTML thay thế')}',
+      message: '${tr('Đang dùng mẫu có sẵn thay thế.')} ${tr((res['message'] ?? '').toString())}'.trim(),
     );
     return false;
   }

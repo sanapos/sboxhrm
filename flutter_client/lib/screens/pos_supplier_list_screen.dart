@@ -126,8 +126,8 @@ class _PosSupplierListScreenState extends State<PosSupplierListScreen> {
     } else {
       setState(() => _loading = false);
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không tải được NCC',
+        title: 'Không tải được nhà cung cấp',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -153,8 +153,8 @@ class _PosSupplierListScreenState extends State<PosSupplierListScreen> {
       await _load();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? '',
+        title: 'Không đổi được trạng thái',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

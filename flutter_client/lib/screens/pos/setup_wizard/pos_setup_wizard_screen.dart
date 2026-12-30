@@ -572,8 +572,8 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
     final r = await _sellHelper.save(next, applyDefaults: applyDefaults);
     if (r.settings == null) {
       NotificationOverlayManager().showError(
-        title: r.status == 403 ? 'Không có quyền' : 'Lỗi',
-        message: (r.error ?? '').trim().isNotEmpty ? r.error! : 'Không lưu được',
+        title: r.status == 403 ? 'Không có quyền' : 'Không lưu được thiết lập',
+        message: (r.error ?? '').trim().isNotEmpty ? r.error! : 'Kiểm tra kết nối rồi thử lại.',
       );
       return false;
     }
@@ -703,7 +703,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
         final res = await _api.exportPosProductsExcelTemplate(null);
         if (res['isSuccess'] != true || res['data'] == null) {
           NotificationOverlayManager().showError(
-              title: 'Lỗi', message: tr((res['message'] ?? 'Không tải được mẫu').toString()));
+              title: 'Không tải được tệp mẫu', message: tr((res['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString()));
           return;
         }
         await file_saver.saveFileBytes(
@@ -811,8 +811,8 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       ]),
       const SizedBox(height: 10),
       _note(_isAndroid
-          ? 'Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.'
-          : 'Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in đã chia sẻ qua Print Agent. Gán vai Hóa đơn cho máy ở quầy${kitchen ? ', vai Báo bếp cho máy ở bếp / bar' : ''}.'),
+          ? 'Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN, hoặc cắm ở thiết bị khác đã chia sẻ) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.'
+          : 'Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in thiết bị khác đã chia sẻ. Gán vai Hóa đơn cho máy ở quầy${kitchen ? ', vai Báo bếp cho máy ở bếp / bar' : ''}.'),
       if (kitchen && !p.hasKitchen)
         _note('Quán dùng màn hình bếp (KDS) thay máy in bếp thì bỏ qua mục Báo bếp.', icon: Icons.kitchen_outlined),
       _actions([

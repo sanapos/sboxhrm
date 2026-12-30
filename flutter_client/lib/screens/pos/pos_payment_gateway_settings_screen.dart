@@ -493,8 +493,8 @@ class _PosPaymentGatewaySettingsScreenState
       unawaited(_load());
     } else {
       NotificationOverlayManager().showError(
-        title: tr('Lỗi'),
-        message: (res['message'] ?? res['Message'] ?? 'Không lưu được')
+        title: 'Không lưu được kết nối Tingee',
+        message: (res['message'] ?? res['Message'] ?? 'Kiểm tra kết nối rồi thử lại.')
             .toString(),
       );
     }
@@ -536,7 +536,7 @@ class _PosPaymentGatewaySettingsScreenState
         timer.cancel();
         NotificationOverlayManager().showSuccess(
           title: tr('Đã cộng token'),
-          message: tr('Webhook Tingee đã xác nhận thanh toán token.'),
+          message: tr('Tingee đã xác nhận khoản thanh toán.'),
         );
         unawaited(_load());
         return;
@@ -654,7 +654,7 @@ class _PosPaymentGatewaySettingsScreenState
     }
     NotificationOverlayManager().showError(
       title: tr('Không tạo được đơn'),
-      message: (res['message'] ?? res['Message'] ?? 'Lỗi tạo đơn').toString(),
+      message: (res['message'] ?? res['Message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString(),
     );
   }
 
@@ -764,8 +764,8 @@ class _PosPaymentGatewaySettingsScreenState
       // Khôi phục công tắc nếu lưu lỗi.
       if (enabled != null) setState(() => _momoAutoConfirm = !enabled);
       NotificationOverlayManager().showError(
-        title: tr('Lỗi'),
-        message: (res['message'] ?? res['Message'] ?? 'Không lưu được thiết lập loa MoMo')
+        title: 'Không lưu được thiết lập loa MoMo',
+        message: (res['message'] ?? res['Message'] ?? 'Kiểm tra kết nối rồi thử lại.')
             .toString(),
       );
     }
@@ -900,8 +900,8 @@ class _PosPaymentGatewaySettingsScreenState
       await _showSpeakerKeyDialog(code, key);
     } else {
       NotificationOverlayManager().showError(
-        title: tr('Lỗi'),
-        message: (res['message'] ?? res['Message'] ?? 'Không tạo được khóa loa').toString(),
+        title: 'Không tạo được khóa loa',
+        message: (res['message'] ?? res['Message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString(),
       );
     }
   }
@@ -1033,10 +1033,10 @@ class _PosPaymentGatewaySettingsScreenState
       );
     } else {
       NotificationOverlayManager().showError(
-        title: tr('Lỗi'),
+        title: 'Không lưu được mã MoMo theo chi nhánh',
         message: (res['message'] ??
                 res['Message'] ??
-                'Không lưu được mã MoMo theo chi nhánh')
+                'Kiểm tra kết nối rồi thử lại.')
             .toString(),
       );
     }

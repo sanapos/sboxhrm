@@ -260,7 +260,7 @@ class _IpDialogState extends State<_IpDialog> {
       setState(() {
         _busy = false;
         _status = null;
-        _error = 'Gửi lệnh thất bại: $e';
+        _error = 'Không gửi được lệnh đổi IP. Kiểm tra máy in đã bật và cùng mạng với máy này.';
       });
       return;
     }

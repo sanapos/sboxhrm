@@ -108,13 +108,13 @@ mixin SellSetupMixin<T extends StatefulWidget> on State<T> {
     });
     if (r.settings != null) return true;
     NotificationOverlayManager().showError(
-      title: r.status == 403 ? 'Không có quyền' : 'Lỗi',
+      title: r.status == 403 ? 'Không có quyền' : 'Không lưu được thiết lập',
       // Máy chủ nói rõ nhóm thiết lập bị chặn («…không có quyền sửa thuế…») — hiện nguyên câu đó.
       message: (r.error ?? '').trim().isNotEmpty
           ? r.error!
           : r.status == 403
               ? 'Tài khoản không có quyền sửa bán hàng / hàng hóa.'
-              : 'Không lưu được',
+              : 'Kiểm tra kết nối rồi thử lại.',
     );
     await loadSell();
     return false;

@@ -72,8 +72,8 @@ class _PosBidaLightSettingsScreenState extends State<PosBidaLightSettingsScreen>
     });
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: (res['message'] as String?) ?? 'Không lưu được',
+        title: 'Không lưu được thiết lập đèn bàn',
+        message: (res['message'] as String?) ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

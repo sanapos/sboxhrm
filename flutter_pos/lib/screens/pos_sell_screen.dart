@@ -58,6 +58,7 @@ import '../utils/pos_local_stock.dart';
 import '../utils/pos_purchase_product_lookup.dart';
 import '../utils/pos_combo_stock.dart';
 import '../utils/pos_kitchen_print.dart';
+import '../utils/pos_kitchen_slip_send.dart';
 import '../utils/pos_printer_readiness.dart';
 import '../utils/pos_print_template_runtime.dart';
 import '../utils/pos_cup_label_print.dart';
@@ -69,7 +70,10 @@ import '../utils/pos_table_label.dart';
 import '../utils/pos_topping_format.dart';
 import '../utils/pos_print_config_session.dart';
 import '../utils/pos_local_printers_store.dart';
+import '../utils/pos_print_alert.dart';
 import '../utils/pos_print_orchestrator.dart';
+import '../utils/pos_print_problem.dart';
+import '../utils/pos_printer_situation.dart';
 import '../utils/pos_printer_peripheral.dart';
 import '../utils/pos_sale_order_print.dart';
 import '../utils/pos_sell_print_settings.dart';
@@ -127,6 +131,7 @@ import '../widgets/pos/pos_online_orders_toolbar_button.dart';
 import '../widgets/pos/pos_pending_warehouse_print_sheet.dart';
 import '../widgets/pos/pos_split_bill_sheet.dart';
 import '../widgets/pos/pos_sell_print_popover.dart';
+import '../widgets/hrm_page_chrome.dart';
 import '../widgets/pos/pos_sale_quick_notes_widgets.dart';
 import '../widgets/pos/pos_serial_capture_dialog.dart';
 import '../widgets/pos/pos_empty_cart_brand.dart';
@@ -138,6 +143,7 @@ import '../widgets/pos/pos_numeric_keypad.dart';
 import '../widgets/pos/pos_qty_area_dialog.dart';
 import 'pos/pos_price_lists_screen.dart';
 import 'pos/pos_print_queue_screen.dart';
+import 'pos/pos_printers_tabs_screen.dart';
 import 'pos/pos_app_settings_screen.dart';
 import 'pos/pos_end_of_day_screen.dart';
 import 'pos/pos_split_report_screens.dart';
@@ -2897,6 +2903,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       unawaited(restoreSystemBarsEdgeToEdge());
     }
     unawaited(_persistPendingPrintQueue());
+    _pendingPrintRevision.dispose();
     PosPendingPrintSink.instance.detach(_pendingPrintSinkListener);
     _timedBillingTimer?.cancel();
     _floorActiveTotals.dispose();
@@ -4375,7 +4382,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               await Clipboard.setData(ClipboardData(text: link));
               if (ctx.mounted) Navigator.of(ctx).pop();
               NotificationOverlayManager().showSuccess(
-                title: 'Đã copy link',
+                title: 'Đã sao chép link',
                 message: tr('Dán trên trình duyệt máy khác'),
               );
             },
@@ -4698,7 +4705,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     } else {
       NotificationOverlayManager().showError(
         title: 'Không lưu được',
-        message: _resText(res['message']?.toString() ?? 'Lỗi'),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.'),
       );
     }
   }
@@ -4991,6 +4998,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           localTables: _floorLocalTables,
           onReconcileOptimisticFlags: _reconcileOptimisticFloorFlags,
           onKitchenPrintFailed: _enqueueFailedKitchenPrint,
+          onOpenPendingPrints: () => unawaited(_openPendingPrintQueue(fromAlert: true)),
           beforeOpenOrder: _waitLeaving,
         ),
       ),
@@ -5269,8 +5277,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: _resText(res['message']?.toString() ?? 'Không gửi được', tab: sendTab),
+        title: 'Không báo bếp được',
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.', tab: sendTab),
       );
       return;
     }
@@ -5318,7 +5326,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         NotificationOverlayManager().showError(
           title: 'Chưa báo được phần mới',
           message: tr(
-            'Số lượng tăng chưa đồng bộ lên server — thử Báo bếp lại sau 1–2 giây',
+            'Món vừa thêm chưa lưu xong. Đợi 1–2 giây rồi bấm Báo bếp lại.',
           ),
         );
         return;
@@ -5378,19 +5386,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           };
         });
       }
-      NotificationOverlayManager().showSuccess(
-        title: 'Đã gửi báo bếp',
-        message: tr([
-          '${sendTicketLines.length} món',
-          // Kèm khu vực: hai tầng có bàn trùng số («Bàn 05») thì biết báo cho bàn nào.
-          if ((sendTab.serviceResourceName ?? '').trim().isNotEmpty)
-            formatPosTableLabel(
-              areaName: sendTab.serviceAreaName,
-              tableName: sendTab.serviceResourceName,
-            ),
-        ].join(' · ')),
-        relatedEntityType: kPosPrintNotifyKind,
-      );
+      // Lời «Đã báo bếp n món» hiện cùng kết quả in, xem [_dispatchKitchenNotifyPrintCore].
       unawaited(_dispatchKitchenNotifyPrint(
         tab: sendTab,
         shouldPrint: shouldPrint,
@@ -5541,7 +5537,6 @@ class _PosSellScreenState extends State<_PosSellBody>
     required List<KitchenTicketLine> sendTicketLines,
     required List<_SellCartLine> pendingLines,
   }) async {
-    var kitchenOk = true;
     // Chốt bàn / đơn / người gửi lúc gửi — phiếu treo dựng sau 60s, lúc đó thu ngân có thể đã sang bàn khác.
     final src = tab ?? _tab;
     final hangTable = formatPosTableLabel(
@@ -5550,119 +5545,70 @@ class _PosSellScreenState extends State<_PosSellBody>
     );
     final hangOrderNo = src.draftOrderNo;
     final hangNote = src.note ?? '';
-    final hangInfo = PosPrintTemplateRuntime.currentKitchenSlipInfo;
-    final hangSender = _kitchenSenderName();
+    final n = sendTicketLines.length;
+    final sent = _sellProfile.usesKitchenNotify ? tr('Đã báo bếp $n món') : tr('Đã báo chế biến $n món');
+    final alert = _printAlert(sent: sent);
     if (shouldPrint) {
-      var enqueuedPerPrinterFail = false;
+      // Máy in thường trả kết quả trong một phần ba giây: chờ chừng đó để chỉ hiện một thẻ. Máy in chậm thì nói «Đã báo
+      // bếp» trước; hỏng thì thẻ «chưa in phiếu giấy» thay vào.
+      var told = false;
+      final early = Timer(const Duration(milliseconds: 350), () {
+        told = true;
+        showKitchenSent(sent, place: hangTable);
+      });
+      final KitchenSendResult r;
       final pp = PosPerf('kitchenPrint');
       try {
-      kitchenOk = await printKitchenCompactSlip(
-        tableName: hangTable,
-        isCancel: false,
-        lines: sendTicketLines,
-        senderName: hangSender,
-        orderNo: hangOrderNo,
-        waitForCompletion: false,
-        showFeedback: false,
-        onCloudHang: ({
-          required String jobId,
-          required String printerId,
-          required String printerName,
-          required List<KitchenTicketLine> lines,
-          String? referenceNo,
-        }) {
-          _enqueueFailedKitchenPrint(
-            PendingKitchenPrintJob(
-              id: 'kitchen_hang_$jobId',
-              isCancel: false,
-              tableName: hangTable,
-              senderName: hangSender,
-              orderNo: hangOrderNo,
-              lines: lines,
-              printerId: printerId,
-              printerName: printerName,
-              slipInfo: hangInfo,
-              errorMessage: PosPrintOrchestrator.instance
-                  .hangReason(jobId, printerName, printerId: printerId),
-            ),
-          );
-          NotificationOverlayManager().showWarning(
-            title: 'Phiếu bếp treo',
-            message: tr(
-              'Máy $printerName chưa in (${lines.length} món) — mở hàng chờ để in lại',
-            ),
-            relatedEntityType: kPosPrintNotifyKind,
-            duration: const Duration(seconds: 5),
-            onTap: () {
-              if (mounted) unawaited(_openPendingPrintQueue());
-            },
-          );
-        },
-        onPrinterFailed: ({
-          required String printerId,
-          required String printerName,
-          required List<KitchenTicketLine> lines,
-          required String errorMessage,
-        }) {
-          enqueuedPerPrinterFail = true;
-          _enqueueFailedKitchenPrint(
-            PendingKitchenPrintJob(
-              id:
-                  'kitchen_fail_${printerId}_${DateTime.now().millisecondsSinceEpoch}',
-              isCancel: false,
-              slipInfo: hangInfo,
-              tableName: hangTable,
-              senderName: hangSender,
-              orderNo: hangOrderNo,
-              lines: lines,
-              printerId: printerId,
-              printerName: printerName,
-              errorMessage: errorMessage,
-            ),
-          );
-        },
-      );
+        r = await sendKitchenSlips(
+          idPrefix: 'kitchen',
+          tableName: hangTable,
+          isCancel: false,
+          lines: sendTicketLines,
+          senderName: _kitchenSenderName(),
+          orderNo: hangOrderNo,
+          slipInfo: PosPrintTemplateRuntime.currentKitchenSlipInfo,
+          keep: _enqueueFailedKitchenPrint,
+          onLate: (late) => _printAlert(place: hangTable).add(late),
+        );
       } finally {
+        early.cancel();
         final tap = _kitchenTapAt;
         pp.done(tap == null ? '' : 'sinceTap=${DateTime.now().difference(tap).inMilliseconds}ms');
       }
-      if (!kitchenOk && !enqueuedPerPrinterFail) {
-        _enqueueFailedKitchenPrint(
-          PendingKitchenPrintJob(
-            id: 'kitchen_${DateTime.now().millisecondsSinceEpoch}',
-            isCancel: false,
-            slipInfo: hangInfo,
-            tableName: hangTable,
-            senderName: hangSender,
-            orderNo: hangOrderNo,
-            lines: sendTicketLines,
-            errorMessage: 'Gửi lệnh in thất bại — kiểm tra máy in / giấy',
-          ),
-        );
+      if (r.unprinted != null) {
+        alert.add(r.unprinted!);
+      } else if (!told || r.noPrinterNote.isNotEmpty) {
+        showKitchenSent(sent, place: hangTable, note: r.noPrinterNote);
       }
-      if (!kitchenOk && mounted) {
-        NotificationOverlayManager().showWarning(
-          title: 'Đã báo bếp — chưa in phiếu',
-          message: tr('Mở biểu tượng chờ in để in lại'),
-          relatedEntityType: kPosPrintNotifyKind,
-          onTap: () {
-            if (mounted) unawaited(_openPendingPrintQueue());
-          },
-        );
-      }
+    } else {
+      showKitchenSent(sent, place: hangTable);
     }
     if (_printSettings.shouldPrintCupOnKitchenSend) {
       // Bàn / mã đơn chốt lúc gửi (như phiếu bếp) — in tem sau khi chờ phiếu bếp, thu ngân có thể đã
       // sang bàn khác; lấy theo _tab lúc in thì tem ghi nhầm bàn / đơn.
-      await _printCupLabelsForLines(
-        pendingLines,
-        tableLabelOverride: hangTable,
-        orderNoOverride: hangOrderNo ?? '',
-        orderNoteOverride: hangNote,
-        showFeedback: false,
-      );
+      try {
+        await _printCupLabelsForLines(
+          pendingLines,
+          tableLabelOverride: hangTable,
+          orderNoOverride: hangOrderNo ?? '',
+          orderNoteOverride: hangNote,
+          showFeedback: false,
+          alert: alert,
+        );
+      } catch (e) {
+        // Phiếu bếp đã xong: lỗi tem không được đưa phiếu bếp đã ra giấy trở lại «In treo».
+        debugPrint('Cup label after kitchen: $e');
+      }
     }
   }
+
+  /// Thẻ «chưa in» của một lần bấm, bấm vào mở hộp «Phiếu chưa in».
+  PosPrintAlert _printAlert({String sent = '', String place = ''}) => PosPrintAlert(
+        sent: sent,
+        place: place,
+        canOpen: () => mounted,
+        onOpen: () => unawaited(_openPendingPrintQueue(fromAlert: true)),
+      );
 
   /// Chỉ lấy SL hủy chờ in từ dòng giỏ — không cộng `_pendingKitchenCancels`
   /// cùng lúc (tránh in đúp khi trước đây ghi cả hai).
@@ -5939,11 +5885,12 @@ class _PosSellScreenState extends State<_PosSellBody>
 
       // In nền — không thoát về sơ đồ bàn.
       unawaited(() async {
-        var maybePrinted = false;
+        final failed = <({String reason, String? printerId, String? printerName})>[];
         final ok = await printPosSaleOrder(
           context: context,
           order: order,
-          onMaybePrinted: () => maybePrinted = true,
+          onFailed: (reason, {printerId, printerName}) =>
+              failed.add((reason: reason, printerId: printerId, printerName: printerName)),
           branchName: _storeSettings.storeName.isNotEmpty
               ? _storeSettings.storeName
               : null,
@@ -5960,30 +5907,31 @@ class _PosSellScreenState extends State<_PosSellBody>
           documentTitle: 'HÓA ĐƠN TẠM TÍNH',
         );
         if (!mounted) return;
-        if (ok) {
+        if (ok && failed.isEmpty) {
           NotificationOverlayManager().showSuccess(
             title: trAs('Tạm tính', 'Phiếu tạm tính'),
             message: kitchenNote == null
                 ? tr('Đã gửi in hóa đơn tạm tính')
                 : '$kitchenNote · ${tr('Đã gửi in hóa đơn tạm tính')}',
           );
-        } else if (maybePrinted) {
-          // Máy đứt khi đang in: đừng gợi ý in lại ngay (có thể đã ra phiếu).
+        } else if (failed.isNotEmpty) {
+          // Lệnh gửi cho thiết bị khác mà không ai nhận thì đã báo lúc gửi, không báo lại.
+          final shop = await PosPrinterSituation.read();
+          final problems = [
+            for (final f in failed)
+              shop.describe(
+                  slip: PosSlipKind.invoice, reason: f.reason, printerId: f.printerId, printerName: f.printerName),
+          ];
+          final maybe = problems.any((p) => p.kind == PosPrintProblemKind.maybePrinted);
           NotificationOverlayManager().showWarning(
-            title: 'Phiếu có thể đã in',
-            message: PosPrintOrchestrator.maybePrintedMessage,
-          );
-        } else {
-          // Nói rõ khi chưa cài máy in hóa đơn (như «Mở két») — trước đây chỉ «Kiểm tra máy in».
-          final orch = PosPrintOrchestrator.instance;
-          final noBillPrinter = orch.resolvePrinter(PosPrintDocumentTypes.saleInvoice) == null &&
-              !await PosPrinterTransport.isSunmiDevice();
-          if (!mounted) return;
-          NotificationOverlayManager().showError(
-            title: 'In tạm tính thất bại',
-            message: tr(noBillPrinter
-                ? 'Chưa cài máy in hóa đơn — vào Thiết lập SBOX › Máy in'
-                : 'Kiểm tra máy in — thử in lại'),
+            title: ok
+                ? 'Phiếu tạm tính chưa in đủ'
+                : maybe
+                    ? 'Phiếu tạm tính có thể đã in'
+                    : 'Phiếu tạm tính chưa in',
+            message: posPrintProblemsBrief(problems, tr: tr),
+            relatedEntityType: kPosPrintNotifyKind,
+            duration: const Duration(seconds: 6),
           );
         }
       }());
@@ -6141,89 +6089,27 @@ class _PosSellScreenState extends State<_PosSellBody>
       return false;
     }
     if (!mounted) return false;
-    final shouldPrint =
-        _printSettings.kitchenSlipPrintMode != PosKitchenSlipPrintMode.off;
-    var enqueuedPerPrinterFail = false;
-    final ok = !shouldPrint
-        ? true
-        : await printKitchenCompactSlip(
-            tableName: hangTable,
-            isCancel: true,
-            lines: printLines,
-            senderName: hangSender,
-            orderNo: hangOrderNo,
-            waitForCompletion: false,
-            skipDedup: true,
-            onCloudHang: ({
-              required String jobId,
-              required String printerId,
-              required String printerName,
-              required List<KitchenTicketLine> lines,
-              String? referenceNo,
-            }) {
-              _enqueueFailedKitchenPrint(
-                PendingKitchenPrintJob(
-                  id: 'kcancel_hang_$jobId',
-                  isCancel: true,
-                  tableName: hangTable,
-                  senderName: hangSender,
-                  orderNo: hangOrderNo,
-                  lines: lines,
-                  printerId: printerId,
-                  printerName: printerName,
-                  errorMessage: PosPrintOrchestrator.instance
-                      .hangReason(jobId, printerName, printerId: printerId),
-                ),
-              );
-            },
-            onPrinterFailed: ({
-              required String printerId,
-              required String printerName,
-              required List<KitchenTicketLine> lines,
-              required String errorMessage,
-            }) {
-              enqueuedPerPrinterFail = true;
-              _enqueueFailedKitchenPrint(
-                PendingKitchenPrintJob(
-                  id:
-                      'kcancel_fail_${printerId}_${DateTime.now().millisecondsSinceEpoch}',
-                  isCancel: true,
-                  tableName: hangTable,
-                  senderName: hangSender,
-                  orderNo: hangOrderNo,
-                  lines: lines,
-                  printerId: printerId,
-                  printerName: printerName,
-                  errorMessage: errorMessage,
-                ),
-              );
-            },
-          );
-    if (!mounted) return true;
-    if (ok) {
-      NotificationOverlayManager().showSuccess(
-        title: shouldPrint ? 'Đã gửi phiếu hủy bếp' : 'Đã ghi hủy',
-        message: '${lines.length} món · ${_tab.serviceResourceName ?? ''}',
-      );
+    final sent = tr('Đã báo hủy ${lines.length} món');
+    if (_printSettings.kitchenSlipPrintMode == PosKitchenSlipPrintMode.off) {
+      showKitchenSent(sent, place: hangTable);
+      return true;
+    }
+    final r = await sendKitchenSlips(
+      idPrefix: 'kcancel',
+      tableName: hangTable,
+      isCancel: true,
+      // Kèm dòng lý do hủy: in lại từ «In treo» phải giống phiếu gốc.
+      lines: printLines,
+      senderName: hangSender,
+      orderNo: hangOrderNo,
+      skipDedup: true,
+      keep: _enqueueFailedKitchenPrint,
+      onLate: (late) => _printAlert(place: hangTable).add(late),
+    );
+    if (r.unprinted != null) {
+      _printAlert(sent: sent).add(r.unprinted!);
     } else {
-      if (!enqueuedPerPrinterFail) {
-        _enqueueFailedKitchenPrint(
-          PendingKitchenPrintJob(
-            id: 'kcancel_${DateTime.now().millisecondsSinceEpoch}',
-            isCancel: true,
-            tableName: hangTable,
-            senderName: hangSender,
-            orderNo: hangOrderNo,
-            // printLines (kèm dòng lý do hủy) — in lại từ hàng chờ phải giống phiếu gốc.
-            lines: printLines,
-            errorMessage: 'In phiếu hủy thất bại',
-          ),
-        );
-      }
-      NotificationOverlayManager().showWarning(
-        title: 'Đã ghi hủy — chưa in phiếu',
-        message: tr('Mở chờ in để in lại phiếu hủy bếp'),
-      );
+      showKitchenSent(sent, place: hangTable, note: r.noPrinterNote);
     }
     return true;
   }
@@ -6313,6 +6199,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     String? orderNoOverride,
     String? orderNoteOverride,
     bool showFeedback = true,
+    /// Thẻ «chưa in» chung với phiếu bếp / hóa đơn của cùng lần bấm.
+    PosPrintAlert? alert,
   }) async {
     if (lines.isEmpty) return;
     final table = (tableLabelOverride ??
@@ -6393,41 +6281,49 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (!ready) {
       if (showFeedback) {
         NotificationOverlayManager().showWarning(
-          title: 'Chưa có máy in tem',
-          message: tr(
-            'Kết nối máy tem trong cửa hàng rồi in. Không tạo phiếu chờ khi chưa có máy.',
-          ),
+          title: 'Quán chưa có máy in tem',
+          message: tr('Cài máy in tem ở Thiết lập SBOX › Máy in rồi in lại.'),
+          relatedEntityType: kPosPrintNotifyKind,
         );
       }
       return;
     }
+    final unprinted = <PendingCupLabelPrintJob>[];
+    var sending = true;
     final remaining = await printCupLabelsRemaining(
       tickets: tickets,
-      showFeedback: showFeedback,
       onCloudHang: _cupCloudHang(
         tableLabel: table.isEmpty ? null : table,
         orderNo: orderNo.isEmpty ? null : orderNo,
+        onKept: (job) {
+          if (sending) {
+            unprinted.add(job);
+          } else {
+            unawaited(_tellCupUnprinted(_printAlert(place: table), [job]));
+          }
+        },
       ),
     );
+    sending = false;
     if (remaining.isNotEmpty) {
       // Chỉ tem CHƯA in vào hàng chờ; dòng giỏ coi như đã xử lý tem (phần còn lại nằm trong hàng chờ)
       // — tránh bấm «Tem ly» in lại cả các tem đã ra.
-      _enqueueFailedCupPrint(
-        PendingCupLabelPrintJob(
-          id: 'cup_${DateTime.now().millisecondsSinceEpoch}',
-          tickets: remaining,
-          tableLabel: table.isEmpty ? null : table,
-          orderNo: orderNo.isEmpty ? null : orderNo,
-          errorMessage: remaining.length < tickets.length
-              ? 'Còn ${remaining.length}/${tickets.length} tem ly chưa in'
-              : lastCupLabelFailure ?? 'In tem ly thất bại',
-        ),
+      final left = PendingCupLabelPrintJob(
+        id: 'cup_${DateTime.now().millisecondsSinceEpoch}',
+        tickets: remaining,
+        tableLabel: table.isEmpty ? null : table,
+        orderNo: orderNo.isEmpty ? null : orderNo,
+        errorMessage: lastCupLabelFailure ?? printSendFailedMessage,
       );
-      _markCupLabelsPrinted(done, ownerTab, ownerOrderId);
-      if (mounted) setState(() {});
-      return;
+      _enqueueFailedCupPrint(left);
+      unprinted.add(left);
     }
     _markCupLabelsPrinted(done, ownerTab, ownerOrderId);
+    if (unprinted.isNotEmpty) {
+      if (mounted) setState(() {});
+      await _tellCupUnprinted(alert ?? _printAlert(), unprinted);
+      return;
+    }
     if (mounted) {
       setState(() {
         // Xóa phiếu tem treo CÙNG MÃ ĐƠN — tránh in lại chồng sau khi đã OK. Không xóa theo bàn: mọi
@@ -6442,9 +6338,18 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (showFeedback) {
       NotificationOverlayManager().showSuccess(
         title: 'Đã in tem ly',
-        message: '${tickets.length} tem',
+        message: tr('${tickets.length} tem'),
+        relatedEntityType: kPosPrintNotifyKind,
       );
     }
+  }
+
+  Future<void> _tellCupUnprinted(PosPrintAlert alert, List<PendingCupLabelPrintJob> jobs) async {
+    final shop = await PosPrinterSituation.read();
+    alert.add(PosUnprinted(
+      slip: PosSlipKind.cupLabel,
+      problems: [for (final j in jobs) shop.describe(slip: PosSlipKind.cupLabel, reason: j.errorMessage)],
+    ));
   }
 
   static String _cupSig(_SellCartLine l) => cupLineSignature(
@@ -7053,7 +6958,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (res['isSuccess'] != true || res['data'] is! Map) {
         NotificationOverlayManager().showError(
           title: 'Không thêm được hóa đơn',
-          message: res['message']?.toString() ?? 'Thử lại',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         return;
       }
@@ -7419,7 +7324,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         });
         NotificationOverlayManager().showError(
           title: 'Không đóng được hóa đơn',
-          message: res['message']?.toString() ?? 'Thử lại',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         return;
       }
@@ -8776,8 +8681,8 @@ class _PosSellScreenState extends State<_PosSellBody>
                                 ),
                                 subtitle: Text(
                                   tr(tab.draftOrderId != null
-                                      ? 'Đã lưu server · ${tab.draftOrderNo ?? ''}'
-                                      : 'Chưa lưu server'),
+                                      ? 'Đã lưu · ${tab.draftOrderNo ?? ''}'
+                                      : 'Chưa lưu lên máy chủ'),
                                   style: const TextStyle(fontSize: 11),
                                 ),
                                 trailing: tab.id == _tab.id
@@ -8798,7 +8703,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                               ),
                             const Divider(height: 20),
                           ],
-                          Text(tr('Đơn tạm trên server'),
+                          Text(tr('Đơn tạm trên máy chủ'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -8812,7 +8717,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                               child: Text(
                                 tr(loadError != null
                                     ? 'Không tải được danh sách đơn tạm.'
-                                    : 'Chưa có đơn tạm. Thêm hàng rồi bấm «Giữ đơn» hoặc «+» tab mới để lưu lên server.'),
+                                    : 'Chưa có đơn tạm. Thêm hàng rồi bấm «Giữ đơn» hoặc «+» tab mới để lưu lên máy chủ.'),
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: SboxColors.slate600,
@@ -9426,7 +9331,7 @@ class _PosSellScreenState extends State<_PosSellBody>
 
     NotificationOverlayManager().showError(
       title: 'Không khóa được đơn',
-      message: _resText(res['message']?.toString() ?? 'Thử lại'),
+      message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.'),
     );
     return null;
   }
@@ -9516,7 +9421,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (await _reconcileDraftTabAgainstServer(_tab) || !mounted) return false;
       NotificationOverlayManager().showError(
         title: 'Không sửa được',
-        message: _resText(res['message']?.toString() ?? 'Thử lại'),
+        message: _resText(res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.'),
       );
       return false;
     }
@@ -10987,6 +10892,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       message: tr('Tự gửi lên máy chủ khi có mạng'),
     );
     unawaited(() async {
+      final alert = _printAlert();
       await _maybePrintOrder(
         'offline-${serial.no}',
         orderJson: receipt,
@@ -10994,18 +10900,15 @@ class _PosSellScreenState extends State<_PosSellBody>
         tableNameOverride: printTable,
         cashTendered: printCash,
         changeAmount: printChange,
+        alert: alert,
       );
       if (kitchenLines.isNotEmpty) {
-        await printKitchenCompactSlip(
+        await _printKitchenAtCheckout(
           tableName: formatPosTableLabel(areaName: printArea, tableName: printTable),
-          isCancel: false,
           lines: kitchenLines,
-          senderName: _kitchenSenderName(),
           orderNo: serial.no,
-          showFeedback: false,
-          waitForCompletion: false,
-          skipDedup: false,
           slipInfo: kitchenInfo,
+          alert: alert,
         );
       }
     }());
@@ -11977,7 +11880,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (_tab.cart.length < remoteLines) {
       NotificationOverlayManager().showWarning(
         title: 'Thiếu món trên giỏ',
-        message: tr('Server có $remoteLines món · giỏ hiển thị ${_tab.cart.length} — thử tải lại danh mục'),
+        message: tr('Đơn có $remoteLines món, giỏ mới hiện ${_tab.cart.length} món. Tải lại danh mục hàng rồi mở lại đơn.'),
       );
     }
   }
@@ -12520,7 +12423,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           tab,
           title: 'Đơn không còn',
           message:
-              '${tab.draftOrderNo ?? 'Đơn tạm'} không còn trên server — đã xóa khỏi tab',
+              '${tab.draftOrderNo ?? 'Đơn tạm'} không còn trên máy chủ nên đã bỏ khỏi giỏ',
         );
         return true;
       }
@@ -12814,8 +12717,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (orderJson == null) {
       _suspendDraftAutosave = false;
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr('Không tải được đơn tạm'),
+        title: 'Không tải được đơn tạm',
+        message: 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -12887,8 +12790,8 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (orderJson == null) {
         _suspendDraftAutosave = false;
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: _resText('Đã lấy quyền nhưng chưa tải lại được đơn — thử mở lại bàn'),
+          title: 'Không tải lại được đơn',
+          message: _resText('Máy này đã giữ quyền sửa đơn. Mở lại bàn để tải đơn mới nhất.'),
         );
         return;
       }
@@ -14921,7 +14824,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         _suspendDraftAutosave = false;
         NotificationOverlayManager().showError(
           title: 'Không xóa được hóa đơn',
-          message: del['message']?.toString() ?? 'Thử lại',
+          message: del['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         return;
       }
@@ -15929,6 +15832,8 @@ class _PosSellScreenState extends State<_PosSellBody>
       // làm bill trên T1 ra chậm thêm ~1s).
       final cupAfterInvoice =
           !alreadyPaid && cupLabelLines.isNotEmpty && orderId != null && wantInvoicePrint;
+      // Hóa đơn, phiếu bếp, tem của lần thu tiền này hỏng thì gom vào một thẻ.
+      final printAlert = _printAlert();
       void printCupLabels() {
         unawaited(_printCupLabelsForLines(
           cupLabelLines,
@@ -15936,6 +15841,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           orderNoOverride: cupOrderNo,
           orderNoteOverride: cupNote,
           showFeedback: false,
+          alert: printAlert,
         ));
       }
 
@@ -16032,84 +15938,20 @@ class _PosSellScreenState extends State<_PosSellBody>
               cashTendered: printCash,
               changeAmount: printChange,
               transferQr: printQr,
+              alert: printAlert,
             );
             final tap = _checkoutTapAt;
             pp.done(tap == null ? '' : 'sinceTap=${DateTime.now().difference(tap).inMilliseconds}ms');
           }
           if (cupAfterInvoice) printCupLabels();
           if (kitchenAutoLines.isNotEmpty) {
-            var enqueuedPerPrinterFail = false;
-            final kitchenOk = await printKitchenCompactSlip(
+            await _printKitchenAtCheckout(
               tableName: kitchenAutoTable,
-              isCancel: false,
               lines: kitchenAutoLines,
+              orderNo: orderNo,
               slipInfo: kitchenAutoInfo,
-              senderName: _kitchenSenderName(),
-              orderNo: orderNo.isNotEmpty ? orderNo : null,
-              showFeedback: false,
-              waitForCompletion: false,
-              skipDedup: false,
-              onCloudHang: ({
-                required String jobId,
-                required String printerId,
-                required String printerName,
-                required List<KitchenTicketLine> lines,
-                String? referenceNo,
-              }) {
-                _enqueueFailedKitchenPrint(
-                  PendingKitchenPrintJob(
-                    id: 'kitchen_pay_hang_$jobId',
-                    isCancel: false,
-                    tableName: kitchenAutoTable,
-                    slipInfo: kitchenAutoInfo,
-                    senderName: _kitchenSenderName(),
-                    orderNo: orderNo,
-                    lines: lines,
-                    printerId: printerId,
-                    printerName: printerName,
-                    errorMessage: PosPrintOrchestrator.instance
-                        .hangReason(jobId, printerName, printerId: printerId),
-                  ),
-                );
-              },
-              onPrinterFailed: ({
-                required String printerId,
-                required String printerName,
-                required List<KitchenTicketLine> lines,
-                required String errorMessage,
-              }) {
-                enqueuedPerPrinterFail = true;
-                _enqueueFailedKitchenPrint(
-                  PendingKitchenPrintJob(
-                    id:
-                        'kitchen_pay_fail_${printerId}_${DateTime.now().millisecondsSinceEpoch}',
-                    isCancel: false,
-                    tableName: kitchenAutoTable,
-                    slipInfo: kitchenAutoInfo,
-                    senderName: _kitchenSenderName(),
-                    orderNo: orderNo,
-                    lines: lines,
-                    printerId: printerId,
-                    printerName: printerName,
-                    errorMessage: errorMessage,
-                  ),
-                );
-              },
+              alert: printAlert,
             );
-            if (!kitchenOk && !enqueuedPerPrinterFail) {
-              _enqueueFailedKitchenPrint(
-                PendingKitchenPrintJob(
-                  id: 'kitchen_pay_${DateTime.now().millisecondsSinceEpoch}',
-                  isCancel: false,
-                  tableName: kitchenAutoTable,
-                  slipInfo: kitchenAutoInfo,
-                  senderName: _kitchenSenderName(),
-                  orderNo: orderNo,
-                  lines: kitchenAutoLines,
-                  errorMessage: 'In báo bếp sau TT thất bại',
-                ),
-              );
-            }
           }
           if (warehouseAuto) {
             await _maybePrintWarehouseSlip(
@@ -16131,8 +15973,8 @@ class _PosSellScreenState extends State<_PosSellBody>
           );
         } else {
           NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: tr('Thanh toán thất bại. Kiểm tra đơn hàng trước khi thử lại.'),
+            title: 'Thanh toán thất bại',
+            message: tr('Kiểm tra lại đơn hàng trước khi thử lại.'),
           );
         }
       }
@@ -16389,12 +16231,17 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
-  void _enqueueFailedWarehousePrints(
+  List<PendingWarehousePrintJob> _enqueueFailedWarehousePrints(
     WarehouseSlipPrintResult result,
-    PosSaleOrder order,
-  ) {
-    final jobs = result.toPendingJobs(order: order, tabId: _tab.id);
-    if (jobs.isEmpty) return;
+    PosSaleOrder order, {
+    PendingWarehousePrintJob? retryOf,
+  }) {
+    final jobs = result.toPendingJobs(
+      order: order,
+      tabId: retryOf == null ? _tab.id : retryOf.tabId,
+      createdAt: retryOf?.createdAt,
+    );
+    if (jobs.isEmpty) return jobs;
     setState(() {
       for (final job in jobs) {
         _failedWarehousePrints.removeWhere((j) => j.id == job.id);
@@ -16405,6 +16252,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       }
     });
     unawaited(_persistPendingPrintQueue());
+    return jobs;
   }
 
   void _removeFailedWarehouseJob(PendingWarehousePrintJob job) {
@@ -16419,45 +16267,36 @@ class _PosSellScreenState extends State<_PosSellBody>
     unawaited(_persistPendingPrintQueue());
   }
 
-  void _applyWarehousePrintResult({
+  Future<void> _applyWarehousePrintResult({
     required WarehouseSlipPrintResult result,
     required PosSaleOrder order,
     required int lineCount,
     required String successTitle,
-  }) {
+  }) async {
     if (result.anySuccess) {
       setState(() => _markWarehouseSlipPrintedLines(result.printedLines));
     }
-    if (result.hasFailures) {
-      _enqueueFailedWarehousePrints(result, order);
-    }
-    if (result.anySuccess && !result.hasFailures) {
+    if (!result.hasFailures) {
       NotificationOverlayManager().showSuccess(
         title: successTitle,
         message: tr('Đã in $lineCount dòng phiếu xuất kho'),
       );
       return;
-    } else if (result.anySuccess && result.hasFailures) {
-      NotificationOverlayManager().showWarning(
-        title: 'In kho một phần',
-        message: result.summaryMessage(lineCount: lineCount),
-      );
-    } else if (result.noPrinterLines.isNotEmpty && result.failCount == 0) {
-      NotificationOverlayManager().showWarning(
-        title: 'Không in được phiếu xuất kho',
-        message: result.summaryMessage(lineCount: lineCount),
-      );
-    } else if (result.failCount > 0) {
-      NotificationOverlayManager().showError(
-        title: 'In kho thất bại',
-        message: result.summaryMessage(lineCount: lineCount),
-      );
-    } else {
-      NotificationOverlayManager().showWarning(
-        title: 'Không in được phiếu xuất kho',
-        message: tr('Kiểm tra máy in, Print Agent hoặc gán SP → máy in kho'),
-      );
     }
+    final slips = _enqueueFailedWarehousePrints(result, order);
+    final shop = await PosPrinterSituation.read();
+    if (!mounted) return;
+    _printAlert(place: order.orderNo).add(PosUnprinted(
+      slip: PosSlipKind.warehouse,
+      problems: [
+        for (final j in slips)
+          shop.describe(
+              slip: PosSlipKind.warehouse, reason: j.errorMessage, printerId: j.printerId, printerName: j.printerName),
+      ],
+      count: slips.fold(0, (n, j) => n + j.lines.length),
+      total: lineCount,
+      partly: result.anySuccess,
+    ));
   }
 
   String? get _warehouseBranchName =>
@@ -16478,10 +16317,14 @@ class _PosSellScreenState extends State<_PosSellBody>
       ));
       return;
     }
-    // Cùng đơn đã có phiếu treo với lệnh gốc → giữ lệnh gốc (lần lỗi sau không có mã lệnh không làm mất nó).
-    final keepJob = sourceJobId ??
-        _failedSalePrints.where((j) => j.id == order.id).map((j) => j.sourceJobId).firstOrNull;
-    final job = PendingSalePrintJob(order: order, errorMessage: errorMessage, sourceJobId: keepJob);
+    // Cùng đơn đã có phiếu treo với lệnh gốc → giữ lệnh gốc (lần lỗi sau không có mã lệnh không làm mất nó) và giờ thu tiền.
+    final had = _failedSalePrints.where((j) => j.id == order.id).firstOrNull;
+    final job = PendingSalePrintJob(
+      order: order,
+      errorMessage: errorMessage,
+      sourceJobId: sourceJobId ?? had?.sourceJobId,
+      createdAt: had?.createdAt,
+    );
     setState(() {
       _failedSalePrints.removeWhere((j) => j.id == job.id);
       _failedSalePrints.insert(0, job);
@@ -16607,9 +16450,14 @@ class _PosSellScreenState extends State<_PosSellBody>
     unawaited(_persistPendingPrintQueue());
   }
 
+  /// Đổi mỗi khi danh sách phiếu treo đổi: hộp «Phiếu chưa in» đang mở vẽ lại theo.
+  final _pendingPrintRevision = ValueNotifier<int>(0);
+
   Future<void> _persistPendingPrintQueue() async {
     // Màn đã đóng: bản trong bộ nhớ đã cũ — ghi đè sẽ xóa phiếu treo màn mới / PosPendingPrintSink vừa ghi.
-    if (!_pendingPrintQueueLoaded || !mounted) return;
+    if (!mounted) return;
+    if (!_disposing) _pendingPrintRevision.value++;
+    if (!_pendingPrintQueueLoaded) return;
     await PosPendingPrintStore.save(PosPendingPrintSnapshot(
       warehouse: List.unmodifiable(_failedWarehousePrints),
       sales: List.unmodifiable(_failedSalePrints),
@@ -16622,20 +16470,13 @@ class _PosSellScreenState extends State<_PosSellBody>
     ), storeId: _storeId);
   }
 
-  /// «In lại» chỉ xếp lại lệnh lên máy chủ: bảng phiếu chờ có thể đã đóng (hết phiếu) nên báo thêm một dòng.
-  void _notifyPendingRetrySent() {
-    NotificationOverlayManager().showInfo(
-      title: 'Đã gửi lại lệnh in',
-      message: tr(kPendingRetrySentMessage),
-      relatedEntityType: kPosPrintNotifyKind,
-    );
-  }
-
   /// Lệnh trên máy chủ vừa được xếp lại bằng «In lại» — gỡ phiếu khỏi hàng chờ không được hủy các lệnh này.
   final Set<String> _requeuedPrintJobIds = {};
 
   /// Lệnh xếp lại / in lại vẫn treo → đưa đúng phiếu bếp đó trở lại hàng chờ (thay phiếu cũ, không sinh phiếu mới).
-  PosPrintHangCallback _kitchenRetryHang(PendingKitchenPrintJob job) => ({
+  /// [lines]: các món của lệnh treo khi phiếu chia cho nhiều máy in; bỏ trống = cả phiếu. [tell]: báo người bán, vì lúc
+  /// bấm «In lại» mới chỉ nói là đã gửi.
+  PosPrintHangCallback _kitchenRetryHang(PendingKitchenPrintJob job, {List<KitchenTicketLine>? lines, bool tell = true}) => ({
         required String jobId,
         required String documentType,
         required String printerId,
@@ -16649,14 +16490,36 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (newId != job.id) {
           unawaited(PosPendingPrintSink.instance.removeKitchen(job.id, storeId: _storeId));
         }
+        final why = PosPrintOrchestrator.instance.hangReason(jobId, printerName, printerId: printerId);
         _enqueueFailedKitchenPrint(job.copyWith(
           id: newId,
-          errorMessage: 'Vẫn chưa in sau khi in lại ($printerName)',
+          lines: lines,
+          errorMessage: why,
           attemptCount: job.attemptCount + 1,
           printerId: printerId,
           printerName: printerName,
         ));
+        if (tell) {
+          unawaited(_tellStillUnprinted(job.isCancel ? PosSlipKind.kitchenVoid : PosSlipKind.kitchen, why,
+              printerId: printerId, printerName: printerName));
+        }
       };
+
+  /// Phiếu in lại mà máy in vẫn chưa in. Mấy phiếu gửi cùng lúc thì treo gần như cùng lúc: gom chung một thẻ.
+  Future<void> _tellStillUnprinted(PosSlipKind slip, String? why, {String? printerId, String? printerName}) async {
+    final shop = await PosPrinterSituation.read();
+    if (!mounted) return;
+    final now = DateTime.now();
+    if (now.difference(_lateAlertAt) > const Duration(seconds: 10)) _lateAlert = _printAlert();
+    _lateAlertAt = now;
+    _lateAlert.add(PosUnprinted(
+      slip: slip,
+      problems: [shop.describe(slip: slip, reason: why, printerId: printerId, printerName: printerName)],
+    ));
+  }
+
+  late PosPrintAlert _lateAlert;
+  DateTime _lateAlertAt = DateTime(2000);
 
   /// Id phiếu treo theo lệnh [jobId] — giữ tiền tố cũ (kitchen_hang_ / kcancel_hang_ / kitchen_pay_hang_).
   String _kitchenHangIdFor(PendingKitchenPrintJob job, String jobId) {
@@ -16670,32 +16533,42 @@ class _PosSellScreenState extends State<_PosSellBody>
   }
 
   /// Tem ly gửi Agent rồi treo → vào «Phiếu chưa in» (bàn / HĐ lấy lúc gửi), nhớ lệnh để in lại / hủy đúng lệnh.
-  CupLabelCloudHangCallback _cupCloudHang({String? tableLabel, String? orderNo, String? message}) =>
+  /// [onKept]: phiếu đã vào hàng chờ, nơi gọi tự báo.
+  CupLabelCloudHangCallback _cupCloudHang({
+    String? tableLabel,
+    String? orderNo,
+    DateTime? createdAt,
+    void Function(PendingCupLabelPrintJob job)? onKept,
+  }) =>
       (tickets, {required jobId, required printerName}) {
         // Màn đã đóng vẫn ghi phiếu (PosPendingPrintSink) — trước đây mất tem treo.
         if (tickets.isEmpty) return;
-        _enqueueFailedCupPrint(PendingCupLabelPrintJob(
+        final job = PendingCupLabelPrintJob(
           id: 'cup_hang_$jobId',
           tickets: tickets,
           tableLabel: tableLabel,
           orderNo: orderNo,
           sourceJobId: jobId,
-          errorMessage: message == null
-              ? PosPrintOrchestrator.instance.hangReason(jobId, printerName)
-              : '$message ($printerName)',
-        ));
+          errorMessage: PosPrintOrchestrator.instance.hangReason(jobId, printerName),
+          createdAt: createdAt,
+        );
+        _enqueueFailedCupPrint(job);
+        onKept?.call(job);
       };
 
   /// Hóa đơn in lại vẫn treo → đưa lại hàng chờ, nhớ lệnh đang treo.
-  PosPrintHangCallback _saleRetryHang(PendingSalePrintJob job) => ({
+  PosPrintHangCallback _saleRetryHang(PendingSalePrintJob job, {bool tell = true}) => ({
         required String jobId,
         required String documentType,
         required String printerId,
         required String printerName,
         String? referenceNo,
       }) {
-        _enqueueFailedSalePrint(job.order,
-            errorMessage: 'Vẫn chưa in sau khi in lại ($printerName)', sourceJobId: jobId);
+        final why = PosPrintOrchestrator.instance.hangReason(jobId, printerName, printerId: printerId);
+        _enqueueFailedSalePrint(job.order, errorMessage: why, sourceJobId: jobId);
+        if (tell) {
+          unawaited(_tellStillUnprinted(PosSlipKind.invoice, why, printerId: printerId, printerName: printerName));
+        }
       };
 
   /// Id job in gốc nằm trong id phiếu treo (`kitchen_hang_<jobId>`…).
@@ -16714,17 +16587,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     return null;
   }
 
-  /// Máy chủ từ chối In lại vì máy in đang in đúng lệnh đó → báo thu ngân đợi.
-  bool _printJobBusy(String? error) {
-    final e = (error ?? '').toLowerCase();
-    if (!e.contains('đang in')) return false;
-    NotificationOverlayManager().showWarning(
-      title: 'Máy in đang in phiếu này',
-      message: tr(error ?? 'Đợi khoảng 1 phút rồi mới in lại'),
-      relatedEntityType: kPosPrintNotifyKind,
-    );
-    return true;
-  }
+  /// Máy chủ từ chối In lại vì máy in đang in đúng lệnh đó: chờ, không gửi thêm.
+  static bool _printJobBusy(String? error) => (error ?? '').toLowerCase().contains('đang in');
 
   /// Lệnh in trên máy chủ đã ra giấy (Completed).
   /// Máy cửa hàng [p] có cổng in ngay trên thiết bị này (đã cài ở Máy in nội bộ) — in thẳng được.
@@ -16953,8 +16817,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         }
         if (done > 0) {
           NotificationOverlayManager().showSuccess(
-            title: 'Đã tự in lại phiếu bếp',
-            message: tr('${printer.name} kết nối lại — đã in $done phiếu treo'),
+            title: 'Đã tự in lại $done phiếu bếp',
+            message: 'Máy in ${posPrinterShortName(printer.name)} đã kết nối lại.',
+            relatedEntityType: kPosPrintNotifyKind,
           );
         }
       }
@@ -16975,338 +16840,427 @@ class _PosSellScreenState extends State<_PosSellBody>
   int get _printBadgeCount =>
       _pendingPrintCount > _storePrintProblems ? _pendingPrintCount : _storePrintProblems;
 
-  Future<void> _openPendingPrintQueue() async {
+  /// [fromAlert]: chạm «Xem phiếu» trên thông báo, có khi máy in đã in xong trong lúc thông báo còn hiện.
+  Future<void> _openPendingPrintQueue({bool fromAlert = false}) async {
     if (_openingPendingPrintQueue) return;
     if (_pendingPrintCount == 0) {
+      if (fromAlert) {
+        NotificationOverlayManager().showToast('Không còn phiếu nào chưa in', type: NotificationType.success);
+        return;
+      }
       // Máy này không có phiếu treo → mở hàng đợi in toàn cửa hàng (lệnh từ máy khác, in lại / chuyển máy).
       await PosPrintQueueScreen.open(context);
       if (mounted) _startStorePrintPollOnce();
       return;
     }
     _openingPendingPrintQueue = true;
-    // Mở sheet ngay — không chờ refresh máy (tránh bấm nhiều lần mới thấy danh sách).
-    unawaited(PosPrintOrchestrator.instance.refreshConfig(force: true));
-    if (!mounted) {
-      _openingPendingPrintQueue = false;
-      return;
-    }
-    final printers = List<PosStorePrinter>.from(
-      PosPrintOrchestrator.instance.printers,
-    );
     try {
-    await showPendingWarehousePrintSheet(
-      context: context,
-      jobs: List.unmodifiable(_failedWarehousePrints),
-      saleJobs: List.unmodifiable(_failedSalePrints),
-      kitchenJobs: List.unmodifiable(_failedKitchenPrints),
-      cupJobs: List.unmodifiable(_failedCupPrints),
-      printers: printers,
-      onDismiss: _removeFailedWarehouseJob,
-      onDismissSale: _removeFailedSalePrint,
-      onDismissKitchen: _removeFailedKitchenPrint,
-      onDismissCup: _removeFailedCupPrint,
-      storeProblemCount: _storePrintProblems,
-      onOpenStoreQueue: () async {
-        await PosPrintQueueScreen.open(context);
-        if (mounted) _startStorePrintPollOnce();
-      },
-      onDismissAll: () {
-        for (final j in _failedKitchenPrints) {
-          _cancelServerHangJob(j);
-        }
-        setState(() {
-          _failedWarehousePrints.clear();
-          _failedSalePrints.clear();
-          _failedKitchenPrints.clear();
-          _failedCupPrints.clear();
-        });
-        unawaited(_persistPendingPrintQueue());
-      },
-      onRetrySale: (job, {overridePrinterId, overridePrinter}) async {
-        const printed = PendingPrintRetryResult.printed;
-        const failed = PendingPrintRetryResult.failed;
-        final pickId = overridePrinterId ?? overridePrinter?.id;
-        final src = job.sourceJobId;
-        if (src != null && src.isNotEmpty) {
-          // Lệnh gốc đã ra giấy (Agent chậm) → chỉ gỡ khỏi hàng chờ, không in lần hai.
-          if ((pickId ?? '').isEmpty && await _serverJobPrinted(src)) {
-            if (!mounted) return printed;
-            _removeFailedSalePrint(job, cancelServerJob: false);
-            NotificationOverlayManager().showInfo(
-              title: 'Hóa đơn đã in rồi',
-              message: tr('${job.orderLabel}: máy in đã in — bỏ khỏi hàng chờ'),
-              relatedEntityType: kPosPrintNotifyKind,
-            );
-            return printed;
-          }
-          // Chọn máy cắm trên thiết bị này: hủy lệnh cloud cũ rồi in thẳng (xếp lại không ai nhận lại treo).
-          if (overridePrinter != null && await _printsOnThisDevice(overridePrinter)) {
-            await _api.cancelPosPrintJob(src);
-          } else {
-            // Xếp lại đúng lệnh cũ (đổi máy nếu chọn) — không tạo lệnh mới → không in trùng, hàng đợi không thêm lệnh.
-            final r = await PosPrintOrchestrator.instance.requeueServerJob(
-              jobId: src,
-              documentType: PosCloudDocumentTypes.saleInvoice,
-              printerId: pickId,
-              referenceNo: job.order.orderNo,
-              onHang: _saleRetryHang(job),
-            );
-            if (r.ok) {
-              _requeuedPrintJobIds.add(src);
-              if (mounted) _startStorePrintPollOnce();
-              // Mới xếp lại lệnh cho Agent — chưa biết đã ra giấy: báo «đã gửi», treo tiếp thì quay lại hàng chờ.
-              _notifyPendingRetrySent();
-              return PendingPrintRetryResult.sent;
-            }
-            // Máy in đang in đúng lệnh này → chờ, KHÔNG hủy + gửi lệnh mới (ra 2 hóa đơn).
-            if (_printJobBusy(r.error)) return failed;
-            // Không xếp lại được (lệnh đã dọn…): hủy lệnh cũ cho chắc rồi in lệnh mới.
-            await _api.cancelPosPrintJob(src);
-          }
-        } else if (await _confirmReprintIfMaybePrinted(null, job.orderLabel,
-                localError: job.errorMessage) ==
-            false) {
-          // In thẳng trên máy này đứt giữa chừng: thu ngân xác nhận đã có hóa đơn → chỉ gỡ khỏi hàng chờ.
-          if (mounted) _removeFailedSalePrint(job, cancelServerJob: false);
-          return printed;
-        }
-        if (!mounted) return failed;
-        final ok = await printPosSaleOrder(
-          context: context,
-          order: job.order,
-          branchName: _warehouseBranchName,
-          storeAddress: _warehouseStoreAddress,
-          storePhone: _warehouseStorePhone,
-          mergeSameItems: _printSettings.mergeSameItems,
-          copies: _printSettings.copies,
-          templateId: _printSettings.templateId,
-          vietQrImageUrl: _buildVietQrImageUrlForOrder(job.order),
-          skipDedup: true,
-          preferDevicePrintOnly:
-              overridePrinter == null && (overridePrinterId ?? '').isEmpty,
-          showFeedback: true,
-          openCashDrawer: false,
-          overridePrinterId: overridePrinterId,
-          overridePrinter: overridePrinter,
-          // Hóa đơn chưa từng ra giấy (in sau thanh toán lỗi) → không ghi «IN LẠI».
-          firstCopy: job.order.printCount == 0,
-          // Lệnh in lại treo → phiếu quay lại hàng chờ (trước đây đã gỡ khỏi hàng chờ là mất luôn).
-          onCloudHang: _saleRetryHang(job),
-        );
-        return ok ? printed : failed;
-      },
-      onRetryKitchen: (job, {overridePrinterId, overridePrinter}) async {
-        const printed = PendingPrintRetryResult.printed;
-        const failed = PendingPrintRetryResult.failed;
-        final userPicked = overridePrinter != null ||
-            (overridePrinterId ?? '').trim().isNotEmpty;
-        // Phiếu treo dựng sau 60s, Agent chậm vẫn in sau đó. Bấm in lại 4–5
-        // phiếu treo kiểu này là bếp nhận cả chồng phiếu trùng — hỏi server
-        // trước, đã ra giấy thì chỉ gỡ khỏi hàng chờ.
-        if (!userPicked && await _kitchenPendingSettledOnServer(job)) {
-          if (!mounted) return printed;
-          _removeFailedKitchenPrint(job);
-          NotificationOverlayManager().showInfo(
-            title: 'Phiếu đã in rồi',
-            message: tr(
-              '${job.tableName}: máy in đã in phiếu này — bỏ khỏi hàng chờ',
-            ),
-            relatedEntityType: kPosPrintNotifyKind,
-          );
-          return printed;
-        }
-        final maybeAsk = await _confirmReprintIfMaybePrinted(
-            _pendingKitchenSourceJobId(job.id), job.tableName,
-            localError: job.errorMessage);
-        if (maybeAsk == false) {
-          if (mounted) _removeFailedKitchenPrint(job);
-          return printed;
-        }
-        // In lại cùng máy treo: vẫn ép override để không fan-out lại về máy lỗi
-        // rồi dồn default. User chọn máy khác: ép máy đó (không cần gán SP).
-        final pickId = userPicked
-            ? (overridePrinterId ?? overridePrinter?.id)
-            : (job.printerId ?? '').trim().isNotEmpty
-                ? job.printerId
-                : null;
-        // Máy của phiếu (in lại cùng máy) hoặc máy vừa chọn.
-        final target = overridePrinter ??
-            ((pickId ?? '').isEmpty ? null : PosPrintOrchestrator.instance.printerByIdExact(pickId!));
-        final src = _pendingKitchenSourceJobId(job.id);
-        // Máy có cổng ngay trên thiết bị này (LAN / USB khai ở «Máy in nội bộ»): in thẳng tại máy, in được mới
-        // hủy lệnh cloud cũ. Trước đây «In lại» cùng máy vẫn xếp lại lệnh lên máy chủ — máy nội bộ không chia sẻ
-        // thì không Agent nào nhận (hủy STALE_QUEUED sau 5 phút) mà vẫn báo «In lại phiếu bếp thành công».
-        // Lệnh cloud cũ bị hủy SAU khi in được (bảng phiếu chờ gỡ phiếu → _cancelServerHangJob): in lỗi thì
-        // phiếu giữ nguyên lệnh gốc (lệnh bị hủy tay = «đã xử lý» với vòng dọn phiếu treo → phiếu chưa in bị gỡ).
-        final onThisDevice = target != null && await _printsOnThisDevice(target);
-        // Phiếu treo trỏ tới máy in riêng của thiết bị khác (chưa chia sẻ): gửi lại vào đó không ai nhận. Bỏ ép
-        // máy để chọn lại theo máy in hiện có (vừa thêm máy in trên thiết bị này thì phiếu ra ngay ở đây).
-        final deadTarget = !userPicked &&
-            target != null &&
-            !onThisDevice &&
-            target.isDeviceLocal &&
-            PosPrintOrchestrator.instance.preferCloudAgentPrinter(target).isDeviceLocal;
-        if (src != null && !onThisDevice && !deadTarget) {
-          // Phiếu treo có lệnh gốc: xếp lại đúng lệnh đó (đổi máy nếu chọn). Trước đây gửi lệnh MỚI trong khi lệnh
-          // cũ vẫn chờ → hàng đợi thêm 1 lệnh treo, Agent sống lại in cả 2 → bếp làm trùng món.
-          final r = await PosPrintOrchestrator.instance.requeueServerJob(
-            jobId: src,
-            documentType: job.isCancel ? PosCloudDocumentTypes.kitchenVoid : PosCloudDocumentTypes.kitchenSlip,
-            printerId: userPicked ? pickId : null,
-            referenceNo: job.orderNo,
-            onHang: _kitchenRetryHang(job),
-          );
-          if (r.ok) {
-            _requeuedPrintJobIds.add(src);
-            if (mounted) _startStorePrintPollOnce();
-            // Chỉ mới xếp lại lệnh cho Agent — không báo «thành công»; treo tiếp thì phiếu quay lại hàng chờ.
-            _notifyPendingRetrySent();
-            return PendingPrintRetryResult.sent;
-          }
-          // Máy in đang in đúng phiếu này → chờ, không gửi thêm phiếu (bếp làm trùng món).
-          if (_printJobBusy(r.error)) return failed;
-          await _api.cancelPosPrintJob(src);
-        }
-        // Phiếu in lại từ hàng chờ ghi dấu «IN LẠI»; chọn máy khác thì «CHUYỂN MÁY» — bếp biết có thể trùng phiếu.
-        final moved = userPicked &&
-            (pickId ?? '').trim().toLowerCase() != (job.printerId ?? '').trim().toLowerCase();
-        final ok = await PosPrintTemplateRuntime.withKitchenReprintTag(
-            moved ? 'CHUYỂN MÁY' : 'IN LẠI', () => printKitchenCompactSlip(
-          tableName: job.tableName,
-          isCancel: job.isCancel,
-          lines: job.lines,
-          senderName: job.senderName,
-          orderNo: job.orderNo,
-          sentAt: job.sentAt,
-          slipInfo: job.slipInfo,
-          skipDedup: true,
-          overridePrinterId: deadTarget ? null : pickId,
-          overridePrinter: onThisDevice ? target : overridePrinter,
-          // Lệnh mới vẫn treo → phiếu quay lại hàng chờ (cùng id), không mất phiếu.
-          onCloudHang: ({
-            required String jobId,
-            required String printerId,
-            required String printerName,
-            required List<KitchenTicketLine> lines,
-            String? referenceNo,
-          }) =>
-              _kitchenRetryHang(job)(
-                jobId: jobId,
-                documentType: PosCloudDocumentTypes.kitchenSlip,
-                printerId: printerId,
-                printerName: printerName,
-                referenceNo: referenceNo,
-              ),
-        ));
-        if (!ok && onThisDevice) {
-          // Vẫn không kết nối được máy in trên thiết bị này → ghi đúng lý do lên phiếu treo.
-          final why = PosPrintOrchestrator.instance.localFailReason(target.id);
-          if (why != null && mounted) {
-            _enqueueFailedKitchenPrint(job.copyWith(
-              errorMessage: why,
-              attemptCount: job.attemptCount + 1,
-            ));
-          }
-        }
-        return ok ? printed : failed;
-      },
-      onRetryCup: (job) async {
-        final src = job.sourceJobId;
-        final retryHang = _cupCloudHang(
-          tableLabel: job.tableLabel,
-          orderNo: job.orderNo,
-          message: 'Vẫn chưa in sau khi in lại',
-        );
-        if (src != null && src.isNotEmpty) {
-          // Lệnh gốc đã ra tem (Agent chậm) → chỉ gỡ khỏi hàng chờ, không in lần hai.
-          if (await _serverJobPrinted(src)) {
-            if (!mounted) return true;
-            _removeFailedCupPrint(job, cancelServerJob: false);
-            return true;
-          }
-          // Xếp lại đúng lệnh cũ — trước đây gửi lệnh mới, lệnh cũ vẫn chờ → Agent sống lại in tem 2 lần.
-          final r = await PosPrintOrchestrator.instance.requeueServerJob(
-            jobId: src,
-            documentType: PosCloudDocumentTypes.kitchenLabel,
-            referenceNo: job.orderNo,
-            onHang: ({
-              required String jobId,
-              required String documentType,
-              required String printerId,
-              required String printerName,
-              String? referenceNo,
-            }) =>
-                retryHang(job.tickets, jobId: jobId, printerName: printerName),
-          );
-          if (r.ok) {
-            _requeuedPrintJobIds.add(src);
-            if (mounted) _startStorePrintPollOnce();
-            return true;
-          }
-          // Máy tem đang in đúng lệnh này → chờ, không gửi lệnh mới (ra tem trùng).
-          if (_printJobBusy(r.error)) return false;
-          await _api.cancelPosPrintJob(src);
-        }
-        final remaining = await printCupLabelsRemaining(
-          tickets: job.tickets,
-          showFeedback: true,
-          onCloudHang: retryHang,
-        );
-        if (remaining.isEmpty) return true;
-        // In được một phần: bỏ các tem đã ra khỏi phiếu chờ (sửa tại chỗ — bảng chờ đang giữ cùng phiếu),
-        // lần in lại sau chỉ còn tem thiếu.
-        // Bỏ ĐÚNG các tem đã ra (một phiếu chia nhiều máy tem: tem còn lại không nằm liền ở cuối —
-        // removeRange(0, n) trước đây bỏ nhầm tem chưa in, giữ tem đã in).
-        final keep = Set<CupLabelTicket>.identity()..addAll(remaining);
-        if (remaining.length < job.tickets.length) {
-          try {
-            job.tickets.removeWhere((t) => !keep.contains(t));
-            _enqueueFailedCupPrint(job);
-          } catch (_) {
-            // Danh sách tem không sửa được tại chỗ → thay bằng phiếu cùng id chỉ còn tem thiếu.
-            _enqueueFailedCupPrint(PendingCupLabelPrintJob(
-              id: job.id,
-              tickets: [...remaining],
-              tableLabel: job.tableLabel,
-              orderNo: job.orderNo,
-              errorMessage: job.errorMessage,
-              attemptCount: job.attemptCount,
-              sourceJobId: job.sourceJobId,
-              createdAt: job.createdAt,
-            ));
-          }
-        }
-        return false;
-      },
-      onRetry: (job, method, {overridePrinterId}) async {
-        // Dùng root navigator — tránh dialog/HTML gắn nhầm context sheet.
-        final rootCtx = Navigator.of(context, rootNavigator: true).context;
-        final result = await printWarehouseSlipWithMethod(
-          context: rootCtx,
-          order: job.order,
-          method: method,
-          branchName: _warehouseBranchName,
-          storeAddress: _warehouseStoreAddress,
-          storePhone: _warehouseStorePhone,
-          templateId: _printSettings.warehouseTemplateId,
-          overridePrinterId: overridePrinterId ?? job.printerId,
-        );
-        if (!mounted) return result;
-        if (result.anySuccess) {
-          _markWarehouseSlipPrintedLines(result.printedLines);
-          // Gỡ job cũ rồi enqueue phần còn lỗi — tránh badge/sheet lệch + in chồng.
-          _removeFailedWarehouseJob(job);
-          if (result.hasFailures) {
-            _enqueueFailedWarehousePrints(result, job.order);
-          }
-        }
-        return result;
-      },
-    );
+      await showPendingWarehousePrintSheet(
+        context: context,
+        read: () => PosPendingPrintSnapshot(
+          warehouse: _failedWarehousePrints,
+          sales: _failedSalePrints,
+          kitchen: _failedKitchenPrints,
+          cups: _failedCupPrints,
+        ),
+        changes: _pendingPrintRevision,
+        retry: _retryPendingSlip,
+        drop: _dropPendingSlips,
+        refresh: () => PosPrintOrchestrator.instance.refreshConfig(force: true),
+        openPrinters: _canOpenPrinters() ? _openPrinters : null,
+        storeProblemCount: _storePrintProblems,
+        onOpenStoreQueue: () async {
+          await PosPrintQueueScreen.open(context);
+          if (mounted) _startStorePrintPollOnce();
+        },
+      );
     } finally {
       _openingPendingPrintQueue = false;
       if (mounted) setState(() {});
     }
+  }
+
+  bool _canOpenPrinters() {
+    final perm = context.read<PermissionProvider>();
+    return (context.read<AuthProvider>().user?.role ?? '').toLowerCase() == 'superadmin' ||
+        perm.canViewExact('PosPrinters') ||
+        perm.canViewExact('PosStorePrinters');
+  }
+
+  Future<void> _openPrinters() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          backgroundColor: PosTheme.background,
+          appBar: AppBar(title: Text(tr('Máy in'))),
+          body: const HrmShellChrome(visible: true, child: PosPrintersTabsScreen()),
+        ),
+      ));
+
+  void _dropPendingSlips(List<Object> jobs) {
+    for (final j in jobs) {
+      switch (j) {
+        case final PendingKitchenPrintJob j:
+          _removeFailedKitchenPrint(j);
+        case final PendingSalePrintJob j:
+          _removeFailedSalePrint(j);
+        case final PendingCupLabelPrintJob j:
+          _removeFailedCupPrint(j);
+        case final PendingWarehousePrintJob j:
+          _removeFailedWarehouseJob(j);
+      }
+    }
+  }
+
+  /// In lại một phiếu treo. In được (hoặc đã gửi lại lệnh cho thiết bị cắm máy in) thì tự gỡ phiếu; còn hỏng thì phiếu ở
+  /// lại, mang lý do mới. Không tự báo: hộp «Phiếu chưa in» gom kết quả cả lượt rồi báo một lần.
+  Future<PendingPrintRetryResult> _retryPendingSlip(Object job, {PosStorePrinter? printer, bool thisDevice = false}) =>
+      switch (job) {
+        final PendingKitchenPrintJob j => _retryKitchenSlip(j, printer),
+        final PendingSalePrintJob j => _retrySaleSlip(j, printer),
+        final PendingCupLabelPrintJob j => _retryCupSlip(j),
+        final PendingWarehousePrintJob j => _retryWarehouseSlip(j, printer, thisDevice: thisDevice),
+        _ => Future.value(PendingPrintRetryResult.failed),
+      };
+
+  Future<PendingPrintRetryResult> _retrySaleSlip(PendingSalePrintJob job, PosStorePrinter? printer) async {
+    final o = PosPrintOrchestrator.instance;
+    final src = job.sourceJobId;
+    if (src != null && src.isNotEmpty) {
+      // Lệnh gốc đã ra giấy (Agent chậm) → chỉ gỡ khỏi hàng chờ, không in lần hai.
+      if (printer == null && await _serverJobPrinted(src) ||
+          await _confirmReprintIfMaybePrinted(src, job.orderLabel) == false) {
+        if (mounted) _removeFailedSalePrint(job, cancelServerJob: false);
+        return PendingPrintRetryResult.already;
+      }
+      // Chọn máy cắm trên thiết bị này: hủy lệnh cloud cũ rồi in thẳng (xếp lại không ai nhận lại treo).
+      if (printer == null || !await _printsOnThisDevice(printer)) {
+        // Xếp lại đúng lệnh cũ (đổi máy nếu chọn) — không tạo lệnh mới → không in trùng, hàng đợi không thêm lệnh.
+        final r = await o.requeueServerJob(
+          jobId: src,
+          documentType: PosCloudDocumentTypes.saleInvoice,
+          printerId: printer?.id,
+          referenceNo: job.order.orderNo,
+          onHang: _saleRetryHang(job),
+        );
+        if (r.ok && r.noReceiver) {
+          _enqueueFailedSalePrint(job.order, errorMessage: o.hangReason(src, printer?.name ?? ''), sourceJobId: src);
+          return PendingPrintRetryResult.waiting;
+        }
+        if (r.ok) {
+          _requeuedPrintJobIds.add(src);
+          if (mounted) {
+            _startStorePrintPollOnce();
+            _removeFailedSalePrint(job);
+          }
+          return PendingPrintRetryResult.sent;
+        }
+        // Máy in đang in đúng lệnh này → chờ, KHÔNG hủy + gửi lệnh mới (ra 2 hóa đơn).
+        if (_printJobBusy(r.error)) return PendingPrintRetryResult.printing;
+      }
+      // Không xếp lại được (lệnh đã dọn…): hủy lệnh cũ cho chắc rồi in lệnh mới.
+      await _api.cancelPosPrintJob(src);
+    } else if (await _confirmReprintIfMaybePrinted(null, job.orderLabel, localError: job.errorMessage) == false) {
+      // In thẳng trên máy này đứt giữa chừng: thu ngân xác nhận đã có hóa đơn → chỉ gỡ khỏi hàng chờ.
+      if (mounted) _removeFailedSalePrint(job, cancelServerJob: false);
+      return PendingPrintRetryResult.already;
+    }
+    if (!mounted) return PendingPrintRetryResult.failed;
+    var sending = true;
+    var hung = false;
+    String? why;
+    final handedOff = o.handedOff;
+    final ok = await printPosSaleOrder(
+      context: context,
+      order: job.order,
+      branchName: _warehouseBranchName,
+      storeAddress: _warehouseStoreAddress,
+      storePhone: _warehouseStorePhone,
+      mergeSameItems: _printSettings.mergeSameItems,
+      copies: _printSettings.copies,
+      templateId: _printSettings.templateId,
+      vietQrImageUrl: _buildVietQrImageUrlForOrder(job.order),
+      skipDedup: true,
+      preferDevicePrintOnly: printer == null,
+      showFeedback: false,
+      openCashDrawer: false,
+      overridePrinterId: printer?.id,
+      overridePrinter: printer,
+      // Hóa đơn chưa từng ra giấy (in sau thanh toán lỗi) → không ghi «IN LẠI».
+      firstCopy: job.order.printCount == 0,
+      onFailed: (reason, {printerId, printerName}) => why ??= reason,
+      // Lệnh in lại treo → phiếu quay lại hàng chờ (trước đây đã gỡ khỏi hàng chờ là mất luôn).
+      onCloudHang: ({
+        required String jobId,
+        required String documentType,
+        required String printerId,
+        required String printerName,
+        String? referenceNo,
+      }) {
+        if (sending) hung = true;
+        _saleRetryHang(job, tell: !sending)(
+          jobId: jobId,
+          documentType: documentType,
+          printerId: printerId,
+          printerName: printerName,
+          referenceNo: referenceNo,
+        );
+      },
+    );
+    sending = false;
+    if (!mounted) return PendingPrintRetryResult.failed;
+    if (hung) return PendingPrintRetryResult.waiting;
+    if (ok) {
+      _removeFailedSalePrint(job);
+      return o.handedOff == handedOff ? PendingPrintRetryResult.printed : PendingPrintRetryResult.sent;
+    }
+    _enqueueFailedSalePrint(job.order, errorMessage: why ?? printSendFailedMessage);
+    return PendingPrintRetryResult.failed;
+  }
+
+  Future<PendingPrintRetryResult> _retryKitchenSlip(PendingKitchenPrintJob job, PosStorePrinter? printer) async {
+    final o = PosPrintOrchestrator.instance;
+    final src = _pendingKitchenSourceJobId(job.id);
+    // Phiếu treo dựng sau 60s, Agent chậm vẫn in sau đó. Bấm in lại 4–5 phiếu treo kiểu này là bếp nhận cả chồng
+    // phiếu trùng — hỏi server trước, đã ra giấy thì chỉ gỡ khỏi hàng chờ.
+    if (printer == null && await _kitchenPendingSettledOnServer(job) ||
+        await _confirmReprintIfMaybePrinted(src, job.tableName, localError: job.errorMessage) == false) {
+      if (mounted) _removeFailedKitchenPrint(job);
+      return PendingPrintRetryResult.already;
+    }
+    // In lại cùng máy treo: vẫn ép máy đó để không chia lại cho các máy khác. Người bán chọn máy khác: ép máy đó
+    // (không cần gán món).
+    final ownId = (job.printerId ?? '').trim();
+    final target = printer ?? (ownId.isEmpty ? null : o.printerByIdExact(ownId));
+    // Máy có cổng ngay trên thiết bị này (LAN / USB khai ở «Máy in nội bộ»): in thẳng tại máy, in được mới
+    // hủy lệnh cloud cũ. Trước đây «In lại» cùng máy vẫn xếp lại lệnh lên máy chủ — máy nội bộ không chia sẻ
+    // thì không Agent nào nhận (hủy STALE_QUEUED sau 5 phút) mà vẫn báo «In lại phiếu bếp thành công».
+    // Lệnh cloud cũ bị hủy SAU khi in được (gỡ phiếu → _cancelServerHangJob): in lỗi thì phiếu giữ nguyên lệnh
+    // gốc (lệnh bị hủy tay = «đã xử lý» với vòng dọn phiếu treo → phiếu chưa in bị gỡ).
+    final onThisDevice = target != null && await _printsOnThisDevice(target);
+    // Phiếu trỏ tới máy in riêng của thiết bị khác (chưa chia sẻ) hoặc máy in đã xóa: gửi lại vào đó không ai nhận. Bỏ
+    // ép máy để chọn lại theo máy in hiện có (vừa thêm máy in trên thiết bị này thì phiếu ra ngay ở đây).
+    final deadTarget = printer == null &&
+        ownId.isNotEmpty &&
+        !onThisDevice &&
+        (target == null
+            ? o.configFetchedAt != null
+            : target.isDeviceLocal && o.preferCloudAgentPrinter(target).isDeviceLocal);
+    if (src != null && !onThisDevice && !deadTarget) {
+      // Phiếu treo có lệnh gốc: xếp lại đúng lệnh đó (đổi máy nếu chọn). Trước đây gửi lệnh MỚI trong khi lệnh
+      // cũ vẫn chờ → hàng đợi thêm 1 lệnh treo, Agent sống lại in cả 2 → bếp làm trùng món.
+      final r = await o.requeueServerJob(
+        jobId: src,
+        documentType: job.isCancel ? PosCloudDocumentTypes.kitchenVoid : PosCloudDocumentTypes.kitchenSlip,
+        printerId: printer?.id,
+        referenceNo: job.orderNo,
+        onHang: _kitchenRetryHang(job),
+      );
+      if (r.ok && r.noReceiver) {
+        _enqueueFailedKitchenPrint(job.copyWith(
+          errorMessage: o.hangReason(src, target?.name ?? job.printerName ?? ''),
+          attemptCount: job.attemptCount + 1,
+          printerId: target?.id,
+          printerName: target?.name,
+        ));
+        return PendingPrintRetryResult.waiting;
+      }
+      if (r.ok) {
+        _requeuedPrintJobIds.add(src);
+        if (mounted) {
+          _startStorePrintPollOnce();
+          _removeFailedKitchenPrint(job);
+        }
+        return PendingPrintRetryResult.sent;
+      }
+      // Máy in đang in đúng phiếu này → chờ, không gửi thêm phiếu (bếp làm trùng món).
+      if (_printJobBusy(r.error)) return PendingPrintRetryResult.printing;
+      await _api.cancelPosPrintJob(src);
+    }
+    // Phiếu in lại từ hàng chờ ghi dấu «IN LẠI»; chọn máy khác thì «CHUYỂN MÁY» — bếp biết có thể trùng phiếu.
+    final moved = printer != null && printer.id.trim().toLowerCase() != ownId.toLowerCase();
+    var sending = true;
+    var hung = false;
+    final failed = <PendingKitchenPrintJob>[];
+    final handedOff = o.handedOff;
+    final ok = await PosPrintTemplateRuntime.withKitchenReprintTag(
+      moved ? 'CHUYỂN MÁY' : 'IN LẠI',
+      () => printKitchenCompactSlip(
+        tableName: job.tableName,
+        isCancel: job.isCancel,
+        lines: job.lines,
+        senderName: job.senderName,
+        orderNo: job.orderNo,
+        sentAt: job.sentAt,
+        slipInfo: job.slipInfo,
+        skipDedup: true,
+        waitForCompletion: false,
+        showFeedback: false,
+        overridePrinterId: deadTarget || ownId.isEmpty && printer == null ? null : target?.id ?? ownId,
+        overridePrinter: onThisDevice ? target : printer,
+        // Lệnh mới vẫn treo → phiếu quay lại hàng chờ, không mất phiếu.
+        onCloudHang: ({
+          required String jobId,
+          required String printerId,
+          required String printerName,
+          required List<KitchenTicketLine> lines,
+          String? referenceNo,
+        }) {
+          if (sending) hung = true;
+          _kitchenRetryHang(job, lines: lines, tell: !sending)(
+            jobId: jobId,
+            documentType: PosCloudDocumentTypes.kitchenSlip,
+            printerId: printerId,
+            printerName: printerName,
+            referenceNo: referenceNo,
+          );
+        },
+        onPrinterFailed: ({
+          required String printerId,
+          required String printerName,
+          required List<KitchenTicketLine> lines,
+          required String errorMessage,
+        }) =>
+            failed.add(job.copyWith(
+              id: 'kitchen_fail_${printerId}_${DateTime.now().millisecondsSinceEpoch}_${failed.length}',
+              lines: lines,
+              errorMessage: errorMessage,
+              attemptCount: job.attemptCount + 1,
+              printerId: printerId,
+              printerName: printerName,
+            )),
+      ),
+    );
+    sending = false;
+    if (!mounted) return PendingPrintRetryResult.failed;
+    if (ok || hung || failed.isNotEmpty) {
+      // Phiếu chia cho nhiều máy in: chỉ phần chưa ra giấy ở lại.
+      _removeFailedKitchenPrint(job);
+      failed.forEach(_enqueueFailedKitchenPrint);
+      if (hung) return PendingPrintRetryResult.waiting;
+      if (failed.isNotEmpty) return PendingPrintRetryResult.failed;
+      return o.handedOff == handedOff ? PendingPrintRetryResult.printed : PendingPrintRetryResult.sent;
+    }
+    _enqueueFailedKitchenPrint(job.copyWith(
+      errorMessage:
+          (target == null || deadTarget ? null : o.sendFailReason(target.id)) ?? await kitchenPrintFailureReason(),
+      attemptCount: job.attemptCount + 1,
+      printerId: target?.id,
+      printerName: target?.name,
+    ));
+    return PendingPrintRetryResult.failed;
+  }
+
+  Future<PendingPrintRetryResult> _retryCupSlip(PendingCupLabelPrintJob job) async {
+    final o = PosPrintOrchestrator.instance;
+    PendingCupLabelPrintJob left(List<CupLabelTicket> tickets, String? why, {String? sourceJobId}) =>
+        PendingCupLabelPrintJob(
+          id: job.id,
+          tickets: tickets,
+          tableLabel: job.tableLabel,
+          orderNo: job.orderNo,
+          errorMessage: why,
+          attemptCount: job.attemptCount + 1,
+          sourceJobId: sourceJobId,
+          createdAt: job.createdAt,
+        );
+    final src = job.sourceJobId;
+    var sending = true;
+    var hung = false;
+    final retryHang = _cupCloudHang(
+      tableLabel: job.tableLabel,
+      orderNo: job.orderNo,
+      createdAt: job.createdAt,
+      onKept: (kept) {
+        if (sending) {
+          hung = true;
+        } else {
+          unawaited(_tellStillUnprinted(PosSlipKind.cupLabel, kept.errorMessage));
+        }
+      },
+    );
+    if (src != null && src.isNotEmpty) {
+      // Lệnh gốc đã ra tem (Agent chậm) → chỉ gỡ khỏi hàng chờ, không in lần hai.
+      if (await _serverJobPrinted(src) ||
+          await _confirmReprintIfMaybePrinted(src, '${tr('Tem ly')} ${job.orderNo ?? ''}') == false) {
+        if (mounted) _removeFailedCupPrint(job, cancelServerJob: false);
+        return PendingPrintRetryResult.already;
+      }
+      // Xếp lại đúng lệnh cũ — trước đây gửi lệnh mới, lệnh cũ vẫn chờ → Agent sống lại in tem 2 lần.
+      final r = await o.requeueServerJob(
+        jobId: src,
+        documentType: PosCloudDocumentTypes.kitchenLabel,
+        referenceNo: job.orderNo,
+        onHang: ({
+          required String jobId,
+          required String documentType,
+          required String printerId,
+          required String printerName,
+          String? referenceNo,
+        }) =>
+            retryHang(job.tickets, jobId: jobId, printerName: printerName),
+      );
+      if (r.ok && r.noReceiver) {
+        _enqueueFailedCupPrint(left(job.tickets, o.hangReason(src, ''), sourceJobId: src));
+        return PendingPrintRetryResult.waiting;
+      }
+      if (r.ok) {
+        sending = false;
+        _requeuedPrintJobIds.add(src);
+        if (mounted) {
+          _startStorePrintPollOnce();
+          _removeFailedCupPrint(job);
+        }
+        return PendingPrintRetryResult.sent;
+      }
+      // Máy tem đang in đúng lệnh này → chờ, không gửi lệnh mới (ra tem trùng).
+      if (_printJobBusy(r.error)) return PendingPrintRetryResult.printing;
+      await _api.cancelPosPrintJob(src);
+    }
+    final handedOff = o.handedOff;
+    final remaining = await printCupLabelsRemaining(tickets: job.tickets, onCloudHang: retryHang);
+    sending = false;
+    if (!mounted) return PendingPrintRetryResult.failed;
+    // Tem nào ra rồi thì bỏ khỏi phiếu, lần in lại sau chỉ còn tem thiếu.
+    _removeFailedCupPrint(job, cancelServerJob: false);
+    if (remaining.isNotEmpty) {
+      _enqueueFailedCupPrint(left(remaining, lastCupLabelFailure ?? printSendFailedMessage));
+      return PendingPrintRetryResult.failed;
+    }
+    if (hung) return PendingPrintRetryResult.waiting;
+    return o.handedOff == handedOff ? PendingPrintRetryResult.printed : PendingPrintRetryResult.sent;
+  }
+
+  Future<PendingPrintRetryResult> _retryWarehouseSlip(
+    PendingWarehousePrintJob job,
+    PosStorePrinter? printer, {
+    required bool thisDevice,
+  }) async {
+    final o = PosPrintOrchestrator.instance;
+    final handedOff = o.handedOff;
+    final result = await printWarehouseSlipWithMethod(
+      // Dùng root navigator — tránh dialog/HTML gắn nhầm context sheet.
+      context: Navigator.of(context, rootNavigator: true).context,
+      order: job.order,
+      method: thisDevice
+          ? WarehouseSlipPrintMethod.localThermal
+          : printer == null
+              ? WarehouseSlipPrintMethod.assigned
+              : WarehouseSlipPrintMethod.pickPrinter,
+      branchName: _warehouseBranchName,
+      storeAddress: _warehouseStoreAddress,
+      storePhone: _warehouseStorePhone,
+      templateId: _printSettings.warehouseTemplateId,
+      overridePrinterId: printer?.id ?? job.printerId,
+    );
+    if (!mounted) return PendingPrintRetryResult.failed;
+    if (result.anySuccess) _markWarehouseSlipPrintedLines(result.printedLines);
+    if (!result.anySuccess && !result.hasFailures) return PendingPrintRetryResult.failed;
+    // Gỡ phiếu cũ rồi xếp phần còn lỗi, mang lý do mới — tránh in chồng.
+    _removeFailedWarehouseJob(job);
+    if (!result.hasFailures) {
+      return o.handedOff == handedOff ? PendingPrintRetryResult.printed : PendingPrintRetryResult.sent;
+    }
+    _enqueueFailedWarehousePrints(result, job.order, retryOf: job);
+    return PendingPrintRetryResult.failed;
   }
 
   void _onWarehouseSlipButtonTap() {
@@ -17428,6 +17382,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     double cashTendered = 0,
     double changeAmount = 0,
     ({BankAccount? account, double amount, String? note})? transferQr,
+    /// Thẻ «chưa in» chung với phiếu bếp, tem của cùng lần thu tiền.
+    PosPrintAlert? alert,
   }) async {
     if (orderId.isEmpty || _checkoutPrintGuard.contains(orderId)) return;
     _checkoutPrintGuard.add(orderId);
@@ -17445,8 +17401,9 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (!mounted || data == null) {
         if (mounted) {
           NotificationOverlayManager().showError(
-            title: 'Không in được hóa đơn',
-            message: tr('Không tải được đơn vừa bán. Thử in lại từ danh sách đơn.'),
+            title: 'Hóa đơn chưa in',
+            message: tr('Chưa tải được đơn vừa bán. Mở Đơn hàng để in lại.'),
+            relatedEntityType: kPosPrintNotifyKind,
           );
         }
         return;
@@ -17496,11 +17453,13 @@ class _PosSellScreenState extends State<_PosSellBody>
         }
       }
       final PosSaleOrder saleForHang = order;
-      var maybePrinted = false;
+      final failed = <({String reason, String? printerId, String? printerName})>[];
+      // Lệnh đã gửi mà không ra giấy: phiếu treo giữ mã lệnh để in lại đúng lệnh đó.
+      var kept = false;
+      var sending = true;
       final ok = await printPosSaleOrder(
         context: context,
         order: order,
-        onMaybePrinted: () => maybePrinted = true,
         branchName: _storeSettings.storeName.isNotEmpty ? _storeSettings.storeName : null,
         storeAddress: _storeSettings.address.isNotEmpty ? _storeSettings.address : null,
         storePhone: _storeSettings.phone.isNotEmpty ? _storeSettings.phone : null,
@@ -17512,6 +17471,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         skipDedup: true,
         preferDevicePrintOnly: true,
         showFeedback: true,
+        onFailed: (reason, {printerId, printerName}) =>
+            failed.add((reason: reason, printerId: printerId, printerName: printerName)),
         onCloudHang: ({
           required String jobId,
           required String documentType,
@@ -17519,62 +17480,102 @@ class _PosSellScreenState extends State<_PosSellBody>
           required String printerName,
           String? referenceNo,
         }) {
-          _enqueueFailedSalePrint(
-            saleForHang,
-            errorMessage: PosPrintOrchestrator.instance
-                .hangReason(jobId, printerName, printerId: printerId),
-            sourceJobId: jobId,
+          final why = (
+            reason: PosPrintOrchestrator.instance.hangReason(jobId, printerName, printerId: printerId),
+            printerId: printerId,
+            printerName: printerName,
           );
-          NotificationOverlayManager().showWarning(
-            title: 'Hóa đơn treo',
-            message: tr(
-                'Máy in hóa đơn chưa ra giấy — phiếu treo, không chuyển máy khác'),
-            relatedEntityType: kPosPrintNotifyKind,
-            duration: const Duration(seconds: 5),
-            onTap: () {
-              if (mounted) unawaited(_openPendingPrintQueue());
-            },
-          );
+          _enqueueFailedSalePrint(saleForHang, errorMessage: why.reason, sourceJobId: jobId);
+          if (sending) {
+            kept = true;
+            failed.add(why);
+          } else {
+            unawaited(_tellInvoiceUnprinted(_printAlert(place: saleForHang.orderNo), [why]));
+          }
         },
       );
-      if (!ok && mounted) {
+      sending = false;
+      if (failed.isEmpty) {
+        if (ok) return;
+        failed.add((reason: printSendFailedMessage, printerId: null, printerName: null));
+      }
+      final shop = await PosPrinterSituation.read();
+      final problems = [
+        for (final f in failed)
+          shop.describe(
+              slip: PosSlipKind.invoice, reason: f.reason, printerId: f.printerId, printerName: f.printerName),
+      ];
+      // Chưa cài máy in hóa đơn nào → không xếp «In treo» (không có máy để in lại), chỉ nhắc cài máy in.
+      final noPrinter = !ok &&
+          !kept &&
+          problems.every((p) => p.kind == PosPrintProblemKind.noPrinter) &&
+          !await PosPrinterTransport.isSunmiDevice();
+      if (!ok && !kept && !noPrinter) {
+        // Máy đứt khi đang nhận hóa đơn: ghi «có thể đã in» — In lại sẽ hỏi trước (tránh 2 hóa đơn).
+        final maybe = failed.any((f) => f.reason == PosPrintOrchestrator.maybePrintedMessage);
         _enqueueFailedSalePrint(
           order,
-          // Máy đứt khi đang nhận hóa đơn: ghi «có thể đã in» — In lại sẽ hỏi trước (tránh 2 hóa đơn).
-          errorMessage: maybePrinted
-              ? PosPrintOrchestrator.maybePrintedMessage
-              : PosPrinterTransport.lastSunmiError != null
-                  ? 'Máy in Sunmi: ${PosPrinterTransport.lastSunmiError} — xử lý rồi in lại'
-                  : 'In sau thanh toán thất bại',
+          errorMessage: maybe ? PosPrintOrchestrator.maybePrintedMessage : failed.first.reason,
         );
-        NotificationOverlayManager().showWarning(
-          title: 'Hóa đơn chưa in',
-          message: tr('Đã lưu vào hàng đợi — bấm biểu tượng máy in để in lại'),
-          relatedEntityType: kPosPrintNotifyKind,
-          onTap: () {
-            if (mounted) unawaited(_openPendingPrintQueue());
-          },
-        );
+        kept = order.id.isNotEmpty;
       }
+      (alert ?? _printAlert()).add(PosUnprinted(slip: PosSlipKind.invoice, problems: problems, partly: ok), kept: kept);
     } catch (e) {
       debugPrint('Auto-print after checkout failed: $e');
-      if (mounted) {
-        if (order != null) {
-          _enqueueFailedSalePrint(
-            order,
-            errorMessage: 'Lỗi in sau thanh toán',
+      if (order == null) {
+        if (mounted) {
+          NotificationOverlayManager().showError(
+            title: 'Hóa đơn chưa in',
+            message: tr('Mở Đơn hàng để in lại.'),
+            relatedEntityType: kPosPrintNotifyKind,
           );
         }
-        NotificationOverlayManager().showError(
-          title: 'Không in được hóa đơn',
-          message: order != null
-              ? 'Đã lưu vào hàng đợi — bấm biểu tượng máy in để in lại'
-              : 'Lỗi in sau thanh toán. Thử in lại từ đơn hàng.',
-        );
+        return;
       }
+      _enqueueFailedSalePrint(order, errorMessage: printSendFailedMessage);
+      await _tellInvoiceUnprinted(
+          alert ?? _printAlert(), [(reason: printSendFailedMessage, printerId: null, printerName: null)]);
     } finally {
       _checkoutPrintGuard.remove(orderId);
     }
+  }
+
+  Future<void> _tellInvoiceUnprinted(
+    PosPrintAlert alert,
+    List<({String reason, String? printerId, String? printerName})> failed,
+  ) async {
+    final shop = await PosPrinterSituation.read();
+    alert.add(PosUnprinted(
+      slip: PosSlipKind.invoice,
+      problems: [
+        for (final f in failed)
+          shop.describe(
+              slip: PosSlipKind.invoice, reason: f.reason, printerId: f.printerId, printerName: f.printerName),
+      ],
+    ));
+  }
+
+  /// Món chưa báo bếp mà khách trả tiền luôn: in phiếu bếp cùng lúc thu tiền. Quán chưa có máy in bếp thì thôi, người bán
+  /// không bấm Báo bếp nên không cần nhắc sau mỗi đơn.
+  Future<void> _printKitchenAtCheckout({
+    required String tableName,
+    required List<KitchenTicketLine> lines,
+    required String orderNo,
+    required PosKitchenSlipInfo slipInfo,
+    required PosPrintAlert alert,
+  }) async {
+    final r = await sendKitchenSlips(
+      idPrefix: 'kitchen_pay',
+      tableName: tableName,
+      isCancel: false,
+      lines: lines,
+      senderName: _kitchenSenderName(),
+      orderNo: orderNo.isNotEmpty ? orderNo : null,
+      slipInfo: slipInfo,
+      keep: _enqueueFailedKitchenPrint,
+      onLate: (late) => _printAlert(place: tableName).add(late),
+    );
+    if (r.unprinted != null) alert.add(r.unprinted!);
   }
 
   Future<void> _openPrintSettings() async {
@@ -18328,6 +18329,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                             onReconcileOptimisticFlags:
                                 _reconcileOptimisticFloorFlags,
                             onKitchenPrintFailed: _enqueueFailedKitchenPrint,
+                            onOpenPendingPrints: () => unawaited(_openPendingPrintQueue(fromAlert: true)),
                             beforeOpenOrder: _waitLeaving,
                           ),
                         ),
@@ -22735,6 +22737,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       localTables: _floorLocalTables,
       onReconcileOptimisticFlags: _reconcileOptimisticFloorFlags,
       onKitchenPrintFailed: _enqueueFailedKitchenPrint,
+      onOpenPendingPrints: () => unawaited(_openPendingPrintQueue(fromAlert: true)),
       beforeOpenOrder: _waitLeaving,
     );
     return _cachedDesktopFloorPane!;

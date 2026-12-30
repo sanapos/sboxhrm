@@ -1,3 +1,4 @@
+import 'app_error_utils.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -969,7 +970,7 @@ class PosLocalPrintersStore {
       );
     } catch (e) {
       debugPrint('LocalPrinters.applyShare error: $e');
-      return PosLocalPrinterShareResult.failed(e.toString());
+      return PosLocalPrinterShareResult.failed(AppErrorUtils.userMessage(e));
     }
   }
 

@@ -1,3 +1,4 @@
+import 'app_error_utils.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -621,7 +622,7 @@ class PosQuoteExport {
     } catch (e) {
       NotificationOverlayManager().showError(
         title: 'Không thực hiện được',
-        message: tr('Lỗi khi xuất / chia sẻ: $e'),
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }

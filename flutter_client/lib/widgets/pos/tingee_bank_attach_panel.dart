@@ -146,7 +146,7 @@ class _TingeeBankAttachPanelState extends State<TingeeBankAttachPanel> {
       widget.onStatusChanged?.call();
     } else {
       NotificationOverlayManager().show(
-        title: tr('Lỗi Tingee'),
+        title: tr('Tingee chưa nhận yêu cầu'),
         message: (res['message'] ?? '').toString(),
         type: NotificationType.error,
       );
@@ -351,7 +351,7 @@ class _TingeeBankAttachPanelState extends State<TingeeBankAttachPanel> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  tr('Nhập STK bên dưới rồi bấm "Gắn STK" → duyệt trong app ngân hàng để active.'),
+                  tr('Nhập STK bên dưới rồi bấm "Gắn STK" → duyệt trong app ngân hàng để kích hoạt.'),
                   style: const TextStyle(fontSize: 12, color: SboxColors.slate500),
                 ),
               )
@@ -420,7 +420,7 @@ class _TingeeBankAttachPanelState extends State<TingeeBankAttachPanel> {
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: link));
                     NotificationOverlayManager().show(
-                      title: tr('Đã copy'),
+                      title: tr('Đã sao chép'),
                       message: tr('Dán vào app hoặc gửi qua Zalo'),
                       type: NotificationType.info,
                     );

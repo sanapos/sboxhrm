@@ -113,7 +113,7 @@ class _PosLoyaltySettingsScreenState extends State<PosLoyaltySettingsScreen> {
       setState(() => _setTiers(list));
       return true;
     }
-    NotificationOverlayManager().showError(title: 'Hạng thành viên', message: res['message']?.toString() ?? 'Không lưu được');
+    NotificationOverlayManager().showError(title: 'Hạng thành viên', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     return false;
   }
 
@@ -192,8 +192,8 @@ class _PosLoyaltySettingsScreenState extends State<PosLoyaltySettingsScreen> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: r.error ?? 'Không lưu được',
+        title: 'Không lưu được thiết lập',
+        message: r.error ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

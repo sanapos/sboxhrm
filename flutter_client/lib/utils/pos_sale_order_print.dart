@@ -16,8 +16,11 @@ import 'pos_local_printers_store.dart';
 import 'pos_print_template_loader.dart';
 import 'pos_pdf_fonts.dart';
 import 'pos_print_device_scope.dart';
+import 'pos_print_alert.dart';
 import 'pos_print_orchestrator.dart';
+import 'pos_print_problem.dart';
 import 'pos_print_role.dart';
+import 'pos_printer_situation.dart';
 import 'pos_print_template_renderer.dart';
 import 'pos_topping_format.dart';
 import 'pos_printer_transport.dart';
@@ -62,6 +65,33 @@ class PendingSalePrintJob {
     if (names.isEmpty) return '${order.lines.length} dòng';
     return names;
   }
+}
+
+/// Vì sao máy in cài trên chính thiết bị này không in được hóa đơn.
+String _localSaleFailReason(PosThermalPrinterSettings s, String name) {
+  if (s.connectionType == PosThermalConnectionType.sunmi) {
+    final err = PosPrinterTransport.lastSunmiError;
+    return err == null ? printSendFailedMessage : 'Máy in Sunmi báo lỗi: $err. Kiểm tra giấy, nắp máy in.';
+  }
+  final win = s.connectionType == PosThermalConnectionType.usb ? PosPrinterTransport.lastWindowsError : null;
+  return win ??
+      PosPrintOrchestrator.localPrinterUnreachableReason(
+        printerName: name.isEmpty ? 'hóa đơn' : name,
+        connectionType: s.connectionType,
+        lanHost: s.lanHost,
+        lanPort: s.lanPort,
+      );
+}
+
+/// Tiêu đề khi chứng từ in qua đường hóa đơn chưa ra giấy: hóa đơn, phiếu tạm tính hay phiếu trả hàng.
+String _saleSlipTitle(String documentType, String? documentTitle, PosUnprinted item) {
+  if (documentType == PosPrintDocumentTypes.saleReturn) {
+    return tr(item.maybePrinted ? 'Phiếu trả hàng có thể đã in' : 'Phiếu trả hàng chưa in');
+  }
+  if ((documentTitle ?? '').toUpperCase().contains('TẠM')) {
+    return tr(item.maybePrinted ? 'Phiếu tạm tính có thể đã in' : 'Phiếu tạm tính chưa in');
+  }
+  return posUnprintedTitle('', [item]);
 }
 
 /// Tạo PDF hóa đơn bán hàng kiểu KiotViet (khổ ngang A4, font tiếng Việt).
@@ -413,10 +443,41 @@ Future<bool> printPosSaleOrder({
   /// In lại từ hàng «In treo» hóa đơn CHƯA từng ra giấy (lần in sau thanh toán lỗi):
   /// lần lỗi đã được ghi đếm nên bản này bị coi «IN LẠI» — khách nhận bản đầu lại ghi in lại.
   bool firstCopy = false,
-  /// Máy in nội bộ đứt giữa chừng khi đang nhận hóa đơn (có thể đã in) — để phiếu treo ghi rõ.
-  VoidCallback? onMaybePrinted,
+  /// Các máy in chưa in được và lý do. Có thì nơi gọi tự báo (gom với phiếu khác thành một thẻ), ở đây không báo lỗi.
+  /// Lệnh gửi cho thiết bị khác mà không ai nhận thì đi đường [onCloudHang], không gọi ở đây.
+  PosSlipFailedCallback? onFailed,
 }) async {
   String? nz(String? v) => (v == null || v.isEmpty) ? null : v;
+  final failures = <({String reason, String? printerId, String? printerName})>[];
+  Future<bool> done(bool ok) async {
+    if (failures.isEmpty) return ok;
+    if (onFailed != null) {
+      for (final f in failures) {
+        onFailed(f.reason, printerId: f.printerId, printerName: f.printerName);
+      }
+      return ok;
+    }
+    // Bill đã ra ở một máy in, máy in khác lỗi: luôn nói, dù nơi gọi tắt thông báo.
+    if (!ok && !showFeedback) return ok;
+    final shop = await PosPrinterSituation.read();
+    final problems = [
+      for (final f in failures)
+        shop.describe(
+            slip: PosSlipKind.invoice, reason: f.reason, printerId: f.printerId, printerName: f.printerName),
+    ];
+    NotificationOverlayManager().showWarning(
+      title: _saleSlipTitle(documentType, documentTitle, PosUnprinted(slip: PosSlipKind.invoice, problems: problems, partly: ok)),
+      message: posPrintProblemsBrief(problems, tr: tr),
+      relatedEntityType: kPosPrintNotifyKind,
+      duration: const Duration(seconds: 8),
+    );
+    return ok;
+  }
+
+  Future<bool> fail(String reason) {
+    failures.add((reason: reason, printerId: null, printerName: null));
+    return done(false);
+  }
   final hasOverride = overridePrinter != null ||
       (overridePrinterId ?? '').trim().isNotEmpty;
   // Hóa đơn chọn mẫu A4/A5 cho lần in này: chỉ mở hộp xem trước — ghi lần in khi bấm «In»
@@ -542,22 +603,14 @@ Future<bool> printPosSaleOrder({
           .where((p) => p.id.toLowerCase() == want)
           .firstOrNull;
     }
-    if (target == null) {
-      if (showFeedback) {
-        NotificationOverlayManager().showError(
-          title: 'Không tìm thấy máy in',
-          message: tr('Chọn lại máy in cửa hàng'),
-        );
-      }
-      return false;
-    }
-    return PosPrintOrchestrator.instance.dispatchSaleOrder(
+    if (target == null) return fail('Máy in vừa chọn không còn trong quán. Chọn máy in khác.');
+    final printed = await PosPrintOrchestrator.instance.dispatchSaleOrder(
       order: printOrder,
       copies: copies,
       referenceNo: printOrder.orderNo.isEmpty ? null : printOrder.orderNo,
       referenceId: printOrder.id,
       showFeedback: showFeedback,
-      successTitle: 'In lại hóa đơn',
+      successTitle: 'Đã in lại hóa đơn',
       skipDedup: true,
       storeName: branchName,
       storeAddress: storeAddress,
@@ -567,6 +620,9 @@ Future<bool> printPosSaleOrder({
       vatIncludedInPrice: effectiveIncluded,
       vietQrImageUrl: effectiveVietQr,
       overridePrinter: target,
+      onHang: onCloudHang,
+      onFailed: (reason, {printerId, printerName}) =>
+          failures.add((reason: reason, printerId: printerId, printerName: printerName)),
       shouldKickDrawer: kickDrawerFor,
       buildEscPos: (printer) async {
         var settings = toThermalSettings(printer);
@@ -603,6 +659,7 @@ Future<bool> printPosSaleOrder({
         );
       },
     );
+    return done(printed);
   }
 
   final thermal = await PosThermalPrinterSettings.load();
@@ -616,19 +673,6 @@ Future<bool> printPosSaleOrder({
   final localCovered = <String>{};
   var localOk = false;
   var localPrintedCount = 0;
-  // Máy nội bộ vai trò Hóa đơn in lỗi (mỗi máy in 1 bill — máy lỗi là thiếu bill, không phải dự phòng).
-  final localFailed = <String>[];
-  var localTotal = 0;
-  void notifyLocalFailed() {
-    final msg = posPartialPrintFailureMessage(failedNames: localFailed, total: localTotal);
-    if (msg == null) return;
-    NotificationOverlayManager().showError(
-      title: 'Có máy in hóa đơn chưa in',
-      message: msg,
-      relatedEntityType: kPosPrintNotifyKind,
-      duration: const Duration(seconds: 8),
-    );
-  }
 
   // App: in local khi máy này có cổng hóa đơn (không cần bật Agent).
   // A7/web không có profile → cloud.
@@ -637,12 +681,12 @@ Future<bool> printPosSaleOrder({
             .forRoleOnDevice(PosLocalPrinterRoles.saleInvoice))
         .where((p) => !p.isLabel)
         .toList();
-    final candidateNames = Map<PosThermalPrinterSettings, String>.identity();
+    final candidateOf = Map<PosThermalPrinterSettings, PosLocalPrinterProfile>.identity();
     final thermalCandidates = <PosThermalPrinterSettings>[
       for (final p in saleLocals) p.toThermalSettings(),
     ];
     for (var i = 0; i < saleLocals.length; i++) {
-      candidateNames[thermalCandidates[i]] = saleLocals[i].name;
+      candidateOf[thermalCandidates[i]] = saleLocals[i];
     }
     if (thermalCandidates.isEmpty &&
         thermal.enabled &&
@@ -689,6 +733,7 @@ Future<bool> printPosSaleOrder({
           order: isProvisional ? null : printOrder,
           allowOpenCashDrawer: openCashDrawer ?? !printOrder.isReprint,
         );
+        PosPrinterTransport.lastSunmiError = null;
         final result = await _tryLocalSalePrint(
           printOrder: printOrder,
           settings: settings,
@@ -707,15 +752,19 @@ Future<bool> printPosSaleOrder({
           vatAmount: effectiveIncluded ? 0 : effectiveVat,
           vatIncludedInPrice: effectiveIncluded,
         );
-        // Mỗi máy cài vai trò Hóa đơn in 1 bill — 2 máy Hóa đơn thì 2 bill, đúng cài đặt.
-        localTotal++;
-        final printed = result.ok;
-        if (result == PosPrintSendResult.maybePrinted) onMaybePrinted?.call();
-        if (printed) {
+        // Mỗi máy cài vai trò Hóa đơn in 1 bill — 2 máy Hóa đơn thì 2 bill, đúng cài đặt. Máy lỗi là thiếu bill.
+        if (result.ok) {
           localOk = true;
           localPrintedCount++;
         } else {
-          localFailed.add(candidateNames[cand] ?? 'Máy in hóa đơn');
+          final own = candidateOf[cand];
+          failures.add((
+            reason: result == PosPrintSendResult.maybePrinted
+                ? PosPrintOrchestrator.maybePrintedMessage
+                : _localSaleFailReason(cand, own?.name ?? ''),
+            printerId: own?.storePrinterId,
+            printerName: own?.name,
+          ));
         }
       }
       // Máy cloud trùng máy vừa in (cùng cổng) hoặc do chính máy này làm Agent: đã in /
@@ -735,35 +784,16 @@ Future<bool> printPosSaleOrder({
       if (localOk && cloudRest.isEmpty) {
         if (showFeedback) {
           NotificationOverlayManager().showSuccess(
-            title: printOrder.isReprint ? 'In lại hóa đơn' : 'In hóa đơn',
-            message: tr('Máy in cục bộ'),
+            title: printOrder.isReprint ? 'Đã in lại hóa đơn' : 'Đã in hóa đơn',
+            message: printOrder.orderNo,
           );
         }
         // Máy thứ 2 lỗi trước đây im lặng (showFeedback:false từng máy) — báo đúng tên máy.
-        notifyLocalFailed();
-        return true;
+        return done(true);
       }
-      if (!localOk && cloudRest.isEmpty && localCovered.isNotEmpty) {
-        if (showFeedback) {
-          NotificationOverlayManager().showError(
-            title: 'Chưa in được',
-            message: tr(
-                'Máy in hóa đơn lỗi. Phiếu treo — không chuyển máy khác.'),
-          );
-        }
-        return false;
-      }
+      if (!localOk && cloudRest.isEmpty && localCovered.isNotEmpty) return done(false);
       // Chỉ bỏ cloud khi không còn máy Agent — Oppo vẫn phải gửi được sang Sunmi.
-      if (!localOk && preferDevicePrintOnly && cloudPrinters.isEmpty) {
-        if (showFeedback) {
-          NotificationOverlayManager().showError(
-            title: 'Chưa in được',
-            message: tr(
-                'Máy in hóa đơn chưa sẵn sàng. Phiếu treo — không chuyển máy khác.'),
-          );
-        }
-        return false;
-      }
+      if (!localOk && preferDevicePrintOnly && cloudPrinters.isEmpty) return done(false);
     }
   }
 
@@ -785,7 +815,7 @@ Future<bool> printPosSaleOrder({
       referenceNo: printOrder.orderNo.isEmpty ? null : printOrder.orderNo,
       referenceId: printOrder.id,
       showFeedback: showFeedback,
-      successTitle: printOrder.isReprint ? 'In lại hóa đơn' : 'In hóa đơn',
+      successTitle: printOrder.isReprint ? 'Đã in lại hóa đơn' : 'Đã in hóa đơn',
       // Bill nội bộ vừa in đã ghi khóa chống in đôi cho đơn này.
       skipDedup: skipDedup || localOk,
       storeName: branchName,
@@ -801,6 +831,8 @@ Future<bool> printPosSaleOrder({
       printedElsewhere: localPrintedCount,
       ownDeviceOnly: ownDeviceOnly,
       onHang: onCloudHang,
+      onFailed: (reason, {printerId, printerName}) =>
+          failures.add((reason: reason, printerId: printerId, printerName: printerName)),
       shouldKickDrawer: kickDrawerFor,
       buildEscPos: (printer) async {
         var settings = toThermalSettings(printer);
@@ -837,35 +869,16 @@ Future<bool> printPosSaleOrder({
         );
       },
     );
-    // Bill nội bộ đã ra — máy Agent lỗi thì dispatchSaleOrder đã báo riêng.
-    if (printed || localOk) {
-      notifyLocalFailed();
-      return true;
-    }
-    if (preferDevicePrintOnly) {
-      if (showFeedback) {
-        NotificationOverlayManager().showError(
-          title: 'In thất bại',
-          message: tr(
-              'Máy in hóa đơn offline. Phiếu treo — không chuyển máy khác.'),
-        );
-      }
-      return false;
-    }
+    if (printed || localOk) return done(true);
+    if (preferDevicePrintOnly) return done(false);
+    failures.clear();
   }
 
   // Fallback HTML/PDF: chỉ khi caller cho phép VÀ không phải POS cảm ứng (Android/iOS).
   // Thanh toán không máy in → không mở hộp thoại in hệ thống.
   if (preferDevicePrintOnly || !kIsWeb) {
-    if (showFeedback) {
-      NotificationOverlayManager().showError(
-        title: 'Chưa in được',
-        message: tr(kIsWeb
-            ? 'Chưa có máy in hóa đơn được chia sẻ (Print Agent). Phiếu treo — không gửi cloud.'
-            : 'Chưa có máy in hóa đơn trên máy này hoặc máy Agent được chia sẻ. Phiếu treo — không gửi cloud.'),
-      );
-    }
-    return false;
+    if (failures.isNotEmpty) return done(false);
+    return fail(PosPrintOrchestrator.instance.configFetchedAt == null ? printNoNetworkMessage : invoiceNoPrinterMessage);
   }
 
   final saleDate =
@@ -1095,7 +1108,7 @@ Future<PosPrintSendResult> _tryLocalSalePrint({
         bytes: bytes,
         copies: copies,
         showFeedback: false,
-        successTitle: printOrder.isReprint ? 'In lại hóa đơn' : 'In hóa đơn',
+        successTitle: printOrder.isReprint ? 'Đã in lại hóa đơn' : 'Đã in hóa đơn',
         settingsOverride: s,
         documentType: documentType,
         skipDedup: skipDedup,
@@ -1115,7 +1128,7 @@ Future<PosPrintSendResult> _tryLocalSalePrint({
       bytes: bytes,
       copies: copies,
       showFeedback: false,
-      successTitle: printOrder.isReprint ? 'In lại hóa đơn' : 'In hóa đơn',
+      successTitle: printOrder.isReprint ? 'Đã in lại hóa đơn' : 'Đã in hóa đơn',
       settingsOverride: s,
       documentType: documentType,
       referenceId: printOrder.id,

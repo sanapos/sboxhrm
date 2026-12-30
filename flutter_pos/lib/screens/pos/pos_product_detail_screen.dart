@@ -83,8 +83,8 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Cập nhật thất bại',
+        title: value ? 'Không mở kinh doanh được' : 'Không ngừng kinh doanh được',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -104,8 +104,8 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Cập nhật thất bại',
+        title: value ? 'Không hiện được món trên POS' : 'Không ẩn được món khỏi POS',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -165,8 +165,8 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
       Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không thể xóa',
+        title: 'Không xóa được hàng hóa',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

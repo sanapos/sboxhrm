@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/file_saver.dart' as file_saver;
 import '../../utils/pos_kiot_time_range.dart';
 import '../../widgets/hkd_book_preview_panel.dart';
@@ -80,7 +81,7 @@ class _PosHkdBooksScreenState extends State<PosHkdBooksScreen> {
       await _loadPreview();
     } catch (e) {
       if (mounted) {
-        appNotification.showError(title: 'Lỗi', message: '$e');
+        appNotification.showError(title: 'Không tải được thiết lập sổ sách', message: AppErrorUtils.userMessage(e));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -145,7 +146,7 @@ class _PosHkdBooksScreenState extends State<PosHkdBooksScreen> {
       setState(() {
         _preview = null;
         _previewLoading = false;
-        _previewError = '$e';
+        _previewError = AppErrorUtils.userMessage(e);
       });
     }
   }
@@ -223,7 +224,7 @@ class _PosHkdBooksScreenState extends State<PosHkdBooksScreen> {
         message: tr('Đã cập nhật hồ sơ hộ kinh doanh'),
       );
     } catch (e) {
-      appNotification.showError(title: 'Lỗi lưu', message: '$e');
+      appNotification.showError(title: 'Không lưu được hồ sơ hộ kinh doanh', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -246,12 +247,12 @@ class _PosHkdBooksScreenState extends State<PosHkdBooksScreen> {
         appNotification.showSuccess(title: trAs('Đã xuất', 'Đã xuất file'), message: tr('Đã tải $name'));
       } else {
         appNotification.showError(
-          title: 'Xuất thất bại',
+          title: 'Không xuất được sổ',
           message: '${res['message'] ?? 'Không xuất được Excel'}',
         );
       }
     } catch (e) {
-      appNotification.showError(title: trAs('Lỗi xuất', 'Lỗi xuất file'), message: '$e');
+      appNotification.showError(title: 'Không xuất được sổ', message: AppErrorUtils.userMessage(e));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

@@ -672,8 +672,8 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
     final r = await _sellHelper.save(next, applyDefaults: applyDefaults);
     if (r.settings == null) {
       NotificationOverlayManager().showError(
-        title: r.status == 403 ? 'Không có quyền' : 'Lỗi',
-        message: (r.error ?? '').trim().isNotEmpty ? r.error! : 'Không lưu được',
+        title: r.status == 403 ? 'Không có quyền' : 'Không lưu được thiết lập',
+        message: (r.error ?? '').trim().isNotEmpty ? r.error! : 'Kiểm tra kết nối rồi thử lại.',
       );
       return false;
     }
@@ -811,7 +811,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
         final res = await _api.exportPosProductsExcelTemplate(null);
         if (res['isSuccess'] != true || res['data'] == null) {
           NotificationOverlayManager().showError(
-              title: 'Lỗi', message: tr((res['message'] ?? 'Không tải được mẫu').toString()));
+              title: 'Không tải được tệp mẫu', message: tr((res['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString()));
           return;
         }
         await _askStorage();
@@ -933,7 +933,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       ]),
       const SizedBox(height: 10),
       _note(kitchen
-          ? 'Máy POS Sunmi có máy in sẵn, hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.'
+          ? 'Máy POS Sunmi có máy in sẵn, hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN, hoặc cắm ở thiết bị khác đã chia sẻ) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.'
           : 'Máy POS Sunmi có máy in sẵn, hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in cả Hóa đơn và Tổng kết. Máy in tem được nhận riêng để in tem.'),
       if (kitchen && !p.hasKitchen)
         _note('Quán dùng màn hình bếp (KDS) thay máy in bếp thì bỏ qua mục Báo bếp.', icon: Icons.kitchen_outlined),

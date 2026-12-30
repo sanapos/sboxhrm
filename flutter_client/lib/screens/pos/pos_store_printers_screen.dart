@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../models/pos_store_printer.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/permission_provider.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_device_identity.dart';
 import '../../utils/permission_navigation.dart';
 import '../../services/api_service.dart';
@@ -355,8 +356,8 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       debugPrint('PosStorePrintersScreen._load: $e');
       if (mounted) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi tải máy in',
-          message: e.toString(),
+          title: 'Không tải được máy in',
+          message: AppErrorUtils.userMessage(e),
         );
       }
     } finally {
@@ -485,7 +486,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
         const Duration(seconds: 8),
         onTimeout: () => {
           'isSuccess': false,
-          'message': 'Hết thời gian tải Agent',
+          'message': 'Máy chủ trả lời chậm. Thử lại sau ít phút.',
         },
       );
       if (!mounted) return;
@@ -509,8 +510,8 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       if (res['isSuccess'] != true || res['data'] is! Map) {
         if (!silent) {
           NotificationOverlayManager().showWarning(
-            title: 'Không tải được Agent',
-            message: res['message']?.toString() ?? 'Thử lại',
+            title: 'Không tải được thiết bị đang chia sẻ',
+            message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
           );
         }
         return; // giữ list SignalR
@@ -586,9 +587,9 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Tắt Agent máy kia?')),
-        content: Text(tr('Tắt nhận lệnh in trên «${a.deviceName.isNotEmpty ? a.deviceName : 'Máy POS'}».\n'
-          'Chỉ giữ Agent trên máy gần máy in (Sunmi).'),
+        title: Text(tr('Tắt chia sẻ máy in ở thiết bị kia?')),
+        content: Text(tr('«${a.deviceName.isNotEmpty ? a.deviceName : 'Máy POS'}» sẽ không in hộ máy khác nữa.\n'
+          'Chỉ nên bật chia sẻ trên thiết bị đang cắm máy in.'),
         ),
         actions: [
           TextButton(
@@ -607,14 +608,14 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     if (!mounted) return;
     if (res['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(
-        title: 'Đã tắt Agent máy kia',
+        title: 'Đã tắt chia sẻ ở thiết bị kia',
         message: a.deviceName.isNotEmpty ? a.deviceName : a.accountDisplay,
       );
       await _loadOnlineAgents(silent: true);
     } else {
       NotificationOverlayManager().showError(
         title: 'Không tắt được',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -716,8 +717,8 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       if (agentPrinters.isEmpty &&
           _localPrinters.where((p) => p.enabled).isEmpty) {
         NotificationOverlayManager().showWarning(
-          title: 'Chưa có máy in cloud',
-          message: tr('Thêm máy in trên máy này trước, rồi chọn máy đó ở đây để chia sẻ'),
+          title: 'Chưa có máy in để chia sẻ',
+          message: tr('Thêm máy in ở tab «Trên máy này» trước, rồi chọn máy in đó ở đây.'),
         );
       }
 
@@ -734,9 +735,9 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
         final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: Text(tr('Đã có máy khác bật Agent')),
+            title: Text(tr('Đã có thiết bị khác chia sẻ máy in')),
             content: Text(
-              tr('Nên chỉ 1 máy nhận lệnh in.\n\nĐang bật:\n$lines\n\nVẫn bật Agent trên máy này?'),
+              tr('Một máy in chỉ nên do một thiết bị chia sẻ, nếu không dễ in trùng.\n\nĐang chia sẻ:\n$lines\n\nVẫn bật chia sẻ trên máy này?'),
             ),
             actions: [
               TextButton(
@@ -768,10 +769,10 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     if (v && storeId != null && storeId.isNotEmpty) {
       await PosPrintAgentService.instance.ensureRunning(storeId);
       NotificationOverlayManager().showSuccess(
-        title: 'Print Agent bật',
+        title: 'Đã bật chia sẻ máy in',
         message: tr(DesktopShell.supported
-            ? 'Đóng cửa sổ app vẫn nhận lệnh in. App tự mở cùng Windows.'
-            : 'Giữ app mở — nhận lệnh in cloud (LAN/BT/USB)'),
+            ? 'Đóng cửa sổ app, máy này vẫn in hộ các máy khác. App tự mở cùng Windows.'
+            : 'Giữ app mở để các máy khác của quán in qua máy này.'),
       );
       if (DesktopShell.supported) {
         await DesktopShell.defaultAutoStartOn();
@@ -810,14 +811,14 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       } else {
         NotificationOverlayManager().showError(
           title: 'Không lưu được vai trò',
-          message: res['message']?.toString() ?? 'Thử lại',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         await _load();
       }
     } catch (e) {
       NotificationOverlayManager().showError(
         title: 'Không lưu được vai trò',
-        message: e.toString(),
+        message: AppErrorUtils.userMessage(e),
       );
       await _load();
     } finally {
@@ -885,7 +886,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không tải được',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -911,7 +912,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr('Không hoạt động, không lệnh in và không Agent nào nhận trong $days ngày. Chỉ tắt (bật lại được), không xóa.'),
+                tr('Không có lệnh in và không thiết bị nào nhận in trong $days ngày. Chỉ tắt (bật lại được), không xóa.'),
                 style: const TextStyle(fontSize: 13, color: PosTheme.textSecondary),
               ),
               const SizedBox(height: 8),
@@ -964,7 +965,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Không tắt được',
-        message: r['message']?.toString() ?? 'Thử lại',
+        message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -1227,7 +1228,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     }
     if (mounted) {
       NotificationOverlayManager().showError(
-        title: 'Không tạo máy in Agent',
+        title: 'Không chia sẻ được máy in',
         message: res['message']?.toString() ?? local.name,
       );
     }
@@ -1692,8 +1693,8 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                             }
                             if (!mounted) return;
                             NotificationOverlayManager().showSuccess(
-                              title: 'Đã gửi lệnh tắt Agent máy khác',
-                              message: tr('Đợi vài giây rồi kéo refresh'),
+                              title: 'Đã gửi lệnh tắt chia sẻ ở các thiết bị khác',
+                              message: tr('Đợi vài giây rồi tải lại trang.'),
                             );
                             await _loadOnlineAgents(silent: true);
                           },
@@ -2578,8 +2579,8 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
         );
       } else {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không lưu được',
+          title: 'Không lưu được máy in',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } finally {

@@ -293,7 +293,7 @@ Future<PosStockCount?> importPosStockCountLinesFromFile(
   ]);
   if (res['isSuccess'] != true || res['data'] is! Map) {
     NotificationOverlayManager().showError(
-        title: tr('Lỗi'), message: res['message']?.toString() ?? tr('Không nhập được số đếm'));
+        title: 'Không nhập được số đếm', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     return null;
   }
   final d = Map<String, dynamic>.from(res['data'] as Map);

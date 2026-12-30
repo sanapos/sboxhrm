@@ -181,7 +181,7 @@ class _ShiftSummarySheetState extends State<_ShiftSummarySheet> {
     if (!ok) {
       NotificationOverlayManager().showError(
         title: 'Chưa in được',
-        message: tr('Chưa có máy in hóa đơn (máy cục bộ hoặc qua Print Agent).'),
+        message: tr('Quán chưa có máy in hóa đơn. Cài ở Thiết lập SBOX › Máy in.'),
       );
     }
   }

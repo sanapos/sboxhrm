@@ -190,6 +190,34 @@ void main() {
     });
   });
 
+  testWidgets('nội dung quá ba dòng luôn có «Xem thêm», kể cả khi máy đặt chữ to', (t) async {
+    const dishes = ['Set sashimi cá hồi, cá trích ép trứng ×1', 'Cuộn bụng cá hồi bơ ×2', 'Mì udon bò Mỹ ×1', 'Lẩu cá hồi măng chua ×1', 'Trà đào cam sả ×3'];
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final scale in [1.0, 1.2]) {
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      final inbox = _Inbox(5);
+      for (var i = 0; i < 5; i++) {
+        inbox.rows[i]['message'] = 'Bàn 5 · ${dishes.take(i + 1).join(', ')} · 616.000đ';
+      }
+      await _open(t, inbox, () async {
+        var cut = 0;
+        for (var i = 0; i < 5; i++) {
+          final text = find.text('${inbox.rows[i]['message']}');
+          final box = t.renderObject<RenderParagraph>(find.descendant(of: text, matching: find.byType(RichText)));
+          final more = find.descendant(of: find.ancestor(of: text, matching: find.byType(Column)).first, matching: find.text('Xem thêm'));
+          expect(more, box.didExceedMaxLines ? findsOneWidget : findsNothing, reason: 'cỡ chữ $scale, tin $i');
+          if (!box.didExceedMaxLines) continue;
+          cut++;
+          await t.ensureVisible(more);
+          await t.tap(more);
+          await _settle(t);
+          expect(t.renderObject<RenderParagraph>(find.descendant(of: text, matching: find.byType(RichText))).didExceedMaxLines, isFalse);
+        }
+        expect(cut, greaterThan(0), reason: 'bài thử phải có tin dài quá ba dòng');
+      });
+    }
+  });
+
   testWidgets('tên người gửi đã có trong nội dung thì không nhắc lại', (t) async {
     final inbox = _Inbox(1);
     await _open(t, inbox, () async {

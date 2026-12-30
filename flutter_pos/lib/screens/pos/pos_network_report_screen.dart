@@ -315,7 +315,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
       _section('Lệnh in qua mạng', [
         Text(tr(
           'Tổng ${print['total'] ?? 0} · in xong ${print['completed'] ?? 0} · lỗi ${print['failed'] ?? 0} · '
-          'hủy ${print['cancelled'] ?? 0} (Agent tắt ${print['staleQueued'] ?? 0}, có thể đã in '
+          'hủy ${print['cancelled'] ?? 0} (máy in hộ tắt ${print['staleQueued'] ?? 0}, có thể đã in '
           '${print['stuckNoRequeue'] ?? 0}) · thời gian in 50% ${print['p50Sec'] ?? '—'}s / 95% ${print['p95Sec'] ?? '—'}s',
         )),
       ]),

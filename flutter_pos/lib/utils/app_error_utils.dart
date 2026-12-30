@@ -80,7 +80,17 @@ class AppErrorUtils {
   static bool isNetworkError(Object error) =>
       classify(error) == AppErrorKind.network;
 
-  static String userMessage(Object error) => fromException(error).message;
+  static String userMessage(Object error) => _ownMessage(error) ?? fromException(error).message;
+
+  static final _vietnamese = RegExp('[ăâđêôơưĂÂĐÊÔƠƯàảãạáằẳẵặắầẩẫậấèẻẽẹéềểễệếìỉĩịíòỏõọóồổỗộốờởỡợớùủũụúừửữựứỳỷỹỵý]');
+  static final _technical = RegExp(r'Exception|Error|errno|://');
+
+  /// Câu tiếng Việt do chính app hoặc máy chủ báo (`throw Exception('Không tải được …')`) nói rõ hơn câu chung.
+  static String? _ownMessage(Object error) {
+    if (error is! Exception) return null;
+    final s = error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
+    return s.isNotEmpty && s.length <= 240 && _vietnamese.hasMatch(s) && !_technical.hasMatch(s) ? s : null;
+  }
 
   static String title(Object error) => fromException(error).title;
 
@@ -181,19 +191,11 @@ class AppErrorUtils {
   }) {
     final info = fromException(error);
     debugPrint('🌐 API error [${info.kind.name}]: $error');
-    var message = info.kind == AppErrorKind.unknown &&
+    final message = info.kind == AppErrorKind.unknown &&
             fallbackMessage != null &&
             fallbackMessage.isNotEmpty
         ? fallbackMessage
         : info.message;
-    final hint = info.technicalHint;
-    // Mất mạng / quá giờ: lời nhắn thân thiện là đủ — chi tiết socket (port, uri…)
-    // chỉ làm thu ngân hoang mang; vẫn có trong debugPrint ở trên.
-    final friendly = info.kind == AppErrorKind.network ||
-        info.kind == AppErrorKind.timeout;
-    if (!friendly && hint != null && hint.isNotEmpty && !message.contains(hint)) {
-      message = '$message\n($hint)';
-    }
     return {
       'isSuccess': false,
       'success': false,

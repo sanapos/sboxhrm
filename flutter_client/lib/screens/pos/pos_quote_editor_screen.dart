@@ -11,6 +11,7 @@ import '../../models/pos_product.dart';
 import '../../models/pos_quote.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_html_print.dart';
 import '../../utils/pos_quote_document_wording.dart';
 import 'pos_quote_document_wording_screen.dart';
@@ -252,8 +253,8 @@ class _PosQuoteEditorScreenState extends State<PosQuoteEditorScreen> {
       if (!mounted) return false;
       setState(() => _saving = false);
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: e.toString(),
+        title: 'Không lưu được báo giá',
+        message: AppErrorUtils.userMessage(e),
       );
       return false;
     }
@@ -365,7 +366,7 @@ class _PosQuoteEditorScreenState extends State<PosQuoteEditorScreen> {
     if (res['isSuccess'] != true || res['data'] is! Map) {
       NotificationOverlayManager().showError(
         title: 'Không xem trước được',
-        message: res['message']?.toString() ?? tr('Không xem trước được'),
+        message: res['message']?.toString() ?? tr('Kiểm tra kết nối rồi thử lại.'),
       );
       return;
     }

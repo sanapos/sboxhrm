@@ -25,6 +25,7 @@ class NotificationOverlayManager {
   NotificationOverlayManager._internal();
 
   final List<NotificationOverlayItem> _notifications = [];
+  int _lastId = 0;
   final _controller = StreamController<List<NotificationOverlayItem>>.broadcast();
 
   Stream<List<NotificationOverlayItem>> get stream => _controller.stream;
@@ -35,6 +36,13 @@ class NotificationOverlayManager {
   ///
   /// [relatedEntityType] = [kPosPrintNotifyKind]: thay thế mọi toast in cũ
   /// (màn bán hàng chỉ còn 1 dòng).
+  ///
+  /// [incoming]: thông báo thật vừa tới từ máy chủ, giữ ô riêng. Trước đây «Đã lưu», «Đã duyệt» hiện ra là
+  /// xóa luôn «Đơn mới», «Cần duyệt» vừa tới chưa kịp đọc.
+  ///
+  /// [duration] là thời gian ít nhất: câu dài ở lại lâu hơn cho kịp đọc.
+  ///
+  /// [actionLabel]: chữ bấm dưới nội dung thẻ, nói rõ chạm vào thì mở gì ([onTap]).
   void show({
     required String title,
     required String message,
@@ -42,8 +50,10 @@ class NotificationOverlayManager {
     String? relatedEntityType,
     Duration duration = const Duration(seconds: 3),
     VoidCallback? onTap,
+    String? actionLabel,
     bool playSound = true,
     bool? compact,
+    bool incoming = false,
   }) {
     if (PosKdsAlert.isOpen && relatedEntityType != kPosKdsNotifyKind) {
       return;
@@ -57,39 +67,44 @@ class NotificationOverlayManager {
             (type == NotificationType.success ||
                 (type == NotificationType.info &&
                     relatedEntityType == kPosPrintNotifyKind)));
-    final id = DateTime.now().millisecondsSinceEpoch.toString();
+    final id = '${++_lastId}';
+    final serious = type == NotificationType.error || type == NotificationType.warning;
     final item = NotificationOverlayItem(
       id: id,
       title: fixVietnameseMojibake(title),
-      // Nội dung dài (danh sách mặt hàng, món…) không được che màn hình → rút gọn.
-      message: fixVietnameseMojibake(PosNotifyFocus.clip(message, max: 140)),
+      // Nội dung dài (danh sách mặt hàng, món…) không được che màn hình → rút gọn. Lỗi, cảnh báo được dài hơn vì cách xử
+      // lý nằm ở cuối câu. Dịch trước rồi mới rút: câu đã bị cắt thì gói dịch không nhận ra nữa.
+      message: PosNotifyFocus.clip(tr(fixVietnameseMojibake(message)), max: serious ? 240 : 140),
       type: type,
       relatedEntityType: relatedEntityType,
       onTap: onTap,
+      actionLabel: actionLabel,
       compact: isCompact,
+      incoming: incoming,
     );
 
-    if (relatedEntityType == kPosPrintNotifyKind) {
-      _notifications.removeWhere(
-        (n) => n.relatedEntityType == kPosPrintNotifyKind,
-      );
-    }
-
+    // Mỗi ô giữ tin mới nhất: màn thu ngân có nhiều nhất một thẻ và một viên gọn, không chồng lệnh in. Viên gọn («Đã in»,
+    // «Đã lưu») không xóa thẻ: lỗi vừa hiện nửa giây chưa ai kịp đọc.
+    _notifications.removeWhere((n) => n.incoming == incoming && (n.compact || !isCompact));
     _notifications.insert(0, item);
-    // Màn thu ngân: tối đa 1 toast hiện — tránh chồng lệnh in.
-    if (_notifications.length > 1) {
-      _notifications.removeRange(1, _notifications.length);
-    }
     _controller.add(_notifications);
 
     if (playSound && !isCompact) {
       NotificationSound().play();
     }
 
-    Future.delayed(duration, () => remove(id));
+    Future.delayed(_stay(item, duration), () => remove(id));
   }
 
-  /// Viên thông báo gọn 1 dòng (không kêu) — vd. «Món A: hết hàng».
+  /// Một giây để nhận ra thông báo rồi đọc chừng 15 chữ cái mỗi giây; quá 12 giây thì tự mất dù chưa đọc xong.
+  static Duration _stay(NotificationOverlayItem item, Duration atLeast) {
+    var ms = 1000 + (item.title.length + item.message.length) * 1000 ~/ 15;
+    if (item.type == NotificationType.warning && ms < 4000) ms = 4000;
+    if (ms > 12000) ms = 12000;
+    return Duration(milliseconds: ms) > atLeast ? Duration(milliseconds: ms) : atLeast;
+  }
+
+  /// Viên thông báo gọn (không kêu) — vd. «Món A: hết hàng».
   void showToast(
     String text, {
     NotificationType type = NotificationType.info,
@@ -146,6 +161,7 @@ class NotificationOverlayManager {
     required String title,
     required String message,
     VoidCallback? onTap,
+    String? actionLabel,
     String? relatedEntityType,
     Duration duration = const Duration(seconds: 3),
   }) {
@@ -154,6 +170,7 @@ class NotificationOverlayManager {
       message: message,
       type: NotificationType.warning,
       onTap: onTap,
+      actionLabel: actionLabel,
       relatedEntityType: relatedEntityType,
       duration: duration,
     );
@@ -202,9 +219,13 @@ class NotificationOverlayItem {
   final NotificationType type;
   final String? relatedEntityType; // For device notifications
   final VoidCallback? onTap;
+  final String? actionLabel;
   final DateTime createdAt;
-  /// Viên 1 dòng góc trái dưới (thành công / tiến trình in) thay cho thẻ góc phải.
+  /// Viên gọn góc trái dưới (thành công / tiến trình in) thay cho thẻ góc phải.
   final bool compact;
+
+  /// Thông báo thật từ máy chủ (không phải kết quả thao tác trên máy này).
+  final bool incoming;
 
   NotificationOverlayItem({
     required this.id,
@@ -213,7 +234,9 @@ class NotificationOverlayItem {
     required this.type,
     this.relatedEntityType,
     this.onTap,
+    this.actionLabel,
     this.compact = false,
+    this.incoming = false,
   }) : createdAt = DateTime.now();
 }
 
@@ -222,6 +245,10 @@ class NotificationOverlayItem {
 /// Dùng [Stack] (không insert [OverlayEntry]) vì widget này thường nằm trong
 /// `MaterialApp.builder` — **ngoài** Overlay của Navigator, nên
 /// `Overlay.maybeOf(context)` hay trả null → bấm «Kiểm tra kết nối» im lặng.
+///
+/// Gốc nằm ở `MaterialApp.builder` (trên mọi route). Bản lồng bên trong (khung trang chủ,
+/// POS độc lập…) chỉ trả [child] — nếu không, màn đẩy toàn màn hình (Thiết lập in, Máy in
+/// nội bộ…) che mất thông báo, còn khi cả hai cùng vẽ thì toast hiện đôi.
 class NotificationOverlay extends StatefulWidget {
   final Widget child;
   final double extraTopInset;
@@ -241,10 +268,13 @@ class _NotificationOverlayState extends State<NotificationOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    if (context.dependOnInheritedWidgetOfExactType<_NotificationOverlayScope>() != null) {
+      return widget.child;
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
-        widget.child,
+        _NotificationOverlayScope(child: widget.child),
         ValueListenableBuilder<bool>(
           valueListenable: PosKdsAlert.uiOpen,
           builder: (context, kdsOpen, _) {
@@ -252,63 +282,73 @@ class _NotificationOverlayState extends State<NotificationOverlay> {
           stream: _manager.stream,
           initialData: _manager.notifications,
           builder: (context, snapshot) {
-            final items = snapshot.data ?? const <NotificationOverlayItem>[];
+            final items = [
+              for (final n in snapshot.data ?? const <NotificationOverlayItem>[])
+                if (!kdsOpen || n.relatedEntityType == kPosKdsNotifyKind) n,
+            ];
             if (items.isEmpty) return const SizedBox.shrink();
-            final item = items.first;
-            if (kdsOpen && item.relatedEntityType != kPosKdsNotifyKind) {
-              return const SizedBox.shrink();
-            }
+            // Thông báo thật nằm trên, báo kết quả thao tác nằm dưới.
+            final cards = [
+              ...items.where((n) => n.incoming && !n.compact),
+              ...items.where((n) => !n.incoming && !n.compact),
+            ];
             final screenWidth = MediaQuery.sizeOf(context).width;
             final isMobile = screenWidth < 600;
-            if (item.compact) {
-              // Màn rộng (thu ngân T1): góc trái dưới — vùng lưới món, không che giỏ
-              // hàng, nút Thanh toán hay thanh trên. Điện thoại: trên cùng như cũ.
-              final pad = MediaQuery.paddingOf(context);
-              final pill = _CompactToast(
-                // Cùng key cho chuỗi in (đang gửi → đã gửi → in xong): đổi chữ tại chỗ,
-                // không trượt lại từng lần.
-                key: ValueKey(item.relatedEntityType == kPosPrintNotifyKind
-                    ? 'print'
-                    : item.id),
-                item: item,
-                onDismiss: () => _manager.remove(item.id),
-              );
-              return isMobile
-                  ? Positioned(
-                      top: pad.top + widget.extraTopInset + 8,
-                      left: 8,
-                      right: 8,
-                      child: Align(alignment: Alignment.topCenter, child: pill),
-                    )
-                  : Positioned(
-                      left: 16,
-                      bottom: pad.bottom + 16,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: (screenWidth * 0.4).clamp(280.0, 480.0),
-                        ),
-                        child: pill,
-                      ),
-                    );
-            }
-            final top = MediaQuery.paddingOf(context).top +
-                widget.extraTopInset +
-                (isMobile ? 8.0 : 16.0);
-            return Positioned(
-              top: top,
-              left: isMobile ? 8 : null,
-              right: isMobile ? 8 : 16,
-              child: Material(
-                color: Colors.transparent,
-                child: SizedBox(
-                  width: isMobile ? null : 380,
-                  child: _NotificationCard(
-                    key: ValueKey(item.id),
-                    item: item,
-                    onDismiss: () => _manager.remove(item.id),
-                  ),
+            final pad = MediaQuery.paddingOf(context);
+            final pills = [
+              for (final n in items.where((n) => n.compact))
+                _CompactToast(
+                  // Cùng key cho chuỗi in (đang gửi → đã gửi → in xong): đổi chữ tại chỗ,
+                  // không trượt lại từng lần.
+                  key: ValueKey(n.relatedEntityType == kPosPrintNotifyKind ? 'print' : n.id),
+                  item: n,
+                  onDismiss: () => _manager.remove(n.id),
                 ),
-              ),
+            ];
+            return Stack(
+              children: [
+                // Màn rộng (thu ngân T1): viên gọn ở góc trái dưới — vùng lưới món, không che giỏ
+                // hàng, nút Thanh toán hay thanh trên. Điện thoại: trên cùng, dưới thẻ thông báo nếu có.
+                if (!isMobile && pills.isNotEmpty)
+                  Positioned(
+                    left: 16,
+                    bottom: pad.bottom + 16,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: (screenWidth * 0.4).clamp(280.0, 480.0),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: pills,
+                      ),
+                    ),
+                  ),
+                if (cards.isNotEmpty || isMobile)
+                  Positioned(
+                    top: pad.top + widget.extraTopInset + (isMobile ? 8.0 : 16.0),
+                    left: isMobile ? 8 : null,
+                    right: isMobile ? 8 : 16,
+                    child: SizedBox(
+                      width: isMobile ? null : 380,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final n in cards)
+                            Material(
+                              key: ValueKey(n.id),
+                              color: Colors.transparent,
+                              child: _NotificationCard(
+                                item: n,
+                                onDismiss: () => _manager.remove(n.id),
+                              ),
+                            ),
+                          if (isMobile) ...pills,
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             );
           },
         );
@@ -319,12 +359,18 @@ class _NotificationOverlayState extends State<NotificationOverlay> {
   }
 }
 
+class _NotificationOverlayScope extends InheritedWidget {
+  const _NotificationOverlayScope({required super.child});
+
+  @override
+  bool updateShouldNotify(_NotificationOverlayScope oldWidget) => false;
+}
+
 class _NotificationCard extends StatefulWidget {
   final NotificationOverlayItem item;
   final VoidCallback onDismiss;
 
   const _NotificationCard({
-    super.key,
     required this.item,
     required this.onDismiss,
   });
@@ -384,7 +430,7 @@ class _NotificationCardState extends State<_NotificationCard>
     if (item.relatedEntityType == 'Attendance' ||
         item.type == NotificationType.attendanceCorrection ||
         item.title.toLowerCase().contains('chấm công')) {
-      return const Color(0xFF2D5F8B); // Cyan
+      return (SboxColors.isBoss ? SboxColors.brand400 : const Color(0xFF2D5F8B)); // Cyan
     }
 
     switch (item.type) {
@@ -422,6 +468,11 @@ class _NotificationCardState extends State<_NotificationCard>
       return Icons.access_time; // Icon đồng hồ
     }
 
+    if (item.relatedEntityType == kPosPrintNotifyKind &&
+        (item.type == NotificationType.warning || item.type == NotificationType.error)) {
+      return Icons.print_disabled_outlined;
+    }
+
     switch (item.type) {
       case NotificationType.success:
         return Icons.check_circle;
@@ -448,7 +499,7 @@ class _NotificationCardState extends State<_NotificationCard>
           child: Material(
             elevation: 8,
             borderRadius: BorderRadius.circular(14),
-            color: SboxColors.slate900,
+            color: SboxColors.isBoss ? SboxColors.brand700 : SboxColors.slate900,
             child: InkWell(
               onTap: () {
                 widget.item.onTap?.call();
@@ -460,29 +511,35 @@ class _NotificationCardState extends State<_NotificationCard>
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: color.withOpacity(0.5), width: 1),
                 ),
+                child: IntrinsicHeight(
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Color indicator
-                    Container(
-                      width: 4,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(12),
-                          bottomLeft: Radius.circular(12),
+                    // BOSS: icon vàng trên nền xanh đen như logo nên màu loại tin nằm ở thanh bên trái, giãn theo nội dung.
+                    if (SboxColors.isBoss)
+                      Container(
+                        width: 4,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: const BorderRadius.only(
+                            topLeft: Radius.circular(12),
+                            bottomLeft: Radius.circular(12),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Icon
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: color.withOpacity(0.1),
-                        shape: BoxShape.circle,
+                    SizedBox(width: SboxColors.isBoss ? 12 : 14),
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: SboxColors.isBoss
+                            ? Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(color: SboxColors.brand500, shape: BoxShape.circle),
+                                child: Icon(_getIcon(), color: SboxColors.gold, size: 20),
+                              )
+                            : Icon(_getIcon(), color: color, size: 22),
                       ),
-                      child: Icon(_getIcon(), color: color, size: 20),
                     ),
                     const SizedBox(width: 12),
                     // Content
@@ -491,43 +548,56 @@ class _NotificationCardState extends State<_NotificationCard>
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
                               tr(widget.item.title),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
+                                height: 1.35,
                                 color: Colors.white,
                               ),
-                              maxLines: 1,
+                              // Số ký tự đã chặn ở [show]; số dòng chỉ phòng tên quá dài.
+                              maxLines: 4,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              tr(widget.item.message),
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: SboxColors.slate400,
+                            if (widget.item.message.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.item.message,
+                                style: TextStyle(fontSize: 13, height: 1.4, color: SboxColors.slate300),
+                                maxLines: 12,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            ],
+                            if (widget.item.actionLabel != null) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                tr(widget.item.actionLabel!),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: SboxColors.isBoss ? SboxColors.gold : const Color(0xFF7CC4F8),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
                     ),
                     // Close button
-                    IconButton(
-                      icon:
-                          Icon(Icons.close, size: 18, color: SboxColors.slate500),
-                      onPressed: _dismiss,
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints(minWidth: 36, minHeight: 36),
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: IconButton(
+                        icon: Icon(Icons.close, size: 18, color: SboxColors.slate400),
+                        onPressed: _dismiss,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                      ),
                     ),
-                    const SizedBox(width: 4),
                   ],
+                ),
                 ),
               ),
             ),
@@ -538,7 +608,7 @@ class _NotificationCardState extends State<_NotificationCard>
   }
 }
 
-/// Viên thông báo gọn: icon + «Tiêu đề · nội dung» một dòng, chạm để đóng.
+/// Viên thông báo gọn: icon + «Tiêu đề · nội dung», câu dài thì xuống dòng.
 class _CompactToast extends StatelessWidget {
   const _CompactToast({super.key, required this.item, required this.onDismiss});
 
@@ -551,16 +621,16 @@ class _CompactToast extends StatelessWidget {
       NotificationType.success => (SboxColors.success, Icons.check_circle_rounded),
       NotificationType.warning => (SboxColors.warning, Icons.info_rounded),
       NotificationType.error => (SboxColors.danger, Icons.error_rounded),
-      _ => (const Color(0xFF7CC4F8), Icons.sync_rounded),
+      _ => ((SboxColors.isBoss ? SboxColors.brand200 : const Color(0xFF7CC4F8)), Icons.sync_rounded),
     };
     final title = tr(item.title);
-    final msg = tr(item.message).trim();
+    final msg = item.message;
     // Thông báo chỉ để đọc (đang gửi in, đã in, hết hàng…) nằm đè góc lưới món: không nhận chạm, để
     // chạm xuyên xuống món bên dưới — trước đây chạm món trúng thông báo chỉ đóng thông báo, không thêm món.
     return IgnorePointer(
       ignoring: item.onTap == null,
       child: Material(
-      color: SboxColors.slate900,
+      color: SboxColors.isBoss ? SboxColors.brand700 : SboxColors.slate900,
       elevation: 6,
       borderRadius: BorderRadius.circular(24),
       child: InkWell(
@@ -591,9 +661,9 @@ class _CompactToast extends StatelessWidget {
                         ),
                     ],
                   ),
-                  maxLines: 1,
+                  maxLines: 5,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, color: Colors.white),
+                  style: const TextStyle(fontSize: 13.5, height: 1.35, color: Colors.white),
                 ),
               ),
             ],

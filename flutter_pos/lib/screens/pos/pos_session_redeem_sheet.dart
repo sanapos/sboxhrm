@@ -219,7 +219,7 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không trừ được buổi',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }

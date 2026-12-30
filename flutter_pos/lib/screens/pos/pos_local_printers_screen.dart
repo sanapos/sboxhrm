@@ -474,7 +474,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
         unawaited(_api.reportPosPrinterHealth(sid, status: 'Online'));
       }
       NotificationOverlayManager().showSuccess(
-        title: 'In thử OK',
+        title: 'Đã in thử',
         message: trLabel(p.name),
       );
     } else {
@@ -528,8 +528,8 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
       NotificationOverlayManager().showError(
         title: 'Chưa đồng bộ máy in',
         message: tr(
-          'Không đẩy được máy «${p.name}» lên server.\n'
-          'Kiểm tra mạng / đăng nhập cửa hàng rồi bấm Đồng bộ.',
+          'Máy in «${p.name}» chưa lưu được lên máy chủ. '
+          'Kiểm tra mạng rồi bấm Đồng bộ.',
         ),
       );
       return;
@@ -575,7 +575,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              tr('• Máy in ở đây chỉ in cho chính máy này (Bluetooth / LAN / USB / Sunmi), không qua PC Agent.\n• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy khác của cửa hàng cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n• Chữ tiếng Việt lỗi: Hãng = Xprinter/Zywell + Chế độ chữ = «In ảnh» hoặc «Tự động» (không dùng UTF-8 thuần trên XP-80C).\n• Máy in dùng chung cho web và các máy khác: thêm ở Thiết lập SBOX › Máy in › Máy in cloud.'),
+              tr('• Máy in ở đây chỉ in cho chính máy này (Bluetooth / LAN / USB / Sunmi), không qua thiết bị khác.\n• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy khác của cửa hàng cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n• Chữ tiếng Việt lỗi: Hãng = Xprinter/Zywell + Chế độ chữ = «In ảnh» hoặc «Tự động» (không dùng UTF-8 thuần trên XP-80C).\n• Máy in dùng chung cho web và các máy khác: thêm ở Thiết lập SBOX › Máy in › Máy in cloud.'),
               style: const TextStyle(fontSize: 13, height: 1.45),
             ),
           ],
@@ -618,7 +618,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
         if (canEditPrinters)
           SboxFabAction(
             icon: Icons.cloud_upload_outlined,
-            label: 'Đồng bộ lên server',
+            label: 'Đồng bộ lên máy chủ',
             busy: _syncing,
             onTap: _syncAll,
           ),
@@ -677,8 +677,8 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                               [
                                 tr('Máy này chưa có máy in Báo bếp. Phiếu chế biến của cửa hàng đang gửi tới:'),
                                 for (final p in _kitchenElsewhere)
-                                  '• ${p.name}${p.isLan && (p.lanHost ?? '').trim().isNotEmpty ? ' (LAN ${p.lanHost!.trim()})' : ''}${tr(p.isOnline ? ' — Agent đang nhận' : ' — chưa có Agent nhận')}',
-                                tr('Máy in này thuộc thiết bị khác, chỉ in được khi thiết bị đó bật Agent. Muốn in thẳng từ máy này: thêm máy in nhiệt và bật vai trò Báo bếp.'),
+                                  '• ${p.name}${p.isLan && (p.lanHost ?? '').trim().isNotEmpty ? ' (LAN ${p.lanHost!.trim()})' : ''}${tr(p.isOnline ? ' — đang nhận in' : ' — chưa có thiết bị nào nhận in')}',
+                                tr('Máy in này cắm ở thiết bị khác, chỉ in được khi thiết bị đó đang mở SBOX và chia sẻ máy in. Muốn in thẳng từ máy này: thêm máy in nhiệt và bật vai trò Báo bếp.'),
                               ].join('\n'),
                               style: const TextStyle(fontSize: 13, height: 1.35, color: Color(0xFF9A3412)),
                             ),

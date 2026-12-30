@@ -46,8 +46,8 @@ class _PosPriceListsScreenState extends State<PosPriceListsScreen> {
     } else {
       setState(() => _loading = false);
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không tải được bảng giá',
+        title: 'Không tải được bảng giá',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -75,8 +75,8 @@ class _PosPriceListsScreenState extends State<PosPriceListsScreen> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không tạo được',
+        title: 'Không tạo được bảng giá',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -201,8 +201,8 @@ class _PosPriceListsScreenState extends State<PosPriceListsScreen> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không sao chép được',
+        title: 'Không sao chép được bảng giá',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -220,8 +220,8 @@ class _PosPriceListsScreenState extends State<PosPriceListsScreen> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không cập nhật được',
+        title: 'Không lưu được bảng giá',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

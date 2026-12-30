@@ -442,7 +442,7 @@ class _WhMobilePurchaseReceiptEditorState extends State<WhMobilePurchaseReceiptE
       if (!mounted) return;
       if (res['isSuccess'] != true || res['data'] is! Map) {
         NotificationOverlayManager().showError(
-            title: tr('Lỗi'), message: res['message']?.toString() ?? tr('Không tải được phiếu'));
+            title: 'Không tải được phiếu nhập gần nhất', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         return;
       }
       final r = PosPurchaseReceipt.fromJson(Map<String, dynamic>.from(res['data'] as Map));
@@ -799,7 +799,7 @@ class _WhMobilePurchaseReceiptEditorState extends State<WhMobilePurchaseReceiptE
         );
         if (!check.ok) {
           NotificationOverlayManager().showError(
-              title: 'Lỗi', message: check.errorMessage ?? 'Không hoàn thành được');
+              title: 'Không hoàn thành được phiếu nhập', message: check.errorMessage ?? 'Kiểm tra kết nối rồi thử lại.');
           return;
         }
         ScreenRefreshNotifier.refreshPosAfterStockChange(
@@ -821,7 +821,7 @@ class _WhMobilePurchaseReceiptEditorState extends State<WhMobilePurchaseReceiptE
       await _draftSaver?.discard();
       if (mounted) Navigator.pop(context, true);
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không lưu được phiếu nhập', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

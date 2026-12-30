@@ -123,8 +123,8 @@ class _PosSaleReturnListScreenState extends State<PosSaleReturnListScreen> {
       ScreenRefreshNotifier.refreshPosAfterStockChange();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu trả hàng',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

@@ -485,6 +485,7 @@ class _PosAuthShellState extends State<_PosAuthShell>
         message: display.body.isEmpty ? 'Có thông báo mới' : display.body,
         type: type,
         relatedEntityType: data['relatedEntityType']?.toString(),
+        incoming: true,
         onTap: !_kitchen &&
                 isPosTableNotification(
                     normalizeNotificationEntityType(data['relatedEntityType']?.toString()))

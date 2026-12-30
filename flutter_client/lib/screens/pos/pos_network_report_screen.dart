@@ -395,7 +395,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
       if (hours.any((h) => h['latencyP95Ms'] != null)) _latencySection(hours),
       PosHealthSection(
         title: 'Từng máy bán hàng (${devices.length})',
-        subtitle: 'Máy có biểu tượng máy in là máy giữ máy in cho máy khác in qua (Agent) — cần mạng tốt nhất.',
+        subtitle: 'Máy có biểu tượng máy in đang in hộ các máy khác, cần mạng tốt nhất.',
         children: [
           if (devices.isEmpty)
             Text(tr('Chưa có máy nào gửi số liệu.'), style: const TextStyle(color: SboxColors.slate500)),
@@ -435,7 +435,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
         ('Lần gọi bị lỗi', 'Máy hỏi máy chủ mà không có trả lời. Nhiều lỗi = order / thanh toán phải bấm lại.'),
         ('Tốc độ phản hồi', 'Thời gian máy chủ trả lời. «95%» nghĩa là 95 trên 100 lần nhanh hơn con số này.'),
         ('Cập nhật tức thời (realtime)', 'Kênh báo ngay cho các máy khác khi có món mới / bàn đổi. Rớt thì máy khác thấy chậm.'),
-        ('Máy giữ máy in (Agent)', 'Máy tính bảng / máy POS cắm với máy in; máy khác gửi phiếu in qua máy này.'),
+        ('Máy in hộ máy khác', 'Máy tính bảng / máy POS cắm với máy in; máy khác gửi phiếu in qua máy này.'),
         ('Máy in LAN', 'Máy in cắm dây mạng trong quán. Đo bằng cách thử kết nối mỗi 2 phút.'),
         ('dBm (sóng Wi-Fi)', 'Từ -30 đến -60 là mạnh; -70 trở xuống là yếu (dễ rớt).'),
         ('Điểm', '100 là hoàn hảo. Từ 85 xanh, 60–84 vàng, dưới 60 đỏ.'),

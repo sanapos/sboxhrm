@@ -90,6 +90,7 @@ class PendingKitchenPrintJob {
 
   PendingKitchenPrintJob copyWith({
     String? id,
+    List<KitchenTicketLine>? lines,
     String? errorMessage,
     int? attemptCount,
     String? printerId,
@@ -101,7 +102,7 @@ class PendingKitchenPrintJob {
         tableName: tableName,
         senderName: senderName,
         orderNo: orderNo,
-        lines: lines,
+        lines: lines ?? this.lines,
         errorMessage: errorMessage ?? this.errorMessage,
         attemptCount: attemptCount ?? this.attemptCount,
         printerId: printerId ?? this.printerId,

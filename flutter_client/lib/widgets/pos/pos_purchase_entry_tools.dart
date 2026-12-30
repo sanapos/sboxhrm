@@ -516,8 +516,8 @@ Future<({String id, String receiptNo})?> posFindLastSupplierReceipt(String suppl
   final res = await ApiService().getPosLastPurchaseReceipt(supplierId);
   if (res['isSuccess'] != true) {
     NotificationOverlayManager().showError(
-      title: tr('Lỗi'),
-      message: res['message']?.toString() ?? tr('Vui lòng thử lại'),
+      title: 'Không tải được phiếu nhập gần nhất',
+      message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
     );
     return null;
   }

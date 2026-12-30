@@ -209,7 +209,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
           _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>));
         } else {
           NotificationOverlayManager().showError(
-              title: 'Lỗi', message: res['message']?.toString() ?? 'Không tạo được phiếu');
+              title: 'Không tạo được phiếu kiểm kho', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         }
       }
     }
@@ -296,7 +296,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     });
     if (res['isSuccess'] != true || res['data'] == null) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không tạo được phiếu');
+          title: 'Không tạo được phiếu kiểm kho', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return null;
     }
     final c = PosStockCount.fromJson(res['data'] as Map<String, dynamic>);
@@ -394,7 +394,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       setState(() {});
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không thêm được hàng');
+          title: 'Không thêm được hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -415,7 +415,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       setState(() {});
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không xóa được dòng');
+          title: 'Không xóa được dòng hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -446,7 +446,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       if (lineRes['isSuccess'] != true) {
         if (lineRes['statusCode'] == 409) await _reloadKeepingUntouched();
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: lineRes['message']?.toString() ?? 'Không lưu được dòng');
+            title: 'Không lưu được phiếu kiểm kho', message: lineRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         return false;
       }
       _applyCount(
@@ -461,7 +461,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     });
     if (noteRes['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: noteRes['message']?.toString() ?? 'Không lưu được ghi chú');
+          title: 'Không lưu được phiếu kiểm kho', message: noteRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return false;
     }
     _applyCount(PosStockCount.fromJson(noteRes['data'] as Map<String, dynamic>));
@@ -496,7 +496,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       if (!mounted) return;
       if (_scanQueue.isNotEmpty) {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: tr('Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại'));
+            title: 'Không hoàn thành được phiếu kiểm kho', message: tr('Chưa gửi hết mã đã quét lên máy chủ. Kiểm tra kết nối rồi thử lại.'));
         return;
       }
     }
@@ -533,8 +533,8 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hoàn thành được',
+        title: 'Không hoàn thành được phiếu kiểm kho',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -559,7 +559,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
           keepDirty: true));
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không đổi được kiểm mù');
+          title: 'Không đổi được kiểm mù', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -788,7 +788,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     if (!mounted) return;
     if (res['isSuccess'] != true || res['data'] == null) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: tr('Không tải được phiếu để in'));
+          title: 'Không in được phiếu kiểm kho', message: tr('Không tải được phiếu để in'));
       return;
     }
     final count = PosStockCount.fromJson(res['data'] as Map<String, dynamic>);
@@ -831,8 +831,8 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu kiểm kho',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -875,8 +875,8 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       await _loadCount(_countId!);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu kiểm kho',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

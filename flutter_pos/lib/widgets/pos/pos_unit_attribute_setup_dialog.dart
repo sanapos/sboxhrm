@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../models/pos_product.dart';
 import '../../screens/main_layout.dart' show ScreenRefreshNotifier;
 import '../../services/api_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/number_formatter.dart';
 import '../notification_overlay.dart';
 import '../pos_barcode_scanner.dart';
@@ -970,7 +971,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
         if (mounted) setState(() => _saving = false);
         if (addMore) {
           _showError(
-            'Lưu hàng hóa trước khi thêm hàng cùng loại lên server.',
+            'Lưu hàng hóa trước rồi mới thêm hàng cùng loại.',
           );
           return;
         }
@@ -1010,7 +1011,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        _showError('Lưu thất bại: $e');
+        _showError(AppErrorUtils.userMessage(e));
       }
     }
   }
@@ -1252,7 +1253,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
         }
       }
       if (!baseUpdated) {
-        _showError('Không tìm thấy đơn vị cơ bản trên server');
+        _showError('Hàng này chưa có đơn vị cơ bản. Tải lại hàng hóa rồi thử lại.');
         return false;
       }
     }
@@ -1346,7 +1347,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
           : 0;
       if (savedCount != syncVariants.length) {
         _showError(
-          'Lưu biến thể chưa khớp (gửi ${syncVariants.length}, server $savedCount). Vui lòng thử lại.',
+          'Mới lưu được $savedCount trong ${syncVariants.length} biến thể. Bấm Lưu lần nữa.',
         );
         return false;
       }
@@ -1357,7 +1358,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
           : 0;
       if (savedCount > 0) {
         _showError(
-          'Vẫn còn $savedCount hàng cùng loại trên server. Vui lòng thử lưu lại.',
+          'Còn $savedCount hàng cùng loại chưa bỏ được. Bấm Lưu lần nữa.',
         );
         return false;
       }
@@ -1400,28 +1401,14 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
   }
 
   void _showError(String message) {
-    NotificationOverlayManager().showError(title: 'Lỗi', message: message);
-    if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Lỗi')),
-        content: Text(tr(message)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Đóng')),
-          ),
-        ],
-      ),
-    );
+    NotificationOverlayManager().showError(title: 'Chưa lưu được', message: message);
   }
 
   void _showApiError(Map<String, dynamic> res) {
     final msg = res['message']?.toString() ??
         res['error']?.toString() ??
-        'Lưu thất bại (${res['statusCode'] ?? ''})';
-    _showError(msg.trim().isEmpty ? 'Lưu thất bại' : msg);
+        '';
+    _showError(msg.trim().isEmpty ? 'Kiểm tra kết nối rồi thử lại.' : msg);
   }
 
   @override

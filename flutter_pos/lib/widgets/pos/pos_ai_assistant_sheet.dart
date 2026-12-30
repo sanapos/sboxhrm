@@ -13,6 +13,7 @@ import '../../l10n/app_tr.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../utils/ai_voice_commands.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/store_role_helper.dart';
 import '../notification_overlay.dart';
 import 'pos_ai_answer_rating.dart';
@@ -275,7 +276,7 @@ class _PosAiAssistantSheetState extends State<PosAiAssistantSheet> {
         setState(() => _session.add(_Msg('assistant', '⚠️ ${tr((res['message'] ?? 'Lỗi trợ lý ảo').toString())}', local: true)));
       }
     } catch (e) {
-      if (mounted) setState(() => _session.add(_Msg('assistant', '⚠️ ${tr('Lỗi')}: $e', local: true)));
+      if (mounted) setState(() => _session.add(_Msg('assistant', '⚠️ ${tr(AppErrorUtils.userMessage(e))}', local: true)));
     } finally {
       if (mounted) setState(() => _sending = false);
       _toBottom();

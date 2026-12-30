@@ -66,7 +66,17 @@ class AppErrorUtils {
   static bool isNetworkError(Object error) =>
       classify(error) == AppErrorKind.network;
 
-  static String userMessage(Object error) => fromException(error).message;
+  static String userMessage(Object error) => _ownMessage(error) ?? fromException(error).message;
+
+  static final _vietnamese = RegExp('[ăâđêôơưĂÂĐÊÔƠƯàảãạáằẳẵặắầẩẫậấèẻẽẹéềểễệếìỉĩịíòỏõọóồổỗộốờởỡợớùủũụúừửữựứỳỷỹỵý]');
+  static final _technical = RegExp(r'Exception|Error|errno|://');
+
+  /// Câu tiếng Việt do chính app hoặc máy chủ báo (`throw Exception('Không tải được …')`) nói rõ hơn câu chung.
+  static String? _ownMessage(Object error) {
+    if (error is! Exception) return null;
+    final s = error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
+    return s.isNotEmpty && s.length <= 240 && _vietnamese.hasMatch(s) && !_technical.hasMatch(s) ? s : null;
+  }
 
   static String title(Object error) => fromException(error).title;
 

@@ -11,6 +11,7 @@ import '../../models/pos_print_template.dart';
 import '../../models/pos_product.dart';
 import '../../models/pos_quote.dart';
 import '../../services/api_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_html_print.dart';
 import '../../utils/pos_quote_export.dart';
 import '../../utils/pos_print_template_loader.dart';
@@ -394,8 +395,8 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
       NotificationOverlayManager().showError(
-        title: 'Không tải được',
-        message: e.toString(),
+        title: 'Không tải được báo giá',
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }
@@ -956,8 +957,8 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
       if (!mounted) return null;
       setState(() => _saving = false);
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: e.toString(),
+        title: 'Không lưu được báo giá',
+        message: AppErrorUtils.userMessage(e),
       );
       return null;
     }

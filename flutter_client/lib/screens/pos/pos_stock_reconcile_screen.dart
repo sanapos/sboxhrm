@@ -136,7 +136,7 @@ class _PosStockReconcileScreenState extends State<PosStockReconcileScreen> {
     });
     if (r['isSuccess'] != true) {
       NotificationOverlayManager()
-          .showError(title: 'Đối soát kho', message: r['message']?.toString() ?? 'Không tải được');
+          .showError(title: 'Đối soát kho', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

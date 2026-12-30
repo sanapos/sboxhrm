@@ -130,8 +130,8 @@ class _PosCustomersScreenState extends State<PosCustomersScreen> {
     } else {
       setState(() => _loading = false);
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không tải được khách hàng',
+        title: 'Không tải được danh sách khách',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

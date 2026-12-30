@@ -241,8 +241,8 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
       await _refreshExpandedDetail(c.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không thể hoàn thành',
+        title: 'Không hoàn thành được phiếu kiểm kho',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -289,7 +289,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
       _openEditor(countId: copy.id);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không sao chép được');
+          title: 'Không sao chép được phiếu kiểm kho', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -325,8 +325,8 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
       await _load(page: _page);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu kiểm kho',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -367,8 +367,8 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
       await _refreshExpandedDetail(c.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu kiểm kho',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -381,7 +381,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
       if (!mounted) return;
       if (res['isSuccess'] != true || res['data'] == null) {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: tr('Không tải được phiếu để in'));
+            title: 'Không in được phiếu kiểm kho', message: tr('Không tải được phiếu để in'));
         return;
       }
       count = PosStockCount.fromJson(res['data'] as Map<String, dynamic>);

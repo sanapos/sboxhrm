@@ -148,8 +148,8 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
       Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không lưu được thứ tự nhóm',
+        title: 'Không lưu được thứ tự nhóm',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -178,8 +178,8 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
       Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không lưu được thứ tự SP',
+        title: 'Không lưu được thứ tự hàng hóa',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

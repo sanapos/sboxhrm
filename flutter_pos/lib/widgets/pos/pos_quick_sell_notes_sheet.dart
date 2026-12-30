@@ -194,7 +194,7 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: tr('Không lưu được'),
-        message: (res['message'] ?? 'Vui lòng thử lại').toString(),
+        message: (res['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString(),
       );
       return false;
     }
@@ -233,7 +233,7 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: tr('Không xóa được'),
-        message: (res['message'] ?? 'Vui lòng thử lại').toString(),
+        message: (res['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString(),
       );
       return;
     }

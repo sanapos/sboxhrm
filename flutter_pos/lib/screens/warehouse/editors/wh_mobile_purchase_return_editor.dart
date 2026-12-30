@@ -459,7 +459,7 @@ class _WhMobilePurchaseReturnEditorState extends State<WhMobilePurchaseReturnEdi
       }
       if (complete && mounted) Navigator.pop(context, true);
     } else {
-      NotificationOverlayManager().showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+      NotificationOverlayManager().showError(title: 'Không lưu được phiếu trả hàng nhập', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

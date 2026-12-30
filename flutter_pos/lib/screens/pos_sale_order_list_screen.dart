@@ -547,8 +547,8 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
     if (res['isSuccess'] == true) {
       if (res['data'] is! Map<String, dynamic>) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: tr('Server không trả về dữ liệu đơn — vui lòng tải lại danh sách'),
+          title: 'Không hủy được đơn',
+          message: tr('Máy chủ không trả về đơn này. Tải lại danh sách rồi thử lại.'),
         );
         await _load(page: _page);
         return;
@@ -556,8 +556,8 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       final updated = PosSaleOrder.fromJson(res['data'] as Map<String, dynamic>);
       if (updated.status != 'Cancelled') {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: tr('Đơn vẫn ở trạng thái ${posSaleOrderStatusLabel(updated.status)} — chưa hủy được trên server'),
+          title: 'Không hủy được đơn',
+          message: tr('Đơn vẫn ở trạng thái ${posSaleOrderStatusLabel(updated.status)}. Tải lại danh sách rồi thử lại.'),
         );
         await _load(page: _page);
         return;
@@ -583,7 +583,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       if (mounted) setState(() {});
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không hủy được');
+          title: 'Không hủy được đơn', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -598,7 +598,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
         title: Text(tr('Xóa khỏi danh sách')),
         content: Text(tr('Ẩn đơn ${o.orderNo} khỏi danh sách?\n\n'
             '• Không hoàn kho thêm (kho đã xử lý trước đó)\n'
-            '• Chỉ xóa khỏi màn hình — dữ liệu vẫn lưu trên server\n\n'
+            '• Chỉ xóa khỏi màn hình — dữ liệu vẫn lưu trên máy chủ\n\n'
             'Dùng cho đơn đã hủy, đơn tạm, hoặc đơn đã trả hết 100%.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Không'))),
@@ -630,8 +630,8 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       }
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được đơn',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -981,7 +981,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       if (mounted) setState(() {});
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+          .showError(title: 'Không hoàn thành được đơn hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
     } finally {
       if (mounted) setState(() => _completingId = null);
@@ -1053,7 +1053,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
     if (!await PosShippingLabelPrinter.hasPrinter()) {
       NotificationOverlayManager().showWarning(
         title: 'Chưa có máy tem vận đơn',
-        message: tr('Thêm máy tem 100×150 (vai trò «Tem vận đơn») ở Thiết lập SBOX › Máy in, hoặc in qua Agent.'),
+        message: tr('Thêm máy tem 100×150 (vai trò «Tem vận đơn») ở Thiết lập SBOX › Máy in, hoặc dùng máy tem thiết bị khác đã chia sẻ.'),
       );
       return;
     }
@@ -1153,7 +1153,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
             .showSuccess(title: 'Xuất file', message: tr('Đã xuất Excel đơn hàng'));
       } else {
         NotificationOverlayManager().showError(
-            title: 'Lỗi', message: res['message']?.toString() ?? 'Export thất bại');
+            title: 'Không xuất được Excel', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -1172,7 +1172,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       await _openEditor(orderId: copy.id);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không sao chép được');
+          title: 'Không sao chép được đơn', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

@@ -71,7 +71,7 @@ class _PosCustomerDebtCollectDialogState extends State<PosCustomerDebtCollectDia
     final amount = _parseAmount();
     if (amount <= 0) {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: tr('Nhập số tiền thu nợ'));
+          .showError(title: 'Chưa nhập số tiền', message: tr('Nhập số tiền khách trả rồi bấm lại.'));
       return;
     }
     setState(() => _saving = true);
@@ -92,8 +92,8 @@ class _PosCustomerDebtCollectDialogState extends State<PosCustomerDebtCollectDia
       Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Thu nợ thất bại',
+        title: 'Không thu được nợ',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

@@ -554,7 +554,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     final perm = Provider.of<PermissionProvider>(context, listen: false);
     if (!perm.canEdit('PosProducts')) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không có quyền',
         message: tr('Bạn không có quyền sửa hàng hóa'),
       );
       return;
@@ -583,7 +583,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     final perm = Provider.of<PermissionProvider>(context, listen: false);
     if (!perm.canCreate('PosProducts')) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không có quyền',
         message: tr('Bạn không có quyền thêm hàng hóa'),
       );
       return;
@@ -642,8 +642,8 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       if (mounted) setState(() {});
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không thể xóa',
+        title: 'Không xóa được hàng hóa',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -705,7 +705,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     final perm = Provider.of<PermissionProvider>(context, listen: false);
     if (!perm.canEdit('PosProducts')) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không có quyền',
         message: tr('Bạn không có quyền sửa hàng hóa'),
       );
       return;
@@ -855,8 +855,8 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       if (mounted) setState(() {});
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không thể cập nhật giá',
+        title: 'Không sửa được giá',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -897,8 +897,8 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       ScreenRefreshNotifier.refreshPosAfterStockChange();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không thể cập nhật tồn',
+        title: 'Không sửa được tồn kho',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -942,8 +942,8 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       ScreenRefreshNotifier.refreshPosAfterStockChange();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không thể xóa',
+        title: 'Không xóa được biến thể',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -970,7 +970,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       } else if (mounted) {
         NotificationOverlayManager().showError(
           title: 'Xuất Excel thất bại',
-          message: res['message']?.toString() ?? 'Vui lòng thử lại',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
     } finally {
@@ -997,8 +997,8 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     final res = await _api.exportPosProductsExcelTemplate(type);
     if (res['isSuccess'] != true || res['data'] == null) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: tr((res['message'] ?? 'Không tải được mẫu').toString()),
+        title: 'Không tải được tệp mẫu',
+        message: tr((res['message'] ?? 'Kiểm tra kết nối rồi thử lại.').toString()),
       );
       return;
     }
@@ -1075,7 +1075,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
           if (res['isSuccess'] != true) {
             NotificationOverlayManager().showError(
               title: 'Không tạo được nhóm',
-              message: res['message']?.toString() ?? 'Vui lòng thử lại',
+              message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
             );
             return null;
           }
@@ -1104,7 +1104,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Không đổi được nhóm hàng',
-        message: res['message']?.toString() ?? 'Vui lòng thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -1167,7 +1167,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     final canDelete = perm.canDelete('PosProducts');
     if (!canEdit && !canDelete) {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không có quyền',
         message: tr('Bạn không có quyền quản lý danh mục'),
       );
       return;

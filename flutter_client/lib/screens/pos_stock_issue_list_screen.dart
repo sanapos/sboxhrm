@@ -251,8 +251,8 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
       await _refreshExpandedDetail(doc.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không thể hoàn thành',
+        title: 'Không hoàn thành được phiếu xuất kho',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -281,7 +281,7 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
       final res = await _api.getPosStockIssueDoc(_config.kind, summary.id);
       if (!mounted) return;
       if (res['isSuccess'] != true || res['data'] == null) {
-        NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Không tải được phiếu để in'));
+        NotificationOverlayManager().showError(title: 'Không in được phiếu xuất kho', message: tr('Không tải được phiếu để in'));
         return;
       }
       doc = PosStockIssueDoc.fromJson(res['data'] as Map<String, dynamic>);
@@ -320,8 +320,8 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
       _openEditor(issueId: copy.id);
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không sao chép được');
+          title: 'Không sao chép được phiếu xuất kho',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -361,8 +361,8 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
       await _load(page: _page);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu xuất kho',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }
@@ -403,8 +403,8 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
       await _refreshExpandedDetail(doc.id);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu xuất kho',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load(page: _page);
     }

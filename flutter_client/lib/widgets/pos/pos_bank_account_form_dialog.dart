@@ -25,8 +25,8 @@ Future<bool> showPosBankAccountFormDialog(
   if (!context.mounted) return false;
   if (banksRes['isSuccess'] != true || banksRes['data'] is! List) {
     NotificationOverlayManager().showError(
-      title: 'Lỗi',
-      message: banksRes['message']?.toString() ?? 'Không tải được danh sách ngân hàng',
+      title: 'Không tải được danh sách ngân hàng',
+      message: banksRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
     );
     return false;
   }
@@ -148,8 +148,8 @@ class _PosBankAccountFormDialogState extends State<_PosBankAccountFormDialog> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không lưu được tài khoản',
+        title: 'Không lưu được tài khoản',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

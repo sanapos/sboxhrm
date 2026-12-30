@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/pos_print_template.dart';
 import '../../models/pos_print_template_v2.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_label_renderer.dart';
 import '../../utils/pos_print_code_lines.dart';
 import '../../utils/pos_print_template_compiler.dart';
@@ -187,7 +188,7 @@ class _PosPrintExactPreviewState extends State<PosPrintExactPreview> {
       if (gen != _gen || !mounted) return;
       setState(() {
         _busy = false;
-        _error = '$e';
+        _error = AppErrorUtils.userMessage(e);
       });
     }
   }
@@ -286,7 +287,7 @@ class _PosPrintExactPreviewState extends State<PosPrintExactPreview> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(tr('Không vẽ được bản in: $_error'), style: const TextStyle(color: Colors.red, fontSize: 12)),
+                  child: Text('${tr('Không vẽ được bản in.')} ${tr(_error!)}', style: const TextStyle(color: Colors.red, fontSize: 12)),
                 ),
             ]),
           ),

@@ -13,6 +13,7 @@ import '../../screens/pos/pos_local_printers_screen.dart';
 import '../../screens/pos/pos_store_printers_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/permission_provider.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/permission_navigation.dart';
 import '../../utils/pos_label_printer_service.dart';
 import '../../utils/pos_label_printer_settings.dart';
@@ -231,7 +232,7 @@ class _PosSellMobilePrintSettingsScreenState
       ok = res['isSuccess'] == true;
       msg = res['message']?.toString();
     } catch (e) {
-      msg = '$e';
+      msg = AppErrorUtils.userMessage(e);
     }
     PosPrintConfigSession.instance.invalidate();
     if (!mounted) return;
@@ -243,7 +244,7 @@ class _PosSellMobilePrintSettingsScreenState
     } else {
       NotificationOverlayManager().showWarning(
         title: 'Đã chọn cho máy này',
-        message: tr('Chưa đặt được cho cả cửa hàng: ${msg ?? 'thử lại'}'),
+        message: '${tr('Chưa đặt được cho cả cửa hàng.')} ${tr(msg ?? 'Thử lại sau ít phút.')}',
       );
     }
     await _loadTemplates();

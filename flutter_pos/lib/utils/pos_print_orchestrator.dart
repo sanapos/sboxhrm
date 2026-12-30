@@ -10,6 +10,7 @@ import '../models/hrm.dart';
 import '../models/pos_sale_order.dart';
 import '../models/pos_store_printer.dart';
 import '../services/api_service.dart';
+import '../services/pos_offline_service.dart';
 import '../services/pos_print_agent_service.dart';
 import '../services/signalr_service.dart';
 import '../widgets/notification_overlay.dart';
@@ -34,7 +35,7 @@ import 'pos_printer_peripheral.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 import 'pos_print_template_v2_codec.dart';
 import 'pos_print_template_compiler.dart';
-import 'pos_server_clock.dart';
+import 'pos_print_problem.dart';
 
 String _kdsCutRef(String? base, int i, String name) {
   var s = '${base ?? 'k'}|i$i|${name.trim()}';
@@ -51,11 +52,8 @@ String _hhmm(DateTime t) {
 
 void _notifyPrintDedupSkip({String? detail}) {
   NotificationOverlayManager().showWarning(
-    title: 'Bỏ qua lệnh trùng',
-    message: tr(
-      detail ??
-          'Lệnh gần đây đang chờ máy in — không gửi trùng (tránh bấm nhiều lần)',
-    ),
+    title: 'Phiếu này vừa gửi in',
+    message: tr(detail ?? 'Máy in đang in phiếu vừa gửi, không gửi thêm lần nữa.'),
     relatedEntityType: kPosPrintNotifyKind,
     duration: const Duration(seconds: 3),
   );
@@ -171,11 +169,11 @@ String? posPartialPrintFailureMessage({
   if (failedNames.isEmpty) return null;
   final why = reason?.trim() ?? '';
   if (failedNames.length == 1 && why.isNotEmpty) return why;
-  final names = failedNames
-      .map((n) => n.trim().isEmpty ? 'Máy in' : n.trim())
-      .map((n) => '«$n»')
-      .join(', ');
-  return '$names chưa in được (${failedNames.length}/$total máy) — kiểm tra máy rồi in lại trên máy đó';
+  final names = posPrinterShortName(failedNames.join(', '));
+  final printed = total - failedNames.length;
+  return printed > 0
+      ? 'Máy in $names chưa in được, $printed máy in khác đã in. Kiểm tra máy in rồi in lại ở máy in đó.'
+      : 'Máy in $names chưa in được. Kiểm tra máy in đã bật, còn giấy rồi in lại.';
 }
 
 /// Nội dung lệnh in «SaleOrderJson» gửi trạm in Sunmi. Kèm mã QR đã chọn ở máy bán — trạm in không tự biết
@@ -204,6 +202,9 @@ Map<String, dynamic> posSaleOrderJobPayload({
       if (openCashDrawer) 'openCashDrawer': true,
     };
 
+/// Phiếu chưa in ở máy in [printerId] vì [reason].
+typedef PosSlipFailedCallback = void Function(String reason, {String? printerId, String? printerName});
+
 class PosPrintOrchestrator {
   PosPrintOrchestrator._();
   static final PosPrintOrchestrator instance = PosPrintOrchestrator._();
@@ -220,6 +221,22 @@ class PosPrintOrchestrator {
     final r = _lastFailReason[printerIds.single.toLowerCase()]?.trim() ?? '';
     return r.isEmpty ? null : r;
   }
+
+  /// Vì sao máy chủ không nhận lệnh in. Mất mạng thì nói mất mạng, không nói «lỗi máy chủ».
+  static String _sendFailText(Map<String, dynamic> res) {
+    if (PosOfflineService.isConnectionFailure(res)) return printNoNetworkMessage;
+    final m = posPlainPrintReason((res['message'] ?? '').toString());
+    return m.isEmpty ? printSendFailedMessage : m;
+  }
+
+  void _noteSendFail(String printerId, Map<String, dynamic> res) {
+    if (_lastFailReason.length > 100) _lastFailReason.clear();
+    _lastFailReason[printerId.toLowerCase()] = _sendFailText(res);
+  }
+
+  /// Lý do lần gửi phiếu gần nhất tới máy in [printerId] hỏng: máy in trên thiết bị này không kết nối được, hoặc máy
+  /// chủ không nhận lệnh. null = không rõ.
+  String? sendFailReason(String printerId) => localFailReason(printerId) ?? _failReasonFor([printerId]);
   StreamSubscription<Map<String, dynamic>>? _agentHbSub;
 
   void _watchAgentHeartbeats() {
@@ -338,6 +355,10 @@ class PosPrintOrchestrator {
     if (clearCallback) _hangCallbacks.remove(jobId);
   }
 
+  /// Số lệnh đã giao cho thiết bị khác in mà không đứng chờ giấy ra. So trước và sau khi in lại để biết phiếu đã in xong
+  /// hay mới gửi đi.
+  int handedOff = 0;
+
   void _armHangWatch({
     required String jobId,
     required String documentType,
@@ -351,6 +372,7 @@ class PosPrintOrchestrator {
     // in lại từ danh sách… gửi lên cloud xong coi như xong. Agent chết là mất
     // giấy mà không ai biết. Giờ vẫn theo dõi, chỉ khác cách xử lý khi treo.
     _cancelHangWatch(jobId);
+    handedOff++;
     _hangCallbacks[jobId] = _HangWatch(
       documentType: documentType,
       printerId: printer.id,
@@ -358,12 +380,20 @@ class PosPrintOrchestrator {
       referenceNo: referenceNo,
       onHang: onHang,
     );
+    // Không ai nhận: vào «In treo» ngay, trong lúc nơi gọi còn đang gom kết quả để báo một câu. Trước đây 12 giây sau
+    // mới treo, thu ngân thấy hai thông báo rời nhau cho cùng một phiếu. Nơi gọi không giữ phiếu thì
+    // [_noteNoReceiver] đã báo rồi, không báo lại lần hai.
+    if (_noReceiverJobs.containsKey(jobId)) {
+      if (onHang == null) {
+        _hangCallbacks.remove(jobId);
+      } else {
+        _invokeHangCallback(jobId);
+      }
+      return;
+    }
     _armHangTimer(
       jobId: jobId,
-      // Không ai nhận → vào «In treo» sớm, không bắt chờ 60 s.
-      hangAfter: _noReceiverJobs.contains(jobId) && hangAfter > noReceiverHangAfter
-          ? noReceiverHangAfter
-          : hangAfter,
+      hangAfter: hangAfter,
       acceptClaimedAsSuccess: acceptClaimedAsSuccess,
       deadline: DateTime.now().add(hangWatchMaxWait),
     );
@@ -421,7 +451,9 @@ class PosPrintOrchestrator {
   /// Gửi lệnh mới mà lệnh cũ vẫn chờ → hàng đợi cửa hàng thêm 1 lệnh treo và Agent sống lại in cả hai (trùng phiếu).
   /// true = đã xếp lại; tiếp tục theo dõi — treo nữa thì gọi [onHang] với cùng [jobId] (phiếu chờ cũ quay lại,
   /// không sinh phiếu mới). false = máy chủ không xếp lại được (lệnh đã dọn / đang in / máy in bị xóa…) → [error].
-  Future<({bool ok, String? error, String? status})> requeueServerJob({
+  /// noReceiver = đã xếp lại nhưng thiết bị cắm máy in vẫn tắt: không canh treo, nơi gọi giữ nguyên phiếu treo (thiết
+  /// bị mở lại trong 5 phút thì phiếu tự in rồi tự gỡ).
+  Future<({bool ok, String? error, String? status, bool noReceiver})> requeueServerJob({
     required String jobId,
     required String documentType,
     String? printerId,
@@ -430,12 +462,19 @@ class PosPrintOrchestrator {
   }) async {
     final res = await _api.retryPosPrintJob(jobId, printerId: printerId);
     if (res['isSuccess'] != true) {
-      return (ok: false, error: res['message']?.toString(), status: null);
+      return (ok: false, error: res['message']?.toString(), status: null, noReceiver: false);
     }
     final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : const <String, dynamic>{};
     final pid = (data['printerId'] ?? printerId ?? '').toString();
-    await refreshConfig();
+    _noReceiverJobs.remove(jobId);
+    _jobFailReasons.remove(jobId);
+    // Tải lại hẳn: bản đang giữ cũ tới 1 phút, thiết bị vừa mở lại sẽ bị coi là còn tắt.
+    await refreshConfig(force: true);
     final printer = _printers.where((p) => p.id.toLowerCase() == pid.toLowerCase()).firstOrNull;
+    if (printer != null && !await hasReceiver(printer)) {
+      _noReceiverJobs[jobId] = posPrinterOffMessage(posPrinterShortName(printer.name), lan: printer.isLan);
+      return (ok: true, error: null, status: data['status']?.toString(), noReceiver: true);
+    }
     if (printer != null) {
       _armHangWatch(
         jobId: jobId,
@@ -448,7 +487,7 @@ class PosPrintOrchestrator {
     }
     // Agent chính máy này (nếu có) nhận ngay, không chờ vòng quét.
     PosPrintAgentService.instance.nudgeClaim();
-    return (ok: true, error: null, status: data['status']?.toString());
+    return (ok: true, error: null, status: data['status']?.toString(), noReceiver: false);
   }
 
   void _invokeHangCallback(String jobId) {
@@ -471,26 +510,30 @@ class PosPrintOrchestrator {
   /// Caller không có hàng chờ riêng: ít nhất phải nói cho thu ngân biết tờ giấy
   /// đó chưa ra, kèm tên máy in để còn kiểm tra hoặc in lại.
   void _notifyHangWithoutQueue(_HangWatch watch) {
-    final ref = watch.referenceNo?.trim() ?? '';
     NotificationOverlayManager().showError(
-      title: '${_documentLabel(watch.documentType)} chưa in',
-      message: ref.isEmpty
-          ? 'Máy ${watch.printerName} không phản hồi — kiểm tra máy in rồi in lại'
-          : '$ref → ${watch.printerName} không phản hồi — in lại nếu cần',
+      title: _notPrintedTitle(watch.documentType, watch.referenceNo),
+      message: tr('Máy in ${posPrinterShortName(watch.printerName)} chưa in phiếu này. Kiểm tra giấy, nắp máy in rồi in lại.'),
       relatedEntityType: kPosPrintNotifyKind,
     );
   }
 
-  static String _documentLabel(String documentType) => switch (documentType) {
-        'SaleInvoice' => 'Hóa đơn',
-        'SaleReturn' => 'Phiếu trả',
-        'KitchenSlip' => 'Phiếu bếp',
-        'KitchenVoid' => 'Phiếu hủy bếp',
-        'KitchenLabel' => 'Tem',
-        'BarcodeLabel' => 'Tem mã vạch',
-        'StockIssue' => 'Phiếu kho',
-        _ => 'Chứng từ',
-      };
+  /// «Hóa đơn chưa in · HD0123». Mã tham chiếu của phiếu bếp, tem, bản in thử là khóa chống trùng nội bộ
+  /// («ksend|HD0123|…»), không đưa lên màn hình.
+  static String _notPrintedTitle(String documentType, String? referenceNo) {
+    final title = tr(switch (documentType) {
+      'SaleInvoice' => 'Hóa đơn chưa in',
+      'SaleReturn' => 'Phiếu trả hàng chưa in',
+      'KitchenSlip' => 'Phiếu bếp chưa in',
+      'KitchenVoid' => 'Phiếu hủy bếp chưa in',
+      'KitchenLabel' => 'Tem ly chưa in',
+      'BarcodeLabel' => 'Tem mã vạch chưa in',
+      'StockIssue' => 'Phiếu kho chưa in',
+      _ => 'Phiếu chưa in',
+    });
+    final ref = (referenceNo ?? '').trim();
+    final plain = RegExp(r'^[A-Za-z]{1,6}-?\d[\w-]*$').hasMatch(ref) && !ref.startsWith('TEST-') && !ref.startsWith('TPL-');
+    return plain ? '$title · $ref' : title;
+  }
 
   void _finishJob(String jobId, _JobOutcome outcome, {bool showFeedback = true}) {
     _hangTimers.remove(jobId)?.cancel();
@@ -510,7 +553,7 @@ class PosPrintOrchestrator {
     _acceptClaimedByJob.remove(jobId);
     _showFeedbackByJob.remove(jobId);
     final queueExpired = _isQueueExpiredError(outcome.error);
-    if (_feedbackSent.contains(jobId)) {
+    if (_feedbackSent.contains(jobId) || (_noReceiverTold.remove(jobId) && !outcome.ok)) {
       _jobMeta.remove(jobId);
       return;
     }
@@ -526,8 +569,8 @@ class PosPrintOrchestrator {
     if (outcome.ok) {
       final name = outcome.printerName?.trim() ?? '';
       NotificationOverlayManager().showSuccess(
-        title: 'In thành công',
-        message: name.isNotEmpty ? name : 'Đã in xong trên Print Agent',
+        title: 'Đã in xong',
+        message: name,
         relatedEntityType: kPosPrintNotifyKind,
       );
       return;
@@ -536,15 +579,22 @@ class PosPrintOrchestrator {
       return;
     }
     NotificationOverlayManager().showError(
-      title: queueExpired ? 'Phiếu in chưa ra giấy' : 'In thất bại',
-      message: outcome.error ?? 'Không in được chứng từ',
+      title: queueExpired ? 'Phiếu chưa in' : 'Chưa in được',
+      message: (outcome.error ?? '').isEmpty
+          ? 'Kiểm tra máy in đã bật, còn giấy rồi in lại.'
+          : posPlainPrintReason(outcome.error!),
       relatedEntityType: kPosPrintNotifyKind,
     );
   }
 
+  /// Máy chủ hủy lệnh vì quá 5 phút không thiết bị nào nhận.
+  static const _queueExpiredMessage =
+      'Thiết bị cắm máy in tắt hoặc mất mạng quá 5 phút nên phiếu chưa in. Mở lại thiết bị đó rồi in lại.';
+
   static bool _isQueueExpiredError(String? error) {
     final e = (error ?? '').toLowerCase();
-    return e.contains('quá hạn hàng đợi') ||
+    return error == _queueExpiredMessage ||
+        e.contains('quá hạn hàng đợi') ||
         e.contains('stale_queued') ||
         e.contains('offline quá 5') ||
         e.contains('stuck_no_requeue') ||
@@ -586,9 +636,7 @@ class PosPrintOrchestrator {
           jobId,
           _JobOutcome(
             false,
-            isMaybePrintedCode(errorCode)
-                ? 'Máy in mất liên lạc khi đang in — phiếu CÓ THỂ đã ra giấy. Kiểm tra máy in / bếp trước khi in lại.'
-                : 'Phiếu chưa in — máy in/Agent offline quá 5 phút. In lại từ hàng chờ.',
+            isMaybePrintedCode(errorCode) ? maybePrintedMessage : _queueExpiredMessage,
             printerName: printerName,
           ),
           showFeedback: true,
@@ -1192,13 +1240,12 @@ class PosPrintOrchestrator {
         );
         debugPrint('Kitchen DBG dispatchEscPos: createPosPrintJob res=$res');
         if (res['isSuccess'] != true) {
-          _lastFailReason[(printerId ?? printer.id).toLowerCase()] =
-              (res['message'] ?? '').toString().trim();
+          _noteSendFail(printerId ?? printer.id, res);
           if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
           if (showFeedback) {
             NotificationOverlayManager().showError(
-              title: 'Không gửi lệnh in',
-              message: res['message']?.toString() ?? 'Lỗi máy chủ',
+              title: 'Chưa gửi được lệnh in',
+              message: _sendFailText(res),
               relatedEntityType: kPosPrintNotifyKind,
             );
           }
@@ -1212,12 +1259,9 @@ class PosPrintOrchestrator {
           return false;
         }
 
-        // Fail nhanh khi chắc chắn không có Agent nào online cho máy in này —
-        // tránh báo "Đã gửi lệnh in" giả khi job sẽ nằm hàng đợi rồi tự hủy
-        // sau 20 phút mà không ai biết (trang lưu hóa đơn "in không ra").
-        if (_failFastNoAgent(printer, data, jobId, showFeedback: showFeedback)) {
-          if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
-          return false;
+        if (!localTestOnAgent) {
+          _noteNoReceiver(printer, data, jobId,
+              documentType: documentType, referenceNo: referenceNo, held: onHang != null && !waitForCompletion);
         }
 
         if (localTestOnAgent) {
@@ -1243,9 +1287,7 @@ class PosPrintOrchestrator {
           final ref = referenceNo?.trim() ?? '';
           NotificationOverlayManager().show(
             title: 'Đã gửi lệnh in',
-            message: ref.isNotEmpty
-                ? 'Đơn $ref → ${printer.name}'
-                : 'Đã gửi tới Print Agent (${printer.name})',
+            message: ref.isNotEmpty ? 'Đơn $ref → ${printer.name}' : printer.name,
             type: NotificationType.success,
             duration: const Duration(seconds: 3),
             relatedEntityType: kPosPrintNotifyKind,
@@ -1308,7 +1350,7 @@ class PosPrintOrchestrator {
         failedNames: failNames, total: total, reason: reason);
     if (msg == null) return;
     NotificationOverlayManager().showError(
-      title: 'Có máy in chưa in',
+      title: failNames.length > 1 ? '${failNames.length} máy in chưa in' : 'Một máy in chưa in',
       message: msg,
       relatedEntityType: kPosPrintNotifyKind,
       duration: const Duration(seconds: 8),
@@ -1415,8 +1457,9 @@ class PosPrintOrchestrator {
         // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
         if (failCount > 0 && okCount == 0) {
           NotificationOverlayManager().showError(
-            title: 'In thất bại',
-            message: 'Không in được trên máy in đã chọn',
+            title: _notPrintedTitle(documentType, referenceNo),
+            message: posPartialPrintFailureMessage(failedNames: failNames, total: printers.length) ?? printSendFailedMessage,
+            relatedEntityType: kPosPrintNotifyKind,
           );
         }
       }
@@ -1465,6 +1508,8 @@ class PosPrintOrchestrator {
     /// máy cloud lỗi là lỗi MỘT PHẦN (nêu tên máy + lý do), không phải «In thất bại» (T1 22/12/2026:
     /// Sunmi in xong vẫn hiện «Không in được trên máy in đã chọn» vì máy Xprinter không có Agent).
     int printedElsewhere = 0,
+    /// Nơi gọi tự báo các máy in chưa in được (gom với phiếu khác thành một thẻ): ở đây không hiện thông báo lỗi.
+    PosSlipFailedCallback? onFailed,
   }) async {
     if (!skipDedup &&
         PosPrintDedup.shouldSkip(
@@ -1626,20 +1671,26 @@ class PosPrintOrchestrator {
           );
         }
         // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
-        if (failCount > 0 && okCount == 0 && printedElsewhere == 0) {
+        if (onFailed == null && failCount > 0 && okCount == 0 && printedElsewhere == 0) {
           NotificationOverlayManager().showError(
-            title: 'In thất bại',
+            title: _notPrintedTitle(PosCloudDocumentTypes.saleInvoice, referenceNo),
             message: posPartialPrintFailureMessage(
                   failedNames: failNames,
                   total: printers.length,
                   reason: _failReasonFor(failIds),
                 ) ??
-                'Không in được trên máy in đã chọn',
+                printSendFailedMessage,
             relatedEntityType: kPosPrintNotifyKind,
           );
         }
       }
 
+      if (onFailed != null) {
+        for (var i = 0; i < failIds.length; i++) {
+          onFailed(sendFailReason(failIds[i]) ?? printSendFailedMessage, printerId: failIds[i], printerName: failNames[i]);
+        }
+        return okCount > 0;
+      }
       // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
       _notifyPartialFailure(
         okCount: okCount + printedElsewhere,
@@ -1735,7 +1786,7 @@ class PosPrintOrchestrator {
     if (showFeedback) {
       NotificationOverlayManager().showError(
         title: 'In thất bại',
-        message: tr('Không in được trên ${printer.name}'),
+        message: tr('Máy in ${posPrinterShortName(printer.name)} chưa in được. Kiểm tra máy in đã bật, còn giấy.'),
       );
     }
     return false;
@@ -1785,10 +1836,11 @@ class PosPrintOrchestrator {
       printerId: printer.id,
     );
     if (res['isSuccess'] != true) {
+      _noteSendFail(printer.id, res);
       if (showFeedback) {
         NotificationOverlayManager().showError(
-          title: 'Không gửi lệnh in',
-          message: res['message']?.toString() ?? 'Lỗi máy chủ',
+          title: 'Chưa gửi được lệnh in',
+          message: _sendFailText(res),
           relatedEntityType: kPosPrintNotifyKind,
         );
       }
@@ -1798,24 +1850,21 @@ class PosPrintOrchestrator {
     final jobId = data?['jobId']?.toString() ?? '';
     if (jobId.isEmpty) return false;
 
-    if (_failFastNoAgent(printer, data, jobId, showFeedback: showFeedback)) {
-      return false;
-    }
+    _noteNoReceiver(printer, data, jobId,
+        documentType: PosCloudDocumentTypes.saleInvoice, referenceNo: referenceNo, held: onHang != null);
 
     await _registerCloudJobForAgent(jobId: jobId, printerId: printer.id);
     if (_shouldToastSent(jobId, showFeedback)) {
       final ref = referenceNo?.trim() ?? '';
       NotificationOverlayManager().show(
         title: 'Đã gửi lệnh in',
-        message: ref.isNotEmpty
-            ? 'Đơn $ref → ${printer.name}'
-            : 'Đã gửi tới Print Agent (${printer.name})',
+        message: ref.isNotEmpty ? 'Đơn $ref → ${printer.name}' : printer.name,
         type: NotificationType.success,
         duration: const Duration(seconds: 3),
         relatedEntityType: kPosPrintNotifyKind,
       );
     }
-    if (!waitForCompletion) {
+    if (!waitForCompletion || (onHang != null && _noReceiverJobs.containsKey(jobId))) {
       _armHangWatch(
         jobId: jobId,
         documentType: PosCloudDocumentTypes.saleInvoice,
@@ -1845,44 +1894,76 @@ class PosPrintOrchestrator {
     return outcome.ok;
   }
 
-  /// Lệnh vừa xếp mà không thiết bị nào đang nhận máy in đó — không báo «Đã gửi», treo sớm.
-  final Set<String> _noReceiverJobs = {};
+  /// Lệnh vừa xếp mà không thiết bị nào đang nhận máy in đó → câu lý do. Không báo «Đã gửi», treo ngay.
+  final Map<String, String> _noReceiverJobs = {};
 
-  /// Máy in vừa nhận lệnh mà không ai in (xem [_failFastNoAgent]) — vòng gửi nhiều máy đọc rồi xóa.
+  /// Lệnh đã báo «chưa in» ngay lúc gửi: hết giờ chờ thì không báo lại lần hai.
+  final Set<String> _noReceiverTold = {};
+
+  /// Máy in vừa nhận lệnh mà không ai in (xem [_noteNoReceiver]) — vòng gửi nhiều máy đọc rồi xóa.
   final Set<String> _noReceiverPrinterIds = {};
 
-  /// Không ai nhận: chuyển «In treo» sau chừng này (trước chờ đủ 60 s sau toast «Đã gửi lệnh in»).
-  /// Vẫn chừa vài giây vì heartbeat có thể lệch — Agent thật vẫn Claim được thì không treo.
+  /// Nơi gọi đứng chờ kết quả («In lại») mà không ai nhận: chờ thêm chừng này rồi trả hỏng. Nhịp báo của thiết bị có
+  /// thể trễ, thiết bị thật vẫn nhận lệnh trong khoảng này thì coi là in được.
   static const noReceiverHangAfter = Duration(seconds: 12);
 
-  /// Lệnh [jobId] có ai nhận không: máy chủ báo 0 Agent nhận máy in này **và** 5 phút qua không
-  /// thấy Agent nào (lastSeenAt máy chủ + nhịp SignalR) → không ai in. Trước đây vẫn báo «Đã gửi lệnh
-  /// in» rồi 60 s sau phiếu mới rơi vào «In treo» — người dùng tưởng đã in, không biết xử lý thế nào.
-  /// Không hủy job (Agent vừa mở lại vẫn in được); trả false để luồng gửi chạy tiếp.
-  bool _failFastNoAgent(
+  /// 5 phút qua có thiết bị nào nhận lệnh cho máy in này không (mốc máy chủ ghi, hoặc nhịp báo vừa nghe được).
+  bool _receiverSeen(PosStorePrinter printer) => posPrinterDeviceAlive(printer) || _agentSeenRecently(printer.id);
+
+  /// Mã (chữ thường) các máy in đang có thiết bị nhận lệnh, hỏi thẳng máy chủ. null = không hỏi được.
+  Future<Set<String>?> servedPrinterIds() async {
+    try {
+      final res = await _api.getPosPrintAgents();
+      if (res['isSuccess'] != true || res['data'] is! List) return null;
+      return {
+        for (final a in res['data'] as List)
+          if (a is Map)
+            for (final id in (a['printerIds'] ?? a['PrinterIds']) as List? ?? const []) '$id'.toLowerCase(),
+      };
+    } catch (e) {
+      debugPrint('servedPrinterIds: $e');
+      return null;
+    }
+  }
+
+  /// Có thiết bị nào nhận in cho [printer] không. Không hỏi được máy chủ thì coi như có: báo nhầm «đang tắt» làm người
+  /// bán in lại trong khi giấy đang ra.
+  Future<bool> hasReceiver(PosStorePrinter printer) async {
+    if (_receiverSeen(printer) || !kIsWeb && await PosPrintRole.isAgentForPrinter(printer.id)) return true;
+    return (await servedPrinterIds())?.contains(printer.id.toLowerCase()) ?? true;
+  }
+
+  /// Lệnh [jobId] có ai nhận không: máy chủ đếm 0 thiết bị nhận máy in này **và** 5 phút qua không thấy thiết bị nào.
+  /// Không hủy lệnh: thiết bị mở lại trong 5 phút thì phiếu tự in.
+  ///
+  /// [held]: nơi gọi giữ phiếu treo (có `onHang`) và tự báo — không báo thêm ở đây, trước đây một phiếu ra hai thông báo.
+  void _noteNoReceiver(
     PosStorePrinter printer,
     Map<String, dynamic>? data,
     String jobId, {
-    bool showFeedback = true,
+    required String documentType,
+    String? referenceNo,
+    bool held = false,
   }) {
     final agentsOnline = data?['agentOnlineForPrinter'];
-    if (agentsOnline is! num || agentsOnline.toInt() > 0) return false;
-    final seen = printer.lastSeenAt;
-    final serverSeen = seen != null &&
-        posServerUtcNow().difference(seen.toUtc()) < const Duration(minutes: 5);
-    if (serverSeen || _agentSeenRecently(printer.id)) return false;
-    if (_noReceiverJobs.length > 300) _noReceiverJobs.clear();
-    _noReceiverJobs.add(jobId);
+    if (agentsOnline is! num || agentsOnline.toInt() > 0) return;
+    if (_receiverSeen(printer)) return;
+    final why = posPrinterOffMessage(posPrinterShortName(printer.name), lan: printer.isLan);
+    if (_noReceiverJobs.length > 300) {
+      _noReceiverJobs.clear();
+      _noReceiverTold.clear();
+    }
+    _noReceiverJobs[jobId] = why;
     _noReceiverPrinterIds.add(printer.id.toLowerCase());
-    // Luôn báo (kể cả in tự động sau thanh toán, showFeedback=false): giấy sẽ không ra.
+    if (held) return;
+    _noReceiverTold.add(jobId);
+    // Luôn báo (kể cả in tự động sau thanh toán): giấy sẽ không ra.
     NotificationOverlayManager().showWarning(
-      title: 'Chưa có máy nhận lệnh in',
-      message: tr('«${printer.name}»: không thiết bị nào đang chia sẻ máy in này nên chưa in. '
-          'Phiếu vào «In treo» — bật «Chia sẻ máy in» ở thiết bị cắm máy in rồi bấm In lại.'),
+      title: _notPrintedTitle(documentType, referenceNo),
+      message: '${tr(why)} ${tr('Mở lại trong 5 phút thì phiếu tự in.')}',
       duration: const Duration(seconds: 8),
       relatedEntityType: kPosPrintNotifyKind,
     );
-    return false;
   }
 
   /// Lý do ghi trên phiếu treo: không ai nhận (đã treo sau 12 s) khác máy in chậm / không phản hồi.
@@ -1892,11 +1973,11 @@ class PosPrintOrchestrator {
   String hangReason(String jobId, String printerName, {String? printerId}) {
     final local = printerId == null ? null : localFailReason(printerId);
     if (local != null) return local;
+    final off = _noReceiverJobs[jobId];
+    if (off != null) return off;
     final why = _jobFailReasons[jobId];
-    if (why != null && !_noReceiverJobs.contains(jobId)) return why.contains(printerName) ? why : '$why ($printerName)';
-    return _noReceiverJobs.contains(jobId)
-        ? 'Không thiết bị nào nhận máy ${printerName.replaceFirst(RegExp(r'^Máy in\s+', caseSensitive: false), '')} — bật «Chia sẻ máy in» ở thiết bị cắm máy, hoặc bấm «Máy khác»'
-        : 'Máy in chưa in phiếu này ($printerName) — chọn máy khác hoặc in lại';
+    if (why != null) return why.contains(printerName) ? why : '$why ($printerName)';
+    return 'Máy in ${posPrinterShortName(printerName)} chưa in phiếu này. Kiểm tra giấy, nắp máy in rồi bấm In lại.';
   }
 
   /// Mã lệnh → lý do máy chủ / thiết bị in hộ báo khi lệnh hỏng.
@@ -1977,9 +2058,9 @@ class PosPrintOrchestrator {
   bool hasNoCloudRoute(PosStorePrinter printer) =>
       printer.isDeviceLocal && preferCloudAgentPrinter(printer).isDeviceLocal;
 
-  /// Toast «Đã gửi lệnh in» chỉ khi có máy nhận — không thì đã có cảnh báo của [_failFastNoAgent].
+  /// Toast «Đã gửi lệnh in» chỉ khi có máy nhận — không thì đã có cảnh báo của [_noteNoReceiver] hoặc của nơi gọi.
   bool _shouldToastSent(String jobId, bool showFeedback) =>
-      showFeedback && !_noReceiverJobs.contains(jobId);
+      showFeedback && !_noReceiverJobs.containsKey(jobId);
 
   /// Phiếu xuất kho / báo chế biến kho → Agent Sunmi native (không ESC/POS).
   Future<bool> enqueueWarehouseSlipJson({
@@ -2017,8 +2098,8 @@ class PosPrintOrchestrator {
     if (res['isSuccess'] != true) {
       if (showFeedback) {
         NotificationOverlayManager().showError(
-          title: 'Không gửi phiếu kho',
-          message: res['message']?.toString() ?? 'Lỗi máy chủ',
+          title: 'Chưa gửi được phiếu kho',
+          message: _sendFailText(res),
         );
       }
       return false;
@@ -2027,9 +2108,11 @@ class PosPrintOrchestrator {
     final jobId = data?['jobId']?.toString() ?? '';
     if (jobId.isEmpty) return false;
 
-    if (_failFastNoAgent(printer, data, jobId, showFeedback: showFeedback)) {
-      return false;
-    }
+    _noteNoReceiver(printer, data, jobId,
+        documentType: PosCloudDocumentTypes.stockIssue,
+        referenceNo: order.orderNo,
+        // Nơi gọi đứng chờ thì nhận kết quả hỏng và tự giữ phiếu treo.
+        held: waitForCompletion);
 
     await _registerCloudJobForAgent(jobId: jobId, printerId: printer.id);
     if (!waitForCompletion) {
@@ -2087,6 +2170,9 @@ class PosPrintOrchestrator {
     /// A7 / máy thu ngân: luôn enqueue cloud (không thử USB/LAN local).
     bool forceCloud = false,
     PosPrintHangCallback? onHang,
+    /// Máy in cắt từng món: mỗi món một lệnh, phiếu treo của lệnh thứ i chỉ mang món i. Thiếu thì mọi phiếu treo đều
+    /// mang đủ món, in lại ra gấp mấy lần.
+    PosPrintHangCallback? Function(int index)? onHangOfLine,
     Duration hangAfter = hangAfterDefault,
   }) async {
     if (lines.isEmpty) return false;
@@ -2109,7 +2195,7 @@ class PosPrintOrchestrator {
           waitForCompletion: waitForCompletion,
           preferDirectPrint: preferDirectPrint,
           forceCloud: forceCloud,
-          onHang: onHang,
+          onHang: onHangOfLine?.call(i) ?? onHang,
           hangAfter: hangAfter,
         );
         ok = ok && one;
@@ -2117,13 +2203,13 @@ class PosPrintOrchestrator {
       if (showFeedback) {
         if (ok) {
           NotificationOverlayManager().showSuccess(
-            title: successTitle ?? (isCancel ? 'Hủy bếp' : 'Báo bếp'),
+            title: successTitle ?? (isCancel ? 'Đã in phiếu hủy bếp' : 'Đã in phiếu bếp'),
             message: '${printer.name} · ${tr('${lines.length} phiếu')}',
           );
         } else {
           NotificationOverlayManager().showError(
             title: 'In thất bại',
-            message: tr('Không in hết món trên ${printer.name}'),
+            message: tr('Máy in ${posPrinterShortName(printer.name)} chưa in hết món. Kiểm tra giấy rồi in lại.'),
           );
         }
       }
@@ -2176,10 +2262,7 @@ class PosPrintOrchestrator {
       // của thiết bị khác khi cùng WiFi, sang 3G thì treo — người dùng không biết máy nào đang nhận.
       // Không Agent nào nhận gần đây → vẫn đưa hàng đợi nhưng báo rõ máy + việc cần làm.
       // Nhịp SignalR chỉ có sau 2–4 phút từ lúc mở app → xét thêm lastSeenAt máy chủ, tránh báo nhầm.
-      final seenAt = printer.lastSeenAt;
-      final serverSeen = seenAt != null &&
-          posServerUtcNow().difference(seenAt.toUtc()) < const Duration(minutes: 5);
-      final noAgent = effectiveForceCloud && !kIsWeb && !serverSeen && !_agentSeenRecently(printer.id);
+      final noAgent = effectiveForceCloud && !kIsWeb && !_receiverSeen(printer);
       debugPrint(
         'Kitchen DBG dispatchKitchenSlip: printer=${printer.name} isSunmi=${printer.isSunmi} '
         'isAgent=$isAgent onSunmiHw=$onSunmiHw canLocal=$canLocal '
@@ -2349,8 +2432,7 @@ class PosPrintOrchestrator {
         }
       }
 
-      // Không ai nhận: cảnh báo + treo sớm nằm ở [_failFastNoAgent] (sau khi máy chủ xác nhận 0 Agent),
-      // trước đây báo ở đây rồi vẫn toast «Báo bếp» thành công và 60 s sau mới vào «In treo».
+      // Không ai nhận: treo ngay nằm ở [_noteNoReceiver] (sau khi máy chủ đếm 0 thiết bị nhận).
 
       debugPrint(
         'Kitchen DBG: cloud KitchenSlipJson → ${printer.name} '
@@ -2456,7 +2538,7 @@ class PosPrintOrchestrator {
       unawaited(_api.reportPosPrinterHealth(printer.id, status: 'Online'));
       if (showFeedback) {
         NotificationOverlayManager().showSuccess(
-          title: successTitle ?? (isCancel ? 'Hủy bếp' : 'Báo bếp'),
+          title: successTitle ?? (isCancel ? 'Đã in phiếu hủy bếp' : 'Đã in phiếu bếp'),
           message: printer.name,
         );
       }
@@ -2470,7 +2552,7 @@ class PosPrintOrchestrator {
     if (showFeedback) {
       NotificationOverlayManager().showError(
         title: 'In thất bại',
-        message: tr('Không in được trên ${printer.name}'),
+        message: tr('Máy in ${posPrinterShortName(printer.name)} chưa in được. Kiểm tra máy in đã bật, còn giấy.'),
       );
     }
     return false;
@@ -2536,11 +2618,14 @@ class PosPrintOrchestrator {
       printerId: printer.id,
       retryOfReference: retryOfReference,
     );
-    if (res['isSuccess'] != true) {
+    if (res['isSuccess'] == true) {
+      _lastFailReason.remove(printer.id.toLowerCase());
+    } else {
+      _noteSendFail(printer.id, res);
       if (showFeedback) {
         NotificationOverlayManager().showError(
-          title: 'Không gửi lệnh in',
-          message: res['message']?.toString() ?? 'Lỗi máy chủ',
+          title: 'Chưa gửi được lệnh in',
+          message: _sendFailText(res),
           relatedEntityType: kPosPrintNotifyKind,
         );
       }
@@ -2550,18 +2635,13 @@ class PosPrintOrchestrator {
     final jobId = data?['jobId']?.toString() ?? '';
     if (jobId.isEmpty) return false;
 
-    if (_failFastNoAgent(printer, data, jobId, showFeedback: showFeedback)) {
-      return false;
-    }
+    _noteNoReceiver(printer, data, jobId, documentType: kitchenDoc, held: onHang != null);
 
     await _registerCloudJobForAgent(jobId: jobId, printerId: printer.id);
     if (_shouldToastSent(jobId, showFeedback)) {
-      final ref = referenceNo?.trim() ?? '';
       NotificationOverlayManager().show(
-        title: isCancel ? 'Hủy bếp' : 'Báo bếp',
-        message: ref.isNotEmpty
-            ? '$ref → ${printer.name}'
-            : 'Đã gửi tới Print Agent (${printer.name})',
+        title: isCancel ? 'Đã gửi phiếu hủy bếp' : 'Đã gửi phiếu bếp',
+        message: printer.name,
         type: NotificationType.success,
         duration: const Duration(seconds: 3),
         relatedEntityType: kPosPrintNotifyKind,
@@ -2672,7 +2752,7 @@ class PosPrintOrchestrator {
       } else {
         NotificationOverlayManager().showError(
           title: 'In thất bại',
-          message: tr('Không in được trên ${printer.name}'),
+          message: tr('Máy in ${posPrinterShortName(printer.name)} chưa in được. Kiểm tra máy in đã bật, còn giấy.'),
         );
       }
       return ok;
@@ -2700,7 +2780,7 @@ class PosPrintOrchestrator {
     } else {
       NotificationOverlayManager().showError(
         title: 'In thất bại',
-        message: tr('Không in được trên ${printer.name}'),
+        message: tr('Máy in ${posPrinterShortName(printer.name)} chưa in được. Kiểm tra máy in đã bật, còn giấy.'),
       );
     }
     return sent;
@@ -2875,7 +2955,7 @@ class PosPrintOrchestrator {
     if (showFeedback) {
       NotificationOverlayManager().showError(
         title: 'In thất bại',
-        message: tr('Không kết nối được ${printer.name}'),
+        message: tr('Máy in ${posPrinterShortName(printer.name)} chưa in được. Kiểm tra máy in đã bật, còn giấy.'),
       );
     }
     return false;
@@ -3012,7 +3092,7 @@ class PosPrintOrchestrator {
             } else {
               NotificationOverlayManager().showError(
                 title: 'In thất bại',
-                message: tr('Không kết nối được máy in cục bộ'),
+                message: tr('Không kết nối được máy in của máy này. Kiểm tra máy in đã bật, còn giấy.'),
               );
             }
           }
@@ -3021,8 +3101,8 @@ class PosPrintOrchestrator {
       }
       if (showFeedback) {
         NotificationOverlayManager().showSuccess(
-          title: successTitle ?? 'In thành công',
-          message: tr('Máy in cục bộ (cùng mạng)'),
+          title: successTitle ?? 'Đã in xong',
+          message: tr('Máy in trên máy này'),
         );
       }
       return PosPrintSendResult.printed;
@@ -3097,11 +3177,11 @@ class PosPrintOrchestrator {
       if (!anyOk && showFeedback) {
         NotificationOverlayManager().showError(
           title: 'In thất bại',
-          message: tr('Không kết nối được máy in trên máy này ($role)'),
+          message: tr('Không kết nối được máy in của máy này. Kiểm tra máy in đã bật, còn giấy.'),
         );
       } else if (anyOk && showFeedback) {
         NotificationOverlayManager().showSuccess(
-          title: successTitle ?? 'In thành công',
+          title: successTitle ?? 'Đã in xong',
           message: tr('Máy in trên máy này'),
         );
       }
@@ -3214,8 +3294,8 @@ class PosPrintOrchestrator {
     _showFeedbackByJob[jobId] = showFeedback;
 
     // Không thiết bị nào nhận máy in này: không bắt chờ đủ 120 s mới báo lỗi.
-    final noReceiver = _noReceiverJobs.contains(jobId);
-    Timer(noReceiver ? noReceiverHangAfter : _jobTimeout, () {
+    final noReceiver = _noReceiverJobs[jobId];
+    Timer(noReceiver != null ? noReceiverHangAfter : _jobTimeout, () {
       if (!completer.isCompleted) {
         // Soft-timeout: nếu Agent đã nhận (Claimed/Printing) thì coi OK —
         // tránh báo lỗi sau khi giấy đã ra mà Complete chậm.
@@ -3241,16 +3321,12 @@ class PosPrintOrchestrator {
               jobId,
               _JobOutcome(
                 false,
-                // Không hỏi được máy chủ ≠ Agent không nhận lệnh: lệnh có thể đã in — nói rõ để thu ngân
+                // Không hỏi được máy chủ ≠ không ai nhận lệnh: lệnh có thể đã in — nói rõ để thu ngân
                 // kiểm tra máy in trước khi in lại (tránh in trùng).
                 status == null
-                    ? 'Không hỏi được trạng thái lệnh in (mất mạng?) — lệnh có thể đã in, '
-                        'kiểm tra máy in trước khi in lại.'
-                    : noReceiver
-                        ? 'Không thiết bị nào đang chia sẻ máy in này nên chưa in. '
-                            'Bật «Chia sẻ máy in» ở thiết bị cắm máy in rồi in lại.'
-                        : 'Print Agent không nhận lệnh trong 120 giây. '
-                            'Kiểm tra Sunmi: Agent BẬT + đã chọn chip máy in + app đang mở.',
+                    ? 'Mất mạng nên chưa biết kết quả, phiếu có thể đã ra giấy. Xem máy in trước khi in lại.'
+                    : noReceiver ??
+                        'Thiết bị cắm máy in chưa nhận lệnh sau 2 phút. Kiểm tra thiết bị đó đang mở SBOX, có mạng rồi in lại.',
               ),
               showFeedback: showFeedback,
             );
@@ -3292,8 +3368,7 @@ class PosPrintOrchestrator {
           if (_isNothingPrintedCancel(data['errorCode']?.toString())) {
             _finishJob(
               jobId,
-              _JobOutcome(false,
-                  'Phiếu chưa in — máy in/Agent offline quá 5 phút. In lại từ hàng chờ.'),
+              const _JobOutcome(false, _queueExpiredMessage),
               showFeedback: true,
             );
             continue;
@@ -3431,7 +3506,7 @@ class PosPrintOrchestrator {
       if (showFeedback) {
         NotificationOverlayManager().showError(
           title: 'In thử thất bại',
-          message: tr('Chưa cấu hình in cloud / Print Agent'),
+          message: tr('Quán chưa có máy in dùng chung. Cài ở Thiết lập SBOX › Máy in.'),
         );
       }
       return false;
@@ -3459,8 +3534,8 @@ class PosPrintOrchestrator {
     if (res['isSuccess'] != true) {
       if (showFeedback) {
         NotificationOverlayManager().showError(
-          title: 'Không gửi lệnh in',
-          message: res['message']?.toString() ?? 'Lỗi máy chủ',
+          title: 'Chưa gửi được lệnh in',
+          message: _sendFailText(res),
         );
       }
       return false;
@@ -3469,9 +3544,7 @@ class PosPrintOrchestrator {
     final jobId = jobData?['jobId']?.toString() ?? '';
     if (jobId.isEmpty) return false;
 
-    if (_failFastNoAgent(printer, jobData, jobId, showFeedback: showFeedback)) {
-      return false;
-    }
+    _noteNoReceiver(printer, jobData, jobId, documentType: template.documentType);
 
     await _registerCloudJobForAgent(jobId: jobId, printerId: printer.id);
     _armHangWatch(
@@ -3484,7 +3557,7 @@ class PosPrintOrchestrator {
     if (_shouldToastSent(jobId, showFeedback)) {
       NotificationOverlayManager().show(
         title: successTitle ?? 'In thử',
-        message: tr('Đã gửi mẫu → Agent (${printer.name})'),
+        message: tr('Đã gửi bản in thử tới ${printer.name}'),
         type: NotificationType.success,
         duration: const Duration(seconds: 3),
       );
@@ -3538,8 +3611,8 @@ class PosPrintOrchestrator {
       );
       if (ok) {
         NotificationOverlayManager().showSuccess(
-          title: 'Test in OK',
-          message: '${printer.name} (Sunmi native)',
+          title: 'Đã in thử',
+          message: printer.name,
         );
       }
       return ok;
@@ -3564,7 +3637,7 @@ class PosPrintOrchestrator {
       printerId: printer.id,
       referenceNo: 'TEST-${DateTime.now().millisecondsSinceEpoch}',
       showFeedback: true,
-      successTitle: 'Test in OK',
+      successTitle: 'Đã in thử',
       skipDedup: true,
       forceCloud: forceRemote,
     );
@@ -3592,8 +3665,8 @@ class PosPrintOrchestrator {
       );
       if (ok && showFeedback) {
         NotificationOverlayManager().showSuccess(
-          title: 'Test in OK',
-          message: '${printer.name} (Sunmi native)',
+          title: 'Đã in thử',
+          message: printer.name,
         );
       }
       return ok;
@@ -3602,8 +3675,8 @@ class PosPrintOrchestrator {
     if (!hasCloud) {
       if (showFeedback) {
         NotificationOverlayManager().showError(
-          title: 'Test thất bại',
-          message: tr('Chưa cấu hình in cloud / Print Agent'),
+          title: 'In thử thất bại',
+          message: tr('Quán chưa có máy in dùng chung. Cài ở Thiết lập SBOX › Máy in.'),
         );
       }
       return false;
@@ -3651,8 +3724,8 @@ class PosPrintOrchestrator {
       if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
       if (showFeedback) {
         NotificationOverlayManager().showError(
-          title: 'Không gửi lệnh in',
-          message: res['message']?.toString() ?? 'Lỗi máy chủ',
+          title: 'Chưa gửi được lệnh in',
+          message: _sendFailText(res),
         );
       }
       return false;
@@ -3676,8 +3749,8 @@ class PosPrintOrchestrator {
       );
     }
 
-    // Không hủy job khi heartbeat DB lệch — Agent vẫn Claim được (demopos).
-    _failFastNoAgent(printer, data, jobId, showFeedback: showFeedback);
+    // Không hủy job khi heartbeat DB lệch — Agent vẫn Claim được (demopos). Người bấm đang chờ kết quả: báo một lần ở cuối.
+    _noteNoReceiver(printer, data, jobId, documentType: PosCloudDocumentTypes.saleInvoice, held: showFeedback);
 
     await _registerCloudJobForAgent(jobId: jobId, printerId: printer.id);
     _jobMeta[jobId] = _JobFeedbackMeta(
@@ -3688,7 +3761,7 @@ class PosPrintOrchestrator {
     if (_shouldToastSent(jobId, showFeedback)) {
       NotificationOverlayManager().show(
         title: 'Đã gửi lệnh in',
-        message: 'Test → Print Agent (${printer.name})',
+        message: tr('Đã gửi bản in thử tới ${printer.name}'),
         type: NotificationType.success,
         duration: const Duration(seconds: 3),
       );
@@ -3716,9 +3789,9 @@ class PosPrintOrchestrator {
     if (!agent.isRegistered || agent.agentId == null) {
       if (showFeedback) {
         NotificationOverlayManager().showError(
-          title: 'Test cloud thất bại',
+          title: 'In thử thất bại',
           message: agent.lastRegisterError ??
-              'Agent chưa đăng ký server — bật Agent + chọn chip máy in',
+              posPrintShareFirstMessage,
         );
       }
       return false;
@@ -3745,8 +3818,8 @@ class PosPrintOrchestrator {
         );
         if (showFeedback) {
           NotificationOverlayManager().showError(
-            title: 'Test cloud thất bại',
-            message: tr('Không in được trên Sunmi'),
+            title: 'In thử thất bại',
+            message: tr('Máy in sẵn của máy Sunmi chưa in được. Kiểm tra giấy, nắp máy in rồi thử lại.'),
           );
         }
         return false;
@@ -3785,8 +3858,8 @@ class PosPrintOrchestrator {
 
       if (showFeedback) {
         NotificationOverlayManager().showSuccess(
-          title: 'Test cloud OK',
-          message: '${printer.name} (qua cloud → Agent)',
+          title: 'Đã in thử',
+          message: printer.name,
         );
       }
       return true;
@@ -3809,9 +3882,9 @@ class PosPrintOrchestrator {
     if (!agent.isRegistered || agent.agentId == null) {
       if (showFeedback) {
         NotificationOverlayManager().showError(
-          title: 'Test cloud thất bại',
+          title: 'In thử thất bại',
           message: agent.lastRegisterError ??
-              'Agent chưa đăng ký — bật Agent + chọn chip máy in',
+              posPrintShareFirstMessage,
         );
       }
       return false;
@@ -3861,8 +3934,8 @@ class PosPrintOrchestrator {
         );
         if (showFeedback) {
           NotificationOverlayManager().showError(
-            title: 'Test cloud thất bại',
-            message: tr('Không kết nối được ${printer.name}'),
+            title: 'In thử thất bại',
+            message: tr('Máy in ${posPrinterShortName(printer.name)} chưa in được. Kiểm tra máy in đã bật, còn giấy.'),
           );
         }
         return false;
@@ -3898,8 +3971,8 @@ class PosPrintOrchestrator {
 
       if (showFeedback) {
         NotificationOverlayManager().showSuccess(
-          title: successTitle ?? 'Test cloud OK',
-          message: '${printer.name} (qua cloud → Agent)',
+          title: successTitle ?? 'Đã in thử',
+          message: printer.name,
         );
       }
       return true;

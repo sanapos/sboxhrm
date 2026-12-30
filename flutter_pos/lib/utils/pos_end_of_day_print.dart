@@ -840,7 +840,7 @@ Future<void> printPosEndOfDayReport(
       NotificationOverlayManager().showError(
         title: 'Chưa in được',
         message: tr(
-            'Chưa có máy in hóa đơn được chia sẻ (Print Agent). Không mở hộp thoại in trình duyệt.'),
+            'Chưa có máy in hóa đơn nào được chia sẻ. Trên thiết bị nối với máy in, mở Thiết lập SBOX › Máy in và bật «Chia sẻ máy in của thiết bị này».'),
       );
       return;
     }

@@ -9,6 +9,7 @@ import '../../models/pos_customer.dart';
 import '../../models/pos_product.dart';
 import '../../models/pos_sell_industry.dart';
 import '../../services/api_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_resource_words.dart';
 import '../../utils/safe_navigator.dart';
 import '../../widgets/hrm_page_chrome.dart';
@@ -195,7 +196,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
       setState(() {
         _loadedProfile = PosSellProfile.restaurant;
         _profileLoading = false;
-        _error = 'Không tải cấu hình ngành: $e';
+        _error = AppErrorUtils.userMessage(e);
       });
     }
   }
@@ -387,7 +388,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e.toString();
+        _error = AppErrorUtils.userMessage(e);
       });
     }
   }
@@ -714,8 +715,8 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không quét được khách không đến',
+        title: 'Không quét được khách không đến',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -742,7 +743,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Không thu được cọc',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -869,8 +870,8 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
         await _reload();
       } else {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không hủy được',
+          title: 'Không hủy được lịch hẹn',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
       return;
@@ -881,7 +882,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
           title: 'Không nhận được $_noun',
-          message: res['message']?.toString() ?? 'Lỗi',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         return;
       }
@@ -2144,7 +2145,7 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
     } else {
       NotificationOverlayManager().showError(
         title: widget.existing == null ? 'Không đặt được' : 'Không sửa được',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

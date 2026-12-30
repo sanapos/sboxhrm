@@ -1129,13 +1129,15 @@ class _ExpandableTextState extends State<_ExpandableText> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        // Đo bằng đúng phông và cỡ chữ của máy như lúc vẽ. Thiếu một thứ là chữ bị cắt mà không có nút «Xem thêm».
         final tp = TextPainter(
-          text: TextSpan(text: tr(widget.text), style: widget.style),
+          text: TextSpan(text: tr(widget.text), style: DefaultTextStyle.of(context).style.merge(widget.style)),
           maxLines: 3,
           textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
         )..layout(maxWidth: constraints.maxWidth);
-
         final isOverflow = tp.didExceedMaxLines;
+        tp.dispose();
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1148,9 +1150,10 @@ class _ExpandableTextState extends State<_ExpandableText> {
             ),
             if (isOverflow || _expanded)
               GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () => setState(() => _expanded = !_expanded),
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 3),
+                  padding: const EdgeInsets.fromLTRB(0, 5, 16, 5),
                   child: Text(
                     tr(_expanded ? 'Thu gọn' : 'Xem thêm'),
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SboxColors.brand500),

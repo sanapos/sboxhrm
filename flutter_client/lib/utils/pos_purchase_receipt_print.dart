@@ -1,3 +1,4 @@
+import 'app_error_utils.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -182,7 +183,7 @@ Future<void> showPosPurchaseReceiptPrintDialog(
     try {
       bytes = await buildPdf(copies);
     } catch (e) {
-      error = '$e';
+      error = AppErrorUtils.userMessage(e);
     }
     setDlg(() => loading = false);
   }

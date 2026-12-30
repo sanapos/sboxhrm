@@ -223,7 +223,7 @@ class _PosScaleLabelDialogState extends State<_PosScaleLabelDialog> {
         plu = r['isSuccess'] == true && r['data'] is Map ? '${(r['data'] as Map)['scalePlu'] ?? ''}' : '';
         if (plu.isEmpty) {
           NotificationOverlayManager().showError(
-              title: 'Lỗi', message: r['message']?.toString() ?? tr('Không gán được mã PLU'));
+              title: 'Không gán được mã cân cho món', message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
           return;
         }
         _product = p.copyWith(scalePlu: plu);

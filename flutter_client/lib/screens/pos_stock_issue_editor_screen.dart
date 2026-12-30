@@ -271,8 +271,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
       }
       if (!silent) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không lưu được số lượng',
+          title: 'Không lưu được số lượng',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
       }
       return false;
@@ -335,8 +335,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
       );
       if (!deleteResult.ok) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được phiếu',
+          title: 'Không xóa được phiếu xuất kho',
+          message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         return false;
       }
@@ -356,8 +356,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
     final res = await _api.createPosStockIssueDoc(_config.kind);
     if (res['isSuccess'] != true || res['data'] == null) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không tạo được phiếu');
+          title: 'Không tạo được phiếu xuất kho',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return null;
     }
     final doc =
@@ -465,8 +465,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
       _scheduleLineAutoSave();
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không thêm được hàng');
+          title: 'Không thêm được hàng',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -648,7 +648,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
       });
     } else {
       NotificationOverlayManager().showError(
-          title: 'Lỗi', message: res['message']?.toString() ?? 'Không xóa được dòng');
+          title: 'Không xóa được dòng hàng', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -725,8 +725,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
       );
       if (lineRes['isSuccess'] != true) {
         NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: lineRes['message']?.toString() ?? 'Không lưu được dòng');
+            title: 'Không lưu được phiếu xuất kho',
+            message: lineRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
         return false;
       }
       _applyDoc(_docFromResponse(lineRes), mergeLines: true);
@@ -736,8 +736,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
         await _api.updatePosStockIssueDoc(_config.kind, issueId, _headerBody());
     if (headerRes['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: headerRes['message']?.toString() ?? 'Không lưu được thông tin phiếu');
+          title: 'Không lưu được phiếu xuất kho',
+          message: headerRes['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
       return false;
     }
     _applyDocMeta(_docFromResponse(headerRes));
@@ -814,8 +814,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hoàn thành được',
+        title: 'Không hoàn thành được phiếu xuất kho',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -852,8 +852,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu xuất kho',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -893,8 +893,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
       await _loadIssue(_issueId!);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu xuất kho',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

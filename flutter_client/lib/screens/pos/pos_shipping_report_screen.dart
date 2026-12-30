@@ -67,7 +67,7 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không tải được báo cáo',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -236,7 +236,7 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
       NotificationOverlayManager().showSuccess(title: 'Đã nhận hàng hoàn', message: '${r['orderNo']}');
       _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Không xác nhận được', message: res['message']?.toString() ?? 'Lỗi');
+      NotificationOverlayManager().showError(title: 'Không xác nhận được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -251,7 +251,7 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
           message: tr('${_codPicked.length - errs.length} đơn: đã ghi phiếu thu «Thu hộ COD» vào sổ quỹ, cập nhật đã trả và công nợ khách${errs.isEmpty ? '' : '\n${errs.take(2).join('\n')}'}'));
       _load();
     } else {
-      NotificationOverlayManager().showError(title: 'Không cập nhật được', message: res['message']?.toString() ?? 'Lỗi');
+      NotificationOverlayManager().showError(title: 'Không cập nhật được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 

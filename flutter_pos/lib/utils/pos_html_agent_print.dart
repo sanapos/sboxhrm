@@ -48,10 +48,11 @@ Future<String?> sendPosHtmlToAgent({
   try {
     pdf = await Printing.convertHtml(html: html, format: format);
   } catch (e) {
-    return 'Không tạo được PDF ($e)';
+    debugPrint('sendPosHtmlToAgent: $e');
+    return 'Không tạo được bản in khổ A4. Thử lại, hoặc bấm In để dùng hộp in của máy.';
   }
   if (pdf.length < 5 || pdf[0] != 0x25 || pdf[1] != 0x50) {
-    return 'Không tạo được PDF';
+    return 'Không tạo được bản in khổ A4. Thử lại, hoặc bấm In để dùng hộp in của máy.';
   }
   final res = await ApiService().createPosPrintJob(
     documentType: documentType,
@@ -157,7 +158,7 @@ class _PosAgentPagePrintButtonState extends State<PosAgentPagePrintButton> {
               child: OutlinedButton.icon(
                 onPressed: () {},
                 icon: icon,
-                label: Text(tr('Máy in A4 (Agent)')),
+                label: Text(tr('Máy in A4 dùng chung')),
               ),
             ),
           );

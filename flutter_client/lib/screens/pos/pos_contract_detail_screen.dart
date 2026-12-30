@@ -135,7 +135,7 @@ class _PosContractDetailScreenState extends State<PosContractDetailScreen> {
       }
       NotificationOverlayManager().showError(
         title: 'Chưa dựng được từ mẫu Word',
-        message: '${res['message'] ?? ''} — ${tr('hiện bản HTML')}',
+        message: '${tr('Đang mở bản theo mẫu có sẵn.')} ${tr((res['message'] ?? '').toString())}'.trim(),
       );
     }
     if (q != null && type.isNotEmpty) {

@@ -1,3 +1,4 @@
+import 'app_error_utils.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -93,7 +94,7 @@ class PosEInvoiceActions {
         title: 'Không mở được trang quản lý',
         message: tr((url ?? '').isEmpty
             ? 'Chưa cấu hình link trang quản lý của hãng'
-            : 'Không mở được $url'),
+            : 'Mở địa chỉ này bằng trình duyệt: $url'),
       );
     }
   }
@@ -153,8 +154,8 @@ class PosEInvoiceActions {
           );
         } catch (e) {
           NotificationOverlayManager().showError(
-            title: 'File hóa đơn lỗi',
-            message: e.toString(),
+            title: 'Không mở được file hóa đơn',
+            message: 'File nhà cung cấp trả về bị hỏng. Thử lại sau ít phút.',
           );
         }
         return;
@@ -241,7 +242,7 @@ class PosEInvoiceActions {
     } catch (e) {
       NotificationOverlayManager().showError(
         title: 'Không gửi được hóa đơn',
-        message: e.toString(),
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }

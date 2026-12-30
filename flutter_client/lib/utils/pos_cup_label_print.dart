@@ -136,7 +136,8 @@ Future<PosStorePrinter?> _agentFacingLabelPrinter(PosStorePrinter p) async {
 }
 
 /// Máy tem nội bộ trên máy này, hoặc máy tem Agent (A6) để A7/web in hộ.
-Future<bool> hasReadyCupLabelPrinter() async {
+/// [refresh]: tải lại danh sách máy in khi bản đang giữ đã cũ; false = chỉ xem bản đang giữ, không chờ mạng.
+Future<bool> hasReadyCupLabelPrinter({bool refresh = true}) async {
   if (!kIsWeb) {
     final all = await PosLocalPrintersStore.instance.loadAll();
     if (all.any((p) =>
@@ -144,9 +145,11 @@ Future<bool> hasReadyCupLabelPrinter() async {
       return true;
     }
   }
-  try {
-    await PosPrintOrchestrator.instance.refreshConfig();
-  } catch (_) {}
+  if (refresh) {
+    try {
+      await PosPrintOrchestrator.instance.refreshConfig();
+    } catch (_) {}
+  }
   return await _resolveCupLabelCloudPrinter() != null;
 }
 
@@ -274,10 +277,9 @@ Future<List<CupLabelTicket>> _printCupLabelsOn({
   if (targetPrinterId == null && !await hasReadyCupLabelPrinter()) {
     if (showFeedback) {
       NotificationOverlayManager().showWarning(
-        title: 'Chưa có máy in tem',
-        message: tr(
-          'Kết nối máy tem trong cửa hàng rồi in. Không tạo phiếu chờ khi chưa có máy.',
-        ),
+        title: 'Quán chưa có máy in tem',
+        message: tr('Cài máy in tem ở Thiết lập SBOX › Máy in rồi in lại.'),
+        relatedEntityType: kPosPrintNotifyKind,
       );
     }
     debugPrint('Cup label: bỏ qua — không có máy tem kết nối');
@@ -390,7 +392,7 @@ Future<List<CupLabelTicket>> _printCupLabelsOn({
         if (showFeedback) {
           NotificationOverlayManager().showError(
             title: 'Tem ly trống',
-            message: tr('Không render được chữ tem. Thử lại hoặc kiểm tra font.'),
+            message: tr('Mẫu tem không vẽ được chữ. Mở Mẫu in › Tem báo bếp để kiểm tra lại mẫu.'),
           );
         }
         return const [];
@@ -539,10 +541,9 @@ Future<List<CupLabelTicket>> _printCupLabelsOn({
   debugPrint('Cup label: còn ${total - done}/$total tem chưa in');
   if (showFeedback) {
     NotificationOverlayManager().showError(
-      title: done > 0 ? 'Mới in $done/$total tem ly' : 'Chưa in tem ly',
-      message: tr(
-        'Không gửi được tới máy tem. Kiểm tra máy tem ở Thiết lập SBOX › Máy in, hoặc bật in qua Agent trên máy có cắm máy tem.',
-      ),
+      title: done > 0 ? 'Mới in $done/$total tem ly' : 'Tem ly chưa in',
+      message: tr(lastCupLabelFailure ?? 'Tem chưa gửi được tới máy in tem. Kiểm tra máy in ở Thiết lập SBOX › Máy in.'),
+      relatedEntityType: kPosPrintNotifyKind,
     );
   }
   return tickets.sublist(done);

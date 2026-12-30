@@ -266,8 +266,8 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không hủy được phiếu trả',
+        title: 'Không hủy được phiếu trả hàng',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -482,8 +482,8 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       if (mounted) Navigator.of(context).pop(true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi trả hàng',
-        message: res['message']?.toString() ?? 'Không trả được',
+        title: 'Không trả hàng được',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

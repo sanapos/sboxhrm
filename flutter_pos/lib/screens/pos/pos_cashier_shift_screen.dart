@@ -209,7 +209,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không mở ca',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }
@@ -256,7 +256,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không đóng ca',
-        message: res['message']?.toString() ?? 'Thử lại',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       return;
     }

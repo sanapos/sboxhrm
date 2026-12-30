@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_sell_store_settings.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import '../../widgets/settings/settings_page.dart';
@@ -166,7 +167,7 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Không lưu được',
-        message: res['message']?.toString() ?? 'Lỗi lưu cấu hình',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -197,7 +198,7 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
       });
       if (ok) {
         NotificationOverlayManager().showSuccess(
-          title: 'Kết nối OK',
+          title: 'Kết nối được',
           message: tr(text),
           duration: const Duration(seconds: 5),
         );
@@ -210,7 +211,7 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      final text = e.toString();
+      final text = AppErrorUtils.userMessage(e);
       setState(() {
         _testing = false;
         _testBannerOk = false;

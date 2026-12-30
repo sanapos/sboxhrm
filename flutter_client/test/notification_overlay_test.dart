@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zkteco_flutter_client/providers/theme_provider.dart';
 import 'package:zkteco_flutter_client/widgets/notification_overlay.dart';
+
+import 'guide_shots/guide_shot_kit.dart' show loadGuideFonts;
 
 /// Popup thông báo thật và dòng báo kết quả thao tác («Đã lưu», «Đã duyệt») tới sát nhau.
 void main() {
+  setUpAll(loadGuideFonts);
   final m = NotificationOverlayManager();
   var tapped = 0;
 
@@ -14,6 +19,7 @@ void main() {
     m.clear();
     tapped = 0;
     await t.pumpWidget(MaterialApp(
+      theme: ThemeProvider().lightTheme,
       builder: (_, child) => NotificationOverlay(child: child!),
       home: Scaffold(
         body: GestureDetector(
@@ -66,16 +72,53 @@ void main() {
       await t.pump(const Duration(seconds: 6));
     });
 
-    testWidgets('$name: báo thường vẫn chỉ hiện một (màn thu ngân)', (t) async {
+    testWidgets('$name: màn thu ngân chỉ có một cảnh báo và một dòng ngắn, «Đã in» không xóa cảnh báo', (t) async {
       await pump(t, size);
       m.showSuccess(title: 'Đang gửi in', message: '', relatedEntityType: kPosPrintNotifyKind);
       m.showWarning(title: 'Máy in hết giấy', message: '');
       m.showSuccess(title: 'Đã in', message: '', relatedEntityType: kPosPrintNotifyKind);
       await settle(t);
-      expect(m.notifications, hasLength(1));
-      expect(find.textContaining('Đã in', findRichText: true), findsOneWidget);
-      expect(find.text('Máy in hết giấy'), findsNothing);
-      await t.pump(const Duration(seconds: 4));
+      expect(find.textContaining('Đang gửi in', findRichText: true), findsNothing);
+      final card = t.getRect(find.text('Máy in hết giấy'));
+      final pill = t.getRect(find.textContaining('Đã in', findRichText: true));
+      expect(card.overlaps(pill), isFalse);
+
+      m.showError(title: 'Không lưu được', message: '');
+      await settle(t);
+      expect(m.notifications.single.title, 'Không lưu được', reason: 'cảnh báo mới thay cảnh báo cũ, không chồng thẻ');
+      expect(t.takeException(), isNull);
+      await t.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('$name: cảnh báo dài hiện đủ chữ, ở lại đủ lâu để đọc', (t) async {
+      await pump(t, size);
+      const title = 'Đã báo bếp 3 món, chưa in phiếu giấy';
+      const message = 'Máy in XP-80C cắm ở thiết bị khác của quán đang tắt hoặc mất mạng. Mở lại trong 5 phút thì phiếu tự in.';
+      m.showWarning(title: title, message: message, duration: const Duration(seconds: 1), onTap: () => tapped++, actionLabel: 'Xem phiếu');
+      await settle(t);
+      for (final text in [title, message]) {
+        final box = t.renderObject<RenderParagraph>(find.descendant(of: find.text(text), matching: find.byType(RichText)));
+        expect(box.didExceedMaxLines, isFalse, reason: 'bị cắt: $text');
+      }
+      await t.pump(const Duration(seconds: 7));
+      expect(find.text(message), findsOneWidget, reason: '${title.length + message.length} chữ, đọc gần 10 giây');
+      await t.tap(find.text('Xem phiếu'));
+      await settle(t);
+      expect(tapped, 1);
+      expect(find.text(message), findsNothing);
+      await t.pump(const Duration(seconds: 12));
+    });
+
+    testWidgets('$name: dòng ngắn quá một hàng thì xuống dòng, không cắt', (t) async {
+      await pump(t, size);
+      const message = 'Trà sữa trân châu đường đen, Cà phê muối, Bánh mì chảo hai trứng, Nước ép dưa hấu';
+      m.showSuccess(title: 'Đã chuyển 4 món sang Bàn 12', message: message);
+      await settle(t);
+      final box = t.renderObject<RenderParagraph>(find.textContaining('Đã chuyển 4 món', findRichText: true));
+      expect(box.didExceedMaxLines, isFalse);
+      expect(box.text.toPlainText(), contains(message));
+      expect(t.takeException(), isNull);
+      await t.pump(const Duration(seconds: 12));
     });
 
     testWidgets('$name: chạm cạnh và lên dòng ngắn vẫn tới màn bên dưới', (t) async {

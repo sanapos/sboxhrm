@@ -12,6 +12,7 @@ import '../../services/pos_product_image_cache.dart';
 import '../../services/pos_sell_catalog_cache.dart';
 import '../../services/signalr_service.dart';
 import '../../screens/main_layout.dart' show ScreenRefreshNotifier;
+import '../../utils/app_error_utils.dart';
 import '../../utils/pos_category_tree.dart';
 import '../../utils/pos_combo_stock.dart';
 import '../../utils/pos_floor_realtime.dart';
@@ -780,7 +781,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         } catch (_) {}
       }
     } catch (e) {
-      error = e.toString();
+      error = AppErrorUtils.userMessage(e);
     }
     if (!mounted || gen != _loadGen) {
       if (mounted && gen == _loadGen) {

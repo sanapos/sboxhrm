@@ -86,8 +86,8 @@ class _PosWarrantyLookupScreenState extends State<PosWarrantyLookupScreen> {
       if (!mounted) return;
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Tra cứu thất bại',
+          title: 'Không tra cứu được bảo hành',
+          message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         );
         return;
       }

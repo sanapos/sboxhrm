@@ -153,7 +153,7 @@ class _PosProductExcelImportPageState extends State<PosProductExcelImportPage> {
       });
     } else {
       setState(() => _step = _Step.preview);
-      NotificationOverlayManager().showError(title: tr('Import lỗi'), message: tr('${res['message'] ?? 'Không nhập được file'}'));
+      NotificationOverlayManager().showError(title: tr('Không nhập được file'), message: tr('${res['message'] ?? 'Không nhập được file'}'));
     }
   }
 

@@ -789,8 +789,8 @@ class _PosPurchaseReturnEditorScreenState
         );
         if (!completeCheck.ok) {
           NotificationOverlayManager().showError(
-            title: 'Lỗi',
-            message: completeCheck.errorMessage ?? 'Không xác nhận được trạng thái phiếu',
+            title: 'Không hoàn thành được phiếu trả hàng nhập',
+            message: completeCheck.errorMessage ?? 'Kiểm tra kết nối rồi thử lại.',
           );
           return;
         }
@@ -813,7 +813,7 @@ class _PosPurchaseReturnEditorScreenState
       }
     } else {
       NotificationOverlayManager()
-          .showError(title: 'Lỗi', message: res['message']?.toString() ?? '');
+          .showError(title: 'Không lưu được phiếu trả hàng nhập', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
   }
 
@@ -837,8 +837,8 @@ class _PosPurchaseReturnEditorScreenState
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? '',
+        title: 'Không hoàn thành được phiếu trả hàng nhập',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -924,8 +924,8 @@ class _PosPurchaseReturnEditorScreenState
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
+        title: 'Không xóa được phiếu trả hàng nhập',
+        message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }
@@ -967,8 +967,8 @@ class _PosPurchaseReturnEditorScreenState
       await _loadReturn(_returnId!);
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: result.errorMessage ?? res['message']?.toString() ?? 'Không hủy được',
+        title: 'Không hủy được phiếu trả hàng nhập',
+        message: result.errorMessage ?? res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
       );
     }
   }

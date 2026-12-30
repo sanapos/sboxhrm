@@ -83,7 +83,7 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
         _totalCustomers = 0;
       });
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
+        title: 'Không tải được báo cáo công nợ',
         message: _error!,
       );
     }

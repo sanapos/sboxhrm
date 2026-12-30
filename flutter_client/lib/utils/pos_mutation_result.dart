@@ -32,7 +32,7 @@ class PosDocMutationResult {
       return PosDocMutationResult(
         ok: false,
         status: '',
-        errorMessage: 'Server không trả về dữ liệu phiếu — vui lòng tải lại',
+        errorMessage: 'Chưa nhận được dữ liệu phiếu. Tải lại rồi thử lại.',
       );
     }
     final data = Map<String, dynamic>.from(raw);
@@ -44,7 +44,7 @@ class PosDocMutationResult {
         status: status,
         data: data,
         errorMessage:
-            'Phiếu vẫn ở trạng thái ${posDocStatusLabel(status, completedLabel: completedLabel)} — chưa cập nhật được trên server',
+            'Phiếu vẫn ở trạng thái ${posDocStatusLabel(status, completedLabel: completedLabel)} nên chưa đổi được. Tải lại rồi thử lại.',
       );
     }
     return PosDocMutationResult(ok: true, status: status, data: data);
@@ -81,7 +81,7 @@ class PosDocMutationResult {
     return const PosDocDeleteResult(
       ok: false,
       errorMessage:
-          'Server báo thành công nhưng phiếu chưa bị xóa — vui lòng tải lại',
+          'Phiếu chưa xóa được. Tải lại rồi thử lại.',
     );
   }
 }

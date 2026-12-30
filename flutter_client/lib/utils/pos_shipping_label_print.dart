@@ -248,7 +248,7 @@ class PosShippingLabelPrinter {
     } catch (e) {
       // Web: trang của hãng chặn tải chéo (CORS) → mở link như trước.
       debugPrint('Shipping label: carrier content $e');
-      return (raster: null, url: url, error: kIsWeb ? null : 'Không tải được nhãn: $e', selfLabel: false);
+      return (raster: null, url: url, error: kIsWeb ? null : 'Không tải được nhãn của hãng vận chuyển. Kiểm tra mạng rồi thử lại.', selfLabel: false);
     }
   }
 

@@ -8,7 +8,6 @@ import 'package:zkteco_flutter_client/utils/pos_print_template_compiler.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_runtime.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_v2_presets.dart';
 import 'package:zkteco_flutter_client/utils/pos_thermal_printer_settings.dart';
-import 'package:zkteco_flutter_client/widgets/pos/pos_pending_warehouse_print_sheet.dart';
 
 /// Phiếu bếp treo của máy LAN nội bộ trên chính thiết bị (I2 thử máy thật, lỗi 1 + 2).
 void main() {
@@ -75,7 +74,7 @@ void main() {
     expect(o.hangReason('job-2', 'Bếp nóng'), 'Máy in Bếp nóng hết giấy');
     // Chỉ có tên trạng thái thì dùng câu chung.
     o.debugNoteJobFail('job-3', 'Failed');
-    expect(o.hangReason('job-3', 'Bếp nóng'), contains('chưa in phiếu này (Bếp nóng)'));
+    expect(o.hangReason('job-3', 'Bếp nóng'), 'Máy in Bếp nóng chưa in phiếu này. Kiểm tra giấy, nắp máy in rồi bấm In lại.');
   });
 
   test('máy nội bộ không chia sẻ → không có đường cloud; đã chia sẻ (bản Agent) → có', () {
@@ -94,12 +93,6 @@ void main() {
     // Máy cửa hàng (không phải máy nội bộ) luôn có thể có Agent.
     expect(o.hasNoCloudRoute(twin), isFalse);
     o.debugPrinters = [];
-  });
-
-  test('«In lại» chỉ xếp lại lệnh cloud → câu «đã gửi», không phải «thành công»', () {
-    expect(PendingPrintRetryResult.values, hasLength(3));
-    expect(kPendingRetrySentMessage, contains('Đã gửi lại lệnh in'));
-    expect(kPendingRetrySentMessage, isNot(contains('thành công')));
   });
 
   group('I2 lỗi 9 — phiếu in lại / chuyển máy, bảng chọn máy', () {

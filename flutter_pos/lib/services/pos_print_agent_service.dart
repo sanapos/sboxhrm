@@ -12,6 +12,7 @@ import '../services/api_service.dart';
 import '../services/signalr_service.dart';
 import '../models/pos_print_template.dart';
 import '../models/pos_print_template_v2.dart';
+import '../utils/app_error_utils.dart';
 import '../utils/pos_cup_label_print.dart';
 import '../utils/pos_device_identity.dart';
 import '../utils/pos_local_printers_store.dart';
@@ -223,8 +224,8 @@ class PosPrintAgentService {
     await settings.copyWith(enabled: false).save();
     await stop(markOffline: false);
     NotificationOverlayManager().showWarning(
-      title: 'Agent đã tắt từ máy khác',
-      message: tr('Chỉ giữ Agent trên máy gắn máy in'),
+      title: 'Thiết bị khác đã tắt chia sẻ ở máy này',
+      message: tr('Máy này không in hộ máy khác nữa. Bật lại ở Thiết lập SBOX › Máy in › Máy in cloud.'),
     );
   }
 
@@ -371,22 +372,22 @@ class PosPrintAgentService {
       await _markOfflineOnServerIfNeeded();
       _agentId = null;
       if (chips.saved.isEmpty) {
-        _lastRegisterError = 'Chưa chọn chip máy in cho Agent';
+        _lastRegisterError = 'Chưa chọn máy in để chia sẻ';
         _warnAgentNotReady(
-          title: 'Agent chưa gắn máy in',
-          message: tr('Bấm để chọn máy in cho Agent'),
+          title: 'Chưa chọn máy in để chia sẻ',
+          message: tr('Máy này đang bật chia sẻ nhưng chưa chọn máy in nào. Bấm để chọn.'),
         );
       } else if (chips.toRegister.isEmpty) {
-        _lastRegisterError = 'Máy in gắn Agent đang tắt trên cửa hàng';
+        _lastRegisterError = 'Máy in đang chia sẻ đã bị tắt ở Thiết lập SBOX';
         _warnAgentNotReady(
-          title: 'Agent: máy in đang tắt',
-          message: tr('Máy in gắn Agent đang tắt trên cửa hàng. Bấm để xem máy in cloud'),
+          title: 'Máy in đang chia sẻ đã bị tắt',
+          message: tr('Máy in này đang tắt ở Thiết lập SBOX nên máy khác không in qua được. Bấm để xem.'),
         );
       } else {
         _lastRegisterError = 'Chưa cài máy in Sunmi trên máy này';
         _warnAgentNotReady(
-          title: 'Agent: chưa cài máy in Sunmi',
-          message: tr('Chưa cài máy in Sunmi trên máy này. Bấm để mở thiết lập máy in'),
+          title: 'Chưa cài máy in Sunmi',
+          message: tr('Máy này đang chia sẻ máy in Sunmi nhưng chưa cài máy in đó. Bấm để cài.'),
         );
       }
       return;
@@ -405,9 +406,9 @@ class PosPrintAgentService {
       if (!_warnedNoPort) {
         _warnedNoPort = true;
         NotificationOverlayManager().showWarning(
-          title: 'Agent: chưa thấy cổng in',
+          title: 'Chưa thấy máy in đang chia sẻ',
           message: tr(
-            'Vẫn nhận lệnh cloud. Rút USB ADB nếu in Tem/Zywell; kiểm tra chip máy in',
+            'Kiểm tra dây cắm và nguồn máy in. Máy đang nối cáp với máy tính thì rút ra.',
           ),
         );
       }
@@ -440,13 +441,13 @@ class PosPrintAgentService {
       } else {
         // Giữ agentId cũ nếu heartbeat lỗi tạm thời → tránh Oppo mất Agent giữa chừng.
         _lastRegisterError =
-            res['message']?.toString() ?? 'Đăng ký Agent thất bại';
+            res['message']?.toString() ?? 'Máy chủ chưa nhận thiết bị này';
         _registerFailStreak++;
         debugPrint('Print Agent register soft-fail: $_lastRegisterError');
       }
     } catch (e) {
       _registerFailStreak++;
-      _lastRegisterError = e.toString();
+      _lastRegisterError = AppErrorUtils.userMessage(e);
       debugPrint('Print Agent register failed: $e');
     }
   }

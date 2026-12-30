@@ -113,7 +113,7 @@ class _PosCustomerDisplaySettingsScreenState
     if (link.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: link));
     NotificationOverlayManager().showSuccess(
-      title: tr('Đã copy link'),
+      title: tr('Đã sao chép link'),
       message: tr('Dán trên máy/TV khác → mở trình duyệt (không cần đăng nhập)'),
     );
   }
@@ -200,8 +200,8 @@ class _PosCustomerDisplaySettingsScreenState
       ));
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi',
-        message: r.error ?? 'Không lưu được',
+        title: 'Không lưu được thiết lập',
+        message: r.error ?? 'Kiểm tra kết nối rồi thử lại.',
       );
       await _load();
       return false;
@@ -265,8 +265,8 @@ class _PosCustomerDisplaySettingsScreenState
     if (added.isEmpty) {
       setState(() => _uploading = false);
       NotificationOverlayManager().showError(
-        title: 'Upload ảnh',
-        message: lastErr ?? tr('Không tải được ảnh lên máy chủ'),
+        title: 'Không tải được ảnh lên',
+        message: lastErr ?? tr('Kiểm tra kết nối rồi thử lại.'),
       );
       return;
     }

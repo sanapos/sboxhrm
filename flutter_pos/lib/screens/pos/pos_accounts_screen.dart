@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_tr.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
+import '../../utils/app_error_utils.dart';
 import '../../utils/permission_role_options.dart';
 import '../../utils/pos_resource_words.dart';
 import '../../widgets/notification_overlay.dart';
@@ -71,8 +72,8 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
       NotificationOverlayManager().showError(
-        title: 'Không tải tài khoản',
-        message: '$e',
+        title: 'Không tải được tài khoản',
+        message: AppErrorUtils.userMessage(e),
       );
     }
   }
@@ -171,7 +172,7 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
       final res = await _api.setPosUserServiceAreas(userId, ids);
       return res['isSuccess'] == true ? null : _reason(res);
     } catch (e) {
-      return '$e';
+      return AppErrorUtils.userMessage(e);
     }
   }
 

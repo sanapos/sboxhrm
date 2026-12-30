@@ -1349,8 +1349,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     if (!mounted) return;
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-        title: 'Gọi lại',
-        message: res['message']?.toString() ?? 'Không gọi lại được',
+        title: 'Không gọi lại được',
+        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
         relatedEntityType: kPosKdsNotifyKind,
       );
       return;
@@ -1834,8 +1834,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           final r = await _api.recallPosKdsTicket(orderId);
           if (r['isSuccess'] != true) {
             NotificationOverlayManager().showError(
-              title: 'Gọi lại',
-              message: r['message']?.toString() ?? 'Không gọi lại được',
+              title: 'Không gọi lại được',
+              message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
               relatedEntityType: kPosKdsNotifyKind,
             );
             return;
@@ -2206,7 +2206,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                     title: Text(tr('Ting khi in phiếu từ máy khác'),
                         style: TextStyle(color: _ink)),
                     subtitle: Text(
-                      tr('Máy bếp / Print Agent kêu ting khi nhận lệnh in phiếu bếp.'),
+                      tr('Thiết bị này kêu ting khi in hộ phiếu bếp cho máy khác.'),
                       style: TextStyle(color: _muted),
                     ),
                     value: _printTingOn,
@@ -2400,7 +2400,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                   SizedBox(height: 6),
                   if (_kdsPrinters.isEmpty)
                     Text(
-                      tr('Chưa có máy bếp trên thiết bị này. Kết nối USB / LAN / Sunmi nội bộ, hoặc chọn máy đã chia sẻ Agent.'),
+                      tr('Thiết bị này chưa có máy in bếp. Thêm máy in USB, LAN hoặc máy in sẵn của Sunmi, hoặc chọn máy in thiết bị khác đã chia sẻ.'),
                       style: TextStyle(color: _muted),
                     )
                   else
