@@ -20060,7 +20060,13 @@ class _PosSellScreenState extends State<_PosSellBody>
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, size: 12, color: fg),
         const SizedBox(width: 3),
-        Text(tr(label), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
+        // Cột tên món hẹp: tiếng Anh, tiếng Hàn dài hơn thì xuống dòng.
+        Flexible(
+          child: Text(tr(label),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
+        ),
       ]),
     );
   }

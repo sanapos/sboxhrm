@@ -108,11 +108,20 @@ class _StockScaleSetupScreenState extends State<StockScaleSetupScreen> with Sell
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 10),
-            child: Row(children: [
-              const PosScaleWeightBadge(),
-              const Spacer(),
-              OutlinedButton(onPressed: () => showPosScaleDeviceDialog(context), child: Text(tr('Kết nối cân'))),
-            ]),
+            // Điện thoại nhỏ, tiếng nước ngoài dài hơn: nút xuống dòng thay vì tràn khung.
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  const PosScaleWeightBadge(),
+                  OutlinedButton(onPressed: () => showPosScaleDeviceDialog(context), child: Text(tr('Kết nối cân'))),
+                ],
+              ),
+            ),
           ),
         ],
       );

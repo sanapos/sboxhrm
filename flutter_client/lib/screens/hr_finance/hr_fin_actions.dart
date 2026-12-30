@@ -566,10 +566,13 @@ class HrFinActions {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   initialValue: installments,
+                  isExpanded: true,
                   decoration: hrFinInput('Trả góp'),
                   items: [
                     for (var i = 1; i <= (l?.maxInstallments ?? 3); i++)
-                      DropdownMenuItem(value: i, child: Text(tr(i == 1 ? 'Trừ 1 lần' : '$i kỳ'))),
+                      DropdownMenuItem(
+                          value: i,
+                          child: Text(tr(i == 1 ? 'Trừ 1 lần' : '$i kỳ'), maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (x) => setS(() => installments = x ?? 1),
                 ),

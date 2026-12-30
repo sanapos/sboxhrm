@@ -3518,7 +3518,7 @@ const Map<String, String> kEnUiMore = <String, String>{
   'xong': 'done',
   'yến': 'yen (10 kg)',
   '· tiền mặt': '· cash',
-  'Áp cho combo nếu bán cả gói 1 NV; thành phần dùng hoa hồng từng SP': 'applies to the combo if the whole package is sold by 1 employee; components use each product\'s commission',
+  'Áp cho combo nếu bán cả gói 1 NV; thành phần dùng hoa hồng từng SP': 'Applies to the combo if the whole package is sold by 1 employee; components use each product\'s commission',
   'Áp cho hàng có lô sắp hết hạn (theo HSD nhập kho), tự cập nhật mỗi lần mở màn bán.': 'Applies to items with batches nearing expiry (based on the expiry date at stock-in); updates automatically each time the sales screen is opened.',
   'Áp dụng cho mọi máy của cửa hàng.': 'Applies to every device in the store.',
   'Áp dụng cho mọi máy của cửa hàng. Chọn ngành để có sẵn các mục ngành đó dùng, rồi bật / tắt thêm từng mục. Khi sửa hàng đã có dữ liệu, mục liên quan vẫn hiện.': 'Applies to every device in the store. Pick an industry to get the fields it uses, then turn individual fields on / off. Fields that already hold data still show when editing.',

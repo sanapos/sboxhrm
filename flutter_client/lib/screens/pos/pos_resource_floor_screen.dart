@@ -5267,6 +5267,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               children: [
                 Text(missingTimed ? tr('Thiếu SP giờ') : posWaitingLabel(_nounOf(r)),
                   textAlign: TextAlign.center,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,

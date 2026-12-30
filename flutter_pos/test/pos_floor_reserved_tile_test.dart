@@ -410,6 +410,19 @@ void main() {
     });
   }
 
+  testWidgets('Ô có khách mà thiếu sản phẩm giờ: nhãn tiếng nước ngoài nằm gọn trong ô', (t) async {
+    for (final lang in languages) {
+      await speak(t, lang);
+      await floor(t, PosSellProfile.roomHourly, [_res('Phòng 3', status: 'Holding', guests: 2)], () async {
+        await shot(t, 'thieu-gio-$lang');
+        final label = find.text(tr('Thiếu SP giờ'));
+        expect(label, findsOneWidget);
+        expect(t.renderObject<RenderParagraph>(label).didExceedMaxLines, isFalse, reason: '$lang: nhãn bị cắt');
+        expect(t.takeException(), isNull, reason: lang);
+      });
+    }
+  });
+
   for (final (profile, seat) in [
     (PosSellProfile.restaurant, 'bàn'),
     (PosSellProfile.roomHourly, 'phòng'),

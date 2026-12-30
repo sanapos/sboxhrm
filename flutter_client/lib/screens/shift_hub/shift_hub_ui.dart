@@ -173,7 +173,13 @@ class ShiftUi {
       IconButton.outlined(onPressed: onNext, icon: const Icon(Icons.chevron_right_rounded), visualDensity: VisualDensity.compact),
       if (!isThisWeek) ...[
         const SizedBox(width: 4),
-        TextButton(onPressed: onToday, child: Text(tr('Tuần này'))),
+        // «This week» dài hơn «Tuần này»: máy hẹp thì co chữ.
+        Flexible(
+          child: TextButton(
+            onPressed: onToday,
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Tuần này'), maxLines: 1)),
+          ),
+        ),
       ],
     ]);
   }

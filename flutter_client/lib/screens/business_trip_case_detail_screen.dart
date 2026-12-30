@@ -1453,10 +1453,11 @@ class _BusinessTripCaseDetailScreenState
               children: [
                 const Icon(Icons.payments_outlined, color: _theme),
                 const SizedBox(width: 8),
-                Text(tr('Ứng công tác'),
-                    style:
-                        TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                const Spacer(),
+                Expanded(
+                  child: Text(tr('Ứng công tác'),
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                ),
                 if (_status == 0 && _canCreate)
                   FilledButton.tonal(
                     onPressed: _advanceDialog,

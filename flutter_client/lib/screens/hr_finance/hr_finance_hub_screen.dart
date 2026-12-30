@@ -974,8 +974,16 @@ class _SettingsViewState extends State<_SettingsView> {
           Expanded(
             child: DropdownButtonFormField<int>(
               initialValue: s.advanceMaxInstallments.clamp(1, 12),
+              isExpanded: true,
               decoration: hrFinInput('Trả góp tối đa'),
-              items: [for (var i = 1; i <= 12; i++) DropdownMenuItem(value: i, child: Text(i == 1 ? tr('Không trả góp') : tr('$i kỳ')))],
+              items: [
+                for (var i = 1; i <= 12; i++)
+                  DropdownMenuItem(
+                    value: i,
+                    // Ô nửa hàng trên điện thoại: «No installments» dài hơn thì co chữ.
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(i == 1 ? tr('Không trả góp') : tr('$i kỳ'), maxLines: 1)),
+                  ),
+              ],
               onChanged: (v) => setState(() => s.advanceMaxInstallments = v ?? 3),
             ),
           ),

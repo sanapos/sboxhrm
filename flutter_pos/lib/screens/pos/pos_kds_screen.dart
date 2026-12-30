@@ -1512,6 +1512,31 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     final queuedN = qtyWhere((i, _) => _itemIsQueued(i));
     final cookingN = qtyWhere((i, _) => i.status == 'cooking');
     final lateN = _lateCount;
+    final counts = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          // Đếm theo PHẦN (1+1+3=5) — ghi rõ để khỏi lẫn với số món ở hàng lọc «Chờ làm (3)».
+          _countPill(tr('phần chờ'), queuedN, _orange,
+              on: _statusFilter == 'queued',
+              onTap: () => setState(() => _statusFilter =
+                  _statusFilter == 'queued' ? null : 'queued')),
+          _countPill(tr('phần đang làm'), cookingN, _blue,
+              on: _statusFilter == 'cooking',
+              onTap: () => setState(() => _statusFilter =
+                  _statusFilter == 'cooking' ? null : 'cooking')),
+          _countPill(tr('Trễ'), lateN.toDouble(), _late,
+              on: _lateOnly,
+              onTap: () => setState(() => _lateOnly = !_lateOnly)),
+          if (aggs.isNotEmpty && !narrow)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, right: 8),
+              child: _statIcon(Icons.table_restaurant_outlined,
+                  '$_activeTicketCount ${posStoreText('bàn')} · ${aggs.length} ${tr('loại')}'),
+            ),
+        ],
+      ),
+    );
     return Material(
       color: _bar,
       elevation: 0,
@@ -1531,57 +1556,51 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                     icon: Icon(Icons.arrow_back, color: _ink),
                   ),
                 Icon(Icons.soup_kitchen, color: _blue, size: narrow ? 22 : 28),
-                if (!narrow) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    tr('BẾP'),
-                    style: TextStyle(
-                      color: _blue,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 24,
-                      letterSpacing: 0.4,
-                      height: 1,
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 10),
-                if (narrow)
+                if (narrow) ...[
+                  const SizedBox(width: 10),
                   Flexible(
                     child: FittedBox(fit: BoxFit.scaleDown, child: _viewToggle(compact: true)),
-                  )
-                else ...[
-                  _viewToggle(),
+                  ),
                   const SizedBox(width: 8),
-                  _stationChip(),
-                ],
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        // Đếm theo PHẦN (1+1+3=5) — ghi rõ để khỏi lẫn với số món ở hàng lọc «Chờ làm (3)».
-                        _countPill(tr('phần chờ'), queuedN, _orange,
-                            on: _statusFilter == 'queued',
-                            onTap: () => setState(() => _statusFilter =
-                                _statusFilter == 'queued' ? null : 'queued')),
-                        _countPill(tr('phần đang làm'), cookingN, _blue,
-                            on: _statusFilter == 'cooking',
-                            onTap: () => setState(() => _statusFilter =
-                                _statusFilter == 'cooking' ? null : 'cooking')),
-                        _countPill(tr('Trễ'), lateN.toDouble(), _late,
-                            on: _lateOnly,
-                            onTap: () => setState(() => _lateOnly = !_lateOnly)),
-                        if (aggs.isNotEmpty && !narrow)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 4, right: 8),
-                            child: _statIcon(Icons.table_restaurant_outlined,
-                                '$_activeTicketCount ${posStoreText('bàn')} · ${aggs.length} ${tr('loại')}'),
+                  Expanded(child: counts),
+                ] else
+                  // iPad dựng đứng, tiếng Anh dài hơn: hàng không đủ chỗ thì co cả cụm bên trái, không tràn khung.
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, box) => Row(
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: box.maxWidth),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    tr('BẾP'),
+                                    style: TextStyle(
+                                      color: _blue,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 24,
+                                      letterSpacing: 0.4,
+                                      height: 1,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _viewToggle(),
+                                  const SizedBox(width: 8),
+                                  _stationChip(),
+                                  const SizedBox(width: 8),
+                                ],
+                              ),
+                            ),
                           ),
-                      ],
+                          Expanded(child: counts),
+                        ],
+                      ),
                     ),
                   ),
-                ),
                 if (!narrow)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
