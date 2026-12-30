@@ -306,7 +306,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
           _buildMiniStat('Chờ duyệt', '${_pendingView.length}',
               SboxColors.warning),
           const SizedBox(width: 12),
-          _buildMiniStat('Tổng giờ TC', '${_hoursText(_statTotalHours)}h',
+          _buildMiniStat('Tổng giờ', '${_hoursText(_statTotalHours)}h',
               HrmPageChrome.primaryNavy),
         ],
       ),

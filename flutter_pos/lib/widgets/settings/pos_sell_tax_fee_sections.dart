@@ -124,6 +124,20 @@ class PosSellFeesSection extends StatelessWidget {
   /// Phí đang bật riêng trên máy này, máy chủ chưa có → nhắc bấm Lưu.
   final bool deviceOnly;
 
+  /// Ô chi tiết nằm ngay dưới công tắc của nó. Trước dồn cả xuống cuối, ô «Tên phụ phí» trông như của phí giao hàng.
+  Widget _details({bool surcharge = false, bool delivery = false}) => PosSellFeeDefaultsFields(
+        enableSurcharge: surcharge,
+        enableDeliveryFee: delivery,
+        surchargeNameCtrl: draft.surchargeNameCtrl,
+        surchargeDefaultCtrl: draft.surchargeDefaultCtrl,
+        deliveryDefaultCtrl: draft.deliveryDefaultCtrl,
+        surchargeIsPercent: draft.surchargeIsPercent,
+        onSurchargeMode: (v) {
+          draft.surchargeIsPercent = v;
+          onChanged();
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     return SettingsSection(
@@ -152,6 +166,7 @@ class PosSellFeesSection extends StatelessWidget {
                 : null,
           ),
         ),
+        if (draft.enableSurcharge) ...[_details(surcharge: true), const SizedBox(height: 14)],
         SettingsTile(
           label: 'Phí giao hàng',
           control: Switch(
@@ -164,18 +179,7 @@ class PosSellFeesSection extends StatelessWidget {
                 : null,
           ),
         ),
-        PosSellFeeDefaultsFields(
-          enableSurcharge: draft.enableSurcharge,
-          enableDeliveryFee: draft.enableDeliveryFee,
-          surchargeNameCtrl: draft.surchargeNameCtrl,
-          surchargeDefaultCtrl: draft.surchargeDefaultCtrl,
-          deliveryDefaultCtrl: draft.deliveryDefaultCtrl,
-          surchargeIsPercent: draft.surchargeIsPercent,
-          onSurchargeMode: (v) {
-            draft.surchargeIsPercent = v;
-            onChanged();
-          },
-        ),
+        if (draft.enableDeliveryFee) _details(delivery: true),
         const SizedBox(height: 8),
       ],
     );
