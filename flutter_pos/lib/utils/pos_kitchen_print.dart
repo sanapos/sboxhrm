@@ -961,6 +961,9 @@ Future<bool> printKitchenCompactSlip({
   KitchenPrintHangCallback? onCloudHang,
   /// Dispatch thất bại ngay trên một máy trong fan-out.
   KitchenPrinterFailedCallback? onPrinterFailed,
+  /// Lượt gọi, ghi chú đơn, số khách, loại đơn in trên phiếu. null = theo lần báo bếp đang chạy
+  /// ([PosPrintTemplateRuntime.withKitchenSlipInfo]); không có nữa thì phiếu bỏ các dòng đó.
+  PosKitchenSlipInfo? slipInfo,
 }) async {
   if (lines.isEmpty) return false;
 
@@ -986,7 +989,7 @@ Future<bool> printKitchenCompactSlip({
     }
   }
 
-  final future = _printKitchenCompactSlipLocked(
+  Future<bool> send() => _printKitchenCompactSlipLocked(
     tableName: tableName,
     isCancel: isCancel,
     lines: lines,
@@ -1002,6 +1005,7 @@ Future<bool> printKitchenCompactSlip({
     onPrinterFailed: onPrinterFailed,
     dedupRef: dedupRef,
   );
+  final future = slipInfo == null ? send() : PosPrintTemplateRuntime.withKitchenSlipInfo(slipInfo, send);
   _kitchenCompactInFlight[dedupRef] = future;
   try {
     return await future;

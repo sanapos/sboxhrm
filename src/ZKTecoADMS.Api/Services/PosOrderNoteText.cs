@@ -26,6 +26,13 @@ public static partial class PosOrderNoteText
             .Replace(Blank().Replace(orderNote ?? "", " ").Trim(), "")
             .Split(" · ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>
+    /// Phần «slipInfo» của phiếu bếp máy chủ tự gửi (đơn online, đơn trả bằng chuyển khoản): ghi chú cả đơn như phiếu
+    /// thu ngân gửi. Không có ghi chú thì null.
+    /// </summary>
+    public static object? SlipInfo(string? orderNote) =>
+        ForLabel(orderNote) is { Length: > 0 } note ? new { orderNote = note } : null;
+
     /// <summary>Ghi chú trên một tem: ghi chú món trước, rồi ghi chú cả đơn (gõ trùng ở hai ô thì in một lần).</summary>
     public static string? LabelNote(string? lineNote, string? orderNote)
     {

@@ -2681,6 +2681,7 @@ public class PosQrTableOrderController(
                 senderName,
                 orderNo = order.OrderNo ?? "",
                 sentAt = now.ToUniversalTime().ToString("o"),
+                slipInfo = isCancel ? null : PosOrderNoteText.SlipInfo(order.Note),
                 lines = g.Value.Select(l => new
                 {
                     productName = l.Name,

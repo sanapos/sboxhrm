@@ -128,6 +128,21 @@ public class PosKitchenRoundTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Equal(1, (await LineAsync(t.Line)).KitchenRound);
     }
 
+    /// <summary>Báo bếp từ sơ đồ bàn: máy bán không giữ giỏ, ghi chú đơn và số khách in trên phiếu lấy ở kết quả này.</summary>
+    [Fact]
+    public async Task Floor_send_returns_the_order_note_and_guest_count_for_the_slip()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var t = await OpenAsync(shop, "B1", qty: 2, sent: 0, round: 0);
+        await using (var db = Fx.NewDb())
+            await db.PosSaleOrders.Where(o => o.Id == t.Order)
+                .ExecuteUpdateAsync(x => x.SetProperty(o => o.Note, "Ít cay · Cọc đã thu: 200.000đ"));
+        var sent = await SendAsync(shop, t);
+        Assert.Equal("Ít cay", sent.GetProperty("orderNote").GetString());
+        Assert.Equal(2, sent.GetProperty("guestCount").GetInt32());
+    }
+
     [Fact]
     public async Task Stale_cart_save_keeps_the_rounds_stored_on_the_server()
     {

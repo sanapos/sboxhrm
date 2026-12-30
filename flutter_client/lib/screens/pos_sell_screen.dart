@@ -5897,6 +5897,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     required List<_SellCartLine> pendingLines,
   }) async {
     final src = tab ?? _tab;
+    // Lượt gọi / ghi chú đơn / số khách / loại đơn in trên phiếu (mẫu có ô tương ứng); phiếu treo giữ theo để in lại.
+    final slipInfo = _kitchenSlipInfoFor(src, pendingLines);
     final PendingKitchenPrintJob? wal = shouldPrint && sendTicketLines.isNotEmpty
         ? PendingKitchenPrintJob(
             id: 'kitchen_wal_${DateTime.now().microsecondsSinceEpoch}',
@@ -5908,6 +5910,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             senderName: _kitchenSenderName(),
             orderNo: src.draftOrderNo,
             lines: sendTicketLines,
+            slipInfo: slipInfo,
           )
         : null;
     if (wal != null) {
@@ -5916,9 +5919,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     var keepWal = false;
     try {
-      // Lượt gọi / ghi chú đơn / số khách / loại đơn in trên phiếu (mẫu có ô tương ứng).
       await PosPrintTemplateRuntime.withKitchenSlipInfo(
-        _kitchenSlipInfoFor(src, pendingLines),
+        slipInfo,
         () => _dispatchKitchenNotifyPrintCore(
           tab: tab,
           shouldPrint: shouldPrint,
@@ -5951,7 +5953,8 @@ class _PosSellScreenState extends State<_PosSellBody>
   }
 
   /// Thông tin cả phiếu bếp của lần báo này. Lượt gọi = lượt lớn nhất của các món vừa báo (đã đóng dấu theo
-  /// máy chủ). Loại đơn chỉ ghi khi KHÔNG phải ăn tại bàn — bàn đã có tên bàn trên đầu phiếu.
+  /// máy chủ); chưa có số từ máy chủ (mất mạng, tự in lúc thu tiền) thì để [sent] rỗng, phiếu không ghi lượt gọi.
+  /// Loại đơn chỉ ghi khi KHÔNG phải ăn tại bàn — bàn đã có tên bàn trên đầu phiếu.
   PosKitchenSlipInfo _kitchenSlipInfoFor(_SellInvoiceTab src, List<_SellCartLine> sent) {
     var round = 0;
     for (final l in sent) {
@@ -5970,7 +5973,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     return PosKitchenSlipInfo(
       round: round,
-      orderNote: (src.note ?? '').trim(),
+      // Bỏ câu máy chủ tự ghi (tọa độ khách, tiền cọc…) như trên tem và màn bếp.
+      orderNote: cupOrderNote(src.note),
       guests: src.tableGuestCount,
       orderType: type,
     );
@@ -5991,6 +5995,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     );
     final hangOrderNo = src.draftOrderNo;
     final hangNote = src.note ?? '';
+    final hangInfo = PosPrintTemplateRuntime.currentKitchenSlipInfo;
     final hangSender = _kitchenSenderName();
     if (shouldPrint) {
       var enqueuedPerPrinterFail = false;
@@ -6019,6 +6024,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               lines: lines,
               printerId: printerId,
               printerName: printerName,
+              slipInfo: hangInfo,
               errorMessage: PosPrintOrchestrator.instance
                   .hangReason(jobId, printerName, printerId: printerId),
             ),
@@ -6047,6 +6053,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               id:
                   'kitchen_fail_${printerId}_${DateTime.now().millisecondsSinceEpoch}',
               isCancel: false,
+              slipInfo: hangInfo,
               tableName: hangTable,
               senderName: hangSender,
               orderNo: hangOrderNo,
@@ -6063,6 +6070,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           PendingKitchenPrintJob(
             id: 'kitchen_${DateTime.now().millisecondsSinceEpoch}',
             isCancel: false,
+            slipInfo: hangInfo,
             tableName: hangTable,
             senderName: hangSender,
             orderNo: hangOrderNo,
@@ -11303,6 +11311,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         showFeedback: false,
         waitForCompletion: true,
         skipDedup: false,
+        slipInfo: _kitchenSlipInfoFor(_tab, const []),
       );
     } catch (_) {
       ok = false;
@@ -11467,6 +11476,8 @@ class _PosSellScreenState extends State<_PosSellBody>
             .expand((l) => l.kitchenTicketLines())
             .toList()
         : const <KitchenTicketLine>[];
+    // Lấy trước khi xóa giỏ.
+    final kitchenInfo = _kitchenSlipInfoFor(_tab, const []);
     final printArea = _tab.serviceAreaName;
     final printTable = _tab.serviceResourceName;
     final printResourceId = _tab.serviceResourceId;
@@ -11517,6 +11528,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           showFeedback: false,
           waitForCompletion: false,
           skipDedup: false,
+          slipInfo: kitchenInfo,
         );
       }
     }());
@@ -16477,6 +16489,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         areaName: printAreaName,
         tableName: printTableName,
       );
+      // Lấy trước khi xóa giỏ: đơn mang về trả tiền trước chỉ có phiếu bếp này, thiếu là bếp không biết ghi chú đơn.
+      final kitchenAutoInfo = _kitchenSlipInfoFor(_tab, const []);
 
       // Đóng phiên + in nền — không chặn UI sau khi API TT thành công.
       if ((_tab.splitFromOrderId ?? '').isEmpty &&
@@ -16597,6 +16611,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               tableName: kitchenAutoTable,
               isCancel: false,
               lines: kitchenAutoLines,
+              slipInfo: kitchenAutoInfo,
               senderName: _kitchenSenderName(),
               orderNo: orderNo.isNotEmpty ? orderNo : null,
               // Sau TT: không toast thêm (đã toast lúc Báo bếp nếu có).
@@ -16615,6 +16630,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                     id: 'kitchen_pay_hang_$jobId',
                     isCancel: false,
                     tableName: kitchenAutoTable,
+                    slipInfo: kitchenAutoInfo,
                     senderName: _kitchenSenderName(),
                     orderNo: orderNo,
                     lines: lines,
@@ -16637,6 +16653,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                         'kitchen_pay_fail_${printerId}_${DateTime.now().millisecondsSinceEpoch}',
                     isCancel: false,
                     tableName: kitchenAutoTable,
+                    slipInfo: kitchenAutoInfo,
                     senderName: _kitchenSenderName(),
                     orderNo: orderNo,
                     lines: lines,
@@ -16653,6 +16670,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                   id: 'kitchen_pay_${DateTime.now().millisecondsSinceEpoch}',
                   isCancel: false,
                   tableName: kitchenAutoTable,
+                  slipInfo: kitchenAutoInfo,
                   senderName: _kitchenSenderName(),
                   orderNo: orderNo,
                   lines: kitchenAutoLines,
@@ -17487,6 +17505,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               senderName: job.senderName,
               orderNo: job.orderNo,
               sentAt: job.sentAt,
+              slipInfo: job.slipInfo,
               skipDedup: true,
               showFeedback: false,
               overridePrinter: printer,
@@ -17729,6 +17748,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           senderName: job.senderName,
           orderNo: job.orderNo,
           sentAt: job.sentAt,
+          slipInfo: job.slipInfo,
           skipDedup: true,
           overridePrinterId: deadTarget ? null : pickId,
           overridePrinter: onThisDevice ? target : overridePrinter,

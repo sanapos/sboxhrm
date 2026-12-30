@@ -1234,6 +1234,8 @@ public partial class PosSellIndustryController
                 sentQty = replay.SentQty,
                 sentItems = replay.SentItems,
                 orderNo = order.OrderNo,
+                orderNote = PosOrderNoteText.ForLabel(order.Note),
+                guestCount = session.GuestCount,
                 alreadyAllSent = false,
                 replayed = true,
                 saleOrderId = session.SaleOrderId,
@@ -1349,6 +1351,9 @@ public partial class PosSellIndustryController
             sentQty,
             sentItems,
             orderNo = order.OrderNo,
+            // Sơ đồ bàn không giữ giỏ: ghi chú đơn và số khách in trên phiếu bếp lấy ở đây.
+            orderNote = PosOrderNoteText.ForLabel(order.Note),
+            guestCount = session.GuestCount,
             alreadyAllSent = sent == 0,
             saleOrderId = session.SaleOrderId,
             kitchenSentAt = now,

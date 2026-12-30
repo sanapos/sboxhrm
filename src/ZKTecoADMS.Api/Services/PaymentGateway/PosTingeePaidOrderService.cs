@@ -557,6 +557,7 @@ public sealed class PosTingeePaidOrderService(
                 senderName = "Tingee",
                 orderNo = order.OrderNo ?? "",
                 sentAt = now.ToUniversalTime().ToString("o"),
+                slipInfo = PosOrderNoteText.SlipInfo(order.Note),
                 lines = g.Value.Select(l => new
                 {
                     productName = l.Name,

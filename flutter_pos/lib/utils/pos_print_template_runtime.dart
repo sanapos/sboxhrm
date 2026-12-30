@@ -119,7 +119,7 @@ abstract final class PosPrintTemplateRuntime {
   static const _kitchenSlipInfoZoneKey = #posKitchenSlipInfo;
 
   /// Thông tin cả phiếu (lượt gọi, ghi chú đơn, số khách, loại đơn) của lần báo bếp đang chạy
-  /// ([withKitchenSlipInfo]); null = không có (in lại từ hàng chờ, phiếu hủy…).
+  /// ([withKitchenSlipInfo]); null = không có (phiếu hủy, phiếu treo do bản app cũ lưu).
   static PosKitchenSlipInfo? get currentKitchenSlipInfo {
     final v = Zone.current[_kitchenSlipInfoZoneKey];
     return v is PosKitchenSlipInfo && !v.isEmpty ? v : null;

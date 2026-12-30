@@ -27,6 +27,16 @@ public class PosOrderNoteTextTests
     public void Label_keeps_only_what_people_typed(string? note, string expected) =>
         Assert.Equal(expected, PosOrderNoteText.ForLabel(note));
 
+    /// <summary>Phiếu bếp máy chủ tự gửi (đơn online, đơn trả chuyển khoản) mang ghi chú đơn như phiếu thu ngân gửi.</summary>
+    [Fact]
+    public void Kitchen_slip_from_the_server_carries_the_order_note()
+    {
+        Assert.Null(PosOrderNoteText.SlipInfo("QR online — quán gọi lại xác nhận."));
+        Assert.Null(PosOrderNoteText.SlipInfo(null));
+        Assert.Equal("{\"orderNote\":\"It cay\"}", System.Text.Json.JsonSerializer.Serialize(
+            PosOrderNoteText.SlipInfo("QR online — quán gọi lại xác nhận. It cay · GPS 10.77123,106.70123")));
+    }
+
     [Fact]
     public void Dish_note_comes_first_and_repeated_text_prints_once()
     {

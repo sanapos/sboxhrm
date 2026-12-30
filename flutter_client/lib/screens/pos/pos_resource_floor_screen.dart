@@ -32,6 +32,7 @@ import '../../utils/pos_draft_open.dart';
 import '../../utils/pos_floor_realtime.dart';
 import '../../utils/pos_kitchen_print.dart';
 import '../../utils/pos_pending_print_store.dart';
+import '../../utils/pos_print_template_runtime.dart' show PosKitchenSlipInfo;
 import '../../utils/pos_resource_words.dart';
 import '../../utils/pos_sell_print_settings.dart';
 import '../../utils/pos_sell_settings_helper.dart';
@@ -2926,6 +2927,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   ) async {
     final tableName = formatPosTableLabel(areaName: r.areaName, tableName: r.name);
     final orderNo = data['orderNo']?.toString();
+    // Màn sơ đồ không giữ giỏ: ghi chú đơn, số khách, lượt gọi lấy theo máy chủ.
+    final slipInfo = PosKitchenSlipInfo.fromJson({
+      'round': data['kitchenRound'],
+      'orderNote': data['orderNote'],
+      'guests': data['guestCount'],
+    });
     var sender = '';
     var queued = false;
     var printLines = <KitchenTicketLine>[];
@@ -2941,6 +2948,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           senderName: sender,
           orderNo: orderNo,
           lines: lines,
+          slipInfo: slipInfo,
           printerId: printerId,
           printerName: printerName,
           errorMessage: error,
@@ -2988,6 +2996,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         lines: lines,
         senderName: sender,
         orderNo: orderNo,
+        slipInfo: slipInfo,
         waitForCompletion: false,
         showFeedback: false,
         onCloudHang: ({

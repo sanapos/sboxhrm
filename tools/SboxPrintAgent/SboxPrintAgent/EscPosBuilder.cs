@@ -28,6 +28,18 @@ public static class EscPosBuilder
     public static byte[] FromPlainText(string text, int paperDots = 576, EscPosRaster.CutSettings? cut = null)
         => EscPosRaster.FromText(text, paperDots, cutSettings: cut);
 
+    /// <summary>Chữ của một ô trong JSON; thiếu ô / sai kiểu → rỗng.</summary>
+    static string TextOf(JsonElement o, string name)
+    {
+        if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty(name, out var v)) return "";
+        return v.ValueKind switch
+        {
+            JsonValueKind.String => (v.GetString() ?? "").Trim(),
+            JsonValueKind.Number => v.ToString(),
+            _ => "",
+        };
+    }
+
     public static byte[] FromKitchenSlipJson(string payload, int paperDots = 576, EscPosRaster.CutSettings? cut = null)
     {
         try
@@ -106,11 +118,22 @@ public static class EscPosBuilder
             }
             var cutPerItem = root.TryGetProperty("cutPerItem", out var cpi) && cpi.ValueKind == JsonValueKind.True;
             var header = new StringBuilder();
+            // In lại / chuyển máy từ hàng chờ: dấu ở đầu phiếu như app, bếp biết phiếu có thể trùng phiếu đã nhận.
+            var tag = TextOf(root, "reprintTag");
+            if (tag.Length > 0) header.AppendLine($"*** {tag} ***");
             header.AppendLine(table ?? "Bàn");
             header.AppendLine(cancel ? "*** PHIẾU HỦY ***" : "*** BÁO CHẾ BIẾN ***");
             header.AppendLine($"Mã HĐ: {(string.IsNullOrWhiteSpace(orderNo) ? "-" : orderNo)}");
             header.AppendLine($"NV: {sender}");
             header.AppendLine($"Gọi lúc: {when}");
+            // Lượt gọi, loại đơn, số khách, ghi chú cả đơn — cùng nội dung với phiếu app in.
+            var info = root.TryGetProperty("slipInfo", out var si) ? si : default;
+            foreach (var (label, name) in new[] { ("Lượt gọi", "round"), ("Loại đơn", "orderType"), ("Số khách", "guests") })
+            {
+                var v = TextOf(info, name);
+                if (v.Length > 0) header.AppendLine($"{label}: {v}");
+            }
+            var orderNote = TextOf(info, "orderNote");
             header.AppendLine("--------------------------------");
             var items = new List<(string Name, string Qty, string? Unit, string? Note)>();
             if (root.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
@@ -146,6 +169,7 @@ public static class EscPosBuilder
                         }
                     }
                     one.AppendLine("--------------------------------");
+                    if (orderNote.Length > 0) one.AppendLine($"Ghi chú đơn: {orderNote}");
                     var bytes = FromPlainText(one.ToString(), paperDots, cut);
                     ms.Write(bytes);
                     n++;
@@ -169,6 +193,11 @@ public static class EscPosBuilder
                     }
                 }
                 i++;
+            }
+            if (orderNote.Length > 0)
+            {
+                body.AppendLine("--------------------------------");
+                body.AppendLine($"Ghi chú đơn: {orderNote}");
             }
             return FromPlainText(body.ToString().TrimEnd() + "\n", paperDots, cut);
         }

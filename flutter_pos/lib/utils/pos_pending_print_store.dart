@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/pos_sale_order.dart';
 import 'pos_cup_label_print.dart';
 import 'pos_kitchen_print.dart';
+import 'pos_print_template_runtime.dart';
 import 'pos_sale_order_print.dart';
 
 /// Snapshot hàng chờ in — sống qua kill app (SharedPreferences).
@@ -54,6 +55,7 @@ class PendingKitchenPrintJob {
     this.attemptCount = 0,
     this.printerId,
     this.printerName,
+    this.slipInfo,
     DateTime? createdAt,
     DateTime? sentAt,
   })  : createdAt = createdAt ?? DateTime.now(),
@@ -73,6 +75,9 @@ class PendingKitchenPrintJob {
   /// Máy in đích khi lỗi một phần (fan-out nhiều máy). Null = chưa biết / cả bill.
   final String? printerId;
   final String? printerName;
+
+  /// Lượt gọi, ghi chú đơn, số khách, loại đơn lúc báo bếp — in lại phải ra đủ như phiếu lần đầu.
+  final PosKitchenSlipInfo? slipInfo;
 
   String get title => isCancel ? 'Phiếu hủy bếp' : 'Phiếu báo bếp';
 
@@ -100,6 +105,7 @@ class PendingKitchenPrintJob {
         attemptCount: attemptCount ?? this.attemptCount,
         printerId: printerId ?? this.printerId,
         printerName: printerName ?? this.printerName,
+        slipInfo: slipInfo,
         createdAt: createdAt,
         sentAt: sentAt,
       );
@@ -114,6 +120,7 @@ class PendingKitchenPrintJob {
         'attemptCount': attemptCount,
         'printerId': printerId,
         'printerName': printerName,
+        if (slipInfo != null) 'slipInfo': slipInfo!.toJson(),
         'createdAt': createdAt.toIso8601String(),
         'sentAt': sentAt.toIso8601String(),
         'lines': lines
@@ -163,6 +170,7 @@ class PendingKitchenPrintJob {
           : int.tryParse('${json['attemptCount']}') ?? 0,
       printerId: json['printerId']?.toString(),
       printerName: json['printerName']?.toString(),
+      slipInfo: PosKitchenSlipInfo.fromJson(json['slipInfo']),
       createdAt: DateTime.tryParse('${json['createdAt']}') ?? DateTime.now(),
       sentAt: DateTime.tryParse('${json['sentAt']}') ?? DateTime.now(),
       lines: lines,
