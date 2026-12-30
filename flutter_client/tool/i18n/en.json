@@ -1312,6 +1312,7 @@
   "Bố cục, bảng, logo của file giữ nguyên. Dòng hàng đầu tiên trong bảng sẽ được lặp lại theo số mặt hàng. Sửa xong bấm Lưu rồi xem lại tab «Mẫu gắn trường» / «Bản in thử».": "The file's layout, tables and logo are kept. The first item row in the table is repeated for each item. After editing, tap Save and review the «Field-bound template» / «Test print» tabs again.",
   "BỔ SUNG: ": "ADDITION: ",
   "Bổ nhiệm": "Appointment",
+  "Bổ sung:\n": "Changed:\n",
   "BỘ PHẬN": "DEPARTMENT",
   "Bộ": "Set",
   "Bộ ESP32-C3 + relay tự bật đèn khi mở bàn, tắt khi thanh toán": "The ESP32-C3 + relay kit turns the light on automatically when a table opens and off at payment",
@@ -1800,6 +1801,7 @@
   "Chưa có máy in nào được chia sẻ": "No shared printer yet",
   "Chưa có máy in nào được chia sẻ.\n": "No printer is shared yet.\n",
   "Chưa có máy in nào được chia sẻ.\nTrên thiết bị đang cắm máy in: bật «Chia sẻ máy in của thiết bị này» ở khung cuối trang rồi chọn máy.": "No printer is shared yet.\nOn the device connected to the printer: turn on «Share this device's printers» at the bottom of the page, then pick the printer.",
+  "Chưa có máy in nào — cài trình máy in ở khung trên, hoặc mở app SBOX trên thiết bị cắm máy in rồi bật chia sẻ.": "No printers yet — install the Print Agent from the box above, or open the SBOX app on the device connected to the printer and turn on sharing.",
   "Chưa có máy in nào — thêm ở Thiết lập SBOX › Máy in rồi thử lại": "No printer yet — add one in SBOX Setup › Printer, then try again",
   "Chưa có máy in phù hợp": "No suitable printer",
   "Chưa có máy in tem": "No label printer",
@@ -2714,6 +2716,8 @@
   "Cài máy quét": "Set up scanner",
   "Cài máy quét / máy kiểm kho": "Set up scanner / stock-count device",
   "Cài một gói ngành để có sẵn mẫu việc và checklist.": "Install an industry pack to get ready-made task templates and checklists.",
+  "Cài ngay trên máy đang mở web thì phiếu in thẳng, không chờ máy chủ.": "If it is installed on the same PC that opens the web, tickets print directly without waiting for the server.",
+  "Cài trên máy tính Windows nối với máy in (USB hoặc cùng mạng LAN) rồi đăng nhập một lần: máy in hiện ở danh sách bên dưới, web, điện thoại và máy tính bảng của cửa hàng đều in được.": "Install it on the Windows PC connected to the printer (USB or the same LAN) and sign in once: its printers appear in the list below, and the web, phones and tablets of the store can all print to them.",
   "Cài đặt Android": "Android settings",
   "Cài đặt cá nhân": "Personal settings",
   "Cài đặt duyệt": "Approval settings",
@@ -4763,6 +4767,7 @@
   "In tất cả": "Print all",
   "In tổng kết ca": "Print shift summary",
   "In từ hóa đơn: chọn mẫu Word khi in; ảnh (logo, chữ ký) và bảng hàng tự điền": "Print from an invoice: pick the Word template when printing; images (logo, signature) and the items table are filled in automatically",
+  "In từ trình duyệt cần Trình máy in cửa hàng": "Printing from a browser needs the SBOX Print Agent",
   "In vận đơn": "Print waybill",
   "In với mẫu khác…": "Print with another template…",
   "In xong": "Printed",
@@ -10667,6 +10672,7 @@
   "Tải phiếu đăng ký (PDF / ảnh)": "Upload registration form (PDF / image)",
   "Tải phần mềm / APK lên server": "Upload software / APK to server",
   "Tải thêm phiếu": "Load more vouchers",
+  "Tải trình máy in (Windows)": "Download Print Agent (Windows)",
   "Tải trạng thái": "Load status",
   "Tải tệp thất bại": "File upload failed",
   "Tải từ máy": "Download from device",
@@ -15832,6 +15838,10 @@
    "The {0} build from the app store uses the server set at build time."
   ],
   [
+   "Bản {0} · {1} MB",
+   "Version {0} · {1} MB"
+  ],
+  [
    "Bảng dọc · {0}",
    "Vertical table · {0}"
   ],
@@ -16054,6 +16064,14 @@
   [
    "Bổ sung {0}",
    "Add {0}"
+  ],
+  [
+   "Bổ sung. {0}",
+   "Changed. {0}"
+  ],
+  [
+   "Bổ sung: {0}",
+   "Changed: {0}"
   ],
   [
    "Bộ lọc ({0})",
@@ -21652,6 +21670,10 @@
    "Let the server open the door for {0}?"
   ],
   [
+   "Máy chủ này chưa đăng tệp cài — gọi {0} để được gửi.",
+   "This server has no installer yet — call {0} to get it."
+  ],
+  [
    "Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ {0} ngày gần nhất.",
    "The server backs up automatically several times a day and keeps the last {0} days."
   ],
@@ -21682,6 +21704,10 @@
   [
    "Máy in chưa có Agent ({0})",
    "Printer has no Agent ({0})"
+  ],
+  [
+   "Máy in chưa in phiếu này ({0}) — chọn máy khác hoặc in lại",
+   "The printer hasn't printed this ticket ({0}) — choose another printer or reprint"
   ],
   [
    "Máy in cloud · {0} sản phẩm",

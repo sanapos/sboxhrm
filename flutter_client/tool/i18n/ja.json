@@ -2168,6 +2168,7 @@
   "Bổ sung giờ vào/ra thủ công": "出退勤時刻を手動で追加",
   "Bổ sung phép": "休暇を追加",
   "Bổ sung đơn nghỉ cho ngày này": "この日の休暇申請を追加",
+  "Bổ sung:\n": "変更：\n",
   "BỘ PHẬN": "部署",
   "Bộ": "セット",
   "Bộ ESP32-C3 + relay tự bật đèn khi mở bàn, tắt khi thanh toán": "ESP32-C3＋リレーのセットがテーブルオープン時に自動で照明を点け、会計時に消します",
@@ -3070,6 +3071,7 @@
   "Chưa có máy in nào được chia sẻ": "共有プリンターなし",
   "Chưa có máy in nào được chia sẻ.\n": "共有されているプリンターはまだありません。\n",
   "Chưa có máy in nào được chia sẻ.\nTrên thiết bị đang cắm máy in: bật «Chia sẻ máy in của thiết bị này» ở khung cuối trang rồi chọn máy.": "まだ共有されたプリンターはありません。\nプリンターを接続した端末で：ページ下部の「この端末のプリンターを共有」をオンにしてプリンターを選択。",
+  "Chưa có máy in nào — cài trình máy in ở khung trên, hoặc mở app SBOX trên thiết bị cắm máy in rồi bật chia sẻ.": "プリンターがまだありません — 上の枠から Print Agent をインストールするか、プリンターを接続した端末で SBOX アプリを開いて共有をオンにしてください。",
   "Chưa có máy in nào — thêm ở Thiết lập SBOX › Máy in rồi thử lại": "プリンターがありません — SBOX 設定 › プリンターで追加してから再試行してください",
   "Chưa có máy in nội bộ.\nBấm «Thêm máy» → chọn Máy in nhiệt hoặc Máy in tem.": "内部プリンターがありません。\n「端末を追加」を押し、サーマルプリンターまたはラベルプリンターを選択してください。",
   "Chưa có máy in phù hợp": "適切なプリンターがありません",
@@ -4730,7 +4732,9 @@
   "Cài máy quét / máy kiểm kho": "スキャナー／棚卸端末を設定",
   "Cài mặc định / ngày": "デフォルト設定／日付",
   "Cài một gói ngành để có sẵn mẫu việc và checklist.": "業種パックをインストールすると、タスクテンプレートとチェックリストが用意されます。",
+  "Cài ngay trên máy đang mở web thì phiếu in thẳng, không chờ máy chủ.": "ウェブを開いているパソコンにインストールすれば、サーバーを待たずに直接印刷されます。",
   "Cài thủ công cho thiết bị Android nội bộ": "社内Android端末への手動インストール",
+  "Cài trên máy tính Windows nối với máy in (USB hoặc cùng mạng LAN) rồi đăng nhập một lần: máy in hiện ở danh sách bên dưới, web, điện thoại và máy tính bảng của cửa hàng đều in được.": "プリンターに接続した Windows パソコン（USB または同じ LAN）にインストールし、一度ログインしてください。プリンターが下の一覧に表示され、店舗のウェブ・スマートフォン・タブレットから印刷できます。",
   "Cài đặt": "個人設定",
   "Cài đặt (hub) → mục POS: Ngành hàng, Cửa hàng, Máy in, Mẫu in": "個人設定（ハブ）→ POS項目：業種、店舗、プリンター、印刷テンプレート",
   "Cài đặt Android": "Android の設定",
@@ -8241,6 +8245,7 @@
   "In tổng kết": "集計を印刷",
   "In tổng kết ca": "シフト締め集計を印刷",
   "In từ hóa đơn: chọn mẫu Word khi in; ảnh (logo, chữ ký) và bảng hàng tự điền": "伝票から印刷：印刷時にWordテンプレートを選択。画像（ロゴ、署名）と商品表は自動で入力されます",
+  "In từ trình duyệt cần Trình máy in cửa hàng": "ブラウザから印刷するには SBOX Print Agent が必要です",
   "In từ xa: dùng Máy in cửa hàng + Print Agent.": "リモート印刷：店舗プリンター＋Print Agentを使用してください。",
   "In vận đơn": "送り状を印刷",
   "In với mẫu khác…": "別のテンプレートで印刷…",
@@ -19449,6 +19454,7 @@
   "Tải phiếu đăng ký (PDF/ảnh)": "申請書をアップロード（PDF/画像）",
   "Tải phần mềm / APK lên server": "ソフトウェア / APKをサーバーにアップロード",
   "Tải thêm phiếu": "伝票をさらに読み込む",
+  "Tải trình máy in (Windows)": "Print Agent をダウンロード（Windows）",
   "Tải trạng thái": "ステータスを読み込み",
   "Tải tệp thất bại": "ファイルのアップロードに失敗しました",
   "Tải từ máy": "端末から取得",
@@ -27930,6 +27936,10 @@
    "アプリストアの{0}版はビルド時に設定されたサーバーを使用します。"
   ],
   [
+   "Bản {0} · {1} MB",
+   "バージョン {0} · {1} MB"
+  ],
+  [
    "Bảng dọc · {0}",
    "縦表 · {0}"
   ],
@@ -28152,6 +28162,14 @@
   [
    "Bổ sung {0}",
    "{0}を補完"
+  ],
+  [
+   "Bổ sung. {0}",
+   "変更。{0}"
+  ],
+  [
+   "Bổ sung: {0}",
+   "変更：{0}"
   ],
   [
    "Bộ lọc ({0})",
@@ -33750,6 +33768,10 @@
    "サーバーで {0} を開錠しますか？"
   ],
   [
+   "Máy chủ này chưa đăng tệp cài — gọi {0} để được gửi.",
+   "このサーバーにはまだインストーラーがありません — {0} にお電話ください。"
+  ],
+  [
    "Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ {0} ngày gần nhất.",
    "サーバーは1日に数回自動でバックアップし、直近{0}日分を保存します。"
   ],
@@ -33780,6 +33802,10 @@
   [
    "Máy in chưa có Agent ({0})",
    "プリンターにエージェントがありません ({0})"
+  ],
+  [
+   "Máy in chưa in phiếu này ({0}) — chọn máy khác hoặc in lại",
+   "プリンターがこの伝票をまだ印刷していません（{0}）— 別のプリンターを選ぶか再印刷してください"
   ],
   [
    "Máy in cloud · {0} sản phẩm",

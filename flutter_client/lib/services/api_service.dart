@@ -27493,6 +27493,15 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Trình máy in cửa hàng (Windows) đăng trên máy chủ này: `versionName`, `downloadUrl`, `fileBytes` (null = chưa có tệp).
+  Future<Map<String, dynamic>> getPrintAgentRelease() async {
+    try {
+      return _handleResponse(await _get(Uri.parse('$baseUrl/api/app/print-agent-release')));
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   // ==================== ZK GATEWAY FIRMWARE (OTA) ====================
 
   /// Bản firmware ESP32 gateway mới nhất trên server (Admin+).

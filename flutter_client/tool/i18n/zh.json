@@ -2168,6 +2168,7 @@
   "Bổ sung giờ vào/ra thủ công": "手动补充上下班时间",
   "Bổ sung phép": "补充假期",
   "Bổ sung đơn nghỉ cho ngày này": "为这一天补充请假单",
+  "Bổ sung:\n": "更改：\n",
   "BỘ PHẬN": "部门",
   "Bộ": "套",
   "Bộ ESP32-C3 + relay tự bật đèn khi mở bàn, tắt khi thanh toán": "ESP32-C3 + 继电器套件开台时自动开灯，结账时关灯",
@@ -3070,6 +3071,7 @@
   "Chưa có máy in nào được chia sẻ": "暂无共享打印机",
   "Chưa có máy in nào được chia sẻ.\n": "还没有共享的打印机。\n",
   "Chưa có máy in nào được chia sẻ.\nTrên thiết bị đang cắm máy in: bật «Chia sẻ máy in của thiết bị này» ở khung cuối trang rồi chọn máy.": "还没有共享的打印机。\n在连接打印机的设备上：打开页面底部的«共享本设备的打印机»，再选择打印机。",
+  "Chưa có máy in nào — cài trình máy in ở khung trên, hoặc mở app SBOX trên thiết bị cắm máy in rồi bật chia sẻ.": "暂无打印机 — 请从上方安装 Print Agent，或在连接打印机的设备上打开 SBOX 应用并开启共享。",
   "Chưa có máy in nào — thêm ở Thiết lập SBOX › Máy in rồi thử lại": "暂无打印机 — 请在 SBOX 设置 › 打印机中添加后重试",
   "Chưa có máy in nội bộ.\nBấm «Thêm máy» → chọn Máy in nhiệt hoặc Máy in tem.": "暂无本地打印机。\n点击«添加设备»，选择热敏打印机或标签打印机。",
   "Chưa có máy in phù hợp": "暂无合适的打印机",
@@ -4730,7 +4732,9 @@
   "Cài máy quét / máy kiểm kho": "设置扫描枪/盘点机",
   "Cài mặc định / ngày": "设置默认值/日期",
   "Cài một gói ngành để có sẵn mẫu việc và checklist.": "安装行业包即可获得现成的任务模板和检查清单。",
+  "Cài ngay trên máy đang mở web thì phiếu in thẳng, không chờ máy chủ.": "如果安装在打开网页的同一台电脑上，单据会直接打印，无需等待服务器。",
   "Cài thủ công cho thiết bị Android nội bộ": "为内部Android设备手动安装",
+  "Cài trên máy tính Windows nối với máy in (USB hoặc cùng mạng LAN) rồi đăng nhập một lần: máy in hiện ở danh sách bên dưới, web, điện thoại và máy tính bảng của cửa hàng đều in được.": "在连接打印机的 Windows 电脑（USB 或同一局域网）上安装并登录一次：打印机会显示在下方列表中，门店的网页、手机和平板都可以打印。",
   "Cài đặt": "个人设置",
   "Cài đặt (hub) → mục POS: Ngành hàng, Cửa hàng, Máy in, Mẫu in": "个人设置（中心）→ POS栏目：行业、门店、打印机、打印模板",
   "Cài đặt Android": "Android 设置",
@@ -8241,6 +8245,7 @@
   "In tổng kết": "打印汇总",
   "In tổng kết ca": "打印班次小结",
   "In từ hóa đơn: chọn mẫu Word khi in; ảnh (logo, chữ ký) và bảng hàng tự điền": "从账单打印：打印时选择Word模板；图片（Logo、签名）和商品表自动填充",
+  "In từ trình duyệt cần Trình máy in cửa hàng": "从浏览器打印需要 SBOX Print Agent",
   "In từ xa: dùng Máy in cửa hàng + Print Agent.": "远程打印：请使用门店打印机 + Print Agent。",
   "In vận đơn": "打印运单",
   "In với mẫu khác…": "用其他模板打印…",
@@ -19449,6 +19454,7 @@
   "Tải phiếu đăng ký (PDF/ảnh)": "上传申请表（PDF/图片）",
   "Tải phần mềm / APK lên server": "上传软件 / APK 到服务器",
   "Tải thêm phiếu": "加载更多单据",
+  "Tải trình máy in (Windows)": "下载 Print Agent（Windows）",
   "Tải trạng thái": "加载状态",
   "Tải tệp thất bại": "文件上传失败",
   "Tải từ máy": "从设备下载",
@@ -27930,6 +27936,10 @@
    "应用商店中的{0}版本使用构建时设定的服务器。"
   ],
   [
+   "Bản {0} · {1} MB",
+   "版本 {0} · {1} MB"
+  ],
+  [
    "Bảng dọc · {0}",
    "纵向表格 · {0}"
   ],
@@ -28152,6 +28162,14 @@
   [
    "Bổ sung {0}",
    "补卡 {0}"
+  ],
+  [
+   "Bổ sung. {0}",
+   "更改。{0}"
+  ],
+  [
+   "Bổ sung: {0}",
+   "更改：{0}"
   ],
   [
    "Bộ lọc ({0})",
@@ -33750,6 +33768,10 @@
    "服务器为 {0} 开门？"
   ],
   [
+   "Máy chủ này chưa đăng tệp cài — gọi {0} để được gửi.",
+   "此服务器尚未提供安装文件 — 请致电 {0} 获取。"
+  ],
+  [
    "Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ {0} ngày gần nhất.",
    "服务器每天自动备份多次，保留最近 {0} 天。"
   ],
@@ -33780,6 +33802,10 @@
   [
    "Máy in chưa có Agent ({0})",
    "打印机尚无 Agent ({0})"
+  ],
+  [
+   "Máy in chưa in phiếu này ({0}) — chọn máy khác hoặc in lại",
+   "打印机未打印此单（{0}）— 请选择其他打印机或重新打印"
   ],
   [
    "Máy in cloud · {0} sản phẩm",

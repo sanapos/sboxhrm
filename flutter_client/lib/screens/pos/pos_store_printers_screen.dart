@@ -34,6 +34,7 @@ import '../../widgets/notification_overlay.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/pos_lan_printer_scan_sheet.dart';
+import '../../widgets/pos/pos_web_print_agent_card.dart';
 import 'pos_local_printers_screen.dart';
 import 'pos_printers_tabs_screen.dart' show PosPrinterTabsScope;
 import 'pos_network_report_screen.dart';
@@ -291,6 +292,8 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     try {
       _agent = await PosPrintAgentSettings.load()
           .timeout(const Duration(seconds: 3), onTimeout: () => _agent);
+      // Trình duyệt không in hộ được: bản web cũ lỡ cho bật chia sẻ → coi như tắt.
+      if (kIsWeb) _agent = _agent.copyWith(enabled: false);
       _myDeviceId = await PosPrintOrchestrator.stableDeviceId()
           .timeout(const Duration(seconds: 3), onTimeout: () => _myDeviceId ?? '');
       if (_myDeviceId != null && _myDeviceId!.isEmpty) _myDeviceId = null;
@@ -1058,7 +1061,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                 // Khách hay rối «Agent / chip / nội bộ»: trang này chỉ nói về máy in DÙNG CHUNG —
                 // xem máy nào đang chia sẻ trước, phần bật chia sẻ cho thiết bị này để sau.
                 children: [
-                  _introCard(),
+                  if (kIsWeb) const PosWebPrintAgentCard() else _introCard(),
                   const SizedBox(height: 12),
                   _printersSection(),
                   _orphanPrintersSection(),
@@ -1506,6 +1509,126 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     return null;
   }
 
+  /// Công tắc «Chia sẻ máy in của thiết bị này» + chọn máy — bản web không có (trình duyệt không in hộ được).
+  List<Widget> _shareThisDevice(List<PosStorePrinter> agentPrinters) => [
+        Row(
+          children: [
+            const Icon(Icons.hub_outlined, color: PosTheme.kiotBlue),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('Chia sẻ máy in của thiết bị này'),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const SizedBox(height: 2),
+                  Text(
+                    tr(_agent.enabled
+                        ? DesktopShell.supported
+                            ? 'Đang bật — máy khác in nhờ được, đóng cửa sổ vẫn nhận lệnh'
+                            : 'Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)'
+                        : 'Đang tắt — chỉ bật trên đúng 1 thiết bị đang cắm máy in'),
+                    style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            Switch(
+              value: _agent.enabled,
+              // Bật Agent / đổi máy chia sẻ là thiết lập máy in; người chỉ Xem vẫn tắt được Agent trên máy mình.
+              onChanged: _canManageCloudPrinters || _agent.enabled ? _toggleAgent : null,
+            ),
+          ],
+        ),
+        if (_localPrinters.where((p) => p.enabled).isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            tr('Chọn máy in muốn chia sẻ'),
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final local in _localPrinters.where((p) => p.enabled))
+                FilterChip(
+                  avatar: Icon(
+                    Icons.cloud_outlined,
+                    size: 16,
+                    color: _isLocalAssignedToAgent(local)
+                        ? Colors.white
+                        : (SboxColors.isBoss ? SboxColors.brand400 : const Color(0xFF0284C7)),
+                  ),
+                  label: Text(
+                    trLabel(local.name),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: _isLocalAssignedToAgent(local)
+                          ? Colors.white
+                          : (SboxColors.posApp ? SboxColors.brand800 : SboxColors.isBoss ? SboxColors.brand500 : Color(0xFF0C4A6E)),
+                    ),
+                  ),
+                  selected: _isLocalAssignedToAgent(local),
+                  selectedColor: (SboxColors.isBoss ? SboxColors.brand400 : const Color(0xFF0284C7)),
+                  checkmarkColor: Colors.white,
+                  backgroundColor: (SboxColors.posApp ? SboxColors.page : Color(0xFFE0F2FE)),
+                  side: const BorderSide(color: (SboxColors.isBoss ? SboxColors.brand200 : const Color(0xFF7DD3FC))),
+                  onSelected: _agentAssignBusy || !_canManageCloudPrinters
+                      ? null
+                      : (v) => unawaited(_toggleLocalAsAgent(local, v)),
+                ),
+            ],
+          ),
+        ] else if (agentPrinters.isEmpty &&
+            _localPrinters.where((p) => p.enabled).isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              tr('Thiết bị này chưa có máy in — thêm ở tab «Trên máy này» rồi chọn ở đây để chia sẻ'),
+              style: const TextStyle(fontSize: 11, color: Colors.orange),
+            ),
+          ),
+        if (DesktopShell.supported) _desktopAgentOptions(),
+        if (agentPrinters.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              tr('Đang chia sẻ ${agentPrinters.length} máy in — xem ở danh sách phía trên'),
+              style: const TextStyle(fontSize: 12, color: (SboxColors.isBoss ? SboxColors.brand400 : const Color(0xFF0284C7))),
+            ),
+          ),
+        if (_agent.enabled && _agent.assignedPrinterIds.isEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(tr('⚠ Chưa chọn máy in nào để chia sẻ — máy khác chưa in nhờ được'),
+              style: TextStyle(color: Colors.orange, fontSize: 12),
+            ),
+          ),
+        if (_agent.enabled &&
+            _agent.assignedPrinterIds.isNotEmpty &&
+            PosPrintAgentService.instance.isRunning &&
+            !PosPrintAgentService.instance.isRegistered)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              tr('⚠ Chưa kết nối được máy chủ'
+              '${PosPrintAgentService.instance.lastRegisterError != null ? ': ${PosPrintAgentService.instance.lastRegisterError}' : ''}'),
+              style: const TextStyle(color: Colors.red, fontSize: 12),
+            ),
+          ),
+        if (_agent.enabled &&
+            _agent.assignedPrinterIds.isNotEmpty &&
+            PosPrintAgentService.instance.isRunning &&
+            PosPrintAgentService.instance.isRegistered)
+          Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(tr('● Đang chia sẻ — sẵn sàng nhận lệnh in của máy khác'),
+              style: TextStyle(color: SboxColors.okSwatch, fontSize: 12),
+            ),
+          ),
+      ];
+
   Widget _agentCard() {
     // Chỉ hiện máy đã gán cho Agent này — không liệt kê cả cửa hàng.
     final agentPrinters = _printers
@@ -1517,123 +1640,10 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.hub_outlined, color: PosTheme.kiotBlue),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(tr('Chia sẻ máy in của thiết bị này'),
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 2),
-                      Text(
-                        tr(_agent.enabled
-                            ? DesktopShell.supported
-                                ? 'Đang bật — máy khác in nhờ được, đóng cửa sổ vẫn nhận lệnh'
-                                : 'Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)'
-                            : 'Đang tắt — chỉ bật trên đúng 1 thiết bị đang cắm máy in'),
-                        style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-                Switch(
-                  value: _agent.enabled,
-                  // Bật Agent / đổi máy chia sẻ là thiết lập máy in; người chỉ Xem vẫn tắt được Agent trên máy mình.
-                  onChanged: _canManageCloudPrinters || _agent.enabled ? _toggleAgent : null,
-                ),
-              ],
-            ),
-            if (_localPrinters.where((p) => p.enabled).isNotEmpty) ...[
+            if (!kIsWeb) ...[
+              ..._shareThisDevice(agentPrinters),
               const SizedBox(height: 10),
-              Text(
-                tr('Chọn máy in muốn chia sẻ'),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final local in _localPrinters.where((p) => p.enabled))
-                    FilterChip(
-                      avatar: Icon(
-                        Icons.cloud_outlined,
-                        size: 16,
-                        color: _isLocalAssignedToAgent(local)
-                            ? Colors.white
-                            : (SboxColors.isBoss ? SboxColors.brand400 : const Color(0xFF0284C7)),
-                      ),
-                      label: Text(
-                        trLabel(local.name),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: _isLocalAssignedToAgent(local)
-                              ? Colors.white
-                              : (SboxColors.posApp ? SboxColors.brand800 : SboxColors.isBoss ? SboxColors.brand500 : Color(0xFF0C4A6E)),
-                        ),
-                      ),
-                      selected: _isLocalAssignedToAgent(local),
-                      selectedColor: (SboxColors.isBoss ? SboxColors.brand400 : const Color(0xFF0284C7)),
-                      checkmarkColor: Colors.white,
-                      backgroundColor: (SboxColors.posApp ? SboxColors.page : Color(0xFFE0F2FE)),
-                      side: const BorderSide(color: (SboxColors.isBoss ? SboxColors.brand200 : const Color(0xFF7DD3FC))),
-                      onSelected: _agentAssignBusy || !_canManageCloudPrinters
-                          ? null
-                          : (v) => unawaited(_toggleLocalAsAgent(local, v)),
-                    ),
-                ],
-              ),
-            ] else if (agentPrinters.isEmpty &&
-                _localPrinters.where((p) => p.enabled).isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  tr('Thiết bị này chưa có máy in — thêm ở tab «Trên máy này» rồi chọn ở đây để chia sẻ'),
-                  style: const TextStyle(fontSize: 11, color: Colors.orange),
-                ),
-              ),
-            if (DesktopShell.supported) _desktopAgentOptions(),
-            if (agentPrinters.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  tr('Đang chia sẻ ${agentPrinters.length} máy in — xem ở danh sách phía trên'),
-                  style: const TextStyle(fontSize: 12, color: (SboxColors.isBoss ? SboxColors.brand400 : const Color(0xFF0284C7))),
-                ),
-              ),
-            if (_agent.enabled && _agent.assignedPrinterIds.isEmpty)
-              Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(tr('⚠ Chưa chọn máy in nào để chia sẻ — máy khác chưa in nhờ được'),
-                  style: TextStyle(color: Colors.orange, fontSize: 12),
-                ),
-              ),
-            if (_agent.enabled &&
-                _agent.assignedPrinterIds.isNotEmpty &&
-                PosPrintAgentService.instance.isRunning &&
-                !PosPrintAgentService.instance.isRegistered)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  tr('⚠ Chưa kết nối được máy chủ'
-                  '${PosPrintAgentService.instance.lastRegisterError != null ? ': ${PosPrintAgentService.instance.lastRegisterError}' : ''}'),
-                  style: const TextStyle(color: Colors.red, fontSize: 12),
-                ),
-              ),
-            if (_agent.enabled &&
-                _agent.assignedPrinterIds.isNotEmpty &&
-                PosPrintAgentService.instance.isRunning &&
-                PosPrintAgentService.instance.isRegistered)
-              Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(tr('● Đang chia sẻ — sẵn sàng nhận lệnh in của máy khác'),
-                  style: TextStyle(color: SboxColors.okSwatch, fontSize: 12),
-                ),
-              ),
-            const SizedBox(height: 10),
+            ],
             Row(
               children: [
                 Expanded(
@@ -1813,8 +1823,10 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr('Chưa có máy in nào được chia sẻ.\n'
-                        'Trên thiết bị đang cắm máy in: bật «Chia sẻ máy in của thiết bị này» ở khung cuối trang rồi chọn máy.'),
+                    kIsWeb
+                        ? tr('Chưa có máy in nào — cài trình máy in ở khung trên, hoặc mở app SBOX trên thiết bị cắm máy in rồi bật chia sẻ.')
+                        : tr('Chưa có máy in nào được chia sẻ.\n'
+                            'Trên thiết bị đang cắm máy in: bật «Chia sẻ máy in của thiết bị này» ở khung cuối trang rồi chọn máy.'),
                     style: const TextStyle(color: PosTheme.textSecondary, height: 1.4),
                   ),
                   TextButton.icon(

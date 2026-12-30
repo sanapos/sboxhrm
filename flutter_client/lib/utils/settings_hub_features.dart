@@ -112,7 +112,7 @@ abstract final class SettingsHubFeatures {
     SettingsFeatureDef('Mở két tiền khi in hóa đơn', 'printers', anchor: 'localPrinters', keywords: ['mở két', 'két tiền', 'ngăn kéo', 'két không bật']),
     SettingsFeatureDef('Khổ giấy, độ đậm, cắt giấy', 'printers',
         anchor: 'localPrinters', keywords: ['khổ giấy', 'giấy k58', 'giấy k80', 'in mờ', 'chữ nhạt', 'cắt giấy']),
-    SettingsFeatureDef('Máy in cloud', 'printers', anchor: 'cloudPrinters', keywords: ['print agent', 'in từ web', 'in từ máy khác', 'máy in dùng chung']),
+    SettingsFeatureDef('Máy in cloud', 'printers', anchor: 'cloudPrinters', keywords: ['print agent', 'in từ web', 'in từ máy khác', 'máy in dùng chung', 'trình máy in', 'máy in cửa hàng', 'tải trình in']),
     SettingsFeatureDef('In hóa đơn khi thanh toán', 'printers', anchor: 'printOnPay', keywords: ['tự in hóa đơn', 'in bill']),
     SettingsFeatureDef('Số bản in (liên)', 'printers', anchor: 'printCopies', keywords: ['số liên', 'in 2 liên', 'in hai bản']),
     SettingsFeatureDef('Gộp hàng cùng loại khi in', 'printers', anchor: 'printMerge'),

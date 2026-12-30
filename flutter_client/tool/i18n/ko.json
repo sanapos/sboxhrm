@@ -2168,6 +2168,7 @@
   "Bổ sung giờ vào/ra thủ công": "출퇴근 시간 수동 추가",
   "Bổ sung phép": "휴가 추가",
   "Bổ sung đơn nghỉ cho ngày này": "이 날짜에 휴가 신청서 추가",
+  "Bổ sung:\n": "변경:\n",
   "BỘ PHẬN": "부서",
   "Bộ": "세트",
   "Bộ ESP32-C3 + relay tự bật đèn khi mở bàn, tắt khi thanh toán": "ESP32-C3 + 릴레이 세트가 테이블 오픈 시 자동으로 조명을 켜고, 결제 시 끕니다",
@@ -3070,6 +3071,7 @@
   "Chưa có máy in nào được chia sẻ": "공유된 프린터 없음",
   "Chưa có máy in nào được chia sẻ.\n": "공유된 프린터가 아직 없습니다.\n",
   "Chưa có máy in nào được chia sẻ.\nTrên thiết bị đang cắm máy in: bật «Chia sẻ máy in của thiết bị này» ở khung cuối trang rồi chọn máy.": "아직 공유된 프린터가 없습니다.\n프린터가 연결된 기기에서: 페이지 하단의 «이 기기의 프린터 공유»를 켜고 프린터를 선택하세요.",
+  "Chưa có máy in nào — cài trình máy in ở khung trên, hoặc mở app SBOX trên thiết bị cắm máy in rồi bật chia sẻ.": "아직 프린터가 없습니다 — 위 상자에서 Print Agent를 설치하거나, 프린터가 연결된 기기에서 SBOX 앱을 열고 공유를 켜세요.",
   "Chưa có máy in nào — thêm ở Thiết lập SBOX › Máy in rồi thử lại": "프린터가 없습니다 — SBOX 설정 › 프린터에서 추가한 뒤 다시 시도하세요",
   "Chưa có máy in nội bộ.\nBấm «Thêm máy» → chọn Máy in nhiệt hoặc Máy in tem.": "내부 프린터가 없습니다.\n«기기 추가»를 누르고 감열 프린터 또는 라벨 프린터를 선택하세요.",
   "Chưa có máy in phù hợp": "적합한 프린터가 없습니다",
@@ -4730,7 +4732,9 @@
   "Cài máy quét / máy kiểm kho": "스캐너 / 재고 실사 단말기 설정",
   "Cài mặc định / ngày": "기본값 설정 / 날짜",
   "Cài một gói ngành để có sẵn mẫu việc và checklist.": "업종 패키지를 설치하면 업무 템플릿과 체크리스트가 미리 준비됩니다.",
+  "Cài ngay trên máy đang mở web thì phiếu in thẳng, không chờ máy chủ.": "웹을 여는 같은 PC에 설치하면 서버를 기다리지 않고 바로 인쇄됩니다.",
   "Cài thủ công cho thiết bị Android nội bộ": "내부 Android 기기 수동 설치",
+  "Cài trên máy tính Windows nối với máy in (USB hoặc cùng mạng LAN) rồi đăng nhập một lần: máy in hiện ở danh sách bên dưới, web, điện thoại và máy tính bảng của cửa hàng đều in được.": "프린터에 연결된 Windows PC(USB 또는 같은 LAN)에 설치하고 한 번만 로그인하세요. 프린터가 아래 목록에 표시되고, 매장의 웹·휴대폰·태블릿에서 모두 인쇄할 수 있습니다.",
   "Cài đặt": "환경설정",
   "Cài đặt (hub) → mục POS: Ngành hàng, Cửa hàng, Máy in, Mẫu in": "환경설정(허브) → POS 항목: 업종, 매장, 프린터, 인쇄 템플릿",
   "Cài đặt Android": "Android 설정",
@@ -8241,6 +8245,7 @@
   "In tổng kết": "요약 인쇄",
   "In tổng kết ca": "근무 마감 정산서 인쇄",
   "In từ hóa đơn: chọn mẫu Word khi in; ảnh (logo, chữ ký) và bảng hàng tự điền": "영수증에서 인쇄: 인쇄 시 Word 양식을 선택하세요. 이미지(로고, 서명)와 상품 표는 자동으로 채워집니다",
+  "In từ trình duyệt cần Trình máy in cửa hàng": "브라우저에서 인쇄하려면 SBOX Print Agent가 필요합니다",
   "In từ xa: dùng Máy in cửa hàng + Print Agent.": "원격 인쇄: 매장 프린터 + Print Agent를 사용하세요.",
   "In vận đơn": "운송장 인쇄",
   "In với mẫu khác…": "다른 양식으로 인쇄…",
@@ -19449,6 +19454,7 @@
   "Tải phiếu đăng ký (PDF/ảnh)": "신청서 업로드 (PDF/이미지)",
   "Tải phần mềm / APK lên server": "소프트웨어 / APK를 서버에 업로드",
   "Tải thêm phiếu": "전표 더 불러오기",
+  "Tải trình máy in (Windows)": "Print Agent 다운로드 (Windows)",
   "Tải trạng thái": "상태 불러오기",
   "Tải tệp thất bại": "파일 업로드 실패",
   "Tải từ máy": "단말기에서 불러오기",
@@ -27930,6 +27936,10 @@
    "앱 스토어의 {0} 버전은 빌드 시 지정된 서버를 사용합니다."
   ],
   [
+   "Bản {0} · {1} MB",
+   "버전 {0} · {1} MB"
+  ],
+  [
    "Bảng dọc · {0}",
    "세로 표 · {0}"
   ],
@@ -28152,6 +28162,14 @@
   [
    "Bổ sung {0}",
    "{0} 보완"
+  ],
+  [
+   "Bổ sung. {0}",
+   "변경. {0}"
+  ],
+  [
+   "Bổ sung: {0}",
+   "변경: {0}"
   ],
   [
    "Bộ lọc ({0})",
@@ -33750,6 +33768,10 @@
    "서버가 {0}의 문을 열까요?"
   ],
   [
+   "Máy chủ này chưa đăng tệp cài — gọi {0} để được gửi.",
+   "이 서버에는 아직 설치 파일이 없습니다 — {0}(으)로 전화해 받으세요."
+  ],
+  [
    "Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ {0} ngày gần nhất.",
    "서버가 하루에 여러 번 자동으로 백업하며 최근 {0}일분을 보관합니다."
   ],
@@ -33780,6 +33802,10 @@
   [
    "Máy in chưa có Agent ({0})",
    "프린터에 에이전트가 없습니다 ({0})"
+  ],
+  [
+   "Máy in chưa in phiếu này ({0}) — chọn máy khác hoặc in lại",
+   "프린터가 이 전표를 인쇄하지 못했습니다 ({0}) — 다른 프린터를 선택하거나 다시 인쇄하세요"
   ],
   [
    "Máy in cloud · {0} sản phẩm",
