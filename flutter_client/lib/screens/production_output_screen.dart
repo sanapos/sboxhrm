@@ -1593,12 +1593,12 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
                           trName(entry['employeeName'] ?? ''),
                           style: const TextStyle(
                               fontWeight: FontWeight.w600, fontSize: 14),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          tr('${entry['employeeCode'] ?? ''} · ${workDate != null ? DateFormat('dd/MM/yyyy').format(workDate) : ''}'),
+                          workDate != null ? DateFormat('dd/MM/yyyy').format(workDate) : '${entry['employeeCode'] ?? ''}',
                           style: const TextStyle(
                               color: SboxColors.slate500, fontSize: 12),
                         ),

@@ -298,10 +298,13 @@ class _KpiScrollRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 11, height: 1.2, color: SboxColors.textMuted)),
                         const SizedBox(height: 2),
-                        Text(items[i].value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: items[i].tone.solid)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(items[i].value,
+                              maxLines: 1,
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: items[i].tone.solid)),
+                        ),
                       ]),
                     ),
                   ),
@@ -373,7 +376,7 @@ class _KpiTile extends StatelessWidget {
             Expanded(
               child: Text(tr(d.text),
                   // Điện thoại: ghi chú dài (vd «Đã chi … · Chờ chi …») được 2 dòng thay vì bị cắt.
-                  maxLines: twoLine ? 2 : 1, overflow: TextOverflow.ellipsis, style: SboxType.captionStyle(dColor)),
+                  maxLines: twoLine ? 4 : 1, overflow: TextOverflow.ellipsis, style: SboxType.captionStyle(dColor)),
             ),
           ]),
         ],

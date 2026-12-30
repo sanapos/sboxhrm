@@ -72,14 +72,10 @@ class AttendanceEmployeeRow extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(
-                    child: Text(trName(name),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
-                  ),
-                ]),
+                Text(trName(name),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
                 const SizedBox(height: 2),
                 Text.rich(
                   TextSpan(children: [
@@ -99,7 +95,7 @@ class AttendanceEmployeeRow extends StatelessWidget {
                       ),
                     ],
                   ]),
-                  maxLines: 1,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, color: SboxColors.slate600),
                 ),

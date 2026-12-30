@@ -119,7 +119,7 @@ void main() {
           GuideMark(1, [reportFilterBar], pad: 2),
           GuideMark(2, [GuideMark.button(find.text('Hôm nay')), GuideMark.button(find.text(size.width < 600 ? 'Tuần trước' : 'Tùy chọn khác'))], pad: 4),
           GuideMark(3, [find.text('Tổng giờ'), find.textContaining('Tính lương')], pad: 14),
-          GuideMark(4, [GuideMark.button(find.text('Thêm đi đường'))], pad: 2),
+          GuideMark(4, [GuideMark.button(GuideMark.action('Thêm đi đường'))], pad: 2),
         ],
       );
     });

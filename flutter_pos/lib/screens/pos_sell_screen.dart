@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -43,6 +44,7 @@ import '../models/pos_after_bill_approval_config.dart';
 import '../utils/responsive_helper.dart';
 import '../services/pos_network_monitor.dart';
 import '../widgets/pos/pos_offline_banner.dart';
+import '../widgets/pos/pos_take_over_dialog.dart';
 import '../services/pos_offline_service.dart';
 import '../services/api_service.dart';
 import '../services/branch_session.dart';
@@ -1811,6 +1813,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     _tabs.first.paymentLines
         .add(_SellPaymentLine(sourceKey: _PosPaymentSource.cashKey));
     HardwareKeyboard.instance.addHandler(_onKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onAnyPointer);
+    _armIdleTimer();
     void scrollSearch() {
       if (!_productSearchFocus.hasFocus) return;
       final ctx = _productSearchFocus.context;
@@ -1971,6 +1975,8 @@ class _PosSellScreenState extends State<_PosSellBody>
       for (final t in _tabs) {
         if (t.localDirty && t.cart.isNotEmpty && !t.draftReadOnly) _snapshotTabOffline(t);
       }
+      // Tắt màn hình, cất máy vào túi mà chưa thoát bàn: nhường bàn ngay. Đang thu tiền thì giữ (mở app ngân hàng xem tiền về).
+      if (!_payingNow) _goIdle();
     } else if (state == AppLifecycleState.resumed) {
       _appInBackground = false;
     }
@@ -2966,6 +2972,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     ScreenRefreshNotifier.posSellIndustry.removeListener(_onSellIndustryChanged);
     PosSellPrintSettings.revision.removeListener(_loadPrintSettings);
     HardwareKeyboard.instance.removeHandler(_onKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onAnyPointer);
+    _idleTimer?.cancel();
     _tabScrollCtrl.dispose();
     _productSearchFocus.dispose();
     _floorSearchCtrl.dispose();
@@ -3034,6 +3042,7 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
+    if (mounted && _pollsActive) _touched();
     // Hộp thoại / màn khác đang đè lên màn bán → không bắt phím (F4 mở chồng bảng chọn khách, F9 thanh toán ngầm).
     if (!mounted || ModalRoute.of(context)?.isCurrent == false) return false;
     final key = event.logicalKey;
@@ -9143,6 +9152,212 @@ class _PosSellScreenState extends State<_PosSellBody>
     return true;
   }
 
+  // ── Bàn mở rồi để yên ─────────────────────────────────────────────────────
+
+  /// Không ai chạm máy này chừng này thì nhường bàn cho máy khác. Màn hình giữ nguyên, chạm lại là lấy lại bàn. Trước đây máy
+  /// mở bàn rồi để đó vẫn gia hạn khóa mãi: máy khác chỉ xem được, phải đi tìm đúng máy đó để thoát bàn.
+  static const _idleAfter = Duration(minutes: 1);
+
+  /// Đang ở màn thanh toán thì chờ lâu hơn (khách tìm tiền, chuyển khoản): số lần [_idleAfter].
+  static const _idleTicksWhenPaying = 3;
+  Timer? _idleTimer;
+  int _idleTicks = 0;
+  bool _idleNow = false;
+
+  /// Lệnh nhường bàn / lấy lại bàn đang gửi. Lệnh khóa, nhả khác phải chờ xong: tới máy chủ ngược thứ tự là mất khóa vừa lấy
+  /// hoặc khóa lại bàn vừa rời.
+  Future<void>? _idleJob;
+
+  bool get _payingNow => _checkingOut || _tabletPaymentStage || (_mobilePayRoute?.isActive ?? false);
+
+  void _onAnyPointer(PointerEvent e) {
+    if (e is! PointerDownEvent && e is! PointerSignalEvent) return;
+    // Sang trang khác (Báo cáo, Kho…): chạm ở đó không phải đang phục vụ bàn.
+    if (_pollsActive || (_mobilePayRoute?.isActive ?? false)) _touched();
+  }
+
+  /// Có người đang dùng máy này.
+  void _touched() {
+    if (!mounted) return;
+    _idleTicks = 0;
+    _armIdleTimer();
+    if (!_idleNow) return;
+    _idleNow = false;
+    _runIdleJob(_takeBackIdleTable);
+  }
+
+  void _armIdleTimer() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(_idleAfter, () {
+      _idleTicks++;
+      if (_payingNow && _idleTicks < _idleTicksWhenPaying) {
+        _armIdleTimer();
+      } else {
+        _goIdle();
+      }
+    });
+  }
+
+  void _runIdleJob(Future<void> Function() work) {
+    final before = _idleJob;
+    late final Future<void> job;
+    job = () async {
+      if (before != null) await before;
+      if (mounted) await work();
+    }()
+        .catchError((_) {})
+        .whenComplete(() {
+      if (identical(_idleJob, job)) _idleJob = null;
+    });
+    _idleJob = job;
+  }
+
+  /// Nhường bàn đang mở. Còn món chưa lưu, đang lưu / báo bếp / thu tiền hoặc mất mạng thì thử lại sau.
+  void _goIdle() {
+    if (!mounted || _idleNow || _industrySettings?.enableMultiDeviceDraftLock != true) return;
+    final held = [
+      for (final t in _tabs)
+        if (t.isTableBound &&
+            !t.draftReadOnly &&
+            (t.draftOrderId ?? '').isNotEmpty &&
+            !_floorReleasedOrderIds.contains(t.draftOrderId))
+          t,
+    ];
+    if (held.isNotEmpty) {
+      final busy = _checkingOut ||
+          _autosavingDraft ||
+          _kitchenSending ||
+          _parking ||
+          _provisionalPrinting ||
+          _suspendDraftAutosave ||
+          _tableAttachBusy ||
+          !_serverReachable;
+      if (busy || held.any((t) => t.localDirty || t.payOutcomeUnknown)) {
+        _idleTimer?.cancel();
+        _idleTimer = Timer(const Duration(seconds: 10), _goIdle);
+        return;
+      }
+    }
+    _idleTimer?.cancel();
+    _idleNow = true;
+    if (held.isNotEmpty) _runIdleJob(() => _letGoTables(held));
+  }
+
+  Future<void> _letGoTables(List<_SellInvoiceTab> held) async {
+    await _ensureDeviceReady();
+    final deviceId = _posDeviceId, deviceName = _posDeviceName;
+    if (deviceId == null || deviceName == null) return;
+    for (final tab in held) {
+      final id = tab.draftOrderId, known = tab.lockVersion;
+      if (id == null || !_idleNow) continue;
+      final res = await _api.unlockPosSaleDraft(id,
+          deviceId: deviceId, deviceName: deviceName, timeout: const Duration(seconds: 5));
+      if (!mounted || tab.draftOrderId != id || res['data'] is! Map) continue;
+      setState(() => _applyLockMetaFromMap(Map<String, dynamic>.from(res['data'] as Map), tab: tab));
+      // Nhả khóa làm số phiên bản tăng 1, món không đổi: khỏi tải lại đơn.
+      if (res['isSuccess'] == true && tab.lockVersion == known + 1 && tab.syncedVersion == known) {
+        tab.syncedVersion = tab.lockVersion;
+      }
+    }
+  }
+
+  /// Có người chạm lại máy đang để yên: lấy lại bàn, hoặc báo máy nào đã vào.
+  Future<void> _takeBackIdleTable() async {
+    final tab = _tab, id = tab.draftOrderId ?? '';
+    bool stay() => mounted && identical(tab, _tab) && tab.draftOrderId == id && !_floorReleasedOrderIds.contains(id);
+    if (id.isEmpty || !tab.isTableBound || tab.draftReadOnly || _floorMapVisible || !stay()) return;
+    await _ensureDeviceReady();
+    final deviceId = _posDeviceId, deviceName = _posDeviceName;
+    if (deviceId == null || deviceName == null) return;
+    final res = await _api.lockPosSaleDraft(id,
+        deviceId: deviceId, deviceName: deviceName, timeout: const Duration(seconds: 8));
+    if (!stay() || res['data'] is! Map) return;
+    setState(() {
+      _applyLockMetaFromMap(Map<String, dynamic>.from(res['data'] as Map), tab: tab);
+      if (!tab.draftReadOnly) _ignoreReadOnlyUntil = DateTime.now().add(const Duration(seconds: 45));
+    });
+    if (tab.draftReadOnly) _tellTakenOver(tab);
+    unawaited(_syncHeldDraftTabs());
+  }
+
+  /// Bàn đang mở trên máy này vừa bị máy khác lấy.
+  void _tellTakenOver(_SellInvoiceTab tab) {
+    // Món vừa bấm chưa kịp lưu: giữ trên máy, máy kia thoát bàn là tự gửi và gộp vào đơn.
+    if (tab.localDirty && tab.cart.isNotEmpty) _snapshotTabOffline(tab);
+    final holder = tab.lockedByLabel;
+    if (!mounted || holder == null || !identical(tab, _tab) || _floorMapVisible) return;
+    NotificationOverlayManager().showWarning(
+      title: tab.isTableBound
+          ? _resText('Bàn vừa chuyển sang máy khác', tab: tab)
+          : tr('Đơn vừa chuyển sang máy khác'),
+      message: tab.isTableBound
+          ? _resText('$holder vừa vào bàn này nên máy này chỉ xem. Cần làm tiếp thì bấm nhãn khóa ở đầu đơn.',
+              tab: tab, keep: [holder])
+          : tr('$holder vừa vào đơn này nên máy này chỉ xem. Cần làm tiếp thì bấm nhãn khóa ở đầu đơn.'),
+    );
+  }
+
+  bool _askingTakeOver = false;
+
+  /// Hỏi rồi lấy đơn máy khác đang mở. true = sửa tiếp được ngay; false = chưa vào, hoặc đã vào mà món vừa đổi (xem lại rồi
+  /// bấm lại).
+  Future<bool> _offerTakeOver(String orderId, String holder) async {
+    if (_askingTakeOver || !mounted) return false;
+    final tab = _tab;
+    bool same() => mounted && identical(tab, _tab) && tab.draftOrderId == orderId;
+    _askingTakeOver = true;
+    try {
+      final take = await askPosTakeOver(context,
+          holder: holder, table: tab.isTableBound, say: (s, keep) => _resText(s, tab: tab, keep: keep));
+      if (take != true || !same()) return false;
+      if (!tab.draftReadOnly) return true; // máy kia vừa thoát trong lúc hỏi
+      final res = await _api.lockPosSaleDraft(orderId,
+          deviceId: _posDeviceId!, deviceName: _posDeviceName!, force: true, takeOver: true, withOrder: true);
+      if (!same()) return false;
+      final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : null;
+      if (res['isSuccess'] != true || _isLockedByAnotherDevice(data)) {
+        if (data != null) setState(() => _applyLockMetaFromMap(data));
+        if (res['statusCode'] != 409 && await _reconcileDraftTabAgainstServer(tab) || !mounted) return false;
+        NotificationOverlayManager().showWarning(
+          title: tab.isTableBound ? _resText('Chưa vào được bàn này', tab: tab) : tr('Chưa vào được đơn này'),
+          message: _resText(res['message']?.toString() ?? 'Thử lại sau vài giây', tab: tab, keep: [holder]),
+        );
+        return false;
+      }
+      _floorReleasedOrderIds.remove(orderId);
+      setState(() {
+        if (data != null) _applyLockMetaFromMap(data);
+        tab.draftReadOnly = false;
+        tab.lockedByLabel = null;
+        _ignoreReadOnlyUntil = DateTime.now().add(const Duration(seconds: 45));
+      });
+      final json = data?['order'];
+      if (json is Map && !tab.localDirty) {
+        final order = PosSaleOrder.fromJson(Map<String, dynamic>.from(json));
+        final fp = _orderSyncFingerprint(order), dishes = _dishesChanged(tab.serverBaseLines, order);
+        if (dishes || (fp != tab.syncedFp && fp != _cartSyncFingerprint(tab))) {
+          await _hydrateTabCartFromOrder(tab, order,
+              orderJson: Map<String, dynamic>.from(json), readOnly: false, notify: false, force: true);
+          if (!same()) return false;
+        }
+        if (dishes) {
+          _restartDraftLockHeartbeat();
+          NotificationOverlayManager().showInfo(
+            title: tab.isTableBound ? _resText('Đã vào bàn', tab: tab) : tr('Đã vào đơn'),
+            message: tr('Món vừa thay đổi ở máy kia, xem lại rồi bấm tiếp.'),
+          );
+          return false;
+        }
+        _setServerBaseFromOrder(tab, order);
+        _markServerSynced(tab, order);
+      }
+      _restartDraftLockHeartbeat();
+      return true;
+    } finally {
+      _askingTakeOver = false;
+    }
+  }
+
   void _applyLockMetaFromMap(Map<String, dynamic>? data, {_SellInvoiceTab? tab}) {
     if (data == null) return;
     final t = tab ?? _tab;
@@ -9159,6 +9374,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       t.lockedByLabel = _isLockedByAnotherDevice(data) ? _lockHolderLabel(data) : null;
       return;
     }
+    final known = t.lockVersion;
     final v = data['lockVersion'] ?? data['LockVersion'];
     if (v is num) {
       final incoming = v.toInt();
@@ -9191,10 +9407,14 @@ class _PosSellScreenState extends State<_PosSellBody>
       isLockedByMeFlag: isLockedByMe,
       lockedByDeviceId: lockedByDeviceId,
     );
+    // Ân hạn «vừa lấy quyền» chỉ bỏ qua câu trả lời cũ còn trên đường. Số phiên bản mới hơn mà ghi rõ máy khác = bàn vừa bị lấy thật.
     if (inGrace && byOther) {
-      t.draftReadOnly = false;
-      t.lockedByLabel = null;
-      return;
+      if (t.lockVersion <= known || (lockedByDeviceId ?? '').trim().isEmpty) {
+        t.draftReadOnly = false;
+        t.lockedByLabel = null;
+        return;
+      }
+      _ignoreReadOnlyUntil = null;
     }
     t.draftReadOnly = byOther;
     t.lockedByLabel = byOther ? _lockHolderLabel(data) : null;
@@ -9214,16 +9434,16 @@ class _PosSellScreenState extends State<_PosSellBody>
     return null;
   }
 
-  /// Chạm nhãn «Đang mở trên máy khác»: máy kia đã bỏ đó quá 45 giây thì lấy quyền luôn, còn đang sửa thì nói máy nào.
+  /// Chạm nhãn «Đang mở trên máy khác»: máy kia đã bỏ đó quá 45 giây thì lấy quyền luôn, còn đang mở thì hỏi rồi vào.
   Future<void> _tapLockedByOther() async {
     if (!Provider.of<PermissionProvider>(context, listen: false).canPosOrder()) {
       _guardReadOnlyEdit();
       return;
     }
-    await _ensureCanEditActiveDraft();
+    await _ensureCanEditActiveDraft(ask: true);
   }
 
-  /// Chặn sửa ghi chú/CK/SL khi chỉ xem — không hỏi «Lấy quyền».
+  /// Chặn sửa ghi chú/CK/SL khi chỉ xem. Bàn đang mở trên máy khác thì hỏi vào luôn, trước đây chỉ báo «không thể sửa».
   bool _guardReadOnlyEdit({String? message}) {
     final perm = Provider.of<PermissionProvider>(context, listen: false);
     if (!perm.canPosOrder()) {
@@ -9234,13 +9454,15 @@ class _PosSellScreenState extends State<_PosSellBody>
       return false;
     }
     if (!_tab.draftReadOnly) return true;
+    if (message == null && _tab.lockedByLabel != null && _tab.isTableBound) {
+      unawaited(_tapLockedByOther());
+      return false;
+    }
     NotificationOverlayManager().showWarning(
       title: 'Chỉ xem',
       message: message ??
           (_tab.lockedByLabel != null
-              ? _tab.isTableBound
-                  ? _resText('Bàn đang mở trên ${_tab.lockedByLabel} — không thể sửa', keep: [_tab.lockedByLabel])
-                  : 'Đơn đang mở trên ${_tab.lockedByLabel} — bấm nhãn khóa ở đầu đơn để lấy quyền'
+              ? 'Đơn đang mở trên ${_tab.lockedByLabel} — bấm nhãn khóa ở đầu đơn để lấy quyền'
               : _tab.isTableBound
                   ? _resText('Chạm lại vào bàn trên sơ đồ để sửa')
                   : 'Bấm «Tạm rời · bấm để mở lại» ở đầu đơn để sửa tiếp'),
@@ -9344,7 +9566,14 @@ class _PosSellScreenState extends State<_PosSellBody>
     return r.lock;
   }
 
-  Future<bool> _ensureCanEditActiveDraft() async {
+  /// [ask]: hỏi vào luôn cả với hóa đơn chưa gắn bàn. Bàn thì lúc nào cũng hỏi.
+  Future<bool> _ensureCanEditActiveDraft({bool ask = false}) async {
+    // Máy để yên vừa được chạm lại: chờ biết bàn còn trống hay máy khác đã vào, rồi mới cho sửa. Không chờ thì món vừa bấm
+    // nằm trên máy này mà không lưu được.
+    if (_idleJob case final job?) {
+      await job.timeout(const Duration(seconds: 3), onTimeout: () {});
+      if (!mounted) return false;
+    }
     final orderId = _tab.draftOrderId;
     if (orderId == null || orderId.isEmpty) return true;
     // Vừa lấy quyền / mở bàn — tránh lock lại ngay gây 409 race.
@@ -9401,11 +9630,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           _applyLockMetaFromMap(data);
           _tab.draftReadOnly = true;
         });
-        NotificationOverlayManager().showWarning(
-          title: 'Chỉ xem',
-          message: _resText('Bàn đang mở trên ${_lockHolderLabel(data)} — không thể sửa', keep: [_lockHolderLabel(data)]),
-        );
-        return false;
+        return _offerTakeOver(orderId, _lockHolderLabel(data));
       }
       _floorReleasedOrderIds.remove(orderId);
       setState(() {
@@ -9460,13 +9685,14 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (data != null) _applyLockMetaFromMap(data);
     });
 
+    if (activelyHeld && (ask || _tab.isTableBound)) return _offerTakeOver(orderId, holder);
     NotificationOverlayManager().showWarning(
       title: 'Chỉ xem',
       // Luôn nói máy nào đang giữ — trước đây giành khóa hụt chỉ báo «thử lại sau vài giây», thu ngân không biết vì sao.
       message: activelyHeld || holder.trim().isNotEmpty
           ? _tab.isTableBound
-              ? _resText('Bàn đang mở trên $holder — máy đó bấm «Thoát bàn» (hoặc về sơ đồ) rồi thử lại', keep: [holder])
-              : 'Đơn đang mở trên $holder — máy đó thôi sửa khoảng 1 phút thì máy này lấy được'
+              ? _resText('Bàn vẫn mở trên $holder', keep: [holder])
+              : 'Đơn đang mở trên $holder — bấm nhãn khóa ở đầu đơn để lấy quyền'
           : 'Không lấy được quyền sửa — thử lại sau vài giây',
     );
     return false;
@@ -9475,6 +9701,10 @@ class _PosSellScreenState extends State<_PosSellBody>
   /// Gia hạn / lấy khóa trước khi ghi đơn bàn — tránh 409 «không giữ được bàn».
   Future<bool> _ensureLockHeldForTableEdit(_SellInvoiceTab tab) async {
     if (!tab.isTableBound || tab.draftReadOnly) return !tab.draftReadOnly;
+    if (_idleJob case final job?) {
+      await job;
+      if (!mounted || tab.draftReadOnly) return false;
+    }
     final orderId = tab.draftOrderId;
     if (orderId == null || orderId.isEmpty) return true;
     if (_floorReleasedOrderIds.contains(orderId)) return false;
@@ -9659,6 +9889,7 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   Future<bool> _unlockDraftQuietly(String? orderId, {bool refusedIsDone = false}) async {
     if (orderId == null || orderId.isEmpty) return true;
+    if (_idleJob case final job?) await job;
     await _ensureDeviceReady();
     final deviceId = _posDeviceId;
     final deviceName = _posDeviceName;
@@ -9721,6 +9952,7 @@ class _PosSellScreenState extends State<_PosSellBody>
   void _markTabDirty(_SellInvoiceTab tab) {
     tab.localDirty = true;
     tab.cartEpoch++;
+    if (_idleNow) _touched(); // máy quét, cân: có món mới mà không ai chạm màn hình
   }
 
   void _playSellPickClick() {
@@ -12140,7 +12372,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         final lineMismatch =
             tab.serverLineCount > 0 && tab.cart.length != tab.serverLineCount;
         final activeNeedsRefresh =
-            identical(tab, _tab) && (tab.draftReadOnly || _floorMapVisible);
+            identical(tab, _tab) && (tab.draftReadOnly || _floorMapVisible || _idleNow);
         // Trước đây máy đang giữ bàn chỉ gia hạn khóa, không tải lại đơn: khách gọi thêm bằng QR, máy khác sửa / thu
         // lúc máy này mất mạng thì giỏ và tổng tiền ở đây cũ mãi.
         final changedElsewhere = tab.syncedVersion != tab.lockVersion;
@@ -12199,14 +12431,6 @@ class _PosSellScreenState extends State<_PosSellBody>
           _applyLockMetaFromMap(
               res['data'] as Map<String, dynamic>,
               tab: tab);
-          final inGrace = _ignoreReadOnlyUntil != null &&
-              DateTime.now().isBefore(_ignoreReadOnlyUntil!) &&
-              identical(tab, _tab);
-          if (inGrace && tab.draftReadOnly) {
-            // Vừa Lấy quyền — đừng kéo lại readOnly/hydrate trong grace.
-            tab.draftReadOnly = false;
-            tab.lockedByLabel = null;
-          }
           final heldByOther = tab.draftReadOnly;
           // Món không đổi thì không nạp lại giỏ, nhưng nhãn «đang mở trên máy khác» vẫn phải vẽ lại.
           if ((tab.draftReadOnly, tab.lockedByLabel) != lockShown) metaChanged = true;
@@ -12323,6 +12547,8 @@ class _PosSellScreenState extends State<_PosSellBody>
           // Đang phục vụ bàn: hóa đơn chưa gắn bàn nằm sau không ai sửa → thôi gia hạn để máy khác thu được.
           if (_tab.isTableBound && !t.isTableBound && !t.localDirty) return false;
           if (_floorReleasedOrderIds.contains(id)) return false;
+          // Bàn để yên: đã nhường cho máy khác, chạm lại mới lấy.
+          if (_idleNow && t.isTableBound) return false;
           return true;
         })
         .toList();
@@ -12335,6 +12561,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           id,
           deviceId: deviceId,
           deviceName: deviceName,
+          paying: _payingNow && identical(tab, _tab),
         );
         if (!mounted) return;
         if (res['isSuccess'] == true && res['data'] is Map) {
@@ -12354,7 +12581,12 @@ class _PosSellScreenState extends State<_PosSellBody>
             tab.draftReadOnly = true;
           }
           // Không ai giữ mà vẫn bị từ chối = đơn không còn là đơn tạm (đã thu / hủy) → tải lại để đóng.
-          if (!tab.draftReadOnly) tab.syncedVersion = null;
+          if (!tab.draftReadOnly) {
+            tab.syncedVersion = null;
+          } else {
+            setState(() {});
+            _tellTakenOver(tab);
+          }
         } else if (res['statusCode'] == 404) {
           tab.syncedVersion = null;
         }
@@ -15323,39 +15555,10 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
-  /// Bàn đang mở trên máy khác (chỉ xem) → hộp thoại rõ ràng thay vì im lặng.
-  /// Khóa cũ (máy kia đã rời bàn) thì [_ensureCanEditActiveDraft] tự lấy quyền; còn đang
-  /// mở thì máy chủ không cho cướp → chỉ hướng dẫn, không đưa nút «Lấy quyền» chắc chắn lỗi.
+  /// Bấm thanh toán khi đang chỉ xem: khóa cũ thì tự lấy quyền, máy khác đang mở thì hỏi rồi vào.
   /// Trước đây nút Thanh toán vẫn bấm được, vào màn thanh toán rồi không phản hồi.
-  Future<bool> _guardReadOnlyBeforePay() async {
-    if (!_tab.draftReadOnly) return true;
-    if (await _ensureCanEditActiveDraft()) return true;
-    if (!mounted) return false;
-    NotificationOverlayManager().clear();
-    final holder = _tab.lockedByLabel;
-    await showDialog<void>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.lock_outline_rounded, size: 32),
-        title: Text(_resText('Bàn đang mở trên máy khác')),
-        content: Text(_resText(
-            holder != null
-                ? 'Bàn đang mở trên $holder — máy này chỉ xem, chưa thanh toán được.\n\n'
-                    'Trên máy đó bấm «Thoát bàn» hoặc về sơ đồ bàn, rồi thanh toán lại ở đây.'
-                : 'Máy này đang chỉ xem bàn, chưa thanh toán được.\n\n'
-                    'Máy đang giữ bàn cần «Thoát bàn» hoặc về sơ đồ bàn trước.',
-            keep: [holder])),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Đã hiểu')),
-          ),
-        ],
-      ),
-    );
-    return false;
-  }
+  Future<bool> _guardReadOnlyBeforePay() async =>
+      !_tab.draftReadOnly || await _ensureCanEditActiveDraft(ask: true);
 
   /// Nút Thanh toán / Hoàn thành do người bấm (không dùng cho tự hoàn tất chuyển khoản).
   Future<void> _checkoutTapped() async {
@@ -23332,11 +23535,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (!canPay) {
           // Chỉ xem: đơn đang ở máy khác thì không gửi thu ngân được — nói rõ, không mở hộp «Gửi thu ngân».
           if (_tab.draftReadOnly) {
-            _guardReadOnlyEdit(
-              message: _tab.lockedByLabel != null
-                  ? _resText('Bàn đang mở trên ${_tab.lockedByLabel} — không gửi thu ngân được', keep: [_tab.lockedByLabel])
-                  : null,
-            );
+            _guardReadOnlyEdit();
             return;
           }
           unawaited(_showBlockingPayDialog(

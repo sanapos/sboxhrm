@@ -65,14 +65,15 @@ Finder _date(String dm) => find.byWidgetPredicate((w) => w is Text && (w.data ==
 
 /// Điện thoại: khung «Bộ lọc» gập sẵn — mở ra trước.
 Future<void> _toFilters(WidgetTester t) async {
+  await guideScrollTo(t, find.text('Bộ lọc'), alignment: 0.3); // danh sách dựng dần: chưa cuộn tới thì chưa có khung này
   // Dựa vào mũi tên của khung «Bộ lọc» (expand_more = đang gập), không dựa vào chữ «Xóa lọc»:
   // lúc màn vừa tải chữ đó có thể chưa thấy dù khung đang mở → bấm nhầm thành gập lại.
   final collapsed = find.descendant(
       of: find.ancestor(of: find.text('Bộ lọc'), matching: find.byType(ExpansionTile)),
       matching: find.byIcon(Icons.expand_more));
   if (collapsed.evaluate().isNotEmpty) {
-    await guideScrollTo(t, find.text('Bộ lọc'), alignment: 0.3);
     await t.tap(find.text('Bộ lọc'));
+    await t.pump(); // nhịp đầu mới bắt đầu mở khung
     await t.pump(const Duration(milliseconds: 500));
   }
   await guideScrollTo(t, find.text('Xóa lọc'), alignment: 0.7);

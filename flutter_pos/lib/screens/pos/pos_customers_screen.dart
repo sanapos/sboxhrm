@@ -298,7 +298,7 @@ class _PosCustomersScreenState extends State<PosCustomersScreen> {
                   cell: (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       Flexible(
-                        child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.bodyStyle().copyWith(fontWeight: SboxType.semibold)),
+                        child: Text(c.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.bodyStyle().copyWith(fontWeight: SboxType.semibold)),
                       ),
                       if (c.birthdayWithin(7)) ...[
                         const SizedBox(width: 4),

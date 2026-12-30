@@ -15,6 +15,7 @@ import 'feedback/feedback_compose_sheet.dart';
 import 'feedback/feedback_report_view.dart';
 import 'feedback/feedback_ui.dart';
 import 'feedback_detail_screen.dart';
+import '../widgets/sbox/sbox_basics.dart';
 
 /// Kiến nghị / khiếu nại: «Của tôi» (phiếu tôi gửi), «Cần xử lý» (hòm thư của người xử lý), «Báo cáo».
 class FeedbackScreen extends StatefulWidget {
@@ -465,7 +466,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> with SingleTickerProvid
         },
         decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search_rounded),
-          hintText: tr(hint),
+          hint: SboxFitHint(tr(hint)),
           isDense: true,
           filled: true,
           fillColor: Colors.white,
@@ -578,7 +579,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> with SingleTickerProvid
                           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
                       const SizedBox(height: 3),
                       Text(f['content']?.toString() ?? '',
-                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          maxLines: 3, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 13, color: SboxColors.slate600)),
                       const SizedBox(height: 8),
                       Wrap(spacing: 6, runSpacing: 6, children: [
@@ -597,13 +598,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> with SingleTickerProvid
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(tr(who),
-                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              maxLines: 2, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
                         ),
                         const Icon(Icons.arrow_right_alt_rounded, size: 16, color: SboxColors.slate300),
                         Flexible(
                           child: Text(tr(to.toString()),
-                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              maxLines: 2, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
                         ),
                         const Spacer(),

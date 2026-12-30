@@ -888,6 +888,7 @@
   "Bàn phòng": "包间桌台",
   "Bàn vẫn mở trên": "桌台仍在以下设备上开启",
   "Bàn vẫn đang mở trên": "桌台仍在以下设备上开启",
+  "Bàn vừa chuyển sang máy khác": "桌台已转到其他设备",
   "Bàn vừa có thay đổi": "桌台刚刚有变动",
   "Bàn «đang dùng» phải thanh toán hoặc trả bàn trước khi gán khách mới.": "「使用中」的桌台需先结账或退桌，才能分配新客人。",
   "Bàn · ly trên thanh đen, tên món to, size · giá": "桌台 · 黑条上显示杯号，大号菜名，规格 · 价格",
@@ -2005,6 +2006,7 @@
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác chỉ xem tới khi máy đó thoát ra. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "开启：打开挂单的设备会锁定该单 — 在该设备退出前，其他设备只能查看。关闭：多台设备可同时修改同一订单（容易冲突）。有 2 台以上销售设备时建议开启。",
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. ": "开启：正在打开挂单的设备将锁定——其他设备需先“接管桌台”才能修改。 ",
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "开启：正在打开挂单的设备会锁定该单 — 其他设备须 «接管桌台» 后才能修改。关闭：多台设备可同时修改同一订单（容易冲突）。有 2 台及以上收银设备时建议开启。",
+  "Bật: mỗi lúc chỉ một máy sửa một đơn. Chạm vào bàn đang mở trên máy khác thì app hỏi vào luôn hay chỉ xem; máy mở bàn mà để yên 1 phút tự nhường bàn. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "开启：同一时间只有一台设备能修改订单。点击其他设备正在使用的桌台时，会询问直接进入还是仅查看；设备闲置1分钟会自动让出桌台。关闭：多台设备同时修改同一订单（容易冲突）。有2台以上销售设备时建议开启。",
   "Bật: ngày nghỉ vẫn ghi nhận đi trễ/về sớm theo ca": "开启：休息日仍按班次记录迟到/早退",
   "Bật: nhập số combo. Khi bán trừ tồn combo. Thành phần dịch vụ không trừ kho.": "开启：填入套餐数量；销售时扣减套餐库存，服务组成不扣库存。",
   "Bật: thu ngân chọn ngày/giờ trên màn thanh toán. ": "开启：收银员在结账界面选择日期/时间。 ",
@@ -3711,6 +3713,8 @@
   "Chưa tự in được tem vận đơn": "无法自动打印运单标签",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "尚未计入考勤表 — 请在人事考勤中关联",
   "Chưa vào làm / đã nghỉ": "未入职 / 已离职",
+  "Chưa vào được bàn này": "未能进入此桌台",
+  "Chưa vào được đơn này": "未能进入此订单",
   "Chưa vân tay": "无指纹",
   "Chưa xem được dung lượng cần dọn. Thử lại sau ít phút.": "无法查看可清理的空间。请几分钟后重试。",
   "Chưa xong / chưa hủy và đã qua hạn.": "未完成 / 未取消且已逾期。",
@@ -13015,6 +13019,7 @@
   "Món tính giờ tự thêm khi mở bàn": "开台自动添加的计时项目",
   "Món tính giờ tự thêm khi mở phiên": "开启会话时自动添加的计时项目",
   "Món tốn nguyên liệu nhất": "原料消耗最多的菜品",
+  "Món vừa thay đổi ở máy kia, xem lại rồi bấm tiếp.": "其他设备刚更改了菜品，请核对后再继续。",
   "Món vừa thêm chưa lưu xong. Đợi 1–2 giây rồi bấm Báo bếp lại.": "刚添加的菜品尚未保存。请等待 1–2 秒后再次通知厨房。",
   "Món ăn": "菜品",
   "Món đang làm / đã xong": "制作中 / 已完成的菜品",
@@ -19769,6 +19774,7 @@
   "Tìm nhân viên...": "搜索员工...",
   "Tìm nhân viên…": "搜索员工…",
   "Tìm nhật ký theo mô tả, người dùng...": "按描述、用户搜索日志...",
+  "Tìm phiếu bảo hành": "查找保修单",
   "Tìm phòng": "搜索房间",
   "Tìm phòng / dịch vụ (F3)": "搜索房间/服务（F3）",
   "Tìm phòng ban": "搜索部门",
@@ -21560,6 +21566,8 @@
   "Vào Thiết lập lương để cấu hình.": "请前往工资设置进行配置。",
   "Vào Thiết lập lương để tạo ca và gán ca cho nhân viên.": "请前往工资设置创建班次并分配给员工。",
   "Vào Thiết lập phạt để cấu hình bậc phạt đi trễ / về sớm": "请前往罚款设置，配置迟到 / 早退罚款档位",
+  "Vào bàn này": "进入此桌台",
+  "Vào bàn này thì máy đó chuyển sang chỉ xem. Món đã lưu vẫn còn đủ.": "在此进入此桌台后，那台设备将变为仅查看。已保存的菜品全部保留。",
   "Vào bán": "开始销售",
   "Vào bếp": "进入后厨",
   "Vào ca": "上班",
@@ -21581,6 +21589,8 @@
   "Vào trước ngày 20": "20日前入职",
   "Vào trễ trong khoảng này không tính đi trễ": "此范围内的迟到不计为迟到",
   "Vào từng gateway → Đổi WiFi / cấu hình máy để sửa.": "进入各网关 → 更换 WiFi / 设备配置进行修改。",
+  "Vào đơn này": "进入此订单",
+  "Vào đơn này thì máy đó chuyển sang chỉ xem. Món đã lưu vẫn còn đủ.": "在此进入此订单后，那台设备将变为仅查看。已保存的菜品全部保留。",
   "Vân tay": "指纹",
   "Vân tay / khuôn mặt: xem trên máy": "指纹 / 人脸：请在设备上查看",
   "Vân tay chưa được lưu. Bấm đăng ký lại khi cần.": "指纹未保存。需要时请重新登记。",
@@ -25329,6 +25339,8 @@
   "Đã từ chối, nhân viên nhận được lý do": "已拒绝，员工将收到理由",
   "Đã tự in lại phiếu bếp": "已自动重新打印厨房单",
   "Đã vào": "已进入",
+  "Đã vào bàn": "已进入桌台",
+  "Đã vào đơn": "已进入订单",
   "Đã vào/ra quỹ": "已出入金库",
   "Đã vô hiệu": "已停用",
   "Đã vô hiệu hóa tài khoản": "已停用账号",
@@ -25885,8 +25897,10 @@
   "Đơn vị đã tồn tại": "单位已存在",
   "Đơn vị: ": "单位： ",
   "Đơn vừa bán": "刚完成的销售订单",
+  "Đơn vừa chuyển sang máy khác": "订单已转到其他设备",
   "Đơn xác nhận → hoàn thành bán hàng COD (trừ tồn), thu tiền khi giao.": "确认订单 → 完成货到付款(COD)销售(扣减库存)，送达时收款。",
   "Đơn đang chờ gửi lên máy chủ.": "订单正在等待上传到服务器。",
+  "Đơn đang mở trên máy khác": "订单正在其他设备上打开",
   "Đơn đang được máy khác giữ.": "该订单正被其他设备占用。",
   "Đơn đang được máy khác lưu — thử lại": "该订单正被其他设备保存 — 请重试",
   "Đơn đang được mở": "订单已被打开",
@@ -43355,6 +43369,14 @@
    "{0} 个打卡位置"
   ],
   [
+   "{0} vừa vào bàn này nên máy này chỉ xem. Cần làm tiếp thì bấm nhãn khóa ở đầu đơn.",
+   "{0} 刚进入此桌台，本机仅可查看。要在本机继续，请点订单顶部的锁定标签。"
+  ],
+  [
+   "{0} vừa vào đơn này nên máy này chỉ xem. Cần làm tiếp thì bấm nhãn khóa ở đầu đơn.",
+   "{0} 刚进入此订单，本机仅可查看。要在本机继续，请点订单顶部的锁定标签。"
+  ],
+  [
    "{0} xem",
    "{0} 人已读"
   ],
@@ -44023,6 +44045,10 @@
    "{0} 开放中"
   ],
   [
+   "{0} đang mở bàn này.",
+   "{0} 正在使用此桌台。"
+  ],
+  [
    "{0} đang mở trên {1}",
    "{0} 正在 {1} 上打开"
   ],
@@ -44035,8 +44061,16 @@
    "{0} 正在 {1} 上打开 — 服务器不允许覆盖保存。\n\n未保存（断网时修改）：{2}\n\n服务器上现有：{3}\n\n该设备退出桌台或占桌到期后，本设备会自动发送未保存部分 — 两台设备的菜品都会保留，不会丢失菜品。"
   ],
   [
+   "{0} đang mở đơn này.",
+   "{0} 正在使用此订单。"
+  ],
+  [
    "{0} đang phục vụ",
    "{0} 服务中"
+  ],
+  [
+   "{0} đang thu tiền bàn này — đợi thu xong rồi thử lại",
+   "{0} 正在为此桌台收款 — 请等收款完成后再试"
   ],
   [
    "{0} đang xử lý · {1} đã xong",
@@ -45753,6 +45787,10 @@
   [
    "Đã chọn: {0} ({1})",
    "已选：{0} ({1})"
+  ],
+  [
+   "Đã chọn: {0} · {1}",
+   "已选：{0} · {1}"
   ],
   [
    "Đã chọn: {0}/{1}",

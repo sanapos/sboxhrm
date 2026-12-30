@@ -338,10 +338,10 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
               const SizedBox(width: SboxSpace.md),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(
                       child: Text('${it['person'] ?? ''}',
-                          style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          style: SboxType.bodyStrong(), maxLines: 2, overflow: TextOverflow.ellipsis),
                     ),
                     if (it['urgent'] == true) const SboxStatusChip(label: 'Gấp', tone: SboxTone.danger),
                   ]),
@@ -354,14 +354,19 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
                     ),
                 ]),
               ),
-              if (amount is num && amount != 0)
-                Padding(
-                  padding: const EdgeInsets.only(left: SboxSpace.sm),
-                  child: Text(SboxFmt.money(amount), style: SboxType.moneyStyle(c: SboxColors.text)),
-                ),
             ]),
             const SizedBox(height: SboxSpace.sm),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              // Số tiền cùng hàng nút: để cạnh tên thì ép tên nhân viên và nội dung phiếu vào nửa thẻ, bị cắt.
+              Expanded(
+                child: amount is num && amount != 0
+                    ? FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(SboxFmt.money(amount), style: SboxType.moneyStyle(c: SboxColors.text)),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               if (busy)
                 const Padding(
                   padding: EdgeInsets.all(SboxSpace.sm),

@@ -67,11 +67,11 @@ class BossReportsScreen extends StatelessWidget {
               appBar: AppBar(
                 backgroundColor: SboxColors.bar,
                 foregroundColor: SboxColors.isBoss ? SboxColors.onBar : SboxColors.white,
-                title: Text(tr('Cuối ngày')),
-                actions: const [
+                title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr('Cuối ngày'))),
+                actions: [
                   Padding(
-                    padding: EdgeInsets.only(right: SboxSpace.sm),
-                    child: Center(child: BranchSwitcher(compact: true, onDark: true)),
+                    padding: const EdgeInsets.only(right: SboxSpace.sm),
+                    child: Center(child: BranchSwitcher(compact: true, onDark: !SboxColors.isBoss)),
                   ),
                 ],
               ),
@@ -251,11 +251,11 @@ class _BossReportDetailScreenState extends State<BossReportDetailScreen> {
       appBar: AppBar(
         backgroundColor: SboxColors.bar,
         foregroundColor: SboxColors.isBoss ? SboxColors.onBar : SboxColors.white,
-        title: Text(tr(t.label)),
-        actions: const [
+        title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr(t.label))),
+        actions: [
           Padding(
-            padding: EdgeInsets.only(right: SboxSpace.sm),
-            child: Center(child: BranchSwitcher(compact: true, onDark: true)),
+            padding: const EdgeInsets.only(right: SboxSpace.sm),
+            child: Center(child: BranchSwitcher(compact: true, onDark: !SboxColors.isBoss)),
           ),
         ],
       ),
@@ -814,7 +814,7 @@ class _BossReportDetailScreenState extends State<BossReportDetailScreen> {
               for (final i in _list(d['items']).take(30))
                 ListTile(
                   dense: true,
-                  title: Text('${i['description'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text('${i['description'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
                   subtitle: Text('${i['transactionCode'] ?? ''} · ${trLabel('${i['category'] ?? ''}')}'),
                   trailing: Text(SboxFmt.money(_num(i['amount'])), style: SboxType.moneyStyle()),
                 ),
@@ -1022,7 +1022,7 @@ class _BossReportDetailScreenState extends State<BossReportDetailScreen> {
                 for (final i in _list(reorder['items']).take(30))
                   ListTile(
                     dense: true,
-                    title: Text('${i['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text('${i['name'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
                     subtitle: Text(
                         '${tr('Tồn')} ${SboxFmt.qty(_num(i['onHand']))} / ${tr('tối thiểu')} ${SboxFmt.qty(_num(i['minStock']))}'
                         '${(i['supplierName'] ?? '').toString().isEmpty ? '' : ' · ${i['supplierName']}'}'),
@@ -1119,7 +1119,7 @@ class _BossReportDetailScreenState extends State<BossReportDetailScreen> {
             if (i > 0) const Divider(height: 1),
             ListTile(
               dense: true,
-              title: Text('${rows[i]['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.bodyStrong()),
+              title: Text('${rows[i]['name'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.bodyStrong()),
               subtitle: Text(
                 '${rows[i]['phone'] ?? ''}${_num(rows[i]['debtOver90']) > 0 ? ' · ${tr('quá 90 ngày')} ${SboxFmt.compact(_num(rows[i]['debtOver90']))}' : ''}',
               ),

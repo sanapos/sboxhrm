@@ -12,6 +12,7 @@ import 'shift_swap_ui.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/employee_label.dart';
 enum _SwapListMode { all, respond, approve }
 
 /// Panel đổi ca — dùng trong màn riêng hoặc tab Duyệt lịch làm việc.
@@ -38,6 +39,7 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
   List<Map<String, dynamic>> _pendingApproval = [];
   List<Shift> _shifts = [];
   List<Map<String, dynamic>> _colleagues = [];
+  EmployeeLabels get _labels => EmployeeLabels.maps(_colleagues);
 
   @override
   void initState() {
@@ -413,7 +415,7 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
                         .map((c) => DropdownMenuItem(
                               value: c['userId']?.toString(),
                               child: Text(
-                                '${c['fullName']} (${c['employeeCode']})',
+                                _labels.ofMap(c),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ))

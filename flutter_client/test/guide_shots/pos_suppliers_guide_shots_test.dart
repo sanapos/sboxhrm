@@ -23,7 +23,7 @@ void main() {
         crumbs: const ['POS', 'Nhà cung cấp'],
         size: size,
         marks: [
-          GuideMark(1, [GuideMark.button(find.text('Thêm NCC'))]),
+          GuideMark(1, [GuideMark.button(GuideMark.action('Thêm NCC'))]),
           GuideMark(2, [GuideMark.button(find.text('Đang nợ NCC'))], pad: 4),
           GuideMark(3, [GuideMark.box(find.text('Đại lý cà phê Tây Nguyên').first)], pad: 0),
         ],

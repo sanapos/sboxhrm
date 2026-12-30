@@ -628,6 +628,8 @@ class PosOfflineService {
         final raw = (await SharedPreferences.getInstance()).getString(_prefsVaultKey + _storeId!);
         return raw == null ? null : Map<String, dynamic>.from(jsonDecode(raw) as Map);
       }
+      final waiting = _waiting[_storeId!];
+      if (waiting != null) return Map<String, dynamic>.from(jsonDecode(waiting) as Map);
       final f = await _file(_storeId!);
       if (f == null || !await f.exists()) return null;
       final text = LocalSecret.unwrap(await f.readAsString());
@@ -650,6 +652,14 @@ class PosOfflineService {
 
   Future<bool> _saveTail = Future<bool>.value(true);
 
+  /// Nội dung mới nhất còn chờ xuống đĩa của từng cửa hàng. Ổ đĩa kẹt lâu hơn thời gian [_flush] chờ mà đăng nhập lại thì nạp từ đây: đọc tệp
+  /// lúc đó ra bản cũ, lượt lưu sau ghi đè lên là mất đơn vừa thu.
+  final Map<String, String> _waiting = {};
+
+  /// Bài thử widget chạy giờ giả nên lượt ghi đĩa không bao giờ xong: bỏ nội dung còn chờ để giỏ của bài trước không sang bài sau.
+  @visibleForTesting
+  void debugDropPending() => _waiting.clear();
+
   /// Ghi nguyên tử. Trả false nếu không ghi được (đơn offline KHÔNG được bán khi không lưu được).
   /// Các lượt ghi xếp hàng nối tiếp: hai lượt chồng nhau (tự lưu giỏ, đồng bộ, lưu đơn) dùng chung một
   /// file .tmp → lượt sau đổi tên hỏng, báo «không lưu được» cho đơn thật ra đã lưu, hoặc hỏng file.
@@ -668,6 +678,7 @@ class PosOfflineService {
       debugPrint('PosOfflineService save: $e');
       return Future<bool>.value(false);
     }
+    _waiting[store] = text;
     final next = _saveTail.then((_) => _write(store, text), onError: (_) => _write(store, text));
     _saveTail = next;
     return next;
@@ -689,6 +700,8 @@ class PosOfflineService {
     } catch (e) {
       debugPrint('PosOfflineService save: $e');
       return false;
+    } finally {
+      if (identical(_waiting[store], text)) _waiting.remove(store);
     }
     if (store == _storeId) {
       _refreshCounters();
@@ -911,12 +924,18 @@ class PosOfflineService {
 
   /// Lấy số hóa đơn offline kế tiếp (ghi bền ngay — không cấp trùng kể cả khi app văng).
   Future<({String no, int seq})?> takeOfflineNo() async {
+    if (!_ready) return null;
+    final store = _storeId;
     var next = _nextSeq;
     for (final b in _blocks..sort((a, b) => a['from']!.compareTo(b['from']!))) {
       if (next < b['from']!) next = b['from']!;
       if (next <= b['to']!) {
         _vault['nextSeq'] = next + 1;
-        if (!await _save()) return null;
+        if (!await _save()) {
+          // Số chưa đưa cho đơn nào. Giữ lại thì mỗi lần thử là một số «nhảy cóc» trong báo cáo kiểm soát.
+          if (store == _storeId && _nextSeq == next + 1) _vault['nextSeq'] = next;
+          return null;
+        }
         return (no: format(next), seq: next);
       }
     }
@@ -934,9 +953,17 @@ class PosOfflineService {
 
   /// Lưu đơn offline — PHẢI thành công trước khi in hóa đơn / xóa giỏ.
   Future<bool> addSale(OfflineSaleRecord r) async {
-    final list = ((_vault['sales'] as List?) ?? []).toList()..add(r.toJson());
-    _vault['sales'] = list;
+    if (!_ready) return false; // đang nạp kho: ghi lúc này là đè kho trống lên các đơn đã thu
+    final store = _storeId;
+    _vault['sales'] = ((_vault['sales'] as List?) ?? []).toList()..add(r.toJson());
     final ok = await _save();
+    if (!ok && _ready && store == _storeId) {
+      // Thu ngân được báo «KHÔNG thu tiền, thử lại». Để đơn nằm lại trong bộ nhớ thì lượt ghi sau lưu nó, gửi lên máy chủ thành đơn thừa
+      // bên cạnh đơn của lần thử lại.
+      _vault['sales'] = ((_vault['sales'] as List?) ?? []).where((e) => e is! Map || e['offlineNo'] != r.offlineNo).toList();
+      _refreshCounters();
+      unawaited(_save());
+    }
     _scheduleMirror(now: true);
     return ok;
   }

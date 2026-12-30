@@ -16,6 +16,7 @@ import '../../widgets/pos/pos_unsaved_changes.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 
 /// Khuyến mãi tự áp ở màn bán (siêu thị / cửa hàng).
 class PosPromotionsScreen extends StatefulWidget {
@@ -105,7 +106,7 @@ class _PosPromotionsScreenState extends State<PosPromotionsScreen> {
         ]),
       )),
       floatingActionButton: canEdit
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: () => _edit(),
               icon: const Icon(Icons.add),
               label: Text(tr('Tạo chương trình')),
@@ -162,7 +163,7 @@ class _PosPromotionsScreenState extends State<PosPromotionsScreen> {
                                     Row(children: [
                                       Flexible(
                                         child: Text(p.name,
-                                            maxLines: 1,
+                                            maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                                       ),

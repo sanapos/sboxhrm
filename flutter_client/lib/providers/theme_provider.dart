@@ -362,6 +362,10 @@ class ThemeProvider extends ChangeNotifier {
         shape: const RoundedRectangleBorder(borderRadius: SboxRadius.mdAll),
         behavior: SnackBarBehavior.floating,
       ),
+      // «tháng 12 năm 2026» dài hơn chữ Anh: điện thoại 360 đặt chữ lớn bị cắt «tháng 12 năm 20…».
+      datePickerTheme: const DatePickerThemeData(
+        toggleButtonTextStyle: TextStyle(fontFamily: kVietnameseFontFamily, fontSize: 12.5, fontWeight: FontWeight.w600),
+      ),
       dialogTheme: DialogThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,

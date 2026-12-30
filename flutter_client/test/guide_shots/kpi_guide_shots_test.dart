@@ -121,7 +121,7 @@ void main() {
         act: (t) => _tab(t, 'Chỉ tiêu'),
         marks: [
           GuideMark(1, [_tabLabel('Chỉ tiêu')]),
-          GuideMark(2, [if (mobile) GuideMark.button(find.text('Giao chỉ tiêu')) else find.byTooltip('Giao chỉ tiêu')]),
+          GuideMark(2, [if (mobile) GuideMark.button(GuideMark.action('Giao chỉ tiêu')) else find.byTooltip('Giao chỉ tiêu')]),
           GuideMark(3, [GuideMark.within(find.text('Nguyễn Văn An'), 'Card')], pad: -4),
         ],
       );

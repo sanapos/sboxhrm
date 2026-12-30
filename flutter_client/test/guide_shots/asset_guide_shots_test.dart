@@ -72,7 +72,7 @@ void main() {
         size: size,
         act: _openAssetsTab,
         marks: [
-          GuideMark(1, [GuideMark.button(find.text('Thêm tài sản'))]),
+          GuideMark(1, [GuideMark.button(GuideMark.action('Thêm tài sản'))]),
           GuideMark(2, [GuideMark.box(find.text('Đang sử dụng').first), find.text('Phạm Thị Hoa').first]),
         ],
       );
@@ -88,7 +88,7 @@ void main() {
         size: size,
         act: (t) async {
           await _openAssetsTab(t);
-          await t.tap(find.text('Thêm tài sản').first);
+          await t.tap(GuideMark.action('Thêm tài sản').first);
           await extrasSettle(t);
           await t.enterText(fieldLabeled('Tên tài sản *'), 'Máy pha cà phê Delonghi');
           await t.enterText(fieldLabeled('Giá mua *'), '18500000');
@@ -126,7 +126,7 @@ void main() {
           await extrasSettle(t);
           await t.tap(find.text('Cấp cho *').last);
           await extrasSettle(t, 4);
-          await t.tap(find.text('Võ Minh Tuấn · 5').last);
+          await t.tap(find.text('Võ Minh Tuấn').last);
           await extrasSettle(t, 4);
           await t.enterText(fieldLabeled('Lý do'), 'Cấp máy cho ca tối làm sổ sách');
           await t.pump();

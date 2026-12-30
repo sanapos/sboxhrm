@@ -63,6 +63,11 @@ bool _cartKeepsReloading = false;
 
 /// Bàn 1 đang mở trên máy khác (máy này chỉ xem) / máy đó vừa thu tiền xong / hóa đơn tạm chưa gắn bàn của máy này.
 bool _heldElsewhere = false;
+
+/// «Vào bàn này» đã được máy chủ nhận; câu máy chủ từ chối (null = cho vào); số lần gia hạn kèm «đang thu tiền».
+int _takeOvers = 0;
+String? _takeOverRefused;
+int _payingBeats = 0;
 String _orderStatus = 'Draft';
 
 /// Đơn được máy khác chuyển sang bàn này (rỗng = vẫn ở Bàn 1).
@@ -173,6 +178,12 @@ final _api = MockClient((req) async {
   if (p.contains('/api/pos/products/p')) _productCalls.add(p.split('/api/pos/products/').last);
   if (p.contains('/api/pos/sales/ot1')) {
     final withOrder = p.endsWith('/lock') && req.body.contains('"withOrder":true');
+    if (req.body.contains('"paying":true')) _payingBeats++;
+    if (_heldElsewhere && _takeOverRefused == null && req.body.contains('"takeOver":true')) {
+      _heldElsewhere = false;
+      _version++;
+      _takeOvers++;
+    }
     final call = p.endsWith('/ot1') ? req.method : (withOrder ? 'lock+đơn' : p.split('/').last);
     _ot1Calls.add(call);
     if (call == 'unlock') {
@@ -194,7 +205,7 @@ final _api = MockClient((req) async {
         final lock = held ? {..._otherLock, 'lockVersion': _version} : mine;
         return http.Response(
             jsonEncode({
-              'isSuccess': !held, if (held) 'message': 'Bàn đang mở bởi máy khác',
+              'isSuccess': !held, if (held) 'message': _takeOverRefused ?? 'Bàn đang mở bởi máy khác',
               'data': {...lock, 'orderId': 'ot1', 'order': {..._order, ...lock}},
             }),
             held ? 409 : 200, headers: headers);
@@ -208,6 +219,14 @@ final _api = MockClient((req) async {
         'isSuccess': false, 'message': p.endsWith('lock') ? 'Chỉ khóa được đơn tạm' : 'Chỉ sửa được đơn tạm',
         if (beat) 'data': {'isLocked': false, 'lockVersion': _version},
       }), beat ? 409 : 400, headers: headers);
+    }
+    if (_heldElsewhere && _orderStatus == 'Draft' && (p.endsWith('/lock') || p.endsWith('/lock/heartbeat'))) {
+      return http.Response(
+          jsonEncode({
+            'isSuccess': false, 'message': _takeOverRefused ?? 'Bàn đang mở bởi máy khác',
+            'data': {..._otherLock, 'lockVersion': _version},
+          }),
+          409, headers: headers);
     }
     if (req.method == 'PUT' && _saveFails) return http.Response('{}', 500, headers: headers);
   }
@@ -385,6 +404,8 @@ void main() {
     _billMarks.clear();
     _cartKeepsReloading = false;
     _heldElsewhere = false;
+    _takeOvers = _payingBeats = 0;
+    _takeOverRefused = null;
     _orderStatus = 'Draft';
     _movedTo = '';
     _version = 1;
@@ -493,6 +514,12 @@ void main() {
     await _settle(t);
     await t.tap(find.text(_seat).first);
     await _settle(t);
+    // Bàn máy khác đang mở thì app hỏi: các bài này xem chứ không vào.
+    final look = find.widgetWithText(TextButton, 'Chỉ xem').hitTestable();
+    if (look.evaluate().isNotEmpty) {
+      await t.tap(look);
+      await _settle(t);
+    }
   }
 
   Map<String, Object?> loose({Duration? heldFor}) => {
@@ -527,6 +554,9 @@ void main() {
       await t.tap(chip.hitTestable().first);
       await _settle(t);
       expect(_looseLockCalls, isNot(contains('lock force')), reason: 'máy kia còn đang sửa');
+      expect(find.widgetWithText(FilledButton, 'Vào đơn này'), findsOneWidget);
+      await t.tap(find.widgetWithText(TextButton, 'Chỉ xem'));
+      await _settle(t);
       expect(chip, findsWidgets);
 
       await reopen(const Duration(minutes: 2));
@@ -1664,6 +1694,221 @@ void main() {
     });
   }, timeout: const Timeout(Duration(seconds: 90)));
 
+  // ── Bàn máy khác đang mở / máy mở bàn rồi để yên ──
+  Finder enter() => find.widgetWithText(FilledButton, 'Vào bàn này').hitTestable();
+  bool viewOnly() => _sees('Đang mở trên máy khác') || _sees('Chỉ xem');
+  List<String> told() => [for (final n in NotificationOverlayManager().notifications) '${n.title} · ${n.message}'];
+
+  for (final (name, size) in [('T1', const Size(1280, 800)), ('điện thoại', const Size(360, 720))]) {
+    testWidgets('Chạm bàn máy khác đang mở trên $name: hỏi, bấm «Vào bàn này» là sửa được ngay', (t) async {
+      _heldElsewhere = true;
+      await run(t, size, 'vao-ban-${size.width.toInt()}', (visit, shot) async {
+        await _settle(t);
+        await t.tap(find.text('Bàn 1').first);
+        await _settle(t);
+        await shot('hoi');
+        expect(_sees('SUNMI V2s đang mở bàn này'), isTrue);
+        expect(_sees('Trà sữa trân châu'), isFalse, reason: 'chưa chọn thì chưa mở');
+        await t.tap(enter());
+        await _settle(t);
+        await shot('sau');
+        expect(_takeOvers, 1);
+        expect(_sees('Trà sữa trân châu'), isTrue);
+        expect(viewOnly(), isFalse);
+        _ot1Calls.clear();
+        await t.tap(find.byWidgetPredicate((w) => w is Icon && (w.icon == Icons.add_rounded || w.icon == Icons.add)).hitTestable().first);
+        await watch(t, 3);
+        expect(_ot1Calls, contains('PUT'));
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  testWidgets('Máy kia đang thu tiền: bấm «Vào bàn này» thì báo lý do rồi mở chỉ xem', (t) async {
+    _heldElsewhere = true;
+    _takeOverRefused = 'SUNMI V2s đang thu tiền bàn này — đợi thu xong rồi thử lại';
+    await run(t, const Size(1280, 800), 'dang-thu', (visit, shot) async {
+      await _settle(t);
+      await t.tap(find.text('Bàn 1').first);
+      await _settle(t);
+      await t.tap(enter());
+      await _settle(t);
+      await shot('sau');
+      expect(told().join(), contains(_takeOverRefused!));
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      expect(viewOnly(), isTrue);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Đang chỉ xem: bấm «+» hoặc Thanh toán cũng hỏi vào bàn, đồng ý thì làm tiếp được', (t) async {
+    _heldElsewhere = true;
+    await run(t, const Size(1280, 800), 'xem-roi-vao', (visit, shot) async {
+      await openTable(t);
+      expect(viewOnly(), isTrue);
+      await t.tap(find.textContaining('Thanh toán').hitTestable().last);
+      await _settle(t);
+      expect(enter(), findsOneWidget);
+      await t.tap(find.widgetWithText(TextButton, 'Chỉ xem').hitTestable());
+      await _settle(t);
+      expect(_takeOvers, 0);
+      expect(find.textContaining('HOÀN TẤT').hitTestable(), findsNothing);
+
+      await t.tap(find.textContaining('Thanh toán').hitTestable().last);
+      await _settle(t);
+      await t.tap(enter());
+      await _settle(t);
+      await shot('sau');
+      expect(_takeOvers, 1);
+      expect(viewOnly(), isFalse);
+      expect(find.textContaining('HOÀN TẤT').hitTestable(), findsWidgets);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Vào bàn mà món đã đổi ở máy kia: nạp món mới và báo, không ghi đè', (t) async {
+    _heldElsewhere = true;
+    await run(t, const Size(1280, 800), 'vao-mon-doi', (visit, shot) async {
+      await openTable(t);
+      _lines = [_line2];
+      _version++;
+      await t.tap(find.textContaining('Đang mở trên máy khác').hitTestable().first);
+      await _settle(t);
+      await t.tap(enter());
+      await _settle(t);
+      await shot('sau');
+      expect(viewOnly(), isFalse);
+      expect(told().join(), contains('Món vừa thay đổi ở máy kia'));
+      expect(_ot1Calls, isNot(contains('PUT')));
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Vừa mở bàn thì máy khác vào: chuyển sang chỉ xem và báo máy nào, không giành lại', (t) async {
+    await run(t, const Size(1280, 800), 'bi-lay-ban', (visit, shot) async {
+      await openTable(t);
+      expect(viewOnly(), isFalse);
+      _forcedLocks = 0;
+      _heldElsewhere = true;
+      _version++;
+      final said = <String>{};
+      for (var i = 0; i < 11; i++) {
+        await t.pump(const Duration(seconds: 1));
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        said.addAll(told());
+      }
+      await shot('sau');
+      expect(viewOnly(), isTrue);
+      expect(said.where((x) => x.startsWith('Bàn vừa chuyển sang máy khác · SUNMI V2s')), hasLength(1), reason: '$said');
+      expect(_forcedLocks, 0);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Mở bàn rồi để yên 1 phút: tự nhường bàn, màn hình giữ nguyên, chạm lại là giữ bàn như cũ', (t) async {
+    _sellExtra = {'enableMultiDeviceDraftLock': true};
+    await run(t, const Size(1280, 800), 'de-yen', (visit, shot) async {
+      await openTable(t);
+      _seatCalls.clear();
+      await watch(t, 50);
+      expect(_seatCalls, isEmpty, reason: 'chưa đủ 1 phút');
+      await watch(t, 12);
+      expect(_seatCalls, ['nhả khóa']);
+      _ot1Calls.clear();
+      await watch(t, 25);
+      await shot('de-yen');
+      expect(_ot1Calls.where((c) => c == 'heartbeat' || c.startsWith('lock')), isEmpty, reason: 'không giữ lại khi chưa ai chạm');
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      expect(viewOnly(), isFalse);
+
+      await t.tap(find.byIcon(Icons.add_rounded).hitTestable().first);
+      await watch(t, 3);
+      expect(_ot1Calls, containsAllInOrder(['lock', 'PUT']));
+      expect(viewOnly(), isFalse);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Để yên rồi máy khác vào bàn: chạm lại không giành bàn, chỉ báo đang mở ở đâu', (t) async {
+    _sellExtra = {'enableMultiDeviceDraftLock': true};
+    await run(t, const Size(1280, 800), 'de-yen-khac-vao', (visit, shot) async {
+      await openTable(t);
+      await watch(t, 62);
+      _forcedLocks = 0;
+      _heldElsewhere = true;
+      _version += 2;
+      await t.tap(find.byIcon(Icons.add_rounded).hitTestable().first);
+      await _settle(t);
+      await shot('sau');
+      // Cú chạm «+» đó hỏi vào bàn luôn, món không tự thêm khi chưa có quyền.
+      expect(enter(), findsOneWidget);
+      expect(told().join(), contains('SUNMI V2s vừa vào bàn này'));
+      expect(_sees('230.000'), isFalse);
+      expect(_forcedLocks, 0);
+      expect(_savedQty, isEmpty);
+      await t.tap(find.widgetWithText(TextButton, 'Chỉ xem').hitTestable());
+      await _settle(t);
+      expect(viewOnly(), isTrue);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Đang ở màn thanh toán: báo máy chủ đang thu tiền, 3 phút không ai chạm mới nhường bàn', (t) async {
+    _sellExtra = {'enableMultiDeviceDraftLock': true};
+    await run(t, const Size(1280, 800), 'thu-tien-de-yen', (visit, shot) async {
+      await openTable(t);
+      await t.tap(find.textContaining('Thanh toán').hitTestable().last);
+      await _settle(t);
+      _seatCalls.clear();
+      await watch(t, 170);
+      expect(_seatCalls, isEmpty);
+      expect(_payingBeats, greaterThan(5));
+      await watch(t, 15);
+      expect(_seatCalls, ['nhả khóa']);
+    });
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  testWidgets('Còn món chưa lưu được thì không nhường bàn', (t) async {
+    _saveFails = true;
+    _sellExtra = {'enableMultiDeviceDraftLock': true};
+    await run(t, const Size(1280, 800), 'chua-luu', (visit, shot) async {
+      await openTable(t);
+      _seatCalls.clear();
+      await t.tap(find.byIcon(Icons.add_rounded).hitTestable().first);
+      await watch(t, 80);
+      expect(_seatCalls, isEmpty);
+      _saveFails = false;
+      await watch(t, 40);
+      expect(_seatCalls, ['nhả khóa'], reason: 'lưu xong thì nhường');
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Tắt màn hình lúc đang mở bàn: nhường bàn ngay; mở lại, chạm vào là giữ bàn', (t) async {
+    _sellExtra = {'enableMultiDeviceDraftLock': true};
+    await run(t, const Size(360, 720), 'tat-man-hinh', (visit, shot) async {
+      await openTable(t);
+      _seatCalls.clear();
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        t.binding.handleAppLifecycleStateChanged(s);
+      }
+      await _settle(t);
+      expect(_seatCalls, ['nhả khóa']);
+      for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(s);
+      }
+      _ot1Calls.clear();
+      await watch(t, 6);
+      expect(_ot1Calls.where((c) => c == 'heartbeat' || c.startsWith('lock')), isEmpty);
+      await t.tap(find.textContaining('Trà sữa trân châu').hitTestable().first);
+      await watch(t, 2);
+      expect(_ot1Calls, contains('lock'));
+      expect(viewOnly(), isFalse);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Cửa hàng không bật khóa nhiều máy: để yên bao lâu cũng không gửi lệnh nhả bàn', (t) async {
+    _sellExtra = {'enableMultiDeviceDraftLock': false};
+    await run(t, const Size(1280, 800), 'khong-khoa', (visit, shot) async {
+      await openTable(t);
+      _seatCalls.clear();
+      await watch(t, 70);
+      expect(_seatCalls, isEmpty);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
   // ── Mở bàn đang dùng: một lượt gọi ──
   for (final (name, size) in [('T1', const Size(1280, 800)), ('điện thoại', const Size(412, 915))]) {
     testWidgets('Mở bàn đang dùng trên $name: một lượt gọi là có món, sửa được ngay', (t) async {
@@ -1687,7 +1932,7 @@ void main() {
       await run(t, size, 'xem-mot-luot-${size.width.toInt()}', (visit, shot) async {
         await _settle(t);
         _ot1Calls.clear();
-        await t.tap(find.text('Bàn 1').first);
+        await openTable(t);
         await _settle(t);
         expect(_ot1Calls.where((c) => c == 'GET').length, lessThanOrEqualTo(1), reason: '$_ot1Calls');
         expect(_ot1Calls.first, 'lock+đơn');
@@ -1705,7 +1950,7 @@ void main() {
       await _settle(t);
       _heldElsewhere = true;
       NotificationOverlayManager().clear();
-      await t.tap(find.text('Bàn 1').first);
+      await openTable(t);
       await _settle(t);
       expect(_sees('Trà sữa trân châu'), isTrue);
       expect(_sees('Đang mở trên máy khác'), isTrue);

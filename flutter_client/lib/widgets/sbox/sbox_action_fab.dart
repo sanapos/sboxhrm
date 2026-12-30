@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
+import 'scroll_aware_fab.dart';
 
 /// Một thao tác trong [SboxActionFab].
 class SboxFabAction {
@@ -53,7 +54,7 @@ class _SboxActionFabState extends State<SboxActionFab> {
           if (_open)
             for (final a in widget.actions)
               Padding(padding: const EdgeInsets.only(bottom: 10), child: _item(a)),
-          FloatingActionButton.extended(
+          SboxFabExtended(
             // Nhiều Scaffold lồng nhau (tab Máy in) — heroTag mặc định trùng nhau sẽ lỗi.
             heroTag: null,
             onPressed: () => setState(() => _open = !_open),

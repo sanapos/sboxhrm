@@ -6,6 +6,7 @@ import '../../theme/sbox_tokens.dart';
 import '../../l10n/app_tr.dart';
 import '../../utils/play_system_ui.dart';
 import '../../utils/pos_qty_rules.dart';
+import '../sbox/sbox_basics.dart';
 
 /// Scaffold chuẩn cho màn Kho mobile — nền xám, bottom bar cố định.
 class WhMobileScaffold extends StatelessWidget {
@@ -362,7 +363,7 @@ class WhDocListTile extends StatelessWidget {
                 child: Text(
                   tr(meta),
                   style: WhMobileTheme.caption,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -654,7 +655,7 @@ class WhLineCard extends StatelessWidget {
                   children: [
                     Text(
                       trLabel(name),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: WhMobileTheme.titleMedium.copyWith(fontSize: 13),
                     ),
@@ -738,10 +739,10 @@ class WhSearchField extends StatelessWidget {
       onChanged: onChanged,
       style: WhMobileTheme.body,
       decoration: WhMobileTheme.fieldDecoration(
-        hint: hint,
         prefix: const Icon(Icons.search_rounded,
             color: WhMobileTheme.textSecondary, size: 22),
       ).copyWith(
+        hint: SboxFitHint(tr(hint), style: WhMobileTheme.caption.copyWith(color: WhMobileTheme.textTertiary)),
         // Nền trắng + viền nhạt: fieldDecoration tô nền trùng màu nền trang, ô tìm gần như vô hình.
         fillColor: WhMobileTheme.surface,
         enabledBorder: OutlineInputBorder(

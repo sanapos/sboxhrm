@@ -162,11 +162,17 @@ Widget _bottomLabel(List<String> labels, double v, {required int maxLabels, doub
       // «31–60 ngày» bị cắt thành «31–60 ng…» dù biểu đồ còn rộng.
       child: SizedBox(
         width: width,
-        child: Text(labels[i],
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 10, color: SboxChartColors.axis, height: 1)),
+        // Nhãn ngắn («24/12») hoặc chỉ dài hơn ô một chút: thu nhỏ cho vừa, không cắt.
+        child: labels[i].length <= 8 || labels[i].length * 5.5 <= width * 1.3
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(labels[i], maxLines: 1, style: const TextStyle(fontSize: 10, color: SboxChartColors.axis, height: 1)),
+              )
+            : Text(labels[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 10, color: SboxChartColors.axis, height: 1)),
       ),
     ),
   );
@@ -575,7 +581,7 @@ class SboxDonutChart extends StatelessWidget {
             Container(width: 10, height: 10, decoration: BoxDecoration(color: colorOf(i), borderRadius: BorderRadius.circular(3))),
             const SizedBox(width: SboxSpace.sm),
             Expanded(
-              child: Text(trLabel(data[i].label), maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text)),
+              child: Text(trLabel(data[i].label), maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text)),
             ),
             const SizedBox(width: SboxSpace.sm),
             Text(SboxFmt.pct(data[i].value / total * 100), style: SboxType.captionStyle()),
@@ -643,20 +649,27 @@ class SboxRankList extends StatelessWidget {
           child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              SizedBox(
-                width: 20,
-                child: Text('${i + 1}', style: SboxType.captionStyle(i < 3 ? SboxColors.brand700 : SboxColors.textMuted)),
-              ),
-              Expanded(
-                child: Text(trLabel(shown[i].label), maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text)),
-              ),
-              if (shown[i].caption != null) ...[
-                Text(tr(shown[i].caption!), style: SboxType.captionStyle()),
+            // Khung hẹp (điện thoại): chú thích xuống dưới tên — để cạnh nhau thì tên bị cắt «Nguyễn Thị Phương…».
+            LayoutBuilder(builder: (_, c) {
+              final cap = shown[i].caption == null ? null : Text(tr(shown[i].caption!), style: SboxType.captionStyle());
+              final narrow = c.maxWidth < 460;
+              final name = Text(trLabel(shown[i].label),
+                  maxLines: narrow ? 3 : 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text));
+              return Row(children: [
+                SizedBox(
+                  width: 20,
+                  child: Text('${i + 1}', style: SboxType.captionStyle(i < 3 ? SboxColors.brand700 : SboxColors.textMuted)),
+                ),
+                Expanded(
+                  child: narrow && cap != null
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, cap])
+                      : name,
+                ),
                 const SizedBox(width: SboxSpace.sm),
-              ],
-              Text(tr(valueFormat(shown[i].value)), style: SboxType.moneyStyle(size: SboxType.small)),
-            ]),
+                if (!narrow && cap != null) ...[cap, const SizedBox(width: SboxSpace.sm)],
+                Text(tr(valueFormat(shown[i].value)), style: SboxType.moneyStyle(size: SboxType.small)),
+              ]);
+            }),
             const SizedBox(height: 5),
             Padding(
               padding: const EdgeInsets.only(left: 20),

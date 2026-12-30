@@ -1080,10 +1080,12 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: SboxColors.slate200),
                     ),
-                    child: Text(_cardNo(q),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SboxColors.slate600)),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(_cardNo(q),
+                          maxLines: 1,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SboxColors.slate600)),
+                    ),
                   ),
                 ),
               ),
@@ -1103,7 +1105,7 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
               child: Row(children: [
                 Expanded(
                   child: Text(tr(name.isEmpty ? 'Khách lẻ' : name),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
                 ),
@@ -1448,7 +1450,7 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(_cardNo(q), style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
                         Text(tr(name.isEmpty ? 'Khách lẻ' : name),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                         Text(tr('${_money.format(q.total)} đ · ${q.status == 'Accepted' ? PosQuote.stageLabel(q.commercialStage) : PosQuote.statusLabel(q.status)}'),

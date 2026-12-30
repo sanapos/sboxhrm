@@ -13,6 +13,7 @@ import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
 import 'pos_qr_table_order_screen.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 /// Menu riêng QR bàn / đặt online — chọn món từ catalog, giá tuỳ chỉnh.
 class PosQrMenuScreen extends StatefulWidget {
   const PosQrMenuScreen({super.key});
@@ -487,7 +488,7 @@ class _PosQrMenuScreenState extends State<PosQrMenuScreen> {
                   children: [
                     Text(
                       item.name,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 13),
@@ -610,7 +611,7 @@ class _PosQrMenuScreenState extends State<PosQrMenuScreen> {
       ),
       floatingActionButton: _loading
           ? null
-          : FloatingActionButton.extended(
+          : SboxFabExtended(
               onPressed: _error != null ? _load : _addFromCatalog,
               icon: Icon(_error != null ? Icons.refresh : Icons.add),
               label: Text(tr(_error != null ? 'Thử lại' : 'Thêm món')),

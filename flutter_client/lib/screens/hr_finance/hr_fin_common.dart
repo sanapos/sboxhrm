@@ -307,19 +307,54 @@ class HrFinItemTile extends StatelessWidget {
         ? HrFinAvatar(name: item.employeeName, photo: item.photoUrl, size: 38)
         : SboxIconTile(hrFinKindIcon(item.kind), size: 38, iconSize: 20);
 
+    final amount = Text('$sign${hrFinMoney(item.amount)}',
+        style: SboxType.moneyStyle(c: amountColor).copyWith(
+            decoration: item.isCancelled ? TextDecoration.lineThrough : null, fontWeight: FontWeight.w700));
+    // Điện thoại: số tiền nằm cùng hàng với tên, các dòng dưới dùng hết bề ngang
+    // (để thành cột riêng thì nội dung chỉ còn nửa màn, gãy 5–6 dòng).
+    Widget firstLine(Widget text) => !mobile
+        ? text
+        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: text),
+            const SizedBox(width: SboxSpace.sm),
+            amount,
+          ]);
+    final title = Text(hrFinTitle(item.title),
+        style: showEmployee ? SboxType.smallStyle(SboxColors.text) : SboxType.bodyStrong(), maxLines: 4, overflow: TextOverflow.ellipsis);
+    final action = onAction == null || item.action == null
+        ? null
+        : SboxButton(
+            label: hrFinActionLabel(item.action),
+            size: SboxButtonSize.sm,
+            kind: item.action == 'pay' ? SboxButtonKind.pay : SboxButtonKind.primary,
+            onPressed: onAction,
+          );
+
     final body = Expanded(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (showEmployee)
-          Text(item.employeeName.isEmpty ? '—' : item.employeeName,
-              style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis),
-        Text(hrFinTitle(item.title), style: showEmployee ? SboxType.smallStyle(SboxColors.text) : SboxType.bodyStrong(),
-            maxLines: 2, overflow: TextOverflow.ellipsis),
+          firstLine(Text(item.employeeName.isEmpty ? '—' : item.employeeName,
+              style: SboxType.bodyStrong(), maxLines: 3, overflow: TextOverflow.ellipsis)),
+        if (showEmployee) title else firstLine(title),
         if (item.subtitle != null && item.subtitle!.isNotEmpty)
-          Text(tr(item.subtitle!), style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(tr(item.subtitle!), style: SboxType.captionStyle(), maxLines: 2, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 2),
-        Text(tr(meta), style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(tr(meta), style: SboxType.captionStyle(), maxLines: 4, overflow: TextOverflow.ellipsis),
         // Điện thoại: chip dưới thông tin — để cột phải thì «Đã duyệt · chờ chi» ép cột trái còn «Trừ lương kỳ 10/2…».
-        if (mobile) Padding(padding: const EdgeInsets.only(top: 4), child: SboxStatusChip(label: statusLabel, tone: statusTone, dot: true)),
+        if (mobile)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: SboxSpace.sm,
+                runSpacing: 6,
+                children: [SboxStatusChip(label: statusLabel, tone: statusTone, dot: true), if (action != null) action],
+              ),
+            ),
+          ),
         if (item.isDisputeOpen && item.disputeReason != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -330,21 +365,11 @@ class HrFinItemTile extends StatelessWidget {
     );
 
     final right = Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-      Text('$sign${hrFinMoney(item.amount)}',
-          style: SboxType.moneyStyle(c: amountColor).copyWith(
-              decoration: item.isCancelled ? TextDecoration.lineThrough : null, fontWeight: FontWeight.w700)),
       if (!mobile) ...[
+        amount,
         const SizedBox(height: 4),
         SboxStatusChip(label: statusLabel, tone: statusTone, dot: true),
-      ],
-      if (onAction != null && item.action != null && !mobile) ...[
-        const SizedBox(height: 6),
-        SboxButton(
-          label: hrFinActionLabel(item.action),
-          size: SboxButtonSize.sm,
-          kind: item.action == 'pay' ? SboxButtonKind.pay : SboxButtonKind.primary,
-          onPressed: onAction,
-        ),
+        if (action != null) ...[const SizedBox(height: 6), action],
       ],
       if (trailingAction != null) ...[const SizedBox(height: 6), trailingAction!],
     ]);
@@ -369,22 +394,8 @@ class HrFinItemTile extends StatelessWidget {
               lead,
               const SizedBox(width: SboxSpace.md),
               body,
-              const SizedBox(width: SboxSpace.sm),
-              right,
+              if (!mobile || trailingAction != null) ...[const SizedBox(width: SboxSpace.sm), right],
             ]),
-            if (onAction != null && item.action != null && mobile)
-              Padding(
-                padding: const EdgeInsets.only(top: SboxSpace.sm),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: SboxButton(
-                    label: hrFinActionLabel(item.action),
-                    size: SboxButtonSize.sm,
-                    kind: item.action == 'pay' ? SboxButtonKind.pay : SboxButtonKind.primary,
-                    onPressed: onAction,
-                  ),
-                ),
-              ),
           ]),
         ),
       ),

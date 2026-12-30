@@ -73,7 +73,7 @@ void main() {
         crumbs: _crumbs,
         size: size,
         marks: [
-          GuideMark(1, [GuideMark.button(find.text('Tạo công việc'))]),
+          GuideMark(1, [GuideMark.button(GuideMark.action('Tạo công việc'))]),
           GuideMark(2, [find.text('Của tôi').first, find.text('Trạng thái').first, find.text('Ưu tiên').first]),
         ],
       );
@@ -88,7 +88,7 @@ void main() {
         crumbs: [..._crumbs, 'Tạo công việc'],
         size: size,
         act: (t) async {
-          await t.tap(find.text('Tạo công việc').first);
+          await t.tap(GuideMark.action('Tạo công việc').first);
           await extrasSettle(t);
           await t.enterText(fieldLabeled('Tiêu đề *'), 'Lau kính mặt tiền trước giờ mở cửa');
           await t.enterText(fieldLabeled('Mô tả'), 'Lau cả kính cửa ra vào và bảng hiệu, xong chụp ảnh gửi quản lý.');

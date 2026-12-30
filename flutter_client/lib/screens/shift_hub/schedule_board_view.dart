@@ -222,11 +222,13 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
 
   // ── Chế độ xem ──
 
+  static Widget _fit(String s) => FittedBox(fit: BoxFit.scaleDown, child: Text(s, maxLines: 1));
+
   Widget _modePicker({required bool compact}) => SegmentedButton<String>(
         segments: [
-          ButtonSegment(value: 'emp', icon: const Icon(Icons.people_alt_rounded, size: 18), label: Text(tr(compact ? 'Tuần' : 'Theo nhân viên'))),
-          ButtonSegment(value: 'shift', icon: const Icon(Icons.view_week_rounded, size: 18), label: Text(tr('Theo ca'))),
-          ButtonSegment(value: 'day', icon: const Icon(Icons.view_day_rounded, size: 18), label: Text(tr(compact ? 'Ngày' : 'Từng ngày'))),
+          ButtonSegment(value: 'emp', icon: const Icon(Icons.people_alt_rounded, size: 18), label: _fit(tr(compact ? 'Tuần' : 'Theo nhân viên'))),
+          ButtonSegment(value: 'shift', icon: const Icon(Icons.view_week_rounded, size: 18), label: _fit(tr('Theo ca'))),
+          ButtonSegment(value: 'day', icon: const Icon(Icons.view_day_rounded, size: 18), label: _fit(tr(compact ? 'Ngày' : 'Từng ngày'))),
         ],
         selected: {_mode},
         showSelectedIcon: false,
@@ -610,7 +612,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
           width: _nameW,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(e['name']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            Text(e['name']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, height: 1.2)),
             Text([e['code'], trLabel(e['department']?.toString() ?? '')].where((x) => (x?.toString() ?? '').isNotEmpty).join(' · '),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
           ]),
@@ -722,8 +724,10 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Column(children: [
-                  Text(ShiftUi.weekLabel(_monday),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(ShiftUi.weekLabel(_monday), maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                  ),
                   if (ShiftUi.key(_monday) != ShiftUi.key(ShiftUi.monday(DateTime.now())))
                     Text(tr('Chạm để chọn tuần'), style: const TextStyle(fontSize: 11, color: SboxColors.slate500))
                   else
@@ -865,7 +869,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
     final codes = _codes;
     return LayoutBuilder(builder: (context, c) {
       final inner = c.maxWidth - 2; // trừ viền khung 1 px mỗi bên
-      final nameW = (inner * 0.3).clamp(96.0, 200.0);
+      final nameW = (inner * 0.32).clamp(96.0, 200.0);
       final cellW = ((inner - nameW) / (days.isEmpty ? 7 : days.length)).floorToDouble();
       // Ô đủ rộng (máy tính bảng): tên ca + giờ như bảng máy tính; điện thoại: mã chữ có màu.
       final roomy = cellW >= 110;
@@ -924,15 +928,17 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(nameW >= 150 ? (e['name']?.toString() ?? '') : _shortName(e['name']?.toString() ?? ''),
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      // Đủ họ tên, xuống dòng khi cột hẹp (trước chỉ hiện 2 chữ cuối nên trùng người).
+                      Text(e['name']?.toString() ?? '',
+                          maxLines: 4, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: nameW >= 150 ? 12.5 : 12, height: 1.15, fontWeight: FontWeight.w700)),
                       // Chưa có phòng ban: bỏ « · » dư (trước hiện «0g ·»).
                       Text(
                           [
                             trDuration('${ShiftUi.n((e['totals'] as Map?)?['hours'])}g'),
                             if ('${e['department'] ?? ''}'.trim().isNotEmpty) '${e['department']}'.trim(),
                           ].join(' · '),
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: SboxColors.slate500)),
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, height: 1.2, color: SboxColors.slate500)),
                     ]),
                   ),
                 ),
@@ -965,12 +971,6 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
         ]),
       );
     });
-  }
-
-  /// «Trương Gia Bảo» → «Gia Bảo» khi cột hẹp (giữ tên gọi).
-  String _shortName(String full) {
-    final p = full.trim().split(RegExp(r'\s+'));
-    return p.length >= 3 ? p.sublist(p.length - 2).join(' ') : full;
   }
 
   Widget _miniCell(Map<String, dynamic> e, String day, Map<String, dynamic>? c, Map<String, String> codes) {

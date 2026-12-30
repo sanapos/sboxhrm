@@ -135,7 +135,7 @@ class _EmployeeCareerV2ScreenState extends State<EmployeeCareerV2Screen> {
       backgroundColor: SboxColors.slate50,
       appBar: AppBar(title: Text(tr(widget.title ?? 'Quá trình công tác'))),
       floatingActionButton: _canEdit && !wide && _data != null
-          ? FloatingActionButton.extended(onPressed: _actionsSheet, icon: const Icon(Icons.add), label: Text(tr('Ghi nhận')))
+          ? SboxFabExtended(onPressed: _actionsSheet, icon: const Icon(Icons.add), label: Text(tr('Ghi nhận')))
           : null,
       body: _loading
           ? const SboxLoading(message: 'Đang tải quá trình công tác…')
@@ -290,7 +290,7 @@ class _EmployeeCareerV2ScreenState extends State<EmployeeCareerV2Screen> {
     ];
     if (!wide) {
       return SizedBox(
-        height: 110,
+        height: 50 + MediaQuery.textScalerOf(context).scale(60),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: cards.length,

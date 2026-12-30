@@ -11,6 +11,7 @@ import '../../widgets/pos/pos_theme.dart';
 
 import '../../theme/sbox_tokens.dart';
 import '../../utils/api_datetime.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 /// Gym: hội viên check-in bằng máy chấm công (vân tay / khuôn mặt / thẻ) hoặc tại quầy.
 /// Tách biệt chấm công nhân viên — hội viên có PIN riêng (9xxxxxxx), lượt quét ghi vào lượt tập,
 /// trừ 1 buổi / ngày (thẻ thời gian chỉ kiểm tra hạn).
@@ -276,7 +277,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
     };
     return Scaffold(
       backgroundColor: PosTheme.background,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: SboxFabExtended(
         onPressed: _manualCheckIn,
         icon: const Icon(Icons.how_to_reg),
         label: Text(tr('Check-in tại quầy')),
@@ -588,7 +589,7 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
     super.build(context);
     return Scaffold(
       backgroundColor: PosTheme.background,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: SboxFabExtended(
         onPressed: _add,
         icon: const Icon(Icons.person_add_alt),
         label: Text(tr('Đăng ký hội viên lên máy')),

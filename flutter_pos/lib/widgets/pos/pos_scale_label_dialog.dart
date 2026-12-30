@@ -246,7 +246,7 @@ class _PosScaleLabelDialogState extends State<_PosScaleLabelDialog> {
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis),
                     subtitle: Text(tr('${r.productCode} · ${_money.format(r.basePrice.round())}đ/${r.baseUnitName}'
                         '${(r.scalePlu ?? '').isNotEmpty ? ' · PLU ${r.scalePlu}' : ''}')),
                     onTap: () => _select(r),

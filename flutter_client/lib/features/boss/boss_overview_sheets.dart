@@ -21,7 +21,7 @@ void bossPushPage(BuildContext context, String title, Widget body) {
       appBar: AppBar(
         backgroundColor: SboxColors.brand700,
         foregroundColor: SboxColors.white,
-        title: Text(tr(title)),
+        title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr(title))),
         actions: const [
           Padding(
             padding: EdgeInsets.only(right: SboxSpace.sm),
@@ -129,7 +129,7 @@ Future<void> showBossOrdersSheet(
                       : null,
                   leading: Text('${o['time'] ?? ''}', style: SboxType.bodyStrong()),
                   title: Text('${o['orderNo'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: who.isEmpty ? null : Text(who, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: who.isEmpty ? null : Text(who, maxLines: 2, overflow: TextOverflow.ellipsis),
                   trailing: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(SboxFmt.money(n(o['total'])), style: SboxType.bodyStrong()),
                     if (unpaid > 0)
@@ -207,8 +207,8 @@ Future<void> showBossOpenTablesSheet(BuildContext context, List<Map<String, dyna
                       dense: true,
                       leading: Icon(Icons.table_restaurant_rounded,
                           color: minutes >= 180 ? SboxColors.warning : SboxColors.brand600),
-                      title: Text('${t['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      title: Text('${t['name'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis),
                       trailing: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
                         Text(SboxFmt.money(n(t['amount'])), style: SboxType.bodyStrong()),
                         if (t['billRequested'] == true)

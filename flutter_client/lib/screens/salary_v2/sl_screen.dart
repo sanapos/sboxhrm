@@ -345,7 +345,7 @@ class _SalaryV2ScreenState extends State<SalaryV2Screen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('$n', style: SboxType.titleStyle()),
-                Text(tr(label), style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr(label), style: SboxType.captionStyle(), maxLines: 1)),
               ]),
             ),
           ]),
@@ -373,7 +373,7 @@ class _SalaryV2ScreenState extends State<SalaryV2Screen> {
     final search = TextField(
       onChanged: (v) => setState(() => _q = v),
       decoration: InputDecoration(
-        hintText: tr('Tìm theo tên, mã nhân viên, phòng ban'),
+        hint: SboxFitHint(tr('Tìm theo tên, mã nhân viên, phòng ban')),
         prefixIcon: const Icon(Icons.search_rounded, size: 20),
         filled: true,
         fillColor: Colors.white,
@@ -439,7 +439,7 @@ class _SalaryV2ScreenState extends State<SalaryV2Screen> {
         if (d.shifts.isNotEmpty) SboxStatusChip(label: d.shifts.length == 1 ? d.shifts.first : '${d.shifts.length} ca', tone: SboxTone.neutral),
       ],
     ];
-    final sub = [e.code, if (e.department != null && e.department!.isNotEmpty) trLabel(e.department!), if (e.position != null && e.position!.isNotEmpty) trLabel(e.position!)].join(' · ');
+    final sub = [if (!narrow || ((e.department ?? '').isEmpty && (e.position ?? '').isEmpty)) e.code, if (e.department != null && e.department!.isNotEmpty) trLabel(e.department!), if (e.position != null && e.position!.isNotEmpty) trLabel(e.position!)].join(' · ');
     final amount = Column(crossAxisAlignment: narrow ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
       Text(tr(salarySummary(e)), style: d == null ? SboxType.bodyStyle(SboxColors.textMuted) : SboxType.bodyStrong()),
       if (allowance > 0 || daily > 0)
@@ -454,8 +454,8 @@ class _SalaryV2ScreenState extends State<SalaryV2Screen> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(e.name, style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text(sub, style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(e.name, style: SboxType.bodyStrong(), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(sub, style: SboxType.captionStyle(), maxLines: 2, overflow: TextOverflow.ellipsis),
               if (narrow && d != null) ...[const SizedBox(height: 4), amount],
               const SizedBox(height: 6),
               Wrap(spacing: 6, runSpacing: 6, children: chips),

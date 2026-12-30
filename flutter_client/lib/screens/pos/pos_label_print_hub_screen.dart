@@ -281,7 +281,7 @@ class _PosLabelProductPickerState extends State<_PosLabelProductPicker> {
                           dense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                           leading: Checkbox(value: sel != null, onChanged: (_) => _toggle(p)),
-                          title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          title: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis),
                           subtitle: Text(
                             '${p.productCode}${(p.barcode ?? '').isNotEmpty ? ' · ${p.barcode}' : ''}'
                             ' · ${_money.format(p.basePrice)}đ',

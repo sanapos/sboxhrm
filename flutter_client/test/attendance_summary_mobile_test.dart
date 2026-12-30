@@ -125,6 +125,8 @@ void main() {
 
     // Chip lọc «Có vắng» chỉ còn Cường.
     await t.scrollUntilVisible(find.textContaining('Có vắng'), -300, scrollable: _vertical.first);
+    await t.drag(_vertical.first, const Offset(0, 120)); // kéo hẳn vào màn, không dừng sát mép trên
+    await t.pumpAndSettle();
     await t.tap(find.textContaining('Có vắng'));
     await t.pumpAndSettle();
     expect(find.byType(AttendanceEmployeeRow), findsOneWidget);

@@ -50,7 +50,7 @@ MockClient posGuideApi(Object? Function(http.Request req) handler) => MockClient
 
 /// Sơ đồ bàn / phòng lúc bán hàng: nút «⋯» góc phải trên ô [name] mở menu thao tác (chạm giữ không mở menu nữa).
 Finder tileMenuButton(String name) => find.descendant(
-      of: GuideMark.within(find.text(name).first, 'Row'),
+      of: GuideMark.within(find.text(name).first, 'Stack'), // tên và nút ⋯ xếp chồng trong một hàng
       matching: find.byIcon(Icons.more_horiz),
     );
 

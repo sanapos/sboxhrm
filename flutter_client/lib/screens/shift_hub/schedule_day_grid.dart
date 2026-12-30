@@ -45,7 +45,7 @@ class ScheduleDayGrid extends StatelessWidget {
     final emps = data.employees;
     return LayoutBuilder(builder: (context, c) {
       final inner = c.maxWidth - 2;
-      final nameW = compact ? (inner * 0.32).clamp(100.0, 170.0) : 220.0;
+      final nameW = compact ? (inner * 0.38).clamp(100.0, 190.0) : 220.0;
       final offW = compact ? 52.0 : 84.0;
       final minCol = compact ? 62.0 : 118.0;
       final avail = inner - nameW;
@@ -53,7 +53,7 @@ class ScheduleDayGrid extends StatelessWidget {
       final gridW = math.max(avail, colW * tpls.length + offW);
       // Máy đặt chữ to thì hàng và đầu cột cao theo để không tràn.
       final text = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.6);
-      final rowH = (compact ? 48.0 : 54.0) * text;
+      final rowH = (compact ? 60.0 : 54.0) * text;
       // Điện thoại: tên ca 2 dòng + giờ + định mức cần 70 điểm.
       final headH = (compact ? 72.0 : 70.0) * text;
 
@@ -197,7 +197,6 @@ class ScheduleDayGrid extends StatelessWidget {
     final lv = BoardData.leave(c);
     final reg = BoardData.registration(c);
     final full = e['name']?.toString() ?? '';
-    final name = compact ? _shortName(full) : full;
     Widget? flag;
     if (lv != null) {
       flag = ShiftUi.pill(lv['status'] == 'Approved' ? 'Nghỉ phép' : 'Xin nghỉ', ShiftUi.statusColor(lv['status']?.toString()));
@@ -206,15 +205,15 @@ class ScheduleDayGrid extends StatelessWidget {
     } else if (c?['swapPending'] == true) {
       flag = ShiftUi.pill('Đổi ca', SboxColors.violet);
     }
-    // Mã NV giúp phân biệt người trùng tên; có bộ phận thì ghi kèm.
-    final dept = [e['code'], e['department']].map((x) => '${x ?? ''}'.trim()).where((x) => x.isNotEmpty).join(' · ');
+    // Điện thoại: ưu tiên đủ họ tên, mã NV xem khi chạm vào tên. Máy tính: ghi kèm mã để phân biệt người trùng tên.
+    final dept = [if (!compact) e['code'], e['department']].map((x) => '${x ?? ''}'.trim()).where((x) => x.isNotEmpty).join(' · ');
     return InkWell(
       onTap: () => onDetail(e),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: compact ? 12.5 : 13, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
+          Text(full, maxLines: compact ? 2 : 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: compact ? 12 : 13, height: 1.2, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
           if (flag != null)
             // Chữ Hàn / Nhật / Trung cao hơn: co nhãn trong phần còn lại của hàng.
             Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: flag))
@@ -320,9 +319,4 @@ class ScheduleDayGrid extends StatelessWidget {
     );
   }
 
-  /// «Trương Gia Bảo» → «Gia Bảo» khi cột hẹp.
-  static String _shortName(String full) {
-    final p = full.trim().split(RegExp(r'\s+'));
-    return p.length >= 3 ? p.sublist(p.length - 2).join(' ') : full;
-  }
 }

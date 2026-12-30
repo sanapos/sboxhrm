@@ -1112,7 +1112,7 @@ class PosReportInvoiceList extends StatelessWidget {
                       if (pay.isNotEmpty) pay,
                       if (sold.isNotEmpty) sold,
                     ].join(' · '),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12, color: _muted),
                   ),

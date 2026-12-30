@@ -3697,7 +3697,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
                       fontSize: 14,
                       color: onDark ? SboxColors.onChrome : Color(0xFF2B3437),
                     ),
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 1),
                   Text(
@@ -4180,7 +4180,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
             ),
           ),
           Expanded(
-            child: ListView(
+            // Lớp vẽ riêng: nền dòng đang chọn không tràn xuống dưới nút «Đăng xuất» khi danh sách cuộn.
+            child: Material(type: MaterialType.transparency, child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 4),
               children: [
                 const _DrawerBranchPicker(),
@@ -4252,7 +4253,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
                 );
               }).toList(),
               ],
-            ),
+            )),
           ),
           const Divider(),
           ListTile(
@@ -4840,16 +4841,19 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
                               ),
                               Text(
                                 name,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: SboxType.titleStyle(hero ? SboxColors.onChrome : SboxColors.text)
                                     .copyWith(fontWeight: SboxType.bold),
                               ),
-                              Text(
-                                tr(_profileSubtitle(user)),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: SboxType.smallStyle(hero ? SboxColors.onChromeMuted : SboxColors.textMuted),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  tr(_profileSubtitle(user)),
+                                  maxLines: 1,
+                                  style: SboxType.smallStyle(hero ? SboxColors.onChromeMuted : SboxColors.textMuted),
+                                ),
                               ),
                             ],
                           ),
@@ -5112,7 +5116,7 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
                           const SizedBox(height: SboxSpace.xxs),
                           Text(
                             user?.fullName ?? 'User',
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: SboxType.headlineStyle(),
                           ),
@@ -5508,7 +5512,8 @@ class _HomeGridTile extends StatelessWidget {
       onTap: data.onTap,
       borderRadius: SboxRadius.mdAll,
       child: SizedBox(
-        height: 96,
+        // Cao theo cỡ chữ máy: để cứng 96 thì chữ lớn 2 dòng bị cắt mất đáy.
+        height: 66.5 + MediaQuery.textScalerOf(context).scale(30),
         child: Padding(
           padding: const EdgeInsets.symmetric(
               horizontal: SboxSpace.xxs, vertical: SboxSpace.sm),
@@ -5920,7 +5925,7 @@ class _AttendanceNotificationPopupState
                                     fontWeight: FontWeight.w600,
                                     color: SboxColors.slate800,
                                   ),
-                                  maxLines: 1,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 2),

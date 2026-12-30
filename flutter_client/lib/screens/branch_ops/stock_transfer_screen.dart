@@ -19,6 +19,7 @@ import '../../widgets/pos_barcode_scanner.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/page_top_actions.dart';
 import 'branch_ops_ui.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 
 final _dt = DateFormat('HH:mm dd/MM');
 
@@ -256,7 +257,7 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
         : listView;
     // Chỉ người có quyền tạo (khớp API) mới thấy nút tạo phiếu.
     final canCreate = _canCreate;
-    final fab = FloatingActionButton.extended(
+    final fab = SboxFabExtended(
       onPressed: () => _openCreate(),
       icon: const Icon(Icons.add),
       label: Text(tr('Tạo phiếu chuyển')),

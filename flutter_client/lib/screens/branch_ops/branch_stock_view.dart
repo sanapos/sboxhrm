@@ -10,6 +10,7 @@ import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/page_top_actions.dart';
 import 'branch_ops_ui.dart';
 import 'stock_transfer_screen.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 
 /// Tồn kho của 1 chi nhánh: KPI, lọc, danh sách; bấm hàng → tồn ở mọi chi nhánh + chuyển nhanh.
 class BranchStockView extends StatefulWidget {
@@ -252,7 +253,7 @@ class _BranchStockViewState extends State<BranchStockView> {
       // Mở thành trang riêng: tự có nút nổi; trong khung chính dùng nút nổi chung (RegisterPageTopActions).
       floatingActionButton: inShell
           ? null
-          : FloatingActionButton.extended(
+          : SboxFabExtended(
               onPressed: _openTransfers,
               icon: const Icon(Icons.local_shipping_outlined),
               label: Text(tr('Chuyển kho')),
@@ -300,7 +301,7 @@ class _BranchStockViewState extends State<BranchStockView> {
           child: Icon(Icons.inventory_2_rounded, size: 18, color: SboxColors.isBoss ? SboxColors.iconOnBox : color),
         ),
         title: Text(it['name']?.toString() ?? '',
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
         // Mã + tối thiểu một dòng; «cả cửa hàng» chỉ hiện khi khác tồn chi nhánh (nhiều chi nhánh).
         subtitle: Text(
           tr([

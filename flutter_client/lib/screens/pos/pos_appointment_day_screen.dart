@@ -22,6 +22,7 @@ import 'package:zkteco_flutter_client/l10n/app_ui_locale.dart';
 
 import '../../theme/sbox_tokens.dart';
 import 'pos_resource_floor_screen.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 Color reservationAccent(PosResourceReservationDto b) {
   if (b.isCancelled) return SboxColors.slate500;
   if (b.isNoShow) return const Color(0xFFC2410C);
@@ -1171,7 +1172,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                   !_showMonth &&
                   !(_showGrid && _useRoomGrid) &&
                   !(_staffGrid && _staffDay != null))
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: () => unawaited(_bookAppointment()),
               icon: const Icon(Icons.add),
               label: Text(tr(_profile.bookActionLabel)),

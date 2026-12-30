@@ -4719,7 +4719,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                                         SizedBox(
                                             width: 120,
                                             child: Text(trLabel(v.name),
-                                                maxLines: 1,
+                                                maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
                                                     fontSize: 12))),

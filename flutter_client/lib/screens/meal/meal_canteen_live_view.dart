@@ -318,7 +318,7 @@ class _MealCanteenLiveViewState extends State<MealCanteenLiveView> {
               child: Row(children: [
                 SizedBox(
                   width: 130,
-                  child: Text(x['name'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
+                  child: Text(x['name'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13)),
                 ),
                 Expanded(

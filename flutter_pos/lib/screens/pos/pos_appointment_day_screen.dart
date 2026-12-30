@@ -20,6 +20,7 @@ import 'package:sbox_pos/l10n/app_tr.dart';
 import 'package:sbox_pos/l10n/app_ui_locale.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 Color reservationAccent(PosResourceReservationDto b) {
   if (b.isCancelled) return SboxColors.slate500;
   if (b.isNoShow) return const Color(0xFFC2410C);
@@ -1115,7 +1116,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
       // Danh sách trống đã có nút «Đặt chỗ» giữa màn → không hiện thêm nút nổi trùng.
       floatingActionButton: context.watch<PermissionProvider>().canCreate('PosBooking') &&
               !(visible.isEmpty && !_showMonth && !(_showGrid && _useRoomGrid))
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: _resources.isEmpty
                   ? null
                   : () => unawaited(_bookAppointment()),

@@ -195,7 +195,7 @@ class _StaffMySalesScreenState extends State<StaffMySalesScreen> {
           if (i > 0) const Divider(height: 1),
           ListTile(
             dense: true,
-            title: Text('${rows[i]['productName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Text('${rows[i]['productName'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text('${tr('SL')} ${SboxFmt.qty(_n(rows[i]['qty']))} · ${SboxFmt.money(_n(rows[i]['revenue']))}'),
             trailing: Text(SboxFmt.money(_n(rows[i]['commission'])),
                 style: SboxType.moneyStyle(c: SboxColors.successText)),

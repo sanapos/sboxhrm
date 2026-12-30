@@ -687,12 +687,13 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
         Positioned(
           right: 16,
           bottom: 16,
-          child: FloatingActionButton(
-            heroTag: 'comm-compose',
+          child: ScrollAwareFab(builder: (context, compact) => FloatingActionButton(
+            mini: compact,
+            heroTag: null,
             tooltip: tr('Viết bài'),
             onPressed: () => _compose(),
             child: const Icon(Icons.edit_rounded),
-          ),
+          )),
         ),
     ]);
   }
@@ -737,7 +738,7 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
       if (s.birthdays.isNotEmpty) tile(Icons.cake_outlined, SboxColors.violet, 'Sinh nhật 7 ngày', '${s.birthdays.length}', _showBirthdays),
     ];
     if (tiles.isEmpty) return const SizedBox.shrink();
-    return SizedBox(height: 84, child: ListView(scrollDirection: Axis.horizontal, children: tiles));
+    return SizedBox(height: 30 + MediaQuery.textScalerOf(context).scale(54), child: ListView(scrollDirection: Axis.horizontal, children: tiles));
   }
 
   void _showBirthdays() {

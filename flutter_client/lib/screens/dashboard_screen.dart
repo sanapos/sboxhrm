@@ -50,6 +50,7 @@ import 'cash_transaction_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../widgets/sbox/scroll_aware_fab.dart';
 int? _approvalStatusCode(dynamic status) {
   if (status == null) return null;
   if (status is num) return status.toInt();
@@ -1609,7 +1610,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: body,
           ),
           floatingActionButton: caps.showAiFab
-              ? FloatingActionButton.extended(
+              ? SboxFabExtended(
                   onPressed: () => showAiAssistant(context),
                   backgroundColor: SboxColors.isBoss ? SboxColors.action : HrmPageChrome.chipSoft,
                   foregroundColor: SboxColors.isBoss ? SboxColors.onAction : Colors.white,
@@ -1853,7 +1854,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
                   ),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 8),
@@ -2577,7 +2578,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                 style: const TextStyle(
                                                     fontWeight: FontWeight.w600,
                                                     fontSize: 13),
-                                                maxLines: 1,
+                                                maxLines: 2,
                                                 overflow:
                                                     TextOverflow.ellipsis),
                                           ),
@@ -3473,7 +3474,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Text(trName(name),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 13),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis),
                   if (sub1.isNotEmpty || sub2.isNotEmpty)
                     Text(tr([sub1, sub2].where((s) => s.isNotEmpty).join(' • ')),
@@ -4387,7 +4388,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600),
-                                  maxLines: 1,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis),
                             ),
                             Container(
@@ -4684,7 +4685,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Text(trName(fullName.isEmpty ? 'N/A' : fullName),
                       style: const TextStyle(
                           fontSize: 13, fontWeight: FontWeight.w600),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis),
                   if (dept.isNotEmpty)
                     Text(tr(dept),
@@ -4839,7 +4840,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Text(trName(fullName.isEmpty ? 'N/A' : fullName),
                       style: const TextStyle(
                           fontSize: 13, fontWeight: FontWeight.w600),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis),
                   if (dept.isNotEmpty)
                     Text(tr(dept),
@@ -4983,7 +4984,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Text(trName(displayName),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 13),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis),
                   if (dept.isNotEmpty)
                     Text(tr(dept),
@@ -6335,7 +6336,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                       fontWeight:
                                                           FontWeight.w600,
                                                       fontSize: 13),
-                                                  maxLines: 1,
+                                                  maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis),
                                             ),
@@ -6777,7 +6778,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                       fontWeight:
                                                           FontWeight.w600,
                                                       fontSize: 13),
-                                                  maxLines: 1,
+                                                  maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis),
                                               if (dept.isNotEmpty)
@@ -7058,10 +7059,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                           FontWeight.w600,
                                                       fontSize: 13,
                                                       color: SboxColors.slate900),
-                                                  maxLines: 1,
+                                                  maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis),
-                                              if (emp.employeeCode.isNotEmpty)
+                                              if (emp.employeeCode.isNotEmpty && (emp.employeeName.isEmpty || MediaQuery.sizeOf(context).width >= 768))
                                                 Text(tr(emp.employeeCode),
                                                     style: TextStyle(
                                                         fontSize: 11,
@@ -7446,7 +7447,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
                         color: SboxColors.slate900),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis),
                 _buildLateShiftRow(
                   shiftName: shiftName,
@@ -7705,7 +7706,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w600,
                                               fontSize: 13),
-                                          maxLines: 1,
+                                          maxLines: 2,
                                           overflow: TextOverflow.ellipsis),
                                       Text(tr('Lần ${r.pairIndex}'),
                                           style: TextStyle(
@@ -8009,13 +8010,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Text(trName(name),
                     style: const TextStyle(
                         fontWeight: FontWeight.w600, fontSize: 14),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
                 Text(
                   tr([
-                    if (code.isNotEmpty) code,
-                    if (dept.isNotEmpty) dept,
+                    // Mã nhân viên chỉ thế chỗ khi chưa có phòng ban.
+                    if (dept.isNotEmpty) dept else if (code.isNotEmpty) code,
                   ].join('  •  ')),
                   style: TextStyle(fontSize: 11, color: SboxColors.slate600),
                   maxLines: 1,
@@ -8314,7 +8315,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Text(trName(p.employeeName),
                     style: const TextStyle(
                         fontWeight: FontWeight.w600, fontSize: 13),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis),
                 Text(
                   '${trLabel(p.shiftName)} · ${fmt(p.checkIn)} → ${fmt(p.checkOut)}',
@@ -8386,7 +8387,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Text(trName(name),
                     style: const TextStyle(
                         fontWeight: FontWeight.w600, fontSize: 13),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis),
                 Text(
                   tr('$dateStr · ${a.deviceName ?? ''}'.trim()),
@@ -10200,7 +10201,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Text(trName(fullName.isEmpty ? 'N/A' : fullName),
                     style: const TextStyle(
                         fontSize: 13, fontWeight: FontWeight.w500),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis),
                 if (department.isNotEmpty)
                   Text(tr(department),

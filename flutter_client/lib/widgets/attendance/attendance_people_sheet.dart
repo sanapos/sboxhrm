@@ -168,7 +168,7 @@ class _PeopleSheetState extends State<_PeopleSheet> {
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SboxColors.brand800)),
       ),
       title: Text(trName(r.name),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
       subtitle: r.subtitle == null || r.subtitle!.isEmpty

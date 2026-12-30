@@ -281,17 +281,20 @@ class HrmStatSummaryCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  tr(label),
-                  style: const TextStyle(
-                    color: HrmPageChrome.textMuted,
-                    fontSize: 11,
-                    height: 1.1,
-                    fontWeight: FontWeight.w600,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    tr(label),
+                    style: const TextStyle(
+                      color: HrmPageChrome.textMuted,
+                      fontSize: 11,
+                      height: 1.1,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    textAlign: TextAlign.start,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.start,
                 ),
                 const SizedBox(height: 1),
                 SizedBox(

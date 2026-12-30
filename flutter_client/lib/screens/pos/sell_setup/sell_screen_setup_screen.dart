@@ -130,7 +130,7 @@ class _SellScreenSetupScreenState extends State<SellScreenSetupScreen> with Sell
             divider: false,
             label: 'Khóa đơn tạm đa máy',
             help:
-                'Bật: máy đang mở đơn tạm giữ khóa — máy khác chỉ xem tới khi máy đó thoát ra. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.',
+                'Bật: mỗi lúc chỉ một máy sửa một đơn. Chạm vào bàn đang mở trên máy khác thì app hỏi vào luôn hay chỉ xem; máy mở bàn mà để yên 1 phút tự nhường bàn. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.',
             control: Switch(
               value: s.enableMultiDeviceDraftLock,
               onChanged: sellReady ? (v) => patchAndSave((c) => c.copyWith(enableMultiDeviceDraftLock: v)) : null,

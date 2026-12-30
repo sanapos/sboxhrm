@@ -55,7 +55,7 @@ class _BulkAccountsState extends State<_BulkAccounts> {
 
   List<AcEmployee> get _shown {
     final q = _q.trim().toLowerCase();
-    return q.isEmpty ? widget.employees : widget.employees.where((e) => e.label.toLowerCase().contains(q)).toList();
+    return q.isEmpty ? widget.employees : widget.employees.where((e) => '${e.name} · ${e.code}'.toLowerCase().contains(q)).toList();
   }
 
   @override

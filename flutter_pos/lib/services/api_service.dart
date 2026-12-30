@@ -18895,6 +18895,7 @@ class ApiService {
     required String deviceName,
     bool force = false,
     bool withOrder = false,
+    bool takeOver = false,
     Duration timeout = const Duration(seconds: 30),
   }) async {
     try {
@@ -18907,6 +18908,7 @@ class ApiService {
               'deviceName': deviceName,
               'force': force,
               if (withOrder) 'withOrder': true,
+              if (takeOver) 'takeOver': true,
             }),
           )
           .timeout(timeout);
@@ -18920,6 +18922,7 @@ class ApiService {
     String id, {
     required String deviceId,
     required String deviceName,
+    bool paying = false,
   }) async {
     try {
       final response = await _http
@@ -18929,6 +18932,7 @@ class ApiService {
             body: jsonEncode({
               'deviceId': deviceId,
               'deviceName': deviceName,
+              if (paying) 'paying': true,
             }),
           )
           .timeout(const Duration(seconds: 20));

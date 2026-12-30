@@ -15,6 +15,7 @@ import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_mobile_widgets.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import '../../widgets/sbox/sbox_basics.dart';
 
 final _dateFmt = DateFormat('dd/MM/yyyy', 'vi_VN');
 final _money = NumberFormat('#,##0', 'vi_VN');
@@ -921,8 +922,9 @@ class _ClaimsTabState extends State<_ClaimsTab> with AutomaticKeepAliveClientMix
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _reload(),
             decoration: PosTheme.inputDecoration(
-              label: 'Tìm số phiếu, seri, tên / SĐT khách, sản phẩm',
+              label: 'Tìm phiếu bảo hành',
             ).copyWith(
+              hint: SboxFitHint(tr('Tìm số phiếu, seri, tên / SĐT khách, sản phẩm')),
               prefixIcon: const Icon(Icons.search),
               suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _reload),
             ),

@@ -217,7 +217,7 @@ class WorkOverviewView extends StatelessWidget {
                       Row(children: [
                         Container(width: 10, height: 10, decoration: BoxDecoration(color: p.colorValue, shape: BoxShape.circle)),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text))),
+                        Expanded(child: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text))),
                         if (p.overdueCount > 0) ...[
                           SboxStatusChip(label: '${p.overdueCount} trễ', tone: SboxTone.danger),
                           const SizedBox(width: 6),

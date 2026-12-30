@@ -483,7 +483,7 @@ class _WorkPacksPageState extends State<WorkPacksPage> with SingleTickerProvider
           bottom: sboxBarTabs(TabBar(controller: _tabs, tabs: [Tab(text: tr('Gói theo ngành')), Tab(text: tr('Mẫu việc & lặp lại (${_templates.length})'))])),
         ),
         floatingActionButton: _tabs.index == 1
-            ? FloatingActionButton.extended(
+            ? SboxFabExtended(
                 onPressed: () => _editTemplate(),
                 icon: const Icon(Icons.add_rounded),
                 label: Text(tr('Mẫu việc mới')),

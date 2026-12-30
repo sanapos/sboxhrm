@@ -14,6 +14,7 @@ import '../../widgets/warehouse/wh_mobile_theme.dart';
 import 'wh_mobile_detail_screen.dart';
 import 'wh_mobile_editor_router.dart';
 import '../../l10n/app_tr.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 
 /// Danh sách phiếu kho — UI mobile mới, thống nhất cho mọi loại phiếu.
 class WhMobileDocListScreen extends StatefulWidget {
@@ -117,7 +118,7 @@ class _WhMobileDocListScreenState extends State<WhMobileDocListScreen> {
       showAppBar: PosHubScope.pushedSubPageOf(context),
       // Danh sách trống đã có nút tạo giữa màn — không hiện thêm nút nổi trùng.
       floatingAction: canEdit && (_loading || _items.isNotEmpty)
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: _openCreate,
               // Mọi loại phiếu cùng màu nút chính của app (trước đây xanh lá / tím / đỏ / cam lẫn lộn).
               backgroundColor: SboxColors.brand600,

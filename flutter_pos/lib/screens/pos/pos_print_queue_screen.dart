@@ -543,7 +543,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(trLabel('${p['name']}'),
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        maxLines: 2, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ]),

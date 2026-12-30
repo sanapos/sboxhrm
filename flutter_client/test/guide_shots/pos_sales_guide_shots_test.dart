@@ -201,6 +201,7 @@ void main() {
     _mockDeviceChannels();
     // Giỏ bài trước bỏ lại bị dịch vụ nền gửi lên, máy chủ giả từ chối → hộp nhắc bật lên che màn bán của bài này.
     await PosOfflineService.instance.onLogout();
+    PosOfflineService.instance.debugDropPending();
     await PosOfflineService.instance.init('s1');
   });
 

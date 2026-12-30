@@ -269,7 +269,7 @@ class _FeedbackComposeState extends State<_FeedbackCompose> {
                       if ((m['position']?.toString() ?? '').isNotEmpty) trLabel('${m['position']}'),
                       if ((m['department']?.toString() ?? '').isNotEmpty) trLabel('${m['department']}'),
                     ].join(' · '),
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
                   ),
                 ),
             ],

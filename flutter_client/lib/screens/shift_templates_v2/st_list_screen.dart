@@ -408,7 +408,7 @@ class _ShiftTemplatesV2ScreenState extends State<ShiftTemplatesV2Screen> {
               Row(children: [
                 Flexible(
                   child: Text(trLabel(s.name),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 15.5,

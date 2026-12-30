@@ -20,6 +20,7 @@ import '../widgets/page_top_actions.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/employee_label.dart';
 /// Màn hình quản lý phiếu phạt
 class PenaltyTicketsScreen extends StatefulWidget {
   final String? highlightId;
@@ -780,6 +781,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
             }
           }
 
+          final labels = EmployeeLabels.maps(_employees);
           final types = [
             {'value': 'Late', 'label': 'Đi trễ'},
             {'value': 'EarlyLeave', 'label': 'Về sớm'},
@@ -805,13 +807,9 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                     isExpanded: true,
                     decoration: _inputDecor('Chọn nhân viên'),
                     items: _employees.map<DropdownMenuItem<String>>((emp) {
-                      final name =
-                          '${emp['lastName'] ?? ''} ${emp['firstName'] ?? ''}'
-                              .trim();
-                      final code = emp['employeeCode'] ?? '';
                       return DropdownMenuItem(
                           value: emp['id'].toString(),
-                          child: Text('$code - $name',
+                          child: Text(labels.ofMap(emp),
                               overflow: TextOverflow.ellipsis));
                     }).toList(),
                     onChanged: (v) =>
@@ -1419,6 +1417,10 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary([
+        hrmTimePresetLabel(_datePreset, from: _dateRange?.start, to: _dateRange?.end),
+        if (_filterStatus != null || _filterType != null) 'Đang lọc',
+      ]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

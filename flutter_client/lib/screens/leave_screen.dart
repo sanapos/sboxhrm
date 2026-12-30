@@ -596,6 +596,7 @@ class _LeaveScreenState extends State<LeaveScreen>
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary([_filterTimeLabel(), if (_hasLeaveFilters) 'Đang lọc']),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -611,6 +612,7 @@ class _LeaveScreenState extends State<LeaveScreen>
     return TabBar(
       controller: _tabController,
       tabAlignment: TabAlignment.fill,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
       labelColor: theme.primaryColor,
       unselectedLabelColor: SboxColors.slate500,
       indicatorColor: theme.primaryColor,
@@ -895,7 +897,7 @@ class _LeaveScreenState extends State<LeaveScreen>
   String _filterEmployeeLabel() {
     final q = _filterEmployeeId?.trim();
     if (q == null || q.isEmpty) return 'Tất cả NV';
-    return q.length > 22 ? '${q.substring(0, 22)}…' : q;
+    return q;
   }
 
   void _clearAllFilters() {
@@ -1091,13 +1093,16 @@ class _LeaveScreenState extends State<LeaveScreen>
     );
   }
 
+  bool get _hasLeaveFilters =>
+      _filterLeaveType != null ||
+      _filterStatus != null ||
+      (_filterEmployeeId != null && _filterEmployeeId!.isNotEmpty) ||
+      _filterDateRange != null ||
+      _filterBranchId != BranchFilterHelper.viewBranchId ||
+      _filterTimePreset != 'all';
+
   Widget _buildFilterBar(ThemeData theme) {
-    final hasFilters = _filterLeaveType != null ||
-        _filterStatus != null ||
-        (_filterEmployeeId != null && _filterEmployeeId!.isNotEmpty) ||
-        _filterDateRange != null ||
-        _filterBranchId != BranchFilterHelper.viewBranchId ||
-        _filterTimePreset != 'all';
+    final hasFilters = _hasLeaveFilters;
 
     final orderCount = _applyFilters(_tabLeaves).length;
     final pad = Responsive.isMobile(context) ? 10.0 : 14.0;
@@ -1309,7 +1314,7 @@ class _LeaveScreenState extends State<LeaveScreen>
           children: [
             // Một dòng ngang, căn trái, sát trên: nằm gọn trên nút nổi «Tạo đơn» và lệch trái khỏi nút «⋯».
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 96, 96),
+              padding: const EdgeInsets.fromLTRB(16, 14, 96, 14),
               child: Row(
                 children: [
                   Icon(Icons.event_busy_outlined, size: 22, color: SboxColors.slate400),
@@ -1519,7 +1524,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                                     constraints:
                                         const BoxConstraints(maxWidth: 130),
                                     child: Text(trName(empName),
-                                        overflow: TextOverflow.ellipsis),
+                                        maxLines: 2, overflow: TextOverflow.ellipsis),
                                   ),
                                 )),
                                 DataCell(Center(
@@ -1949,7 +1954,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                             height: 1.3,
                             color: SboxColors.slate900,
                           ),
-                          maxLines: 2,
+                          maxLines: 3,
                           softWrap: true,
                         ),
                       ),

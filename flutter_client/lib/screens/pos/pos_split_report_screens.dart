@@ -258,7 +258,7 @@ class _PosReportsHubSectionState extends State<_PosReportsHubSection> {
           TextField(
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
-              hintText: tr('Tìm báo cáo (doanh thu, tồn kho, công nợ…)'),
+              hint: SboxFitHint(tr('Tìm báo cáo (doanh thu, tồn kho, công nợ…)')),
               isDense: true,
               filled: true,
               fillColor: Colors.white,
@@ -424,7 +424,7 @@ class _PosReportHubCard extends StatelessWidget {
                         color: PosReportsHubScreen._hint,
                         height: 1.3,
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],

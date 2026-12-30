@@ -902,11 +902,11 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                           child: Row(
                             children: [
                               Expanded(
-                                child: Text(trName(fullName),
-                                    style: const TextStyle(fontSize: 14),
-                                    overflow: TextOverflow.ellipsis),
+                                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(trName(fullName),
+                                    style: const TextStyle(fontSize: 14), maxLines: 1)),
                               ),
-                              if ((emp.position ?? '').isNotEmpty)
+                              // Điện thoại: chừa cả hàng cho họ tên.
+                              if ((emp.position ?? '').isNotEmpty && MediaQuery.sizeOf(context).width >= 768)
                                 Padding(
                                   padding: const EdgeInsets.only(left: 6),
                                   child: Text(trLabel(emp.position!),
@@ -1202,7 +1202,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   String _filterSearchLabel() {
     final q = _searchQuery.trim();
     if (q.isEmpty) return 'Tất cả';
-    return q.length > 22 ? '${q.substring(0, 22)}…' : q;
+    return q;
   }
 
   String _filterBranchLabel() {
@@ -1581,6 +1581,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary(['${_filteredEmployees.length} nhân viên', if (_hasActiveEmpFilters()) 'Đang lọc']),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2051,17 +2052,20 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    tr(employee.employeeCode),
-                    style: const TextStyle(
-                      color: SboxColors.brand500,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                  // Điện thoại: mã nhân viên xem khi chạm vào thẻ.
+                  if (MediaQuery.sizeOf(context).width >= 768) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      tr(employee.employeeCode),
+                      style: const TextStyle(
+                        color: SboxColors.brand500,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  ],
                   const SizedBox(height: 4),
                   Row(
                     children: [
@@ -2140,13 +2144,15 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                   Text(trName(employee.fullName),
                       style: const TextStyle(
                           fontSize: 14, fontWeight: FontWeight.w600),
-                      overflow: TextOverflow.ellipsis),
-                  const SizedBox(height: 3),
-                  Text(tr(employee.employeeCode),
-                      style: const TextStyle(
-                          color: SboxColors.brand500,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500)),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
+                  if (MediaQuery.sizeOf(context).width >= 768) ...[
+                    const SizedBox(height: 3),
+                    Text(tr(employee.employeeCode),
+                        style: const TextStyle(
+                            color: SboxColors.brand500,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500)),
+                  ],
                   const SizedBox(height: 3),
                   Row(
                     children: [
@@ -4370,7 +4376,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 icon: const Icon(Icons.close),
                 onPressed: closeDetails,
               ),
-              title: Text(trName(employee.fullName), overflow: TextOverflow.ellipsis),
+              title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(trName(employee.fullName), maxLines: 1)),
             ),
             body: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),

@@ -410,7 +410,7 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
                   ShiftUi.pill(label, color, icon: icon),
                   ShiftUi.requestStatusPill(i.kind, i.status),
                   if (i.overdue) ShiftUi.pill('Quá hạn', SboxColors.danger, icon: Icons.history_toggle_off_rounded),
-                  Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  Text(i.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate900)),
                 ]),
                 const SizedBox(height: 4),

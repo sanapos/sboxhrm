@@ -432,7 +432,7 @@ class _BranchReportScreenState extends State<BranchReportScreen> {
             cell: (r) => Row(children: [
               Flexible(
                 child: Text(r['name']?.toString() ?? '',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
               if (r['isHeadquarter'] == true) ...[
                 const SizedBox(width: 6),

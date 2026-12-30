@@ -555,8 +555,9 @@ class _CommPostCardState extends State<CommPostCard> {
           child: TextButton.icon(
             onPressed: onTap,
             icon: Icon(icon, size: 19),
-            label: Text(tr(label), overflow: TextOverflow.ellipsis),
-            style: TextButton.styleFrom(foregroundColor: color ?? SboxColors.slate600, minimumSize: const Size(0, 42)),
+            label: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(label), maxLines: 1)),
+            style: TextButton.styleFrom(
+                foregroundColor: color ?? SboxColors.slate600, minimumSize: const Size(0, 42), padding: const EdgeInsets.symmetric(horizontal: 6)),
           ),
         );
     Widget icon(IconData i, String tip, VoidCallback onTap, {Color? color}) =>

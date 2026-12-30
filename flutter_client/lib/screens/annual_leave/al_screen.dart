@@ -620,8 +620,8 @@ class _AnnualLeaveScreenState extends State<AnnualLeaveScreen> {
       ],
     );
     final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(r.name, style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis),
-      Text([r.code, if (r.department != null && r.department!.isNotEmpty) trLabel(r.department!)].join(' · '), style: SboxType.captionStyle()),
+      Text(r.name, style: SboxType.bodyStrong(), maxLines: 2, overflow: TextOverflow.ellipsis),
+      Text([if (!narrow || (r.department ?? '').isEmpty) r.code, if (r.department != null && r.department!.isNotEmpty) trLabel(r.department!)].join(' · '), style: SboxType.captionStyle()),
       if (chips.isNotEmpty) ...[const SizedBox(height: 6), Wrap(spacing: 6, runSpacing: 6, children: chips)],
     ]);
     if (narrow) {

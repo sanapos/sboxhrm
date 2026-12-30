@@ -26,6 +26,7 @@ import '../utils/screen_refresh_notifier.dart';
 import '../utils/hrm_refresh_notifier.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../theme/sbox_tokens.dart';
+import '../utils/employee_label.dart';
 enum _DeviceOutsideCheckInFilter { all, outsideOn, outsideOff }
 
 class MobileAttendanceSettingsScreen extends StatefulWidget {
@@ -1247,7 +1248,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: SboxColors.slate900),
-                            overflow: TextOverflow.ellipsis),
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 2),
                         Text(
                           tr('${location.address} · ${location.radius}m · ${location.autoApproveInRange ? 'Tự động' : 'Duyệt tay'}${location.wifiSsid != null && location.wifiSsid!.isNotEmpty ? ' · 📶 ${location.wifiSsid}' : ''}'),
@@ -3081,7 +3082,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                 Text(
                   trName(req['employeeName'] ?? ''),
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: SboxColors.slate900),
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2, overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -3667,14 +3668,12 @@ class _LocationEmployeesAssignDialogState
 
       if (empList is List) {
         _allEmployees = empList;
+        final labels = EmployeeLabels.maps([for (final e in empList) Map<String, dynamic>.from(e as Map)]);
         for (final emp in empList) {
           final id = emp['id']?.toString() ?? '';
           if (id.isEmpty) continue;
-          final name =
-              '${emp['lastName'] ?? ''} ${emp['firstName'] ?? ''}'.trim();
-          final code = emp['employeeCode']?.toString() ?? '';
-          final label = code.isNotEmpty ? '$name ($code)' : name;
-          if (label.isNotEmpty) _nameById[id] = label;
+          final label = labels.ofMap(Map<String, dynamic>.from(emp as Map));
+          if (label != '—') _nameById[id] = label;
         }
       } else {
         _loadError = 'Không tải được danh sách nhân viên';

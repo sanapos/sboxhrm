@@ -15,7 +15,11 @@ public partial class PosSalesController
         string? DeviceName = null,
         bool Force = false,
         // Trả kèm đơn đầy đủ: mở bàn chỉ tốn MỘT lượt gọi thay vì tải đơn → khóa → tải lại → kiểm lại.
-        bool WithOrder = false);
+        bool WithOrder = false,
+        // Người bán đã đọc «bàn đang mở trên máy …» và bấm vào bàn: lấy quyền cả khi máy kia còn đang mở.
+        bool TakeOver = false,
+        // Gia hạn khóa: máy này đang ở màn thanh toán → máy khác không được lấy bàn giữa lúc thu tiền.
+        bool Paying = false);
 
     public record DraftLockStateDto(
         Guid OrderId,
@@ -169,12 +173,13 @@ public partial class PosSalesController
             return Ok(AppResponse<DraftLockStateDto>.Success(await LockStateForAsync(order, actor, lineCount, dto)));
         }
 
-        var force = dto?.Force == true;
+        var force = dto?.Force == true || dto?.TakeOver == true;
         // Chỉ bump khi cướp khóa từ máy/user khác — force trên chính mình không đụng LockVersion.
         var stealing = PosDraftLockHelper.IsLockActive(order)
             && !PosDraftLockHelper.IsHeldBy(order, actor);
-        // Máy đang mở đơn (heartbeat gần đây): không cho cướp.
-        // Máy đã về sơ đồ (không renew) → LockedAt cũ → cho «Lấy quyền».
+        // Máy đang mở đơn (heartbeat gần đây): chỉ nhường khi người bán máy này bấm «Vào bàn này» (TakeOver).
+        // Máy đã về sơ đồ / tắt ngang (không gia hạn) → LockedAt cũ → ai order được đều vào được. Trước đây khác tài khoản
+        // phải có quyền thanh toán: máy của một bạn order chết là các bạn khác không vào được bàn tới 10 phút.
         if (stealing && force)
         {
             // Bắt buộc deviceId khi cướp khóa — chống spoof body trống.
@@ -185,31 +190,20 @@ public partial class PosSalesController
             }
 
             var lockedAt = order.LockedAt ?? order.UpdatedAt ?? DateTime.UtcNow;
-            var ageSec = (DateTime.UtcNow - lockedAt).TotalSeconds;
-            var activelyHeld = ageSec < 45;
-            if (activelyHeld)
+            if (DateTime.UtcNow - lockedAt < PosFloorOpGuard.ActiveHoldWindow)
             {
-                var who = string.IsNullOrWhiteSpace(order.LockedByDisplayName)
-                    ? "máy khác"
-                    : order.LockedByDisplayName!;
-                var device = string.IsNullOrWhiteSpace(order.LockedByDeviceName)
-                    ? ""
-                    : $" · {order.LockedByDeviceName}";
-                var conflict = await LockStateForAsync(order, actor, lineCount, dto);
-                return Conflict(AppResponse<DraftLockStateDto>.Create(
-                    false,
-                    conflict,
-                    [$"Bàn đang mở trên {who}{device} — nhờ máy đó thoát về sơ đồ rồi thử lại"]));
-            }
-
-            // Cùng tài khoản chuyển máy sau khi «tạm rời» (>45s): không cần Approve.
-            // User khác force-take vẫn cần Approve — tránh Waiter cướp bàn người khác.
-            var sameUser = order.LockedByUserId == actor.UserId;
-            if (!sameUser && !await HasPosSellApproveAsync())
-            {
-                return StatusCode(StatusCodes.Status403Forbidden,
-                    AppResponse<DraftLockStateDto>.Fail(
-                        "Cần quyền duyệt PosSell để lấy quyền đơn đang khóa trên máy khác."));
+                var paying = PosPayingHold.IsPaying(order.Id, order.LockedByDeviceId);
+                if (paying || dto?.TakeOver != true)
+                {
+                    var holder = PosDraftLockHelper.HolderLabel(order);
+                    var conflict = await LockStateForAsync(order, actor, lineCount, dto);
+                    return Conflict(AppResponse<DraftLockStateDto>.Create(
+                        false,
+                        conflict,
+                        [paying
+                            ? $"{holder} đang thu tiền bàn này — đợi thu xong rồi thử lại"
+                            : $"Bàn đang mở trên {holder} — nhờ máy đó thoát về sơ đồ rồi thử lại"]));
+                }
             }
         }
 
@@ -224,6 +218,7 @@ public partial class PosSalesController
         if (!await SaveLockAtomicAsync(order))
             return Conflict(AppResponse<DraftLockStateDto>.Create(
                 false, await LockStateForAsync(order, actor, lineCount, dto), [LockRaceLostMessage(order)]));
+        PosPayingHold.Set(order.Id, order.LockedByDeviceId, dto?.Paying == true);
         NotifyFloorChanged(storeId, "draftLocked",
             orderId: order.Id, resourceId: order.ServiceResourceId);
         return Ok(AppResponse<DraftLockStateDto>.Success(await LockStateForAsync(order, actor, lineCount, dto)));
@@ -285,6 +280,7 @@ public partial class PosSalesController
         }
         else
             await dbContext.SaveChangesAsync();
+        PosPayingHold.Set(order.Id, order.LockedByDeviceId, dto?.Paying == true);
         return Ok(AppResponse<DraftLockStateDto>.Success(MapLockState(order, actor, lineCount)));
     }
 

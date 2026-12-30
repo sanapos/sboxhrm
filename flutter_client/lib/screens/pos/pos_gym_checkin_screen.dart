@@ -592,7 +592,7 @@ class _CustomerPickerDialogState extends State<_CustomerPickerDialog> {
                                     child: Icon(Icons.person_outline, size: 18, color: SboxColors.isBoss ? SboxColors.gold : SboxColors.brand700),
                                   ),
                                   title: Text(c['name']?.toString() ?? '',
-                                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                                      maxLines: 2, overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontWeight: FontWeight.w600)),
                                   subtitle: Text(
                                       [c['phone'], c['customerCode']]
@@ -1121,7 +1121,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
     };
     return Scaffold(
       backgroundColor: SboxColors.page,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: SboxFabExtended(
         heroTag: 'gym_checkin_fab',
         onPressed: _manualCheckIn,
         icon: const Icon(Icons.how_to_reg),
@@ -1148,7 +1148,7 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   icon: const Icon(Icons.calendar_today_outlined, size: 16),
-                  label: Text(tr(_dayLabel(_day)), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  label: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(_dayLabel(_day)), maxLines: 1)),
                   onPressed: () async {
                     final d = await showDatePicker(
                       context: context,
@@ -1168,15 +1168,18 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
                 tooltip: tr('Ngày sau'),
                 visualDensity: VisualDensity.compact,
               ),
-              const Spacer(flex: 1),
+              if (MediaQuery.sizeOf(context).width >= 480) const Spacer(flex: 1),
               if (_isToday)
                 Tooltip(
                   message: tr('Tự cập nhật mỗi 10 giây'),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Container(width: 8, height: 8,
                         decoration: const BoxDecoration(color: SboxColors.success, shape: BoxShape.circle)),
-                    const SizedBox(width: 4),
-                    Text(tr('Trực tiếp'), style: const TextStyle(fontSize: 12, color: SboxColors.slate600)),
+                    // Điện thoại: chỉ chấm xanh, nhường chỗ cho ngày đang xem.
+                    if (MediaQuery.sizeOf(context).width >= 480) ...[
+                      const SizedBox(width: 4),
+                      Text(tr('Trực tiếp'), style: const TextStyle(fontSize: 12, color: SboxColors.slate600)),
+                    ],
                   ]),
                 ),
               if (_openableDoors.isNotEmpty)
@@ -1487,7 +1490,7 @@ class _DoorSettingsCardState extends State<_DoorSettingsCard> {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(trLabel('${d['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                  Text(trLabel('${d['name']}'), maxLines: 2, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   Text(
                     tr([
@@ -1766,7 +1769,7 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
     };
     return Scaffold(
       backgroundColor: SboxColors.page,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: SboxFabExtended(
         heroTag: 'gym_member_fab',
         onPressed: _add,
         icon: const Icon(Icons.person_add_alt),

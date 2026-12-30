@@ -44,14 +44,17 @@ class PosFloorTotalsText extends StatelessWidget {
             ),
           ),
         ),
-        Text(
-          compact ? '${tr('Tổng')} · ${tr(openLabel)}' : tr(openLabel),
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-          style: TextStyle(
-            color: color.withAlpha(224),
-            fontWeight: FontWeight.w600,
-            fontSize: compact ? 12 : 11,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: compact ? Alignment.centerLeft : Alignment.centerRight,
+          child: Text(
+            compact ? '${tr('Tổng')} · ${tr(openLabel)}' : tr(openLabel),
+            maxLines: 1,
+            style: TextStyle(
+              color: color.withAlpha(224),
+              fontWeight: FontWeight.w600,
+              fontSize: compact ? 12 : 11,
+            ),
           ),
         ),
       ],

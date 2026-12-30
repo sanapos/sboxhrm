@@ -62,7 +62,7 @@ void main() {
           await t.pump(const Duration(milliseconds: 400));
           await t.tap(find.text('Đồng nghiệp muốn đổi *'));
           await t.pump(const Duration(milliseconds: 400));
-          await t.tap(find.text('Lê Văn Cường (NV003)').last);
+          await t.tap(find.text('Lê Văn Cường').last);
           await t.pump(const Duration(milliseconds: 400));
           // «Ca muốn nhận»: chọn Ca chiều.
           await t.tap(_dropdown('Ca muốn nhận *'));

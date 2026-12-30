@@ -9,6 +9,7 @@ import '../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../widgets/sbox/scroll_aware_fab.dart';
 const _theme = PosTheme.kiotBlue;
 
 /// Quản lý loại chi phí công tác (thêm / sửa tên / xóa).
@@ -222,7 +223,7 @@ class _BusinessTripCategoriesScreenState
         ],
       ),
       floatingActionButton: _canEdit
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               backgroundColor: _theme,
               onPressed: () => _edit(),
               icon: const Icon(Icons.add),

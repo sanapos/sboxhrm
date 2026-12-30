@@ -437,7 +437,7 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                   child: Row(children: [
                     const Icon(Icons.warning_amber_rounded, size: 16, color: SboxColors.warning),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(l['name']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    Expanded(child: Text(l['name']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis)),
                     Text(tr('${bQty(l['qty'])} / tối thiểu ${bQty(l['minStockQty'])}'),
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                   ]),

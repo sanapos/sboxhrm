@@ -180,7 +180,7 @@ class _StaffHomeTabState extends State<StaffHomeTab> {
                 Text(tr(_greeting()), style: SboxType.smallStyle(SboxColors.textMuted)),
                 Text(
                   name.isEmpty ? tr('Xin chào') : name,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: SboxType.titleStyle(),
                 ),
@@ -232,7 +232,7 @@ class _StaffHomeTabState extends State<StaffHomeTab> {
                     ),
                     Text(
                       tr(n == 0 ? 'Không có việc chờ duyệt' : 'Nghỉ phép, tăng ca, sửa công, ứng lương, phiếu chi…'),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: SboxType.captionStyle(),
                     ),
@@ -451,11 +451,9 @@ class _StaffHomeTabState extends State<StaffHomeTab> {
         children: [
           Text(value, style: SboxType.titleStyle(SboxColors.brand700)),
           const SizedBox(height: 2),
-          Text(
-            tr(label),
-            style: SboxType.captionStyle(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(tr(label), style: SboxType.captionStyle(), maxLines: 1),
           ),
         ],
       );

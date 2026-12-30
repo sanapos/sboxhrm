@@ -359,7 +359,7 @@ class _ProductionReportViewState extends State<ProductionReportView> {
       dense: true,
       contentPadding: EdgeInsets.zero,
       leading: SizedBox(width: 28, child: Center(child: Text(medal))),
-      title: Text('${e['employeeName'] ?? ''} (${e['employeeCode'] ?? ''})',
+      title: Text('${e['employeeName'] ?? e['employeeCode'] ?? ''}',
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(tr(
           '${(e['department'] ?? '').toString().isEmpty ? '' : '${e['department']} · '}'

@@ -33,6 +33,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/l10n/app_ui_locale.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/employee_label.dart';
 class AdvanceRequestsScreen extends StatefulWidget {
   final String? highlightId;
   const AdvanceRequestsScreen({super.key, this.highlightId});
@@ -45,6 +46,11 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
   final ApiService _apiService = ApiService();
   List<AdvanceRequest> _allRequests = [];
   List<Employee> _employees = [];
+
+  /// Tên nhân viên trong ô chọn; người trùng tên mới kèm mã.
+  String _empLabel(Employee e) =>
+      EmployeeLabels([for (final x in _employees) if (x.fullName.trim() == e.fullName.trim()) (x.fullName, x.employeeCode)])
+          .of(e.fullName, e.employeeCode);
   bool _isLoading = true;
   Employee? _myEmployee; // loaded for employee-role users
 
@@ -994,8 +1000,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                 ] else ...[
                   // Manager/Admin role: autocomplete to pick any employee
                   Autocomplete<Employee>(
-                    displayStringForOption: (e) =>
-                        '${e.lastName} ${e.firstName} (${e.employeeCode})',
+                    displayStringForOption: _empLabel,
                     optionsBuilder: (textEditingValue) {
                       if (textEditingValue.text.isEmpty) {
                         return _employees.take(20);
@@ -1101,7 +1106,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '${selectedEmployee!.lastName} ${selectedEmployee!.firstName} (${selectedEmployee!.employeeCode})',
+                              _empLabel(selectedEmployee!),
                               style: TextStyle(
                                   fontSize: 13,
                                   color: SboxColors.okSwatch.shade700,
@@ -1918,6 +1923,10 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary([
+        hrmTimePresetLabel(_selectedTimePreset, from: _fromDate, to: _toDate),
+        if (_selectedStatus != null || _searchQuery.isNotEmpty) 'Đang lọc',
+      ]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2391,15 +2400,14 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14),
-                                  maxLines: 1,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 2),
+                              // Mã nhân viên xem khi chạm vào phiếu.
                               Text(
-                                tr([
-                                  r.employeeCode,
-                                  if (r.forMonth != null && r.forYear != null)
-                                    trAs('T${r.forMonth}/${r.forYear}', 'Tháng ${r.forMonth}/${r.forYear}')
-                                ].join(' · ')),
+                                r.forMonth != null && r.forYear != null
+                                    ? tr(trAs('T${r.forMonth}/${r.forYear}', 'Tháng ${r.forMonth}/${r.forYear}'))
+                                    : '',
                                 style: const TextStyle(
                                     color: SboxColors.slate500, fontSize: 12),
                               ),

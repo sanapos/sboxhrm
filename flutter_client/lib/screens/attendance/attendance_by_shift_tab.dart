@@ -59,6 +59,7 @@ import '../../widgets/sbox/sbox_table.dart';
 import '../../widgets/sbox/sbox_report.dart';
 import '../../widgets/sbox/sbox_charts.dart';
 import '../../widgets/reports/report_breakdown_sheet.dart';
+import '../../utils/employee_label.dart';
 class AttendanceByShiftTab extends StatefulWidget {
   final List<Attendance> attendances;
   final List<Device> devices;
@@ -2722,6 +2723,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                   r.date.month == day.month &&
                   r.date.day == day.day &&
                   (r.lateMinutes > 0 || r.earlyMinutes > 0 || r.workHours > 0));
+              final labels = EmployeeLabels([for (final r in counted) (r.employeeName, r.employeeCode)]);
               showReportBreakdownSheet(
                 context,
                 title: 'Lượt ca ngày ${DateFormat('dd/MM/yyyy').format(day)}',
@@ -2729,7 +2731,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                     'Đúng giờ ${SboxFmt.number(ok[day]!)} · Đi trễ ${SboxFmt.number(late[day]!)} · Về sớm ${SboxFmt.number(early[day]!)}',
                 rows: reportGroupBreakdown<_DailyShiftRecord>(
                   counted,
-                  keyOf: (r) => r.employeeCode.isNotEmpty ? '${r.employeeName} · ${r.employeeCode}' : r.employeeName,
+                  keyOf: (r) => labels.of(r.employeeName, r.employeeCode),
                   captionOf: (n, g) {
                     final lt = g.where((r) => r.lateMinutes > 0).length;
                     final er = g.where((r) => r.lateMinutes <= 0 && r.earlyMinutes > 0).length;
@@ -3245,7 +3247,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
               Text(trName(record.employeeName),
                   style: const TextStyle(
                       fontWeight: FontWeight.w600, fontSize: 14),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(
@@ -6803,7 +6805,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(trName(empName), overflow: TextOverflow.ellipsis),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(trName(empName), maxLines: 1)),
                 Text(tr('Mã $empCode'),
                   style: const TextStyle(
                       fontSize: 12, fontWeight: FontWeight.w400),

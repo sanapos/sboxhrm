@@ -1905,7 +1905,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                     DataCell(SizedBox(
                       width: 140,
                       child: Text(r.employeeName,
-                          overflow: TextOverflow.ellipsis),
+                          maxLines: 2, overflow: TextOverflow.ellipsis),
                     )),
                   if (_teamView) DataCell(Text(r.employeeCode)),
                   DataCell(Text(r.shiftName.isEmpty ? '—' : trLabel(r.shiftName))),
@@ -2303,7 +2303,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                 DataCell(Text('${i + 1}')),
                 DataCell(SizedBox(
                     width: 160,
-                    child: Text(r.name, overflow: TextOverflow.ellipsis))),
+                    child: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis))),
                 DataCell(Text(r.code)),
                 DataCell(Text('${r.totalEvents}',
                     style: const TextStyle(fontWeight: FontWeight.w700))),

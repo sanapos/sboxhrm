@@ -554,7 +554,7 @@ class _ScheduleTabState extends State<_ScheduleTab> with AutomaticKeepAliveClien
 
     return Scaffold(
       backgroundColor: SboxColors.page,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: SboxFabExtended(
         heroTag: 'gym_pt_book',
         onPressed: () async {
           if (await showPtBookDialog(context, clients: _clients)) _load();
@@ -896,8 +896,11 @@ class _Stat extends StatelessWidget {
               border: Border.all(color: selected ? tone.fg : SboxColors.slate200, width: selected ? 1.6 : 1),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(label), maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: SboxColors.slate600)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(tr(label), maxLines: 1, style: const TextStyle(fontSize: 12, color: SboxColors.slate600)),
+              ),
               const SizedBox(height: 2),
               Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: tone.fg)),
             ]),

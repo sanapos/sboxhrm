@@ -423,9 +423,10 @@ class _PosPrintTemplateCardState extends State<PosPrintTemplateCard> {
                           isDocx: t.isDocx,
                         ),
                       ),
+                      // Góc dưới: góc trên là nhãn «Đang dùng», thẻ hẹp trên điện thoại thì đè nhau.
                       Positioned(
                         right: 6,
-                        top: 6,
+                        bottom: 6,
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           if (t.isDocx) ...[
                             _Badge(text: 'Word', color: const Color(0xFF2B579A), solid: true),

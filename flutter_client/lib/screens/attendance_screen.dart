@@ -53,6 +53,7 @@ import '../utils/vn_search.dart';
 import '../widgets/sbox/sbox_basics.dart' show SboxTone;
 import '../widgets/sbox/sbox_report.dart' show SboxKpi, SboxKpiStrip;
 import '../widgets/reports/report_drill_sheet.dart';
+import '../utils/employee_label.dart';
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key, this.initialDatePreset});
 
@@ -107,7 +108,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   // Mobile UI state
   bool _showMobileSearch = false;
-  bool _showOverviewPanel = true;
+  bool _showOverviewPanel = hrmOverviewDefaultOpen;
 
   // Pagination
   int _currentPage = 1;
@@ -860,6 +861,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final employees = employeesData
         .map((e) => Employee.fromJson(e as Map<String, dynamic>))
         .toList();
+    final labels = EmployeeLabels([for (final e in employees) (e.fullName, e.employeeCode)]);
     if (!mounted) return;
 
     Employee? selectedEmployee;
@@ -900,19 +902,19 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       .map<DropdownMenuItem<Employee>>(
                           (e) => DropdownMenuItem<Employee>(
                                 value: e,
-                                child: Text(
-                                  '${e.employeeCode} - ${e.fullName}',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(
+                                  labels.of(e.fullName, e.employeeCode),
+                                  maxLines: 1,
+                                )),
                               ))
                       .toList(),
                   selectedItemBuilder: (context) => employees
                       .map((e) => Align(
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              '${e.employeeCode} - ${e.fullName}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: FittedBox(fit: BoxFit.scaleDown, child: Text(
+                              labels.of(e.fullName, e.employeeCode),
+                              maxLines: 1,
+                            )),
                           ))
                       .toList(),
                   onChanged: (v) => setDialogState(() => selectedEmployee = v),
@@ -2033,6 +2035,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary([_filterDateLabel(), _filterDeviceLabel(), _filterEmployeeLabel()]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2644,9 +2647,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       if (e['employeeCode']?.toString() == _filterEmployeeCode) {
         final name =
             '${e['lastName'] ?? ''} ${e['firstName'] ?? ''}'.trim();
-        if (name.isNotEmpty) {
-          return name.length > 20 ? '${name.substring(0, 20)}…' : name;
-        }
+        if (name.isNotEmpty) return name;
       }
     }
     return _filterEmployeeCode!;
@@ -3631,7 +3632,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 trName(att.employeeName ?? att.pin ?? '—'),
                 style: const TextStyle(
                     fontSize: 14, fontWeight: FontWeight.w600),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -3664,7 +3665,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   trLabel(att.deviceName!),
                   style: const TextStyle(
                       fontSize: 12, color: SboxColors.slate500),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -4866,7 +4867,7 @@ class _AttendanceNotificationWidgetState
                             fontWeight: FontWeight.w600,
                             fontSize: 16,
                           ),
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],

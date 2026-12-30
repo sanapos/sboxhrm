@@ -424,10 +424,10 @@ class _PayrollPayPageState extends State<PayrollPayPage> {
         child: LayoutBuilder(builder: (context, c) {
           final narrow = c.maxWidth < 620;
           final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${l.employeeName} · ${l.employeeCode}', style: SboxType.bodyStrong(), overflow: TextOverflow.ellipsis),
+            Text(l.employeeName.isEmpty ? l.employeeCode : l.employeeName, style: SboxType.bodyStrong(), maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 2),
             if (l.ready)
-              Text('${l.bankLabel} · ${l.accountNumber}', style: SboxType.smallStyle(), overflow: TextOverflow.ellipsis)
+              Text('${l.bankLabel} · ${l.accountNumber}', style: SboxType.smallStyle(), maxLines: 2, overflow: TextOverflow.ellipsis)
             else
               Text(tr(l.accountNumber == null ? 'Chưa có số tài khoản' : 'Không nhận ra ngân hàng «${l.bankText ?? ''}»'),
                   style: SboxType.smallStyle(needBank ? SboxColors.dangerText : SboxColors.textMuted)),

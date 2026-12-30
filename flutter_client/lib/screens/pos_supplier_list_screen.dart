@@ -412,7 +412,7 @@ class _PosSupplierListScreenState extends State<PosSupplierListScreen> {
                 minWidth: 220,
                 cell: (s) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(s.name,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: (s.isActive ? SboxType.bodyStyle() : SboxType.bodyStyle(SboxColors.textMuted)).copyWith(fontWeight: SboxType.semibold)),
                   Text(s.supplierCode, style: SboxType.smallStyle(SboxColors.textMuted)),
@@ -544,7 +544,7 @@ class _PosSupplierListScreenState extends State<PosSupplierListScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.titleSmStyle()),
+                Text(s.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.titleSmStyle()),
                 Text(info, maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.textMuted)),
               ]),
             ),

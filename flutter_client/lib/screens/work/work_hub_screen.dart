@@ -507,7 +507,7 @@ class _WorkHubScreenState extends State<WorkHubScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             // Không chọn nhóm việc: thanh trên đã ghi «Công việc» — bỏ dòng lặp, chỉ còn bộ chọn phạm vi.
             if (p != null) ...[
-              Text(trLabel(p.name), style: SboxType.titleStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trLabel(p.name), style: SboxType.titleStyle(), maxLines: 2, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
             ],
             // Phạm vi xem (Tất cả / Của tôi / Việc lẻ / nhóm việc) — chạm để đổi; thay hàng chip cuộn ngang.

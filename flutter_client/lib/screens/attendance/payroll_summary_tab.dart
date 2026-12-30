@@ -43,6 +43,7 @@ import '../../widgets/sbox/sbox_report.dart';
 import '../../widgets/sbox/sbox_charts.dart';
 import '../../widgets/reports/report_breakdown_sheet.dart';
 import '../../widgets/report_column_picker.dart';
+import '../../utils/employee_label.dart';
 // ═══════════════════════════════════════════════════════════════
 //  PayrollColumn – định nghĩa 1 cột bảng lương
 // ═══════════════════════════════════════════════════════════════
@@ -2953,21 +2954,25 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
           onExpansionChanged: (v) => setState(() => _payrollFiltersExpanded = v),
           tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          title: Text(tr('Bộ lọc'),
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-          ),
+          // Điện thoại: nút chốt lên hàng tiêu đề, dòng phụ còn cả bề ngang để đọc kỳ lương và bộ lọc.
+          title: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(tr('Bộ lọc'),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+            recordCount,
+            if (isMobile && _canFinalizePayroll()) _buildFinalizeButton(),
+          ]),
           subtitle: Text(
             tr(_payrollFilterSummary()),
             style: TextStyle(fontSize: 12, color: SboxColors.slate600),
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              recordCount,
               // Nút chốt nằm trên thanh tiêu đề — vẫn thấy khi thu gọn bộ lọc.
-              if (_canFinalizePayroll()) ...[
+              if (!isMobile && _canFinalizePayroll()) ...[
                 const SizedBox(width: 8),
                 _buildFinalizeButton(),
               ],
@@ -3078,7 +3083,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
               final bySlice = <SboxSlice, Map<String, dynamic>>{
                 for (final r in data)
                   SboxSlice('${r['employeeName'] ?? r['fullName'] ?? r['name'] ?? '—'}', ((r['netSalary'] as num?) ?? 0).toDouble(),
-                      caption: '${'${r['code'] ?? ''}'.isEmpty ? '' : '${r['code']} · '}${SboxFmt.qty((r['workDays'] as num?) ?? 0)} công'): r,
+                      caption: '${SboxFmt.qty((r['workDays'] as num?) ?? 0)} công'): r,
               };
               return SboxRankList(
               maxItems: 8,
@@ -3094,11 +3099,7 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     );
   }
 
-  static String _payrollRowName(Map<String, dynamic> r) {
-    final name = '${r['employeeName'] ?? r['fullName'] ?? r['name'] ?? '—'}';
-    final code = '${r['code'] ?? ''}';
-    return code.isEmpty ? name : '$name · $code';
-  }
+  static String _payrollRowName(Map<String, dynamic> r) => '${r['employeeName'] ?? r['fullName'] ?? r['name'] ?? ''}';
 
   /// Thẻ số bấm → bảng từng nhân viên của đúng khoản đó (cộng lại = số trên thẻ);
   /// bấm một người → phiếu lương chi tiết.
@@ -3112,11 +3113,12 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
   }) {
     double v(Map<String, dynamic> r) => ((r[field] as num?) ?? 0).toDouble();
     final total = data.fold<double>(0, (s, r) => s + v(r));
+    final labels = EmployeeLabels([for (final r in data) (_payrollRowName(r), '${r['code'] ?? ''}')]);
     final rows = [
       for (final r in data)
         if (includeZero || v(r) != 0)
           ReportBreakdownRow(
-            label: _payrollRowName(r),
+            label: labels.of(_payrollRowName(r), '${r['code'] ?? ''}'),
             value: v(r),
             caption: days
                 ? null
@@ -3431,13 +3433,16 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(item.label),
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: item.color.withValues(alpha: 0.7),
-                        fontWeight: FontWeight.w500),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(tr(item.label),
+                      style: TextStyle(
+                          fontSize: 10,
+                          color: item.color.withValues(alpha: 0.7),
+                          fontWeight: FontWeight.w500),
+                      maxLines: 1),
+                ),
                 const SizedBox(height: 2),
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -4364,17 +4369,18 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
             title: Row(children: [
               Expanded(
                 child: Text(trName(name),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: SboxColors.slate900)),
               ),
+              const SizedBox(width: 8),
               Text(tr(money(net)),
                   style: TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 15, color: net < 0 ? SboxColors.danger : SboxColors.brand700)),
             ]),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (subtitle.isNotEmpty)
-                Text(tr(subtitle), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
+                Text(tr(subtitle), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
               const SizedBox(height: 6),
               // Thanh tỉ lệ: phần còn nhận (xanh) / khấu trừ (đỏ) trên tổng thu nhập
               ClipRRect(
@@ -4837,11 +4843,11 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     final rows = data.asMap().entries.map((entry) {
       final index = entry.key;
       final row = entry.value;
-      final code = row['code']?.toString() ?? '';
       final dept = row['department']?.toString() ?? '';
       return MobilePayrollVerticalRow(
         employeeName: row['name']?.toString() ?? '',
-        employeeSubtitle: '$code${dept.isNotEmpty ? ' · $dept' : ''}',
+        // Ưu tiên tên; mã NV xem khi chạm vào dòng.
+        employeeSubtitle: dept,
         cells: cols
             .map((c) => _formatCellValue(c.key, row, index))
             .toList(),

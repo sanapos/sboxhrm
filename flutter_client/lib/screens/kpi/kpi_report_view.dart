@@ -314,7 +314,7 @@ class _KpiReportViewState extends State<KpiReportView> {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      title: Text('${r['employeeName'] ?? ''} (${r['employeeCode'] ?? ''})',
+      title: Text('${r['employeeName'] ?? r['employeeCode'] ?? ''}',
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text('${(r['department'] ?? '').toString().isEmpty ? '' : '${trLabel('${r['department']}')} · '}'
           '${tr('Lương KPI ${SboxFmt.money(_n(r['pay']))}${r['approved'] == true ? ' · đã duyệt' : ''}')}'),

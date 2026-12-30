@@ -60,8 +60,14 @@ void main() {
         api: _api(),
         crumbs: _crumbs,
         size: size,
-        // Điện thoại: kéo nhẹ để thẻ «NV chưa có trên máy» không nằm dưới nút góc màn.
-        act: mobile ? (t) => guideScrollTo(t, find.text('NV chưa có trên máy'), alignment: 0.82) : null,
+        // Điện thoại: khung ô số thu gọn sẵn → bấm mở, kéo nhẹ để thẻ «NV chưa có trên máy» không nằm dưới nút góc màn.
+        act: mobile
+            ? (t) async {
+                await t.tap(find.text('Tổng quan & bộ lọc').first);
+                await extrasSettle(t, 3);
+                await guideScrollTo(t, find.text('NV chưa có trên máy'), alignment: 0.82);
+              }
+            : null,
         marks: [
           GuideMark(1, [_syncTile('Tải hồ sơ nhân sự xuống máy')]),
           GuideMark(2, [GuideMark.button(find.text('NV chưa có trên máy'))], pad: 2),

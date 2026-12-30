@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import '../business_trip_case_detail_screen.dart';
 import 'hr_fin_common.dart';
+import '../../utils/employee_label.dart';
 
 // ─── Khung hộp thoại chung ─────────────────────────────────────────
 
@@ -377,8 +378,8 @@ class HrFinActions {
             ),
             const SizedBox(height: SboxSpace.md),
             Autocomplete<HrFinPerson>(
-              initialValue: TextEditingValue(text: person == null ? '' : _personLabel(person!)),
-              displayStringForOption: _personLabel,
+              initialValue: TextEditingValue(text: person == null ? '' : _personLabel(people, person!)),
+              displayStringForOption: (p) => _personLabel(people, p),
               optionsBuilder: (v) {
                 final q = v.text.trim().toLowerCase();
                 return people.where((p) => q.isEmpty || p.name.toLowerCase().contains(q) || (p.code ?? '').toLowerCase().contains(q)).take(30);
@@ -511,7 +512,7 @@ class HrFinActions {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (people != null) ...[
               Autocomplete<HrFinPerson>(
-                displayStringForOption: _personLabel,
+                displayStringForOption: (p) => _personLabel(people, p),
                 optionsBuilder: (t) {
                   final q = t.text.trim().toLowerCase();
                   return people.where((p) => q.isEmpty || p.name.toLowerCase().contains(q) || (p.code ?? '').toLowerCase().contains(q)).take(30);
@@ -748,8 +749,6 @@ class _LimitCard extends StatelessWidget {
   }
 }
 
-/// «Tên · Mã NV» — nhân viên trùng tên (vd 4 «Ngân QA Thu») trước đây hiện y hệt nhau trong gợi ý.
-String _personLabel(HrFinPerson p) {
-  final code = (p.code ?? '').trim();
-  return code.isEmpty ? p.name : '${p.name} · $code';
-}
+/// Chỉ tên; kèm mã NV khi trùng tên (vd 4 «Ngân QA Thu») — không kèm thì các gợi ý hiện y hệt nhau.
+String _personLabel(List<HrFinPerson> all, HrFinPerson p) =>
+    EmployeeLabels([for (final x in all) if (x.name.trim() == p.name.trim()) (x.name, x.code ?? '')]).of(p.name, p.code ?? '');

@@ -764,8 +764,10 @@ class MobilePayrollVerticalTable extends StatelessWidget {
   static const _totalBg = SboxColors.brand50;
   static const _totalFrozenBg = SboxColors.brand100;
   static const _totalBorder = SboxColors.brand200;
-  static const _empColW = 118.0;
-  static const _rowH = 46.0;
+  static const _empColW = 132.0;
+
+  /// Đủ cho tên 2 dòng + dòng phụ; máy đặt chữ to thì cao theo.
+  static double _rowHOf(BuildContext context) => 58.0 * (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.6);
   static const _hdrH = 44.0;
 
   double get _scrollWidth =>
@@ -773,6 +775,7 @@ class MobilePayrollVerticalTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rowH = _rowHOf(context);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -837,7 +840,7 @@ class MobilePayrollVerticalTable extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildFrozenEmployeeColumn(),
+                _buildFrozenEmployeeColumn(rowH),
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -849,10 +852,10 @@ class MobilePayrollVerticalTable extends StatelessWidget {
                           _buildScrollableHeader(),
                           ...List.generate(
                             rows.length,
-                            (i) => _buildScrollableRow(rows[i], i),
+                            (i) => _buildScrollableRow(rows[i], i, rowH),
                           ),
                           if (totalRow != null)
-                            _buildScrollableRow(totalRow!, -1, isTotal: true),
+                            _buildScrollableRow(totalRow!, -1, rowH, isTotal: true),
                         ],
                       ),
                     ),
@@ -865,7 +868,7 @@ class MobilePayrollVerticalTable extends StatelessWidget {
     );
   }
 
-  Widget _buildFrozenEmployeeColumn() {
+  Widget _buildFrozenEmployeeColumn(double rowH) {
     return SizedBox(
       width: _empColW,
       child: Column(
@@ -891,9 +894,9 @@ class MobilePayrollVerticalTable extends StatelessWidget {
           ),
           ...List.generate(rows.length, (i) {
             final row = rows[i];
-            return _buildFrozenEmployeeCell(row, i.isEven);
+            return _buildFrozenEmployeeCell(row, i.isEven, rowH);
           }),
-          if (totalRow != null) _buildFrozenEmployeeCell(totalRow!, true, isTotal: true),
+          if (totalRow != null) _buildFrozenEmployeeCell(totalRow!, true, rowH, isTotal: true),
         ],
       ),
     );
@@ -901,7 +904,8 @@ class MobilePayrollVerticalTable extends StatelessWidget {
 
   Widget _buildFrozenEmployeeCell(
     MobilePayrollVerticalRow row,
-    bool isEven, {
+    bool isEven,
+    double rowH, {
     bool isTotal = false,
   }) {
     return Material(
@@ -909,7 +913,7 @@ class MobilePayrollVerticalTable extends StatelessWidget {
       child: InkWell(
         onTap: isTotal ? null : row.onTap,
         child: Container(
-          height: _rowH,
+          height: rowH,
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
@@ -933,10 +937,11 @@ class MobilePayrollVerticalTable extends StatelessWidget {
             children: [
               Text(
                 trName(row.employeeName),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
+                  height: 1.15,
                   fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
                   color: isTotal
                       ? SboxColors.brand800
@@ -1001,7 +1006,8 @@ class MobilePayrollVerticalTable extends StatelessWidget {
 
   Widget _buildScrollableRow(
     MobilePayrollVerticalRow row,
-    int index, {
+    int index,
+    double rowH, {
     bool isTotal = false,
   }) {
     final isEven = index < 0 ? true : index.isEven;
@@ -1010,7 +1016,7 @@ class MobilePayrollVerticalTable extends StatelessWidget {
       child: InkWell(
         onTap: isTotal ? null : row.onTap,
         child: Container(
-          height: _rowH,
+          height: rowH,
           color: isTotal
               ? _totalBg
               : (isEven ? SboxColors.slate50 : Colors.white),

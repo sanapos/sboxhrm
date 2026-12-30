@@ -355,7 +355,7 @@ class _PosVouchersScreenState extends State<PosVouchersScreen> {
                 cell: (v) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(v.code, style: SboxType.bodyStyle().copyWith(fontWeight: SboxType.semibold)),
                   if ((v.name ?? '').isNotEmpty)
-                    Text(v.name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.textMuted)),
+                    Text(v.name!, maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.textMuted)),
                 ]),
                 sortValue: (v) => v.code,
               ),

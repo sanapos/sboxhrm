@@ -59,6 +59,8 @@ import '../../widgets/hrm_page_chrome.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_request_id.dart';
 import '../../utils/pos_server_clock.dart';
+import '../../widgets/pos/pos_take_over_dialog.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 /// Kết quả chọn bàn/phòng từ sơ đồ.
 typedef PosFloorSelectCallback = void Function(Map<String, dynamic> result);
 
@@ -1155,6 +1157,48 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     return _payloadForBill(r, orderId, extra: {if (parked) 'forceClaim': true, 'opened': opened});
   }
 
+  String _holderName(Map<String, dynamic> lock) => [
+        for (final k in const ['lockedByDisplayName', 'lockedByDeviceName'])
+          if ((lock[k] ?? '').toString().trim() case final v when v.isNotEmpty) v,
+      ].join(' · ');
+
+  /// Bàn máy khác đang mở: hỏi «Chỉ xem» hay «Vào bàn này». Trước đây chỉ cho xem, nên máy kia mở bàn rồi để đó là không
+  /// máy nào khác gọi món hay thu tiền được.
+  Future<void> _openHeldElsewhere(
+    PosServiceResourceDto r,
+    int gen, {
+    required String holder,
+    Map<String, dynamic>? view,
+  }) async {
+    void look() => view != null ? _emitSelect(view) : _emitViewOnlyTable(r);
+    if (!Provider.of<PermissionProvider>(context, listen: false).canPosOrder()) return look();
+    final take =
+        await askPosTakeOver(context, holder: holder, say: (s, keep) => _resText(s, of: r, keep: keep));
+    if (!mounted || gen != _openGen || take == null) return;
+    if (!take) return look();
+    final billId = view?['saleOrderId']?.toString() ?? await _chooseDraftBillId(r);
+    if (!mounted || gen != _openGen || billId == null || billId.isEmpty) return;
+    final device = await PosDeviceIdentity.get();
+    final opened = await openPosDraftOnce(_api, billId,
+        deviceId: device.id, deviceName: device.name, force: true, takeOver: true);
+    if (!mounted || gen != _openGen) {
+      final reopened = mounted && (_openingResourceId == r.id || _emittedOrderId == billId);
+      if (opened != null && !opened.readOnly && !reopened) {
+        unawaited(_api.unlockPosSaleDraft(billId, deviceId: device.id, deviceName: device.name));
+      }
+      return;
+    }
+    if (opened != null && opened.readOnly) {
+      NotificationOverlayManager().showWarning(
+        title: _resText('Chưa vào được bàn này', of: r),
+        message: _resText(opened.message ?? 'Thử lại sau vài giây', of: r, keep: [holder]),
+      );
+      return look();
+    }
+    // Đơn vừa thu / hủy, mạng chập chờn: đi tiếp từng bước như mở bàn thường, các bước đó tự báo.
+    _emitSelect(_payloadForBill(r, billId, extra: {'forceClaim': true, if (opened != null) 'opened': opened}));
+  }
+
   void _emitViewOnlyTable(PosServiceResourceDto r) {
     if (r.openOrderId == null || r.openOrderId!.isEmpty) return;
     _emitSelect(_tableSelectPayload(r));
@@ -1348,18 +1392,23 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       final once = await _openBillOnce(r, gen);
       if (!current()) return;
       if (once != null) {
-        _emitSelect(once);
+        final opened = once['opened'];
+        if (opened is PosDraftOpened && opened.readOnly) {
+          await _openHeldElsewhere(r, gen, holder: _holderName(opened.lock), view: once);
+        } else {
+          _emitSelect(once);
+        }
         return;
       }
-      // Luôn probe trước khi hỏi «Lấy quyền» — máy khác có thể vừa claim.
+      // Luôn hỏi lại trạng thái khóa — máy khác có thể vừa vào.
       if (r.hasParkedBill || (r.isParked && !r.isActivelyOpen)) {
         r = await _probeResourceLock(r);
         if (!current()) return;
       }
 
-      // Máy khác đang sửa → chỉ xem, không hỏi «Lấy quyền».
       if (r.isLockedByOtherDevice(_deviceId)) {
-        _emitViewOnlyTable(r);
+        await _openHeldElsewhere(r, gen,
+            holder: _holderName({'lockedByDisplayName': r.lockedByDisplayName, 'lockedByDeviceName': r.lockedByDeviceName}));
         return;
       }
 
@@ -5993,7 +6042,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        FloatingActionButton.extended(
+        SboxFabExtended(
           heroTag: 'pos_floor_quick_create',
           onPressed: () => unawaited(_showQuickCreateTables()),
           backgroundColor: Colors.white,
@@ -6003,7 +6052,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           label: Text(_resText('Tạo bàn nhanh')),
         ),
         const SizedBox(height: 12),
-        FloatingActionButton.extended(
+        SboxFabExtended(
           heroTag: 'pos_floor_add_one',
           onPressed: () => unawaited(_addResource()),
           icon: const Icon(Icons.add),
@@ -6246,24 +6295,33 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           // (đã thể hiện bằng màu nền / icon giữa ô).
           // Ô hẹp (điện thoại, 3 cột ~108px): bỏ biểu tượng để «Bàn 1» nằm trọn một dòng.
           LayoutBuilder(
-            builder: (_, header) => Row(
+            builder: (_, header) => Stack(
+              alignment: Alignment.centerRight,
               children: [
-                if (header.maxWidth >= 100) ...[
-                  Icon(kindIcon, size: 13, color: _tileBorder(r)),
-                  const SizedBox(width: 3),
-                ],
-                Expanded(
-                  child: Text(
-                    r.name,
-                    // 2 dòng: «Phòng QA 1» trên ô ~130px bị cắt thành «Phòng Q…».
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                      color: _tileNameColor(r),
-                      height: 1.1,
+                Padding(
+                  // Tên bàn được lấn vào khoảng trống bên trái nút ⋯ («Phòng QA 1» trước vỡ thành «Phòn / g Q…»); vùng chạm của nút vẫn đủ rộng.
+                  padding: EdgeInsets.only(right: allowSellActions ? 24 : 0),
+                  child: Row(
+                  children: [
+                    if (header.maxWidth >= 100) ...[
+                      Icon(kindIcon, size: 13, color: _tileBorder(r)),
+                      const SizedBox(width: 3),
+                    ],
+                    Expanded(
+                      child: Text(
+                        r.name,
+                        // 2 dòng: «Phòng QA 1» trên ô ~130px bị cắt thành «Phòng Q…».
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          color: _tileNameColor(r),
+                          height: 1.1,
+                        ),
+                      ),
                     ),
+                  ],
                   ),
                 ),
                 if (allowSellActions)
@@ -6316,6 +6374,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               color: SboxColors.warningText,
               iconSize: 12,
               fontSize: 10,
+              shrink: true,
             ),
           ],
           const SizedBox(height: 2),

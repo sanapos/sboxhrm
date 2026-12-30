@@ -633,13 +633,16 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
                   style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
             ]),
             const SizedBox(height: 10),
-            GridView.count(
-              crossAxisCount: 3,
+            GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.9,
+              // Cao theo cỡ chữ: chia theo tỉ lệ thì điện thoại 360 thiếu vài điểm, chữ dưới bị cắt mất.
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                mainAxisExtent: 16 + MediaQuery.textScalerOf(context).scale(44),
+              ),
               children: [
                 _statTile('all', 'Tổng NV', s['total'], SboxColors.brand600),
                 _statTile('online', 'Trực tuyến', s['online'], SboxColors.success),
@@ -764,10 +767,10 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(e['employeeName']?.toString() ?? '',
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate900)),
-                Text([e['employeeCode'], trLabel(e['department']?.toString() ?? '')].where((x) => (x?.toString() ?? '').isNotEmpty).join(' · '),
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                Text((e['department']?.toString() ?? '').isEmpty ? (e['employeeCode']?.toString() ?? '') : trLabel(e['department'].toString()),
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
                 const SizedBox(height: 4),
                 Row(children: [
@@ -866,7 +869,7 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(e['employeeName']?.toString() ?? '',
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      maxLines: 2, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                   Text(tr('Lộ trình · ${r?['windowLabel'] ?? ''}'),
                       style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
@@ -970,13 +973,15 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: GridView.count(
-              crossAxisCount: 3,
+            child: GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.7,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                mainAxisExtent: 24 + MediaQuery.textScalerOf(context).scale(36),
+              ),
               children: [
                 _sumTile('Quãng đường', '${StaffMapUi.n(sm['distanceKm'])} km', Icons.route_rounded, SboxColors.brand600),
                 _sumTile('Di chuyển', StaffMapUi.duration(StaffMapUi.n(sm['movingMinutes'])), Icons.directions_walk_rounded, SboxColors.success),
@@ -1034,8 +1039,11 @@ class _StaffMapScreenState extends State<StaffMapScreen> {
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 4),
             Expanded(
-              child: Text(tr(label), maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(tr(label), maxLines: 1, style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
+              ),
             ),
           ]),
           const SizedBox(height: 2),

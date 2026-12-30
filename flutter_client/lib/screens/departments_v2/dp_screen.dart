@@ -268,7 +268,8 @@ class _DepartmentsV2ScreenState extends State<DepartmentsV2Screen> {
       // Điện thoại xoay ngang: nhường chỗ cho cây phòng ban (nhóm «Chưa có phòng ban» vẫn nằm cuối cây).
       if (MediaQuery.sizeOf(context).height >= 500) ...[
         SizedBox(
-          height: 92,
+          // Cao theo cỡ chữ máy: cứng 92 thì chữ lớn làm thẻ tràn đáy.
+          height: 50 + MediaQuery.textScalerOf(context).scale(44),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: stats.length,
@@ -386,7 +387,7 @@ class _DepartmentsV2ScreenState extends State<DepartmentsV2Screen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(trLabel(d.name),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontWeight: depth == 0 ? FontWeight.w800 : FontWeight.w600,

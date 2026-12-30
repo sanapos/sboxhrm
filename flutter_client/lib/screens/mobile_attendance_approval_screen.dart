@@ -52,7 +52,7 @@ class _MobileAttendanceApprovalScreenState
   String _empSearch = '';
   DateTime? _filterFrom;
   DateTime? _filterTo;
-  bool _filtersExpanded = true;
+  bool _filtersExpanded = hrmOverviewDefaultOpen;
   final _empSearchCtrl = TextEditingController();
   final _empFocus = FocusNode();
 
@@ -568,7 +568,7 @@ class _MobileAttendanceApprovalScreenState
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: SboxColors.slate900),
-                      overflow: TextOverflow.ellipsis),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
                   Text(
                     tr('$time · $date · ${record.punchTypeLabel} · ${record.formattedDistanceFromLocation} · ${record.faceMatchScore?.toStringAsFixed(0) ?? '0'}%'),
@@ -650,7 +650,7 @@ class _MobileAttendanceApprovalScreenState
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: SboxColors.slate900),
-                      overflow: TextOverflow.ellipsis),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
                   Text(
                     tr('$time · $date · ${record.punchTypeLabel} · ${record.approvedBy ?? 'N/A'}'),

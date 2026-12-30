@@ -25,6 +25,7 @@ import '../utils/staffing_quota_utils.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/employee_label.dart';
 // =====================================================
 // DUYỆT LỊCH LÀM VIỆC
 // =====================================================
@@ -1868,8 +1869,8 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
         const Icon(Icons.event_available, size: 18, color: SboxColors.success),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(tr(code.isEmpty ? name : '$name · $code'),
-              maxLines: 1,
+          child: Text(name.isEmpty ? code : name,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13, color: SboxColors.slate900)),
         ),
@@ -1947,7 +1948,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                   fontWeight: FontWeight.w600,
                   color: SboxColors.slate900)),
           Row(children: [
-            Text(tr(employee.employeeCode),
+            if (MediaQuery.sizeOf(context).width >= 768) Text(tr(employee.employeeCode),
                 style: const TextStyle(fontSize: 11, color: SboxColors.slate400)),
             if (reg.isDayOff) ...[
               const SizedBox(width: 6),
@@ -2255,8 +2256,8 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                         color: SboxColors.slate900,
                         fontWeight: FontWeight.w600,
                         fontSize: 12),
-                    overflow: TextOverflow.ellipsis),
-                Text(tr(employee.employeeCode),
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (MediaQuery.sizeOf(context).width >= 768) Text(tr(employee.employeeCode),
                     style: const TextStyle(
                         color: SboxColors.slate400, fontSize: 10)),
               ])),
@@ -2452,6 +2453,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
 
   // === UNREGISTERED EMPLOYEES SECTION ===
   Widget _buildUnregisteredSection(List<Employee> unregistered) {
+    final labels = EmployeeLabels([for (final e in unregistered) (trName(e.fullName), e.employeeCode)]);
     final isMobile = Responsive.isMobile(context);
     final weekEnd = _selectedWeekStart.add(const Duration(days: 6));
     final dateFormat = DateFormat('dd/MM');
@@ -2523,14 +2525,14 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
             spacing: 6,
             runSpacing: 6,
             children:
-                unregistered.map((emp) => _buildUnregisteredChip(emp)).toList(),
+                unregistered.map((emp) => _buildUnregisteredChip(emp, labels)).toList(),
           ),
         ),
       ]),
     );
   }
 
-  Widget _buildUnregisteredChip(Employee emp) {
+  Widget _buildUnregisteredChip(Employee emp, EmployeeLabels labels) {
     return GestureDetector(
       onTap: () => _sendReminderToEmployee(emp),
       child: Container(
@@ -2554,12 +2556,13 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
             ),
           ),
           const SizedBox(width: 6),
-          // Kèm mã — nhiều NV trùng tên trước hiện 2 chip «Ngân QA Thu» giống hệt.
-          Text(emp.employeeCode.isEmpty ? trName(emp.fullName) : '${trName(emp.fullName)} · ${emp.employeeCode}',
+          // Người trùng tên mới kèm mã (trước 2 chip «Ngân QA Thu» giống hệt).
+          Flexible(child: Text(labels.of(trName(emp.fullName), emp.employeeCode),
+              maxLines: 2, overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: SboxColors.slate900)),
+                  color: SboxColors.slate900))),
           const SizedBox(width: 4),
           const Icon(Icons.notifications_none,
               size: 14, color: SboxColors.danger),
@@ -2865,7 +2868,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
                         color: SboxColors.slate900)),
-                Text(tr(emp.employeeCode),
+                if (MediaQuery.sizeOf(context).width >= 768) Text(tr(emp.employeeCode),
                     style: const TextStyle(
                         fontSize: 11, color: SboxColors.slate400)),
               ])),
@@ -3067,7 +3070,7 @@ class _ScheduleApprovalScreenState extends State<ScheduleApprovalScreen>
                         Text(trName(emp.fullName),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 12)),
-                        Text(tr(emp.employeeCode),
+                        if (MediaQuery.sizeOf(context).width >= 768) Text(tr(emp.employeeCode),
                             style: const TextStyle(
                                 color: SboxColors.slate400, fontSize: 10)),
                       ]),

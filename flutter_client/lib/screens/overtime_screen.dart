@@ -20,6 +20,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
 import '../utils/overtime_time.dart';
+import '../widgets/sbox/scroll_aware_fab.dart';
 class OvertimeScreen extends StatefulWidget {
   const OvertimeScreen({super.key});
 
@@ -33,7 +34,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
   late TabController _tabController;
   late final RecordNews _news;
   bool _isLoading = false;
-  bool _showOverviewPanel = true;
+  bool _showOverviewPanel = hrmOverviewDefaultOpen;
   int _currentPage = 1;
   final int _pageSize = 20;
 
@@ -232,7 +233,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
       floatingActionButton:
           Provider.of<PermissionProvider>(context, listen: false)
                   .canCreate('Overtime')
-              ? FloatingActionButton.extended(
+              ? SboxFabExtended(
                   onPressed: _showCreateDialog,
                   icon: const Icon(Icons.add),
                   label: Text(tr('Đăng ký tăng ca')),

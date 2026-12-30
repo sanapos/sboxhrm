@@ -182,7 +182,7 @@ class _SalaryEditorState extends State<SalaryEditor> {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_e.name, style: SboxType.titleSmStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(_e.name, style: SboxType.titleSmStyle(), maxLines: 1)),
                 Text([_e.code, if (_e.department != null) trLabel(_e.department!)].where((x) => x.isNotEmpty).join(' · '),
                     style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
