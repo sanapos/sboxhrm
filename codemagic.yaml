@@ -131,7 +131,7 @@ workflows:
         BUNDLE_ID: "pos.sboxpos.com"
         API_BASE_URL: "https://sboxpos.com"
         APP_DISPLAY_NAME: "SBOX POS"
-        POS_APP_VERSION: "1.0.1"  # 1.0.0 đã lên App Store 29/11/2026: Apple không nhận build mới cùng số
+        POS_APP_VERSION: "1.0.2"  # 1.0.0 đang bán, 1.0.1 đã tải lên 24/12/2026: số mới để Apple chắc chắn nhận
         APP_REVIEW_USERNAME: "demopos@gmail.com"
         APP_REVIEW_PASSWORD: "123456"
         SBOX_POS_IOS: "1"
@@ -271,7 +271,7 @@ workflows:
         - appstore_credentials
       vars:
         APP_STORE_APP_ID: "6836856289"
-        APP_VERSION: "1.0.1"
+        APP_VERSION: "1.0.2"
         APP_REVIEW_USERNAME: "demopos@gmail.com"
         APP_REVIEW_PASSWORD: "123456"
 
@@ -441,7 +441,7 @@ workflows:
         APP_STORE_APP_ID: "6831442612"
         BUNDLE_ID: "boss.sboxpos.com"
         API_BASE_URL: "https://sboxpos.com"
-        APP_VERSION: "1.0.1"  # 1.0.0 đã lên App Store (11/2026): Apple không nhận build mới cùng số
+        APP_VERSION: "1.0.2"  # 1.0.0 đang bán, 1.0.1 đã tải lên 24/12/2026: số mới để Apple chắc chắn nhận
         SBOX_POS_IOS: "1"
 
     scripts:
@@ -510,7 +510,7 @@ workflows:
         APP_STORE_APP_ID: "6831442691"
         BUNDLE_ID: "staff.sboxpos.com"
         API_BASE_URL: "https://sboxpos.com"
-        APP_VERSION: "1.0.1"  # 1.0.0 đã lên App Store (11/2026): Apple không nhận build mới cùng số
+        APP_VERSION: "1.0.2"  # 1.0.0 đang bán, 1.0.1 đã tải lên 24/12/2026: số mới để Apple chắc chắn nhận
 
     scripts:
       - name: Point iOS project at SBOX Nhan Vien
@@ -574,7 +574,7 @@ workflows:
         APP_STORE_APP_ID: "6833763544"  # SBOX KDS (kds.sboxpos.com), tạo 12/11/2026
         BUNDLE_ID: "kds.sboxpos.com"
         API_BASE_URL: "https://sboxpos.com"
-        APP_VERSION: "1.0.1"  # 1.0.0 đã lên App Store 29/11/2026
+        APP_VERSION: "1.0.2"  # 1.0.0 đang bán, 1.0.1 đã tải lên 24/12/2026: số mới để Apple chắc chắn nhận
         SBOX_POS_IOS: "1"
 
     scripts:
