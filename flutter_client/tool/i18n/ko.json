@@ -24852,6 +24852,7 @@
   "Đơn trước giờ này tính vào ngày KD hôm trước. ": "이 시각 이전의 주문은 전날 영업일로 계산됩니다. ",
   "Đơn trước giờ này tính vào ngày hôm trước. Món báo hết cũng tự mở bán lại từ giờ này.": "이 시각 이전의 주문은 전날로 계산됩니다. 품절 처리한 메뉴도 이 시각부터 자동으로 다시 판매됩니다.",
   "Đơn trống": "빈 주문",
+  "Đơn tăng ca": "초과근무 신청",
   "Đơn tạm": "임시 주문",
   "Đơn tạm chưa tải — vẫn ở sơ đồ bàn": "임시 주문을 불러오지 못했습니다 — 계속 테이블 배치도에 있습니다",
   "Đơn tạm trên server": "서버의 임시 주문",

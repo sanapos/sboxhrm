@@ -26,7 +26,7 @@ class MyScheduleView extends StatefulWidget {
   State<MyScheduleView> createState() => _MyScheduleViewState();
 }
 
-class _MyScheduleViewState extends State<MyScheduleView> {
+class _MyScheduleViewState extends State<MyScheduleView> with WidgetsBindingObserver {
   final _api = ApiService();
   late DateTime _monday = ShiftUi.monday(widget.focusDate ?? DateTime.now());
   Map<String, dynamic>? _d;
@@ -39,11 +39,19 @@ class _MyScheduleViewState extends State<MyScheduleView> {
   void initState() {
     super.initState();
     _news = RecordNews(RecordNews.shifts, _load);
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  // Mở lại app sau khi để nền: tin duyệt đăng ký ca / đổi ca có thể đã tới lúc app không nghe được → tải lại lịch.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_loading) _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _news.cancel();
     super.dispose();
   }

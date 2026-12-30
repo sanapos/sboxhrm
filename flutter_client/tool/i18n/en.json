@@ -13423,6 +13423,7 @@
   "Đơn trong kỳ": "Orders in the period",
   "Đơn trước giờ này tính vào ngày KD hôm trước. ": "Orders before this time count toward the previous business day. ",
   "Đơn trước giờ này tính vào ngày hôm trước. Món báo hết cũng tự mở bán lại từ giờ này.": "Orders before this time count toward the previous day. Sold-out items also go back on sale from this time.",
+  "Đơn tăng ca": "Overtime requests",
   "Đơn tạm, bàn đang mở, đơn QR / online chưa hoàn tất: CHƯA trừ kho, chỉ giữ chỗ — bàn khác không bán được phần đã giữ": "Held orders, open tables, unfinished QR / online orders: stock is NOT deducted yet, only reserved — other tables cannot sell the reserved quantity",
   "Đơn tối thiểu (đ) — để trống: không giới hạn": "Minimum order (đ) — leave empty: no limit",
   "Đơn từ": "Requests",

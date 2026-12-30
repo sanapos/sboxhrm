@@ -1707,6 +1707,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     ...hrmNav('DeviceUser'),
     ...hrmNav('Department'),
     ...hrmNav('Leave'),
+    ...hrmNav('Overtime'),
     ...hrmNav('SalarySettings'),
 
     // ══════════ CHẤM CÔNG ══════════

@@ -49,6 +49,7 @@ Widget hrmScreenFor(String key) => switch (key) {
       'DeviceUser' => const DeviceUsersScreen(),
       'Department' => const DepartmentScreen(),
       'Leave' => const LeaveScreen(),
+      'Overtime' => const OvertimeScreen(),
       'SalarySettings' => const SalarySettingsScreen(),
       'Attendance' => const AttendanceScreen(),
       'WorkSchedule' => const ShiftHubScreen(),

@@ -134,6 +134,18 @@ final Map<String, NavItem> hrmNavItems = {
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'Leave',
       ),
+  'Overtime': NavItem(
+        icon: Icons.more_time_outlined,
+        activeIcon: Icons.more_time,
+        label: 'Tăng ca',
+        subtitle: 'Đơn tăng ca',
+        // Duyệt / tạo đơn tăng ca — trước chỉ mở được từ một ô trên Tổng quan khi có đơn chờ.
+        screen: _hrm('Overtime'),
+        group: 'Chấm công',
+        showInSidebar: false,
+        themeColor: HrmPageChrome.primaryNavy,
+        moduleCode: 'Overtime',
+      ),
   'SalarySettings': NavItem(
         icon: Icons.price_change_outlined,
         activeIcon: Icons.price_change,

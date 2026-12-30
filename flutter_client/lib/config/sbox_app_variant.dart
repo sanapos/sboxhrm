@@ -203,7 +203,7 @@ abstract final class SboxAppVariant {
 
   /// Chức năng nhân sự không có trong app SBOX POS: menu, Trang chủ, tìm nhanh, thanh dưới đều ẩn.
   static const posAppHiddenModules = <String>{
-    'Employee', 'DeviceUser', 'Department', 'Leave', 'SalarySettings', 'Attendance', 'WorkSchedule',
+    'Employee', 'DeviceUser', 'Department', 'Leave', 'Overtime', 'SalarySettings', 'Attendance', 'WorkSchedule',
     'AttendanceSummary', 'AttendanceByShift', 'LateEarlyReport', 'TravelHoursReport', 'AttendanceApproval',
     'ScheduleApproval', 'MobileAttendanceApproval', 'Payslip', 'Payroll', 'MobileDeviceRegistration',
     'MobileAttendance', 'Meal', 'BonusPenalty', 'AdvanceRequests', 'BusinessTripExpense', 'Asset', 'Task',
