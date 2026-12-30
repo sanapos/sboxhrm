@@ -10,6 +10,7 @@ using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -372,7 +373,7 @@ public class PosProductVariantsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "variants/sync failed for product {ProductId}", productId);
-            return StatusCode(500, AppResponse<List<VariantDto>>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<List<VariantDto>>.Fail(UserErrorText.For(ex, "Máy chủ chưa lưu được biến thể. Tải lại hàng hóa rồi thử lại.")));
         }
     }
 

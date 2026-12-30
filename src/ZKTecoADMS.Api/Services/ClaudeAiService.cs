@@ -507,7 +507,8 @@ public sealed class ClaudeAiService(ClaudeConfig config, ILogger logger, TimeSpa
         catch (Exception ex) when (ex is AnthropicException or InvalidOperationException)
         {
             // Luồng đóng trước khi Claude báo xong — chữ đã nhận chưa phải câu trả lời trọn vẹn.
-            throw new AiApiException("Claude ngắt giữa chừng: " + ex.Message, 502);
+            logger.LogWarning(ex, "Claude stream ended before the message was complete");
+            throw new AiApiException("Claude trả lời dở dang. Thử lại sau ít phút.", 502);
         }
         NoteUsage(message);
         var parts = ClaudeGeminiBridge.ToGeminiContent(Finish(message))["parts"]!.AsArray();

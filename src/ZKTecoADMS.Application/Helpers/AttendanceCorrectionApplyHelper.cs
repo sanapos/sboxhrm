@@ -1,5 +1,6 @@
 using Mapster;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using ZKTecoADMS.Application.DTOs.AttendanceCorrections;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
@@ -22,7 +23,8 @@ public sealed class AttendanceCorrectionApplyHelper(
     IRepository<CashTransaction> cashTransactionRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
-    IAttendanceService attendanceService)
+    IAttendanceService attendanceService,
+    ILogger logger)
 {
     public async Task<AppResponse<AttendanceCorrectionRequestDto>> AutoApproveAndApplyAsync(
         Guid correctionId,
@@ -187,7 +189,8 @@ public sealed class AttendanceCorrectionApplyHelper(
         }
         catch (Exception ex)
         {
-            return DbExceptionMessageHelper.ToUserMessage(ex);
+            logger.LogError(ex, "Apply attendance correction failed for {CorrectionId}, store {StoreId}", correction.Id, correction.StoreId);
+            return UserErrorText.For(ex, "Máy chủ chưa sửa được giờ chấm công theo yêu cầu này. Tải lại danh sách rồi duyệt lại.");
         }
     }
 

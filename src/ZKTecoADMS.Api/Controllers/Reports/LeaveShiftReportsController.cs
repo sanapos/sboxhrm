@@ -182,7 +182,7 @@ public class LeaveShiftReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Leave balance failed");
-            return StatusCode(500, AppResponse<LeaveBalanceReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<LeaveBalanceReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút.")));
         }
     }
 
@@ -282,7 +282,7 @@ public class LeaveShiftReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Leave approval SLA failed");
-            return StatusCode(500, AppResponse<LeaveApprovalSlaReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<LeaveApprovalSlaReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -407,7 +407,7 @@ public class LeaveShiftReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Shift coverage failed");
-            return StatusCode(500, AppResponse<ShiftCoverageReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<ShiftCoverageReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -501,7 +501,7 @@ public class LeaveShiftReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Shift swap report failed");
-            return StatusCode(500, AppResponse<ShiftSwapReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<ShiftSwapReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 }

@@ -1,11 +1,14 @@
 using ZKTecoADMS.Application.DTOs.Departments;
 using ZKTecoADMS.Domain.Entities;
 using System.Text.Json;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.Departments.GetDepartmentsForSelect;
 
 public class GetDepartmentsForSelectHandler(
-    IRepository<Department> departmentRepository
+    IRepository<Department> departmentRepository,
+    ILogger<GetDepartmentsForSelectHandler> logger
 ) : IQueryHandler<GetDepartmentsForSelectQuery, AppResponse<List<DepartmentSelectDto>>>
 {
     public async Task<AppResponse<List<DepartmentSelectDto>>> Handle(
@@ -35,7 +38,8 @@ public class GetDepartmentsForSelectHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<List<DepartmentSelectDto>>.Error($"Lỗi khi lấy danh sách phòng ban: {ex.Message}");
+            logger.LogError(ex, "GetDepartmentsForSelect failed for store {StoreId}", request.StoreId);
+            return AppResponse<List<DepartmentSelectDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách phòng ban. Thử lại sau ít phút."));
         }
     }
 }

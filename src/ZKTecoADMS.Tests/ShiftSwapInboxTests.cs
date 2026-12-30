@@ -42,7 +42,8 @@ public class ShiftSwapInboxTests
         };
         db.ShiftSwapRequests.AddRange(S(sameBranch, A1, A2), S(crossBranch, A1, B1));
         await db.SaveChangesAsync();
-        return new GetShiftSwapsHandler(new EfRepository<ShiftSwapRequest>(db, NullLogger<EfRepository<ShiftSwapRequest>>.Instance, new NoTenant()));
+        return new GetShiftSwapsHandler(new EfRepository<ShiftSwapRequest>(db, NullLogger<EfRepository<ShiftSwapRequest>>.Instance, new NoTenant()),
+            NullLogger<GetShiftSwapsHandler>.Instance);
     }
 
     static async Task<List<Guid>> IdsAsync(GetShiftSwapsHandler h, IReadOnlyCollection<Guid>? visible, bool approvable)

@@ -9,6 +9,7 @@ using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -744,8 +745,7 @@ public class SampleDataController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error seeding sample data for store {StoreCode}", storeCode);
-            var innerMsg = ex.InnerException?.Message ?? ex.Message;
-            return StatusCode(500, AppResponse<SampleDataResult>.Error($"Lỗi cài dữ liệu mẫu: {innerMsg}"));
+            return StatusCode(500, AppResponse<SampleDataResult>.Error(UserErrorText.For(ex, "Máy chủ chưa cài được dữ liệu mẫu, cửa hàng vẫn như cũ. Thử lại sau ít phút.")));
         }
     }
 
@@ -1003,7 +1003,7 @@ public class SampleDataController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error deleting sample data for store {StoreCode}", storeCode);
-            return StatusCode(500, AppResponse<SampleDataDeleteResult>.Error($"Lỗi xóa dữ liệu mẫu: {ex.Message}"));
+            return StatusCode(500, AppResponse<SampleDataDeleteResult>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được dữ liệu mẫu, cửa hàng vẫn như cũ. Thử lại sau ít phút.")));
         }
     }
 

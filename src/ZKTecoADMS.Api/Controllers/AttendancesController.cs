@@ -274,7 +274,7 @@ public class AttendancesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Bulk delete attendances failed");
-            return Ok(AppResponse<BulkDeleteAttendancesResult>.Fail(ex.Message));
+            return Ok(AppResponse<BulkDeleteAttendancesResult>.Fail(UserErrorText.For(ex, "Máy chủ chưa xóa hết lần chấm công đã chọn. Tải lại bảng chấm công rồi xóa tiếp phần còn lại.")));
         }
     }
 
@@ -310,7 +310,7 @@ public class AttendancesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Delete attendances by device failed for {DeviceId}", deviceId);
-            return Ok(AppResponse<BulkDeleteAttendancesResult>.Fail(ex.Message));
+            return Ok(AppResponse<BulkDeleteAttendancesResult>.Fail(UserErrorText.For(ex, "Máy chủ chưa xóa hết lần chấm công của máy này. Tải lại bảng chấm công rồi xóa tiếp phần còn lại.")));
         }
     }
 
@@ -797,12 +797,8 @@ public class AttendancesController(
         }
         catch (Exception ex)
         {
-            // Log detailed error
-            var innerMessage = ex.InnerException?.Message ?? ex.Message;
-            Console.WriteLine($"[CreateManualAttendance] Error: {ex.Message}");
-            Console.WriteLine($"[CreateManualAttendance] Inner: {innerMessage}");
-            Console.WriteLine($"[CreateManualAttendance] Stack: {ex.StackTrace}");
-            return Ok(AppResponse<object>.Fail(innerMessage));
+            logger.LogError(ex, "Create manual attendance failed for employee {EmployeeId}", request.EmployeeId);
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa lưu được lần chấm công này. Tải lại bảng chấm công, chưa thấy thì thêm lại.")));
         }
     }
 
@@ -890,7 +886,9 @@ public class AttendancesController(
             catch (Exception ex)
             {
                 dbContext.ChangeTracker.Clear(); // bản ghi hỏng còn được theo dõi thì mọi lần lưu sau đều hỏng theo
-                foreach (var r in group) Error(r.Row, r.Employee.EmployeeCode, ex.InnerException?.Message ?? ex.Message);
+                logger.LogWarning(ex, "Attendance import: create device user failed for employee {EmployeeId}", group.Key);
+                var reason = UserErrorText.For(ex, "chưa tạo được người này trên máy chấm công");
+                foreach (var r in group) Error(r.Row, r.Employee.EmployeeCode, reason);
             }
         }
 
@@ -971,7 +969,8 @@ public class AttendancesController(
                     }
                     catch (Exception rowEx)
                     {
-                        Error(r.Row, r.Employee.EmployeeCode, rowEx.InnerException?.Message ?? rowEx.Message);
+                        if (errors.Count < 20) logger.LogWarning(rowEx, "Attendance import row {Row} failed", r.Row);
+                        Error(r.Row, r.Employee.EmployeeCode, UserErrorText.For(rowEx, "máy chủ chưa lưu được lượt chấm này"));
                     }
                 }
             }
@@ -1084,7 +1083,8 @@ public class AttendancesController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<bool>.Fail(ex.Message));
+            logger.LogError(ex, "Update attendance {Id} failed", id);
+            return Ok(AppResponse<bool>.Fail(UserErrorText.For(ex, "Máy chủ chưa sửa được lần chấm công này. Tải lại bảng chấm công rồi thử lại.")));
         }
     }
 
@@ -1120,7 +1120,8 @@ public class AttendancesController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<bool>.Fail(DbExceptionMessageHelper.ToUserMessage(ex)));
+            logger.LogError(ex, "Delete attendance {Id} failed", id);
+            return Ok(AppResponse<bool>.Fail(UserErrorText.For(ex, "Máy chủ chưa xóa được lần chấm công này. Tải lại bảng chấm công rồi thử lại.")));
         }
     }
 
@@ -1216,7 +1217,7 @@ public class AttendancesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Dedupe duplicate attendances failed");
-            return Ok(AppResponse<DedupeAttendancesResult>.Fail(ex.Message));
+            return Ok(AppResponse<DedupeAttendancesResult>.Fail(UserErrorText.For(ex, "Máy chủ chưa dọn xong lần chấm công bị lặp. Tải lại bảng chấm công rồi chạy lại.")));
         }
     }
 }

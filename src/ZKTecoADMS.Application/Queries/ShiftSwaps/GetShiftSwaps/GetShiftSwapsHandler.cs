@@ -2,11 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.ShiftSwaps;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.ShiftSwaps.GetShiftSwaps;
 
 public class GetShiftSwapsHandler(
-    IRepository<ShiftSwapRequest> shiftSwapRepository
+    IRepository<ShiftSwapRequest> shiftSwapRepository,
+    ILogger<GetShiftSwapsHandler> logger
 ) : IQueryHandler<GetShiftSwapsQuery, AppResponse<PagedResult<ShiftSwapRequestDto>>>
 {
     public async Task<AppResponse<PagedResult<ShiftSwapRequestDto>>> Handle(
@@ -94,8 +97,9 @@ public class GetShiftSwapsHandler(
         }
         catch (Exception ex)
         {
+            logger.LogError(ex, "GetShiftSwaps failed for {UserId}, store {StoreId}", request.UserId, request.StoreId);
             return AppResponse<PagedResult<ShiftSwapRequestDto>>.Error(
-                $"Lỗi khi lấy danh sách yêu cầu đổi ca: {ex.Message}");
+                UserErrorText.For(ex, "Máy chủ chưa tải được yêu cầu đổi ca. Thử lại sau ít phút."));
         }
     }
 

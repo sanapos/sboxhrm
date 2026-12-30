@@ -25,7 +25,12 @@ namespace ZKTecoADMS.Api.Controllers;
 
 [Route("api/[controller]/[action]")]
 [ApiController]
-public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userManager, ZKTecoDbContext _dbContext, IWebHostEnvironment _env) : ControllerBase
+public class AuthController(
+    IMediator _bus,
+    UserManager<ApplicationUser> _userManager,
+    ZKTecoDbContext _dbContext,
+    IWebHostEnvironment _env,
+    ILogger<AuthController> _logger) : ControllerBase
 {
     [HttpPost]
     [AllowAnonymous]
@@ -407,7 +412,8 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
         }
         catch (Exception ex)
         {
-            return StatusCode(500, AppResponse<string>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            _logger.LogError(ex, "Initial super admin setup failed");
+            return StatusCode(500, AppResponse<string>.Fail(UserErrorText.For(ex, "Máy chủ chưa tạo được tài khoản quản trị. Thử lại sau ít phút.")));
         }
     }
 

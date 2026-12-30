@@ -8662,7 +8662,7 @@ public partial class MobileAttendanceController : AuthenticatedControllerBase
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "In-memory ONNX face compare failed for {EmployeeId}", employeeId);
-            return (0, false, ex.Message);
+            return (0, false, "ONNX compare failed");
         }
     }
 

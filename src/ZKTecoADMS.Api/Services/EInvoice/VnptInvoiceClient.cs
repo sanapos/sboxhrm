@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Xml.Linq;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.EInvoice;
 
@@ -250,7 +251,7 @@ public class VnptInvoiceClient(IHttpClientFactory httpFactory, ILogger<VnptInvoi
         catch (Exception ex)
         {
             logger.LogWarning(ex, "VNPT {Service}.{Op} failed", service, operation);
-            return new(null, ex.Message);
+            return new(null, UserErrorText.For(ex, "SBOX chưa gọi được VNPT Invoice. Thử lại sau ít phút."));
         }
     }
 

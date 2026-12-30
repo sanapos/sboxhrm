@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Infrastructure;
 
@@ -334,7 +335,7 @@ public partial class PosEInvoiceService(
         {
             logger.LogWarning(ex, "Issue e-invoice failed for order {OrderNo}", order.OrderNo);
             order.EInvoiceStatus = "Failed";
-            order.EInvoiceError = Trim(ex.Message, 1000);
+            order.EInvoiceError = Trim(UserErrorText.WithPartnerReply(ex, "SBOX chưa xuất được hóa đơn điện tử. Thử xuất lại từ danh sách đơn sau ít phút."), 1000);
             await db.SaveChangesAsync(ct);
         }
     }

@@ -9,6 +9,7 @@ using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.AttendanceCorrections;
 
@@ -88,7 +89,8 @@ public class CreateAttendanceCorrectionHandler(
     ISystemNotificationService notificationService,
     ZKTecoADMS.Application.Interfaces.INotificationTargetResolver targetResolver,
     IModulePermissionService modulePermissionService,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    ILogger<CreateAttendanceCorrectionHandler> logger
 ) : ICommandHandler<CreateAttendanceCorrectionCommand, AppResponse<AttendanceCorrectionRequestDto>>
 {
     public async Task<AppResponse<AttendanceCorrectionRequestDto>> Handle(CreateAttendanceCorrectionCommand request, CancellationToken cancellationToken)
@@ -270,7 +272,8 @@ public class CreateAttendanceCorrectionHandler(
                     cashTransactionRepository,
                     userManager,
                     notificationService,
-                    attendanceService);
+                    attendanceService,
+                    logger);
 
                 var autoResult = await applier.AutoApproveAndApplyAsync(
                     created.Id,
@@ -319,7 +322,8 @@ public class CreateAttendanceCorrectionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AttendanceCorrectionRequestDto>.Error(DbExceptionMessageHelper.ToUserMessage(ex));
+            logger.LogError(ex, "CreateAttendanceCorrection failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<AttendanceCorrectionRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi xong yêu cầu chỉnh công. Tải lại danh sách, chưa thấy yêu cầu thì gửi lại."));
         }
     }
 
@@ -372,7 +376,8 @@ public class ApproveAttendanceCorrectionHandler(
     ISystemNotificationService notificationService,
     IAttendanceService attendanceService,
     IModulePermissionService modulePermissionService,
-    INotificationTargetResolver targetResolver
+    INotificationTargetResolver targetResolver,
+    ILogger<ApproveAttendanceCorrectionHandler> logger
 ) : ICommandHandler<ApproveAttendanceCorrectionCommand, AppResponse<AttendanceCorrectionRequestDto>>
 {
     private AttendanceCorrectionApplyHelper ApplyHelper => new(
@@ -388,7 +393,8 @@ public class ApproveAttendanceCorrectionHandler(
         cashTransactionRepository,
         userManager,
         notificationService,
-        attendanceService);
+        attendanceService,
+        logger);
 
     public async Task<AppResponse<AttendanceCorrectionRequestDto>> Handle(ApproveAttendanceCorrectionCommand request, CancellationToken cancellationToken)
     {
@@ -564,7 +570,8 @@ public class ApproveAttendanceCorrectionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AttendanceCorrectionRequestDto>.Error(DbExceptionMessageHelper.ToUserMessage(ex));
+            logger.LogError(ex, "ApproveAttendanceCorrection failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<AttendanceCorrectionRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi xong lần duyệt này. Tải lại danh sách xem trạng thái rồi duyệt lại nếu cần."));
         }
     }
 }
@@ -573,7 +580,8 @@ public class ApproveAttendanceCorrectionHandler(
 public record DeleteAttendanceCorrectionCommand(Guid StoreId, Guid Id) : ICommand<AppResponse<bool>>;
 
 public class DeleteAttendanceCorrectionHandler(
-    IRepository<AttendanceCorrectionRequest> correctionRepository
+    IRepository<AttendanceCorrectionRequest> correctionRepository,
+    ILogger<DeleteAttendanceCorrectionHandler> logger
 ) : ICommandHandler<DeleteAttendanceCorrectionCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteAttendanceCorrectionCommand request, CancellationToken cancellationToken)
@@ -600,7 +608,8 @@ public class DeleteAttendanceCorrectionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(DbExceptionMessageHelper.ToUserMessage(ex));
+            logger.LogError(ex, "DeleteAttendanceCorrection failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được yêu cầu chỉnh công. Tải lại danh sách rồi xóa lại nếu vẫn còn."));
         }
     }
 }
@@ -622,7 +631,8 @@ public class UndoApproveAttendanceCorrectionHandler(
     IRepository<PaymentTransaction> paymentTransactionRepository,
     IRepository<CashTransaction> cashTransactionRepository,
     ISystemNotificationService notificationService,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    ILogger<UndoApproveAttendanceCorrectionHandler> logger
 ) : ICommandHandler<UndoApproveAttendanceCorrectionCommand, AppResponse<AttendanceCorrectionRequestDto>>
 {
     public async Task<AppResponse<AttendanceCorrectionRequestDto>> Handle(UndoApproveAttendanceCorrectionCommand request, CancellationToken cancellationToken)
@@ -687,10 +697,8 @@ public class UndoApproveAttendanceCorrectionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AttendanceCorrectionRequestDto>.Error(
-                string.IsNullOrWhiteSpace(ex.Message)
-                    ? "Không thể hoàn duyệt yêu cầu"
-                    : DbExceptionMessageHelper.ToUserMessage(ex));
+            logger.LogError(ex, "UndoApproveAttendanceCorrection failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<AttendanceCorrectionRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa hoàn duyệt xong. Tải lại danh sách xem trạng thái rồi thử lại."));
         }
     }
 

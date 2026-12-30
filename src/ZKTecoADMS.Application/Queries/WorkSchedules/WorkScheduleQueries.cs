@@ -4,6 +4,8 @@ using ZKTecoADMS.Application.DTOs.WorkSchedules;
 using ZKTecoADMS.Application.DTOs.Commons;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.WorkSchedules;
 
@@ -21,7 +23,8 @@ public record GetWorkSchedulesQuery(
 
 public class GetWorkSchedulesHandler(
     IRepository<WorkSchedule> workScheduleRepository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<GetWorkSchedulesHandler> logger
 ) : IQueryHandler<GetWorkSchedulesQuery, AppResponse<PagedResult<WorkScheduleDto>>>
 {
     public async Task<AppResponse<PagedResult<WorkScheduleDto>>> Handle(GetWorkSchedulesQuery request, CancellationToken cancellationToken)
@@ -84,7 +87,8 @@ public class GetWorkSchedulesHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<WorkScheduleDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetWorkSchedules failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<WorkScheduleDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được lịch làm việc. Thử lại sau ít phút."));
         }
     }
 }
@@ -93,7 +97,8 @@ public class GetWorkSchedulesHandler(
 public record GetWorkScheduleByIdQuery(Guid StoreId, Guid Id) : IQuery<AppResponse<WorkScheduleDto>>;
 
 public class GetWorkScheduleByIdHandler(
-    IRepository<WorkSchedule> workScheduleRepository
+    IRepository<WorkSchedule> workScheduleRepository,
+    ILogger<GetWorkScheduleByIdHandler> logger
 ) : IQueryHandler<GetWorkScheduleByIdQuery, AppResponse<WorkScheduleDto>>
 {
     public async Task<AppResponse<WorkScheduleDto>> Handle(GetWorkScheduleByIdQuery request, CancellationToken cancellationToken)
@@ -114,7 +119,8 @@ public class GetWorkScheduleByIdHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<WorkScheduleDto>.Error(ex.Message);
+            logger.LogError(ex, "GetWorkScheduleById failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<WorkScheduleDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được lịch làm việc. Thử lại sau ít phút."));
         }
     }
 }
@@ -130,7 +136,8 @@ public record GetMyWorkSchedulesQuery(
 
 public class GetMyWorkSchedulesHandler(
     IRepository<WorkSchedule> workScheduleRepository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<GetMyWorkSchedulesHandler> logger
 ) : IQueryHandler<GetMyWorkSchedulesQuery, AppResponse<PagedResult<WorkScheduleDto>>>
 {
     public async Task<AppResponse<PagedResult<WorkScheduleDto>>> Handle(GetMyWorkSchedulesQuery request, CancellationToken cancellationToken)
@@ -177,7 +184,8 @@ public class GetMyWorkSchedulesHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<WorkScheduleDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetMyWorkSchedules failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<WorkScheduleDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được lịch làm việc. Thử lại sau ít phút."));
         }
     }
 }
@@ -194,7 +202,8 @@ public record GetMyScheduleRegistrationsQuery(
 public class GetMyScheduleRegistrationsHandler(
     IRepository<ScheduleRegistration> registrationRepository,
     IRepository<Employee> employeeRepository,
-    IRepository<ShiftTemplate> shiftTemplateRepository
+    IRepository<ShiftTemplate> shiftTemplateRepository,
+    ILogger<GetMyScheduleRegistrationsHandler> logger
 ) : IQueryHandler<GetMyScheduleRegistrationsQuery, AppResponse<PagedResult<ScheduleRegistrationDto>>>
 {
     public async Task<AppResponse<PagedResult<ScheduleRegistrationDto>>> Handle(GetMyScheduleRegistrationsQuery request, CancellationToken cancellationToken)
@@ -243,7 +252,8 @@ public class GetMyScheduleRegistrationsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<ScheduleRegistrationDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetMyScheduleRegistrations failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<ScheduleRegistrationDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách đăng ký lịch. Thử lại sau ít phút."));
         }
     }
 }
@@ -264,7 +274,8 @@ public record GetScheduleRegistrationsQuery(
 public class GetScheduleRegistrationsHandler(
     IRepository<ScheduleRegistration> registrationRepository,
     IRepository<Employee> employeeRepository,
-    IRepository<ShiftTemplate> shiftTemplateRepository
+    IRepository<ShiftTemplate> shiftTemplateRepository,
+    ILogger<GetScheduleRegistrationsHandler> logger
 ) : IQueryHandler<GetScheduleRegistrationsQuery, AppResponse<PagedResult<ScheduleRegistrationDto>>>
 {
     public async Task<AppResponse<PagedResult<ScheduleRegistrationDto>>> Handle(GetScheduleRegistrationsQuery request, CancellationToken cancellationToken)
@@ -334,7 +345,8 @@ public class GetScheduleRegistrationsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<ScheduleRegistrationDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetScheduleRegistrations failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<ScheduleRegistrationDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách đăng ký lịch. Thử lại sau ít phút."));
         }
     }
 }

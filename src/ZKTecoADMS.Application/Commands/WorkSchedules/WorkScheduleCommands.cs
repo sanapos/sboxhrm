@@ -5,6 +5,7 @@ using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.WorkSchedules;
 
@@ -26,7 +27,8 @@ public class CreateWorkScheduleHandler(
     ISystemNotificationService notificationService,
     IAttendanceService attendanceService,
     IRepository<ShiftStaffingQuota> staffingQuotaRepository,
-    IRepository<Leave> leaveRepository
+    IRepository<Leave> leaveRepository,
+    ILogger<CreateWorkScheduleHandler> logger
 ) : ICommandHandler<CreateWorkScheduleCommand, AppResponse<WorkScheduleDto>>
 {
     public async Task<AppResponse<WorkScheduleDto>> Handle(CreateWorkScheduleCommand request, CancellationToken cancellationToken)
@@ -141,7 +143,8 @@ public class CreateWorkScheduleHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<WorkScheduleDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateWorkSchedule failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<WorkScheduleDto>.Error(UserErrorText.For(ex, "Máy chủ chưa xếp xong ca này. Tải lại lịch, chưa thấy ca thì xếp lại."));
         }
     }
 }
@@ -162,7 +165,8 @@ public class BulkCreateWorkSchedulesHandler(
     ISystemNotificationService notificationService,
     IAttendanceService attendanceService,
     IRepository<ShiftStaffingQuota> staffingQuotaRepository,
-    IRepository<Leave> leaveRepository
+    IRepository<Leave> leaveRepository,
+    ILogger<BulkCreateWorkSchedulesHandler> logger
 ) : ICommandHandler<BulkCreateWorkSchedulesCommand, AppResponse<List<WorkScheduleDto>>>
 {
     public async Task<AppResponse<List<WorkScheduleDto>>> Handle(BulkCreateWorkSchedulesCommand request, CancellationToken cancellationToken)
@@ -352,7 +356,8 @@ public class BulkCreateWorkSchedulesHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<List<WorkScheduleDto>>.Error(ex.Message);
+            logger.LogError(ex, "BulkCreateWorkSchedules failed for store {StoreId}", request.StoreId);
+            return AppResponse<List<WorkScheduleDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa xếp xong lịch. Tải lại lịch xem còn thiếu ca nào rồi xếp tiếp."));
         }
     }
 
@@ -383,7 +388,8 @@ public class UpdateWorkScheduleHandler(
     ISystemNotificationService notificationService,
     IAttendanceService attendanceService,
     IRepository<ShiftStaffingQuota> staffingQuotaRepository,
-    IRepository<Leave> leaveRepository
+    IRepository<Leave> leaveRepository,
+    ILogger<UpdateWorkScheduleHandler> logger
 ) : ICommandHandler<UpdateWorkScheduleCommand, AppResponse<WorkScheduleDto>>
 {
     public async Task<AppResponse<WorkScheduleDto>> Handle(UpdateWorkScheduleCommand request, CancellationToken cancellationToken)
@@ -512,7 +518,8 @@ public class UpdateWorkScheduleHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<WorkScheduleDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdateWorkSchedule failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<WorkScheduleDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu xong ca này. Tải lại lịch xem đã đúng chưa rồi sửa lại."));
         }
     }
 }
@@ -524,7 +531,8 @@ public class DeleteWorkScheduleHandler(
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<ShiftTemplate> shiftRepository,
     ISystemNotificationService notificationService,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    ILogger<DeleteWorkScheduleHandler> logger
 ) : ICommandHandler<DeleteWorkScheduleCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteWorkScheduleCommand request, CancellationToken cancellationToken)
@@ -581,7 +589,8 @@ public class DeleteWorkScheduleHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteWorkSchedule failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa gỡ xong ca này. Tải lại lịch rồi gỡ lại nếu vẫn còn."));
         }
     }
 }
@@ -605,7 +614,8 @@ public class CreateScheduleRegistrationHandler(
     ISystemNotificationService notificationService,
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<ShiftTemplate> shiftRepository,
-    IRepository<Leave> leaveRepository
+    IRepository<Leave> leaveRepository,
+    ILogger<CreateScheduleRegistrationHandler> logger
 ) : ICommandHandler<CreateScheduleRegistrationCommand, AppResponse<ScheduleRegistrationDto>>
 {
     public async Task<AppResponse<ScheduleRegistrationDto>> Handle(CreateScheduleRegistrationCommand request, CancellationToken cancellationToken)
@@ -766,7 +776,8 @@ public class CreateScheduleRegistrationHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<ScheduleRegistrationDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateScheduleRegistration failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<ScheduleRegistrationDto>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi xong đăng ký lịch. Tải lại danh sách, chưa thấy đăng ký thì gửi lại."));
         }
     }
 }
@@ -784,7 +795,8 @@ public class DeleteScheduleRegistrationHandler(
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<Employee> employeeRepository,
     ISystemNotificationService notificationService,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    ILogger<DeleteScheduleRegistrationHandler> logger
 ) : ICommandHandler<DeleteScheduleRegistrationCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteScheduleRegistrationCommand request, CancellationToken cancellationToken)
@@ -865,7 +877,8 @@ public class DeleteScheduleRegistrationHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteScheduleRegistration failed for {RegistrationId}, store {StoreId}", request.RegistrationId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa xong đăng ký lịch. Tải lại danh sách rồi xóa lại nếu vẫn còn."));
         }
     }
 }
@@ -889,7 +902,8 @@ public class ApproveScheduleRegistrationHandler(
     INotificationTargetResolver targetResolver,
     IRepository<ShiftTemplate> shiftRepository,
     IAttendanceService attendanceService,
-    IRepository<Leave> leaveRepository
+    IRepository<Leave> leaveRepository,
+    ILogger<ApproveScheduleRegistrationHandler> logger
 ) : ICommandHandler<ApproveScheduleRegistrationCommand, AppResponse<ScheduleRegistrationDto>>
 {
     /// <summary>Tên ca bị thay của phiếu đổi ca đang duyệt (để báo «Đổi Ca Sáng → Ca Chiều …»).</summary>
@@ -1138,7 +1152,8 @@ public class ApproveScheduleRegistrationHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<ScheduleRegistrationDto>.Error(ex.Message);
+            logger.LogError(ex, "ApproveScheduleRegistration failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<ScheduleRegistrationDto>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi xong lần duyệt này. Tải lại danh sách xem trạng thái rồi duyệt lại nếu cần."));
         }
     }
 
@@ -1297,7 +1312,8 @@ public class UndoScheduleRegistrationApprovalHandler(
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<Employee> employeeRepository,
     ISystemNotificationService notificationService,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    ILogger<UndoScheduleRegistrationApprovalHandler> logger
 ) : ICommandHandler<UndoScheduleRegistrationApprovalCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(UndoScheduleRegistrationApprovalCommand request, CancellationToken cancellationToken)
@@ -1375,7 +1391,8 @@ public class UndoScheduleRegistrationApprovalHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "UndoScheduleRegistrationApproval failed for {RegistrationId}, store {StoreId}", request.RegistrationId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa hoàn duyệt xong. Tải lại danh sách xem trạng thái rồi thử lại."));
         }
     }
 }
@@ -1394,7 +1411,8 @@ public class SendScheduleReminderHandler(
     IRepository<Employee> employeeRepository,
     IRepository<ScheduleRegistration> registrationRepository,
     IRepository<WorkSchedule> workScheduleRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<SendScheduleReminderHandler> logger
 ) : ICommandHandler<SendScheduleReminderCommand, AppResponse<int>>
 {
     public async Task<AppResponse<int>> Handle(SendScheduleReminderCommand request, CancellationToken cancellationToken)
@@ -1445,7 +1463,8 @@ public class SendScheduleReminderHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<int>.Error(ex.Message);
+            logger.LogError(ex, "SendScheduleReminder failed for store {StoreId}", request.StoreId);
+            return AppResponse<int>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi được lời nhắc đăng ký lịch. Thử lại sau ít phút."));
         }
     }
 }
@@ -1464,7 +1483,8 @@ public class RequestShiftCoverageHandler(
     IRepository<ShiftTemplate> shiftRepository,
     IRepository<WorkSchedule> workScheduleRepository,
     ISystemNotificationService notificationService,
-    IRepository<Leave> leaveRepository
+    IRepository<Leave> leaveRepository,
+    ILogger<RequestShiftCoverageHandler> logger
 ) : ICommandHandler<RequestShiftCoverageCommand, AppResponse<int>>
 {
     public async Task<AppResponse<int>> Handle(RequestShiftCoverageCommand request, CancellationToken cancellationToken)
@@ -1523,7 +1543,8 @@ public class RequestShiftCoverageHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<int>.Error(ex.Message);
+            logger.LogError(ex, "RequestShiftCoverage failed for store {StoreId}", request.StoreId);
+            return AppResponse<int>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi được lời mời nhận ca này. Thử lại sau ít phút."));
         }
     }
 }
@@ -1535,7 +1556,8 @@ public record GetShiftStaffingQuotasQuery(Guid StoreId) : IQuery<AppResponse<Lis
 
 public class GetShiftStaffingQuotasHandler(
     IRepository<ShiftStaffingQuota> quotaRepository,
-    IRepository<ShiftTemplate> shiftRepository
+    IRepository<ShiftTemplate> shiftRepository,
+    ILogger<GetShiftStaffingQuotasHandler> logger
 ) : IQueryHandler<GetShiftStaffingQuotasQuery, AppResponse<List<ShiftStaffingQuotaDto>>>
 {
     public async Task<AppResponse<List<ShiftStaffingQuotaDto>>> Handle(GetShiftStaffingQuotasQuery request, CancellationToken cancellationToken)
@@ -1572,7 +1594,8 @@ public class GetShiftStaffingQuotasHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<List<ShiftStaffingQuotaDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetShiftStaffingQuotas failed for store {StoreId}", request.StoreId);
+            return AppResponse<List<ShiftStaffingQuotaDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được định mức ca. Thử lại sau ít phút."));
         }
     }
 }
@@ -1585,7 +1608,8 @@ public record UpsertShiftStaffingQuotaCommand(
 
 public class UpsertShiftStaffingQuotaHandler(
     IRepository<ShiftStaffingQuota> quotaRepository,
-    IRepository<ShiftTemplate> shiftRepository
+    IRepository<ShiftTemplate> shiftRepository,
+    ILogger<UpsertShiftStaffingQuotaHandler> logger
 ) : ICommandHandler<UpsertShiftStaffingQuotaCommand, AppResponse<ShiftStaffingQuotaDto>>
 {
     public async Task<AppResponse<ShiftStaffingQuotaDto>> Handle(UpsertShiftStaffingQuotaCommand request, CancellationToken cancellationToken)
@@ -1632,7 +1656,8 @@ public class UpsertShiftStaffingQuotaHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<ShiftStaffingQuotaDto>.Error(ex.Message);
+            logger.LogError(ex, "UpsertShiftStaffingQuota failed for store {StoreId}", request.StoreId);
+            return AppResponse<ShiftStaffingQuotaDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được định mức ca. Thử lại sau ít phút."));
         }
     }
 
@@ -1659,7 +1684,8 @@ public class UpsertShiftStaffingQuotaHandler(
 public record DeleteShiftStaffingQuotaCommand(Guid StoreId, Guid Id) : ICommand<AppResponse<bool>>;
 
 public class DeleteShiftStaffingQuotaHandler(
-    IRepository<ShiftStaffingQuota> quotaRepository
+    IRepository<ShiftStaffingQuota> quotaRepository,
+    ILogger<DeleteShiftStaffingQuotaHandler> logger
 ) : ICommandHandler<DeleteShiftStaffingQuotaCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteShiftStaffingQuotaCommand request, CancellationToken cancellationToken)
@@ -1676,7 +1702,8 @@ public class DeleteShiftStaffingQuotaHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteShiftStaffingQuota failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được định mức ca. Thử lại sau ít phút."));
         }
     }
 }

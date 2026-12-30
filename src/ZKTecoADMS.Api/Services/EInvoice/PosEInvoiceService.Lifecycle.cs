@@ -1,5 +1,6 @@
 using ZKTecoADMS.Api.Controllers.Base;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Entities;
 
 namespace ZKTecoADMS.Api.Services.EInvoice;
@@ -290,9 +291,10 @@ public partial class PosEInvoiceService
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Replace e-invoice failed for order {OrderNo}", order.OrderNo);
+            var failure = UserErrorText.WithPartnerReply(ex, "SBOX chưa lập xong hóa đơn thay thế. Xem trên trang của hãng đã có hóa đơn mới chưa rồi hãy làm lại.");
             // Không làm «mất» HĐ gốc: trả về trạng thái đã xuất với định danh cũ.
             order.EInvoiceStatus = "Issued";
-            order.EInvoiceError = Trim($"Thay thế thất bại: {ex.Message}", 1000);
+            order.EInvoiceError = Trim($"Thay thế thất bại: {failure}", 1000);
             order.EInvoiceNo = originalNo;
             order.EInvoiceTransactionUuid = originalUuid;
             order.EInvoiceReservationCode = originalLookup;
@@ -300,7 +302,7 @@ public partial class PosEInvoiceService
             order.EInvoiceKind = prevKind;
             order.EInvoiceOriginalNo = prevOriginalNo;
             await db.SaveChangesAsync(ct);
-            throw new InvalidOperationException(ex.Message, ex);
+            throw new InvalidOperationException(failure, ex);
         }
 
         if (string.Equals(order.EInvoiceStatus, "Failed", StringComparison.OrdinalIgnoreCase))

@@ -7,7 +7,7 @@ using ZKTecoADMS.Domain.Enums;
 namespace ZKTecoADMS.Api.Services.PaymentGateway;
 
 /// <summary>Xác thực & parse webhook Tingee (Payment Callback + Payment Gateway IPN).</summary>
-public sealed class TingeePaymentWebhookProvider : IPaymentWebhookProvider
+public sealed class TingeePaymentWebhookProvider(ILogger<TingeePaymentWebhookProvider>? logger = null) : IPaymentWebhookProvider
 {
     public PosPaymentNotifyProvider Provider => PosPaymentNotifyProvider.Tingee;
 
@@ -93,8 +93,9 @@ public sealed class TingeePaymentWebhookProvider : IPaymentWebhookProvider
         }
         catch (Exception ex)
         {
+            logger?.LogWarning(ex, "Tingee webhook payload unreadable");
             return new PaymentWebhookPayload(
-                false, null, null, null, null, null, null, null, rawBody, ex.Message);
+                false, null, null, null, null, null, null, null, rawBody, "Invalid payload");
         }
     }
 

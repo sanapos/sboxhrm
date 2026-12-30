@@ -8,6 +8,7 @@ using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers.Reports;
 
@@ -207,7 +208,7 @@ public class FinanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Penalty summary failed");
-            return StatusCode(500, AppResponse<PenaltySummaryReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<PenaltySummaryReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -328,7 +329,7 @@ public class FinanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Advance debt failed");
-            return StatusCode(500, AppResponse<AdvanceDebtReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AdvanceDebtReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -554,7 +555,7 @@ public class FinanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Business trip report failed");
-            return StatusCode(500, AppResponse<BusinessTripReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<BusinessTripReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -674,7 +675,7 @@ public class FinanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Meal debt failed");
-            return StatusCode(500, AppResponse<MealDebtReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<MealDebtReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -772,7 +773,7 @@ public class FinanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Cash report transactions failed");
-            return StatusCode(500, AppResponse<CashReportListDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<CashReportListDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 

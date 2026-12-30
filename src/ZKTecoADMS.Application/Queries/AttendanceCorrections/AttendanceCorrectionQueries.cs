@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.AttendanceCorrections;
 using ZKTecoADMS.Application.DTOs.Commons;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.AttendanceCorrections;
 
@@ -25,7 +27,8 @@ public record GetAttendanceCorrectionsQuery(
 
 public class GetAttendanceCorrectionsHandler(
     IRepository<AttendanceCorrectionRequest> correctionRepository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<GetAttendanceCorrectionsHandler> logger
 ) : IQueryHandler<GetAttendanceCorrectionsQuery, AppResponse<PagedResult<AttendanceCorrectionRequestDto>>>
 {
     public async Task<AppResponse<PagedResult<AttendanceCorrectionRequestDto>>> Handle(GetAttendanceCorrectionsQuery request, CancellationToken cancellationToken)
@@ -90,7 +93,8 @@ public class GetAttendanceCorrectionsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<AttendanceCorrectionRequestDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetAttendanceCorrections failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<AttendanceCorrectionRequestDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách chỉnh công. Thử lại sau ít phút."));
         }
     }
 }
@@ -99,7 +103,8 @@ public class GetAttendanceCorrectionsHandler(
 public record GetAttendanceCorrectionByIdQuery(Guid StoreId, Guid Id) : IQuery<AppResponse<AttendanceCorrectionRequestDto>>;
 
 public class GetAttendanceCorrectionByIdHandler(
-    IRepository<AttendanceCorrectionRequest> correctionRepository
+    IRepository<AttendanceCorrectionRequest> correctionRepository,
+    ILogger<GetAttendanceCorrectionByIdHandler> logger
 ) : IQueryHandler<GetAttendanceCorrectionByIdQuery, AppResponse<AttendanceCorrectionRequestDto>>
 {
     public async Task<AppResponse<AttendanceCorrectionRequestDto>> Handle(GetAttendanceCorrectionByIdQuery request, CancellationToken cancellationToken)
@@ -120,7 +125,8 @@ public class GetAttendanceCorrectionByIdHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AttendanceCorrectionRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "GetAttendanceCorrectionById failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<AttendanceCorrectionRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được yêu cầu chỉnh công này. Thử lại sau ít phút."));
         }
     }
 }
@@ -134,7 +140,8 @@ public record GetMyAttendanceCorrectionsQuery(
     CorrectionStatus? Status = null) : IQuery<AppResponse<PagedResult<AttendanceCorrectionRequestDto>>>;
 
 public class GetMyAttendanceCorrectionsHandler(
-    IRepository<AttendanceCorrectionRequest> correctionRepository
+    IRepository<AttendanceCorrectionRequest> correctionRepository,
+    ILogger<GetMyAttendanceCorrectionsHandler> logger
 ) : IQueryHandler<GetMyAttendanceCorrectionsQuery, AppResponse<PagedResult<AttendanceCorrectionRequestDto>>>
 {
     public async Task<AppResponse<PagedResult<AttendanceCorrectionRequestDto>>> Handle(GetMyAttendanceCorrectionsQuery request, CancellationToken cancellationToken)
@@ -167,7 +174,8 @@ public class GetMyAttendanceCorrectionsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<AttendanceCorrectionRequestDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetMyAttendanceCorrections failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<AttendanceCorrectionRequestDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách chỉnh công. Thử lại sau ít phút."));
         }
     }
 }

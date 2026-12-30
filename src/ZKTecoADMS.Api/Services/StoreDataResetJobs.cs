@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services;
 
@@ -87,7 +88,9 @@ public sealed class StoreDataResetJobs(IServiceScopeFactory scopes, ILogger<Stor
             catch (Exception ex)
             {
                 logger.LogError(ex, "Store data reset job {JobId} failed for store {StoreId}", job.Id, storeId);
-                job.Error = (dryRun ? "Không xem trước được: " : "Xóa thất bại, đã hoàn tác toàn bộ: ") + ex.Message;
+                job.Error = dryRun
+                    ? UserErrorText.For(ex, "Máy chủ chưa xem trước được. Thử lại sau ít phút.")
+                    : "Chưa xóa gì, dữ liệu vẫn còn nguyên. " + UserErrorText.For(ex, "Máy chủ gặp lỗi khi xóa, thử lại sau ít phút.");
                 job.Status = "failed";
             }
             finally

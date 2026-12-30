@@ -7,6 +7,7 @@ using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers.Reports;
 
@@ -148,7 +149,7 @@ public class PerformanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "KPI summary failed");
-            return StatusCode(500, AppResponse<KpiSummaryReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<KpiSummaryReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -253,7 +254,7 @@ public class PerformanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Production output failed");
-            return StatusCode(500, AppResponse<ProductionOutputReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<ProductionOutputReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -362,7 +363,7 @@ public class PerformanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Asset assignment failed");
-            return StatusCode(500, AppResponse<AssetAssignmentReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AssetAssignmentReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 }

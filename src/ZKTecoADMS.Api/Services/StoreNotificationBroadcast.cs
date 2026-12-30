@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Controllers;
 using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -180,7 +181,8 @@ public static class StoreNotificationBroadcast
             {
                 logger.LogError(ex, "Scheduled notification {Id} failed", id);
                 status = Failed;
-                error = ex.Message.Length > 300 ? ex.Message[..300] : ex.Message;
+                error = UserErrorText.For(ex, "Máy chủ chưa gửi được thông báo này. Gửi lại sau ít phút.");
+                if (error.Length > 300) error = error[..300];
             }
             await db.StoreScheduledNotifications.Where(x => x.Id == id)
                 .ExecuteUpdateAsync(s => s

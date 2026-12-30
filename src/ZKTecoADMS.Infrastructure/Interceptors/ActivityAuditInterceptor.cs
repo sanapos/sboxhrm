@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Data.Common;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -30,7 +31,7 @@ public sealed class ActivityAuditCollector
 /// Ghi lại bản ghi nào được thêm / sửa (trường nào: cũ → mới) / xóa (kể cả xóa mềm) trước khi lưu.
 /// Không đọc lại DB, chỉ dùng ChangeTracker. Bỏ qua bảng kỹ thuật và che giá trị nhạy cảm.
 /// </summary>
-public sealed class ActivityAuditInterceptor(ActivityAuditCollector collector) : SaveChangesInterceptor
+public sealed class ActivityAuditInterceptor(ActivityAuditCollector collector) : SaveChangesInterceptor, IDbTransactionInterceptor
 {
     static readonly HashSet<string> SkipTypes = new(StringComparer.Ordinal)
     {
@@ -110,6 +111,65 @@ public sealed class ActivityAuditInterceptor(ActivityAuditCollector collector) :
     {
         _pending.Clear();
         return base.SaveChangesFailedAsync(eventData, cancellationToken);
+    }
+
+    // ── Lưu xong mà cả giao dịch bị hoàn tác thì việc đó chưa từng xảy ra: trước đây vẫn hiện «Thêm phiếu chi…» trong lịch sử.
+
+    /// <summary>Số thay đổi đã gom trước khi mở giao dịch đang chạy (null = không có giao dịch nào).</summary>
+    int? _beforeTransaction;
+
+    DbTransaction IDbTransactionInterceptor.TransactionStarted(
+        DbConnection connection, TransactionEndEventData eventData, DbTransaction result)
+    {
+        _beforeTransaction = collector.Changes.Count;
+        return result;
+    }
+
+    ValueTask<DbTransaction> IDbTransactionInterceptor.TransactionStartedAsync(
+        DbConnection connection, TransactionEndEventData eventData, DbTransaction result, CancellationToken cancellationToken)
+    {
+        _beforeTransaction = collector.Changes.Count;
+        return new(result);
+    }
+
+    void IDbTransactionInterceptor.TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData) =>
+        _beforeTransaction = null;
+
+    Task IDbTransactionInterceptor.TransactionCommittedAsync(
+        DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken)
+    {
+        _beforeTransaction = null;
+        return Task.CompletedTask;
+    }
+
+    void IDbTransactionInterceptor.TransactionRolledBack(DbTransaction transaction, TransactionEndEventData eventData) =>
+        DropRolledBack();
+
+    Task IDbTransactionInterceptor.TransactionRolledBackAsync(
+        DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken)
+    {
+        DropRolledBack();
+        return Task.CompletedTask;
+    }
+
+    // Đứt kết nối giữa giao dịch: lệnh hoàn tác báo lỗi nhưng CSDL đã tự hoàn tác.
+    void IDbTransactionInterceptor.TransactionFailed(DbTransaction transaction, TransactionErrorEventData eventData)
+    {
+        if (eventData.Action == "Rollback") DropRolledBack();
+    }
+
+    Task IDbTransactionInterceptor.TransactionFailedAsync(
+        DbTransaction transaction, TransactionErrorEventData eventData, CancellationToken cancellationToken)
+    {
+        if (eventData.Action == "Rollback") DropRolledBack();
+        return Task.CompletedTask;
+    }
+
+    void DropRolledBack()
+    {
+        if (_beforeTransaction is int kept && collector.Changes.Count > kept)
+            collector.Changes.RemoveRange(kept, collector.Changes.Count - kept);
+        _beforeTransaction = null;
     }
 
     void CommitPending()

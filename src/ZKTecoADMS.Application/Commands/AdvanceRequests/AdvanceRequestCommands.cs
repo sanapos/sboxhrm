@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.AdvanceRequests;
 using ZKTecoADMS.Application.Notifications;
+using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.AdvanceRequests;
 
@@ -25,7 +27,8 @@ public class CreateAdvanceRequestHandler(
     IRepository<AppSettings> appSettingsRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
-    ZKTecoADMS.Application.Interfaces.INotificationTargetResolver targetResolver
+    ZKTecoADMS.Application.Interfaces.INotificationTargetResolver targetResolver,
+    ILogger<CreateAdvanceRequestHandler> logger
 ) : ICommandHandler<CreateAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
     public async Task<AppResponse<AdvanceRequestDto>> Handle(CreateAdvanceRequestCommand request, CancellationToken cancellationToken)
@@ -189,7 +192,8 @@ public class CreateAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateAdvanceRequest failed for {EmployeeId}, store {StoreId}", request.EmployeeId, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi xong yêu cầu ứng lương. Tải lại danh sách, chưa thấy yêu cầu thì gửi lại."));
         }
     }
 }
@@ -206,21 +210,25 @@ public record ApproveAdvanceRequestCommand(
     decimal? ApprovedAmount = null) : ICommand<AppResponse<AdvanceRequestDto>>;
 
 public class ApproveAdvanceRequestHandler(
+    DbContext dbContext,
     IRepository<AdvanceRequest> advanceRequestRepository,
     IRepository<AdvanceApprovalRecord> approvalRecordRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
-    INotificationTargetResolver targetResolver
+    INotificationTargetResolver targetResolver,
+    ILogger<ApproveAdvanceRequestHandler> logger
 ) : ICommandHandler<ApproveAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
     public async Task<AppResponse<AdvanceRequestDto>> Handle(ApproveAdvanceRequestCommand request, CancellationToken cancellationToken)
     {
         try
         {
-            var advanceRequest = await advanceRequestRepository.GetSingleAsync(
-                a => a.Id == request.RequestId && a.StoreId == request.StoreId,
-                includeProperties: [nameof(AdvanceRequest.EmployeeUser), nameof(AdvanceRequest.ApprovedBy)],
-                cancellationToken: cancellationToken);
+            await using var gate = await AdvanceRequestGate.EnterAsync(dbContext, request.StoreId, request.RequestId, cancellationToken);
+            // AsTracking: chỉ ghi cột thật sự đổi, không ghi lại tài khoản nhân viên / người duyệt nạp kèm.
+            var advanceRequest = await dbContext.Set<AdvanceRequest>().AsTracking()
+                .Include(a => a.EmployeeUser)
+                .Include(a => a.ApprovedBy)
+                .FirstOrDefaultAsync(a => a.Id == request.RequestId && a.StoreId == request.StoreId, cancellationToken);
 
             if (advanceRequest == null)
             {
@@ -270,6 +278,7 @@ public class ApproveAdvanceRequestHandler(
                     advanceRequest.ApprovedById = request.ApprovedById;
                     advanceRequest.ApprovedDate = DateTime.UtcNow;
                     await advanceRequestRepository.UpdateAsync(advanceRequest, cancellationToken);
+                    await gate.CommitAsync();
                 }
                 else
                 {
@@ -311,6 +320,7 @@ public class ApproveAdvanceRequestHandler(
                         advanceRequest.ApprovedById = request.ApprovedById;
                         advanceRequest.ApprovedDate = DateTime.UtcNow;
                         await advanceRequestRepository.UpdateAsync(advanceRequest, cancellationToken);
+                        await gate.CommitAsync();
 
                         try
                         {
@@ -334,6 +344,7 @@ public class ApproveAdvanceRequestHandler(
                     {
                         // More steps - notify next approver
                         await advanceRequestRepository.UpdateAsync(advanceRequest, cancellationToken);
+                        await gate.CommitAsync();
 
                         try
                         {
@@ -404,6 +415,7 @@ public class ApproveAdvanceRequestHandler(
                 advanceRequest.ApprovedDate = DateTime.UtcNow;
                 advanceRequest.RejectionReason = request.RejectionReason;
                 await advanceRequestRepository.UpdateAsync(advanceRequest, cancellationToken);
+                await gate.CommitAsync();
 
                 try
                 {
@@ -428,7 +440,8 @@ public class ApproveAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "ApproveAdvanceRequest failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi xong lần duyệt này. Tải lại danh sách xem trạng thái rồi duyệt lại nếu cần."));
         }
     }
 }
@@ -437,15 +450,17 @@ public class ApproveAdvanceRequestHandler(
 public record DeleteAdvanceRequestCommand(Guid StoreId, Guid Id) : ICommand<AppResponse<bool>>;
 
 public class DeleteAdvanceRequestHandler(
+    DbContext dbContext,
     IRepository<AdvanceRequest> advanceRequestRepository,
-    IRepository<CashTransaction> cashTransactionRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<DeleteAdvanceRequestHandler> logger
 ) : ICommandHandler<DeleteAdvanceRequestCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteAdvanceRequestCommand request, CancellationToken cancellationToken)
     {
         try
         {
+            await using var gate = await AdvanceRequestGate.EnterAsync(dbContext, request.StoreId, request.Id, cancellationToken);
             var advanceRequest = await advanceRequestRepository.GetSingleAsync(
                 a => a.Id == request.Id && a.StoreId == request.StoreId,
                 cancellationToken: cancellationToken);
@@ -454,25 +469,24 @@ public class DeleteAdvanceRequestHandler(
                 return AppResponse<bool>.Error("Không tìm thấy phiếu ứng lương");
             }
 
-            var advanceMarker = advanceRequest.Id.ToString();
-            var linkedCashTx = await cashTransactionRepository.GetSingleAsync(
-                c => c.IsActive && c.Deleted == null && c.InternalNote != null && c.InternalNote.Contains(advanceMarker),
-                cancellationToken: cancellationToken);
-            if (linkedCashTx != null)
+            // Mọi phiếu chi của phiếu ứng, kể cả phiếu ghi trùng đời trước: sót một phiếu là sổ quỹ còn khoản chi không chứng từ.
+            foreach (var voucher in await gate.VouchersAsync(cancellationToken))
             {
-                linkedCashTx.IsActive = false;
-                linkedCashTx.Deleted = DateTime.UtcNow;
-                linkedCashTx.Status = Domain.Enums.CashTransactionStatus.Cancelled;
-                await cashTransactionRepository.UpdateAsync(linkedCashTx, cancellationToken);
+                voucher.IsActive = false;
+                voucher.Deleted = DateTime.UtcNow;
+                voucher.Status = Domain.Enums.CashTransactionStatus.Cancelled;
+                voucher.UpdatedAt = DateTime.UtcNow;
             }
 
             await advanceRequestRepository.DeleteAsync(advanceRequest, cancellationToken);
+            await gate.CommitAsync();
 
             return AppResponse<bool>.Success(true);
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteAdvanceRequest failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa xong yêu cầu ứng lương. Tải lại danh sách rồi xóa lại nếu vẫn còn."));
         }
     }
 }
@@ -484,19 +498,22 @@ public record UndoApproveAdvanceRequestCommand(
     Guid CurrentUserId) : ICommand<AppResponse<AdvanceRequestDto>>;
 
 public class UndoApproveAdvanceRequestHandler(
+    DbContext dbContext,
     IRepository<AdvanceRequest> advanceRequestRepository,
     IRepository<AdvanceApprovalRecord> approvalRecordRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<UndoApproveAdvanceRequestHandler> logger
 ) : ICommandHandler<UndoApproveAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
     public async Task<AppResponse<AdvanceRequestDto>> Handle(UndoApproveAdvanceRequestCommand request, CancellationToken cancellationToken)
     {
         try
         {
-            var advanceRequest = await advanceRequestRepository.GetSingleAsync(
-                a => a.Id == request.RequestId && a.StoreId == request.StoreId,
-                includeProperties: [nameof(AdvanceRequest.EmployeeUser), nameof(AdvanceRequest.ApprovedBy)],
-                cancellationToken: cancellationToken);
+            await using var gate = await AdvanceRequestGate.EnterAsync(dbContext, request.StoreId, request.RequestId, cancellationToken);
+            // AsTracking: chỉ ghi cột thật sự đổi. Trước đây người duyệt nạp kèm làm ô «người duyệt» vừa xóa bị ghi trở lại.
+            var advanceRequest = await dbContext.Set<AdvanceRequest>().AsTracking()
+                .Include(a => a.EmployeeUser)
+                .FirstOrDefaultAsync(a => a.Id == request.RequestId && a.StoreId == request.StoreId, cancellationToken);
 
             if (advanceRequest == null)
             {
@@ -536,6 +553,7 @@ public class UndoApproveAdvanceRequestHandler(
                 record.Note = null;
                 await approvalRecordRepository.UpdateAsync(record, cancellationToken);
             }
+            await gate.CommitAsync();
 
             try
             {
@@ -555,7 +573,8 @@ public class UndoApproveAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "UndoApproveAdvanceRequest failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa hoàn duyệt xong. Tải lại danh sách xem trạng thái rồi thử lại."));
         }
     }
 }
@@ -568,15 +587,18 @@ public record CancelAdvanceRequestCommand(
     bool IsManager) : ICommand<AppResponse<bool>>;
 
 public class CancelAdvanceRequestHandler(
+    DbContext dbContext,
     IRepository<AdvanceRequest> advanceRequestRepository,
     IRepository<AdvanceApprovalRecord> approvalRecordRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<CancelAdvanceRequestHandler> logger
 ) : ICommandHandler<CancelAdvanceRequestCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(CancelAdvanceRequestCommand request, CancellationToken cancellationToken)
     {
         try
         {
+            await using var gate = await AdvanceRequestGate.EnterAsync(dbContext, request.StoreId, request.RequestId, cancellationToken);
             var advanceRequest = await advanceRequestRepository.GetSingleAsync(
                 a => a.Id == request.RequestId && a.StoreId == request.StoreId,
                 cancellationToken: cancellationToken);
@@ -588,7 +610,7 @@ public class CancelAdvanceRequestHandler(
                 return AppResponse<bool>.Error("Bạn không có quyền hủy phiếu ứng lương này");
 
             if (advanceRequest.Status != AdvanceRequestStatus.Pending)
-                return AppResponse<bool>.Error($"Cannot cancel request with status: {advanceRequest.Status}");
+                return AppResponse<bool>.Error("Chỉ hủy được phiếu ứng đang chờ duyệt. Tải lại danh sách để xem trạng thái mới.");
 
             advanceRequest.Status = AdvanceRequestStatus.Cancelled;
             await advanceRequestRepository.UpdateAsync(advanceRequest, cancellationToken);
@@ -603,12 +625,14 @@ public class CancelAdvanceRequestHandler(
                 record.ActionDate = DateTime.UtcNow;
                 await approvalRecordRepository.UpdateAsync(record, cancellationToken);
             }
+            await gate.CommitAsync();
 
             return AppResponse<bool>.Success(true);
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "CancelAdvanceRequest failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa hủy xong yêu cầu ứng lương. Tải lại danh sách rồi hủy lại nếu vẫn còn."));
         }
     }
 }
@@ -621,13 +645,15 @@ public record PayAdvanceRequestCommand(
     string? PaymentMethod = null) : ICommand<AppResponse<AdvanceRequestDto>>;
 
 public class PayAdvanceRequestHandler(
-    IRepository<AdvanceRequest> advanceRequestRepository,
-    IRepository<PaymentTransaction> paymentTransactionRepository,
-    IRepository<CashTransaction> cashTransactionRepository,
-    IRepository<TransactionCategory> categoryRepository,
-    ISystemNotificationService notificationService
+    DbContext dbContext,
+    ISystemNotificationService notificationService,
+    ILogger<PayAdvanceRequestHandler> logger
 ) : ICommandHandler<PayAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
+    // Tạm ứng công tác còn thừa chuyển thành ứng lương để trừ dần: không có tiền ra quỹ nên không bao giờ có phiếu chi.
+    private const string SalaryDebt = "SalaryDebt";
+    private const string PayoutRecordType = "AdvancePayment";
+
     private static Domain.Enums.PaymentMethodType ParsePaymentMethod(string? method)
     {
         return method?.ToLowerInvariant() switch
@@ -656,10 +682,14 @@ public class PayAdvanceRequestHandler(
     {
         try
         {
-            var advanceRequest = await advanceRequestRepository.GetSingleAsync(
-                a => a.Id == request.RequestId && a.StoreId == request.StoreId,
-                includeProperties: [nameof(AdvanceRequest.Employee), nameof(AdvanceRequest.EmployeeUser), nameof(AdvanceRequest.ApprovedBy)],
-                cancellationToken: cancellationToken);
+            await using var gate = await AdvanceRequestGate.EnterAsync(dbContext, request.StoreId, request.RequestId, cancellationToken);
+            // AsTracking: chỉ ghi cột thật sự đổi. UpdateAsync của repository ghi lại cả hồ sơ và tài khoản nhân viên nạp kèm,
+            // nên nhân viên đăng nhập đúng lúc đó cũng làm hỏng lần chi.
+            var advanceRequest = await dbContext.Set<AdvanceRequest>().AsTracking()
+                .Include(a => a.Employee)
+                .Include(a => a.EmployeeUser)
+                .Include(a => a.ApprovedBy)
+                .FirstOrDefaultAsync(a => a.Id == request.RequestId && a.StoreId == request.StoreId, cancellationToken);
 
             if (advanceRequest == null)
             {
@@ -671,122 +701,118 @@ public class PayAdvanceRequestHandler(
                 return AppResponse<AdvanceRequestDto>.Error("Chỉ chi được phiếu ứng đã duyệt");
             }
 
-            var paymentMethodEnum = ParsePaymentMethod(request.PaymentMethod);
-            var paymentMethodLabel = GetPaymentMethodLabel(paymentMethodEnum);
+            var alreadyPaid = advanceRequest.IsPaid;
+            var vouchers = await gate.VouchersAsync(cancellationToken);
+            var paidVouchers = vouchers.Where(Booked).ToList();
+            if (alreadyPaid && (paidVouchers.Count > 0 || advanceRequest.PaymentMethod == SalaryDebt))
+            {
+                return AppResponse<AdvanceRequestDto>.Success(advanceRequest.Adapt<AdvanceRequestDto>());
+            }
+
             // Số tiền chi trả thực tế = số tiền đã duyệt (có thể thấp hơn số
             // tiền yêu cầu ban đầu) — fallback về Amount cho yêu cầu cũ.
             var payoutAmount = advanceRequest.ApprovedAmount ?? advanceRequest.Amount;
+            var bookedAmount = paidVouchers.Sum(v => v.Amount);
+            if (paidVouchers.Count > 0 && bookedAmount != payoutAmount)
+            {
+                return AppResponse<AdvanceRequestDto>.Error(
+                    $"Sổ thu chi đã ghi chi {bookedAmount:N0}đ cho phiếu ứng này, khác số duyệt {payoutAmount:N0}đ. " +
+                    "Xóa phiếu chi ghi sai ở màn Thu chi rồi thử lại.");
+            }
+
             var employeeName = advanceRequest.Employee != null
                 ? $"{advanceRequest.Employee.LastName} {advanceRequest.Employee.FirstName}".Trim()
                 : $"{advanceRequest.EmployeeUser?.LastName} {advanceRequest.EmployeeUser?.FirstName}".Trim();
-            var internalNoteMarker = $"Tự động tạo từ yêu cầu ứng lương #{advanceRequest.Id}";
+            var now = DateTime.UtcNow;
 
-            if (advanceRequest.IsPaid)
+            // Phiếu đã chi từ lần trước ghi dở → phiếu chờ lập lúc duyệt (kế toán lỡ hủy thì dùng lại) → chưa có thì lập mới.
+            var voucher = paidVouchers.FirstOrDefault() ?? vouchers.FirstOrDefault();
+            if (voucher == null)
             {
-                var existingCashTx = await cashTransactionRepository.GetSingleAsync(
-                    c => c.IsActive && c.Deleted == null && c.InternalNote != null && c.InternalNote.Contains(advanceRequest.Id.ToString()),
-                    cancellationToken: cancellationToken);
-                if (existingCashTx != null)
-                    return AppResponse<AdvanceRequestDto>.Success(advanceRequest.Adapt<AdvanceRequestDto>());
-            }
-
-            if (!advanceRequest.IsPaid)
-            {
-                var paymentTransaction = new PaymentTransaction
-                {
-                    // NV chưa có tài khoản app: để null (Guid.Empty vỡ FK AspNetUsers).
-                    EmployeeUserId = advanceRequest.EmployeeUserId,
-                    EmployeeId = advanceRequest.EmployeeId,
-                    Type = "AdvancePayment",
-                    ForMonth = advanceRequest.ForMonth,
-                    ForYear = advanceRequest.ForYear,
-                    TransactionDate = VnTimeHelper.NowVn(),
-                    Amount = payoutAmount,
-                    Description = $"Thanh toán ứng lương ({paymentMethodLabel}) - {employeeName}",
-                    PaymentMethod = paymentMethodLabel,
-                    Status = "Completed",
-                    PerformedById = request.PerformedById,
-                    AdvanceRequestId = advanceRequest.Id,
-                    Note = advanceRequest.Reason
-                };
-                await paymentTransactionRepository.AddAsync(paymentTransaction, cancellationToken);
-            }
-
-            var pendingCashTx = await cashTransactionRepository.GetSingleAsync(
-                c => c.IsActive && c.Deleted == null && c.InternalNote != null
-                     && c.InternalNote.Contains(internalNoteMarker)
-                     && !c.IsPaid,
-                cancellationToken: cancellationToken);
-
-            if (pendingCashTx != null)
-            {
-                // Phiếu chờ lập lúc duyệt có thể theo số cũ (duyệt lại với số khác) — chi đúng số đã duyệt, khớp số trừ lương.
-                pendingCashTx.Amount = payoutAmount;
-                pendingCashTx.PaymentMethod = paymentMethodEnum;
-                pendingCashTx.Status = Domain.Enums.CashTransactionStatus.Completed;
-                pendingCashTx.IsPaid = true;
-                pendingCashTx.PaidDate = DateTime.UtcNow;
-                pendingCashTx.Description = $"Chi ứng lương ({paymentMethodLabel}) - {employeeName}";
-                pendingCashTx.UpdatedAt = DateTime.UtcNow;
-                await cashTransactionRepository.UpdateAsync(pendingCashTx, cancellationToken);
-            }
-            else
-            {
-                var advanceCategory = await categoryRepository.GetSingleAsync(
-                    c => c.Name == "Ứng lương" && c.Type == Domain.Enums.CashTransactionType.Expense && c.StoreId == request.StoreId,
-                    cancellationToken: cancellationToken);
-
-                if (advanceCategory == null)
-                {
-                    advanceCategory = new TransactionCategory
-                    {
-                        Id = Guid.NewGuid(),
-                        Name = "Ứng lương",
-                        Description = "Chi ứng lương cho nhân viên",
-                        Type = Domain.Enums.CashTransactionType.Expense,
-                        Icon = "money_off",
-                        Color = "#FF9800",
-                        IsSystem = true,
-                        IsActive = true,
-                        StoreId = request.StoreId
-                    };
-                    await categoryRepository.AddAsync(advanceCategory, cancellationToken);
-                }
-
-                var now = DateTime.UtcNow;
-                var cashTransaction = new CashTransaction
+                voucher = new CashTransaction
                 {
                     TransactionCode = HrmVoucherCode.New(now),
                     Type = Domain.Enums.CashTransactionType.Expense,
-                    CategoryId = advanceCategory.Id,
-                    Amount = payoutAmount,
                     TransactionDate = VnTimeHelper.UtcToVn(now), // phiếu thu chi lưu giờ VN
-                    Description = $"Chi ứng lương ({paymentMethodLabel}) - {employeeName}",
-                    PaymentMethod = paymentMethodEnum,
-                    Status = Domain.Enums.CashTransactionStatus.Completed,
                     ContactName = employeeName,
                     CreatedByUserId = request.PerformedById,
-                    IsPaid = true,
-                    PaidDate = now,
-                    InternalNote = internalNoteMarker,
+                    InternalNote = $"Tự động tạo từ yêu cầu ứng lương #{advanceRequest.Id}",
+                    SourceType = CashSources.Advance,
+                    SourceId = advanceRequest.Id,
+                    EmployeeId = advanceRequest.EmployeeId,
                     IsActive = true,
                     StoreId = request.StoreId
                 };
-                await cashTransactionRepository.AddAsync(cashTransaction, cancellationToken);
+                // Thêm phiếu trước danh mục: lịch sử thao tác lấy dòng thêm đầu tiên làm tên việc.
+                dbContext.Add(voucher);
+                voucher.CategoryId = await AdvanceCategoryIdAsync(request.StoreId, cancellationToken);
             }
 
-            // Update advance request
-            if (!advanceRequest.IsPaid)
+            if (!Booked(voucher))
             {
+                var method = ParsePaymentMethod(request.PaymentMethod);
+                // Phiếu chờ lập lúc duyệt có thể theo số cũ (duyệt lại với số khác) — chi đúng số đã duyệt, khớp số trừ lương.
+                voucher.Amount = payoutAmount;
+                voucher.PaymentMethod = method;
+                voucher.Status = Domain.Enums.CashTransactionStatus.Completed;
+                voucher.IsPaid = true;
+                voucher.PaidDate = now;
+                voucher.Description = $"Chi ứng lương ({GetPaymentMethodLabel(method)}) - {employeeName}";
+                voucher.UpdatedAt = now;
+            }
+
+            // Phiếu chờ thừa mà để lại thì kế toán bấm «đã chi» thêm lần nữa ở màn Thu chi.
+            foreach (var extra in vouchers.Where(v => !Booked(v) && v.Status != Domain.Enums.CashTransactionStatus.Cancelled))
+            {
+                extra.Status = Domain.Enums.CashTransactionStatus.Cancelled;
+                extra.IsActive = false;
+                extra.UpdatedAt = now;
+            }
+
+            // Phiếu ứng và lịch sử chi trả ghi theo đúng phiếu chi, kể cả khi phiếu đó đã chi từ lần trước ghi dở.
+            var paidAt = voucher.PaidDate ?? now;
+            var paymentMethodLabel = GetPaymentMethodLabel(voucher.PaymentMethod);
+            if (!alreadyPaid)
+            {
+                // Phiếu chi đã bị xóa để chi lại, hoặc những lần bấm hỏng trước đây (mỗi lần để lại một dòng): mỗi phiếu ứng
+                // chỉ một dòng còn hiệu lực.
+                var payouts = await dbContext.Set<PaymentTransaction>().AsTracking()
+                    .Where(t => t.AdvanceRequestId == advanceRequest.Id && t.Type == PayoutRecordType)
+                    .OrderBy(t => t.CreatedAt)
+                    .ToListAsync(cancellationToken);
+                foreach (var extra in payouts.Skip(1)) extra.Status = "Cancelled";
+                var payout = payouts.FirstOrDefault();
+                if (payout == null)
+                {
+                    payout = new PaymentTransaction { Type = PayoutRecordType, AdvanceRequestId = advanceRequest.Id };
+                    dbContext.Add(payout);
+                }
+                // NV chưa có tài khoản app: để null (Guid.Empty vỡ FK AspNetUsers).
+                payout.EmployeeUserId = advanceRequest.EmployeeUserId;
+                payout.EmployeeId = advanceRequest.EmployeeId;
+                payout.ForMonth = advanceRequest.ForMonth;
+                payout.ForYear = advanceRequest.ForYear;
+                payout.TransactionDate = VnTimeHelper.UtcToVn(paidAt);
+                payout.Amount = payoutAmount;
+                payout.Description = $"Thanh toán ứng lương ({paymentMethodLabel}) - {employeeName}";
+                payout.PaymentMethod = paymentMethodLabel;
+                payout.Status = "Completed";
+                payout.PerformedById = request.PerformedById;
+                // Lý do ứng dài tới 1000 ký tự, cột ghi chú chỉ 500: trước đây lý do dài là không bao giờ chi được.
+                payout.Note = ColumnText.Fit(advanceRequest.Reason, 500);
+
                 advanceRequest.IsPaid = true;
                 advanceRequest.PaymentMethod = paymentMethodLabel;
-                advanceRequest.PaidDate = DateTime.UtcNow;
-                await advanceRequestRepository.UpdateAsync(advanceRequest, cancellationToken);
+                advanceRequest.PaidDate = paidAt;
+                advanceRequest.UpdatedAt = now;
             }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await gate.CommitAsync();
 
             try
             {
-                if (advanceRequest.EmployeeUserId.HasValue)
+                if (!alreadyPaid && advanceRequest.EmployeeUserId.HasValue)
                 {
                     await notificationService.CreateAndSendAsync(
                         advanceRequest.EmployeeUserId.Value, NotificationType.Success,
@@ -802,7 +828,37 @@ public class PayAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "PayAdvanceRequest failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi được lần chi ứng lương này. Thử lại, sổ thu chi không bị ghi hai lần."));
         }
+    }
+
+    /// <summary>Phiếu đã chi thật. Dữ liệu cũ có phiếu «đã hủy» mà còn cờ đã thanh toán: tiền đó không nằm trong sổ quỹ.</summary>
+    private static bool Booked(CashTransaction voucher) =>
+        voucher.IsPaid && voucher.Status != Domain.Enums.CashTransactionStatus.Cancelled;
+
+    /// <summary>Danh mục chi «Ứng lương» của cửa hàng, chưa có thì tạo cùng lần lưu với phiếu chi.</summary>
+    private async Task<Guid> AdvanceCategoryIdAsync(Guid storeId, CancellationToken cancellationToken)
+    {
+        var category = await dbContext.Set<TransactionCategory>().FirstOrDefaultAsync(
+            c => c.Name == "Ứng lương" && c.Type == Domain.Enums.CashTransactionType.Expense && c.StoreId == storeId,
+            cancellationToken);
+        if (category == null)
+        {
+            category = new TransactionCategory
+            {
+                Id = Guid.NewGuid(),
+                Name = "Ứng lương",
+                Description = "Chi ứng lương cho nhân viên",
+                Type = Domain.Enums.CashTransactionType.Expense,
+                Icon = "money_off",
+                Color = "#FF9800",
+                IsSystem = true,
+                IsActive = true,
+                StoreId = storeId
+            };
+            dbContext.Add(category);
+        }
+        return category.Id;
     }
 }

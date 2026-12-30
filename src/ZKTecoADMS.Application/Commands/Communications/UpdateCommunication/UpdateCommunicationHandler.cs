@@ -2,11 +2,13 @@ using System.Text.Json;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Communications.UpdateCommunication;
 
 public class UpdateCommunicationHandler(
-    IRepository<InternalCommunication> communicationRepository
+    IRepository<InternalCommunication> communicationRepository,
+    ILogger<UpdateCommunicationHandler> logger
 ) : ICommandHandler<UpdateCommunicationCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -97,7 +99,8 @@ public class UpdateCommunicationHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi cập nhật bài truyền thông: {ex.Message}");
+            logger.LogError(ex, "UpdateCommunication failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được bài viết. Thử lại sau ít phút."));
         }
     }
 }

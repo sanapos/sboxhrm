@@ -1,5 +1,6 @@
 using ZKTecoADMS.Api.Controllers.Base;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Entities;
 
 namespace ZKTecoADMS.Api.Services.EInvoice;
@@ -428,7 +429,8 @@ public partial class PosEInvoiceService
             catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
             {
                 failed++;
-                if (errors.Count < 5) errors.Add($"{order.OrderNo}: {ex.Message}");
+                logger.LogWarning(ex, "Sync e-invoice failed for order {OrderNo}", order.OrderNo);
+                if (errors.Count < 5) errors.Add($"{order.OrderNo}: {UserErrorText.WithPartnerReply(ex, "SBOX chưa gọi được hãng hóa đơn. Thử lại sau ít phút.")}");
             }
         }
         return new { total = orders.Count, synced = ok, changed, failed, errors, limited = orders.Count == 100 };

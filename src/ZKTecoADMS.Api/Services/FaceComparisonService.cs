@@ -93,7 +93,7 @@ public class FaceComparisonService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Face comparison failed");
-            return (0.0, $"Lỗi so sánh: {ex.Message}");
+            return (0.0, "Lỗi khi so sánh ảnh");
         }
     }
 

@@ -1,4 +1,5 @@
 ﻿using ZKTecoADMS.Application.DTOs.Devices;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Application.Queries.Devices.GetDevicesByUser;
 using ZKTecoADMS.Application.Queries.Devices.GetAllDevices;
@@ -28,7 +29,8 @@ public class DevicesController(
     IMediator bus,
     IDeviceService deviceService,
     IRepository<Device> deviceRepository,
-    IDeviceCapabilityService capabilityService
+    IDeviceCapabilityService capabilityService,
+    ILogger<DevicesController> logger
     ) : AuthenticatedControllerBase
 {
     [HttpGet("users/{CurrentUserId}")]
@@ -100,11 +102,8 @@ public class DevicesController(
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AddDevice] ERROR: {ex.Message}");
-            Console.WriteLine($"[AddDevice] Stack: {ex.StackTrace}");
-            if (ex.InnerException != null)
-                Console.WriteLine($"[AddDevice] Inner: {ex.InnerException.Message}");
-            return Ok(AppResponse<DeviceDto>.Error($"Lỗi thêm thiết bị: {ex.Message}"));
+            logger.LogError(ex, "Add device failed for store {StoreId}", GetCurrentStoreId());
+            return Ok(AppResponse<DeviceDto>.Error(UserErrorText.For(ex, "Máy chủ chưa thêm được máy chấm công. Thử lại sau ít phút.")));
         }
     }
 

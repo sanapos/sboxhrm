@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.EInvoice;
 
@@ -94,7 +95,7 @@ public class MisaMeInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache ca
         catch (Exception ex)
         {
             logger.LogWarning(ex, "MISA meInvoice login failed");
-            return (false, null, ex.Message);
+            return (false, null, UserErrorText.For(ex, "SBOX chưa gọi được MISA. Thử lại sau ít phút."));
         }
     }
 
@@ -355,7 +356,8 @@ public class MisaMeInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache ca
         }
         catch (Exception ex)
         {
-            return (false, ex.Message, 0);
+            logger.LogWarning(ex, "MISA load templates failed");
+            return (false, UserErrorText.For(ex, "Chưa tải được mẫu hóa đơn từ MISA. Thử lại sau ít phút."), 0);
         }
     }
 
@@ -380,7 +382,7 @@ public class MisaMeInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache ca
         catch (Exception ex)
         {
             logger.LogWarning(ex, "MISA POST {Path} failed", path);
-            return (false, ex.Message, 0);
+            return (false, UserErrorText.For(ex, "SBOX chưa gọi được MISA. Thử lại sau ít phút."), 0);
         }
     }
 

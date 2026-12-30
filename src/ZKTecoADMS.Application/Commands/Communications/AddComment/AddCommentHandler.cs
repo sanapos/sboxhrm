@@ -1,13 +1,16 @@
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Communications.AddComment;
 
 public class AddCommentHandler(
     IRepository<CommunicationComment> commentRepository,
     IRepository<InternalCommunication> communicationRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<AddCommentHandler> logger
 ) : ICommandHandler<AddCommentCommand, AppResponse<Guid>>
 {
     public async Task<AppResponse<Guid>> Handle(
@@ -93,7 +96,8 @@ public class AddCommentHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<Guid>.Error($"Lỗi khi thêm bình luận: {ex.Message}");
+            logger.LogError(ex, "AddComment failed for {CommunicationId}", request.CommunicationId);
+            return AppResponse<Guid>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được bình luận. Thử lại sau ít phút."));
         }
     }
 

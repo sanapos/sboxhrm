@@ -3,6 +3,7 @@ using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Controllers;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
@@ -69,7 +70,7 @@ public sealed record InvoiceConfirmResultDto(
 /// chiết khấu, VAT), tổng → máy chủ đối chiếu hàng / NCC / ĐVT, kiểm tra cộng tổng → người dùng duyệt →
 /// tạo phiếu nhập (tạm hoặc hoàn thành) bằng đúng logic của màn «Nhập hàng» (<see cref="PosPurchaseReceiptBuilder"/>).
 /// </summary>
-public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gemini)
+public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gemini, ILogger<PosAiInvoiceService>? logger = null)
 {
     public const int MaxImages = 4;
     public const int MaxLines = 300;
@@ -139,6 +140,7 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
             if (outcomes[i].Error is Exception err)
             {
                 failed.Add(i);
+                logger?.LogWarning(err, "AI read invoice image {Index} failed", i + 1);
                 warnings.Add($"{(outcomes.Length == 1 ? "Ảnh" : $"Ảnh {i + 1}")}: chưa đọc được — {PartErrorText(err)}");
             }
             else if (outcomes[i].Warning is string w) warnings.Add(w);
@@ -207,7 +209,7 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
         OperationCanceledException => "AI phản hồi quá lâu (hết thời gian chờ)",
         HttpRequestException => "mất kết nối tới máy chủ AI",
         JsonException => "AI trả kết quả không đọc được",
-        _ => ex.Message,
+        _ => UserErrorText.For(ex, "AI gặp lỗi, thử lại sau ít phút"),
     };
 
     /// <summary>

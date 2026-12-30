@@ -10,6 +10,7 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 using ZKTecoADMS.Api.Services.Production;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -791,7 +792,8 @@ public partial class ProductionController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<object>.Fail($"Lỗi kết nối: {ex.Message}"));
+            logger.LogError(ex, "Production Google Sheet test failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa mở được Google Sheet này. Kiểm tra link và quyền chia sẻ rồi thử lại.")));
         }
     }
 
@@ -810,7 +812,8 @@ public partial class ProductionController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<List<string>>.Fail($"Lỗi: {ex.Message}"));
+            logger.LogError(ex, "Read production Google Sheet tabs failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<List<string>>.Fail(UserErrorText.For(ex, "Máy chủ chưa mở được Google Sheet này. Kiểm tra link và quyền chia sẻ rồi thử lại.")));
         }
     }
 
@@ -900,7 +903,8 @@ public partial class ProductionController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<object>.Fail($"Lỗi đồng bộ: {ex.Message}"));
+            logger.LogError(ex, "Production Google Sheet sync failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa lấy được số liệu từ Google Sheet. Kiểm tra quyền chia sẻ và tên sheet rồi thử lại.")));
         }
     }
 
@@ -976,7 +980,8 @@ public partial class ProductionController(
                 }
                 catch (Exception ex)
                 {
-                    errors.Add($"[{tab.SheetName}] Lỗi: {ex.Message}");
+                    logger.LogWarning(ex, "Production sheet tab sync failed for store {StoreId}", storeId);
+                    errors.Add($"[{tab.SheetName}] {UserErrorText.For(ex, "chưa lấy hết số liệu của sheet này")}");
                 }
             }
 
@@ -990,7 +995,8 @@ public partial class ProductionController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<object>.Fail($"Lỗi đồng bộ: {ex.Message}"));
+            logger.LogError(ex, "Production Google Sheet multi sync failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa lấy được số liệu từ Google Sheet. Kiểm tra quyền chia sẻ và tên sheet rồi thử lại.")));
         }
     }
 

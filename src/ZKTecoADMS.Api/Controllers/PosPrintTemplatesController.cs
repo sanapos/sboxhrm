@@ -665,7 +665,8 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
             return BadRequest(AppResponse<object>.Fail("Chọn file Word (.docx) hoặc PDF."));
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms);
-        if (!PosCommercialTemplateImport.TryImport(file.FileName, ms.ToArray(), out var html, out var error))
+        var logger = HttpContext.RequestServices.GetRequiredService<ILogger<PosPrintTemplatesController>>();
+        if (!PosCommercialTemplateImport.TryImport(file.FileName, ms.ToArray(), logger, out var html, out var error))
             return BadRequest(AppResponse<object>.Fail(error));
 
         var storeId = RequiredStoreId;

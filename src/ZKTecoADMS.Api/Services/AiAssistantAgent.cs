@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.Permissions;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
@@ -256,7 +257,7 @@ public sealed class AiAssistantAgent(
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     logger.LogWarning(ex, "AI tool {Tool} failed", name);
-                    response = new { error = "Không lấy được số liệu: " + ex.Message };
+                    response = new { error = UserErrorText.For(ex, "Chưa lấy được số liệu này. Bảo người dùng thử lại sau ít phút.") };
                 }
                 responses.Add(new { functionResponse = new { name, response } });
             }

@@ -4,13 +4,16 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
 using Mapster;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Meals.CreateMealMenu;
 
 public class CreateMealMenuHandler(
     IRepository<MealMenu> menuRepository,
     IRepository<MealSession> sessionRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<CreateMealMenuHandler> logger
 ) : ICommandHandler<CreateMealMenuCommand, AppResponse<MealMenuDto>>
 {
     public async Task<AppResponse<MealMenuDto>> Handle(CreateMealMenuCommand request, CancellationToken cancellationToken)
@@ -91,7 +94,8 @@ public class CreateMealMenuHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<MealMenuDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateMealMenu failed for {MealSessionId}, store {StoreId}", request.MealSessionId, request.StoreId);
+            return AppResponse<MealMenuDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được thực đơn. Thử lại sau ít phút."));
         }
     }
 }

@@ -8,7 +8,7 @@ namespace ZKTecoADMS.Api.Services.PaymentGateway;
 /// Parse dữ liệu từ loa MoMo qua relay cục bộ (MQTT → HTTP).
 /// Không xác thực chữ ký — relay chạy trên mạng nội bộ, dữ liệu đến trực tiếp từ MoMo.
 /// </summary>
-public sealed class MomoSpeakerWebhookProvider : IPaymentWebhookProvider
+public sealed class MomoSpeakerWebhookProvider(ILogger<MomoSpeakerWebhookProvider>? logger = null) : IPaymentWebhookProvider
 {
     public PosPaymentNotifyProvider Provider => PosPaymentNotifyProvider.Momo;
 
@@ -52,8 +52,9 @@ public sealed class MomoSpeakerWebhookProvider : IPaymentWebhookProvider
         }
         catch (Exception ex)
         {
+            logger?.LogWarning(ex, "MoMo speaker webhook payload unreadable");
             return new PaymentWebhookPayload(
-                false, null, null, null, null, null, null, null, rawBody, ex.Message);
+                false, null, null, null, null, null, null, null, rawBody, "Invalid payload");
         }
     }
 

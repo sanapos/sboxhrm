@@ -347,12 +347,14 @@ public abstract class AuthenticatedControllerBase : ControllerBase
         CurrentUserRole.Equals(nameof(Roles.SuperAdmin), StringComparison.OrdinalIgnoreCase)
         || CurrentUserRole.Equals(nameof(Roles.Agent), StringComparison.OrdinalIgnoreCase);
 
+    private const string SignInAgain = "Phiên đăng nhập không còn dùng được. Đăng xuất rồi đăng nhập lại.";
+
     private Guid GetCurrentUserId()
     {
         var userIdClaim = User.FindFirst("id")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
         {
-            throw new UnauthorizedException("User ID not found in token.");
+            throw new UnauthorizedException(SignInAgain);
         }
         return userId;
     }
@@ -362,7 +364,7 @@ public abstract class AuthenticatedControllerBase : ControllerBase
         var roleClaim = User.FindFirst(ClaimTypes.Role)?.Value;
         if (string.IsNullOrEmpty(roleClaim))
         {
-            throw new UnauthorizedException("User role not found in token.");
+            throw new UnauthorizedException(SignInAgain);
         }
         return roleClaim;
     }
@@ -402,7 +404,7 @@ public abstract class AuthenticatedControllerBase : ControllerBase
         var storeId = GetCurrentStoreId();
         if (!storeId.HasValue)
         {
-            throw new UnauthorizedException("Store ID not found in token. User must belong to a store.");
+            throw new UnauthorizedException("Tài khoản này chưa thuộc cửa hàng nào. Đăng nhập bằng tài khoản của cửa hàng rồi thử lại.");
         }
         return storeId.Value;
     }

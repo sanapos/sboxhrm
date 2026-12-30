@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Leaves.RejectLeave;
 
@@ -7,7 +9,8 @@ public class RejectLeaveHandler(
     IRepository<Leave> leaveRepository,
     IRepository<LeaveApprovalRecord> approvalRecordRepository,
     UserManager<ApplicationUser> userManager,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<RejectLeaveHandler> logger
     )
     : ICommandHandler<RejectLeaveCommand, AppResponse<bool>>
 {
@@ -101,7 +104,8 @@ public class RejectLeaveHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "RejectLeave failed for {LeaveId}, store {StoreId}", request.LeaveId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi xong lần từ chối này. Tải lại danh sách xem trạng thái rồi từ chối lại nếu cần."));
         }
     }
 }

@@ -1,10 +1,13 @@
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.HrDocuments.CreateHrDocument;
 
 public class CreateHrDocumentHandler(
     IRepository<HrDocument> documentRepository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<CreateHrDocumentHandler> logger
 ) : ICommandHandler<CreateHrDocumentCommand, AppResponse<Guid>>
 {
     public async Task<AppResponse<Guid>> Handle(
@@ -74,7 +77,8 @@ public class CreateHrDocumentHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<Guid>.Error($"Lỗi khi tạo tài liệu: {ex.Message}");
+            logger.LogError(ex, "CreateHrDocument failed for {EmployeeId}, store {StoreId}", request.EmployeeId, request.StoreId);
+            return AppResponse<Guid>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được tài liệu. Thử lại sau ít phút."));
         }
     }
 }

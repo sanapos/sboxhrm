@@ -2,11 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.HrDocuments;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.HrDocuments.GetHrDocuments;
 
 public class GetHrDocumentsHandler(
-    IRepository<HrDocument> documentRepository
+    IRepository<HrDocument> documentRepository,
+    ILogger<GetHrDocumentsHandler> logger
 ) : IQueryHandler<GetHrDocumentsQuery, AppResponse<PagedResult<HrDocumentDto>>>
 {
     public async Task<AppResponse<PagedResult<HrDocumentDto>>> Handle(
@@ -104,8 +107,9 @@ public class GetHrDocumentsHandler(
         }
         catch (Exception ex)
         {
+            logger.LogError(ex, "GetHrDocuments failed for {EmployeeId}, store {StoreId}", request.EmployeeId, request.StoreId);
             return AppResponse<PagedResult<HrDocumentDto>>.Error(
-                $"Lỗi khi lấy danh sách tài liệu: {ex.Message}");
+                UserErrorText.For(ex, "Máy chủ chưa tải được danh sách tài liệu. Thử lại sau ít phút."));
         }
     }
 

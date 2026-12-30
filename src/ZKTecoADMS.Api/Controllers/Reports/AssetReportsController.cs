@@ -9,6 +9,7 @@ using ZKTecoADMS.Application.DTOs.Assets;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers.Reports;
 
@@ -41,7 +42,7 @@ public class AssetReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Asset report summary failed");
-            return StatusCode(500, AppResponse<AssetStatisticsDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AssetStatisticsDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút.")));
         }
     }
 
@@ -106,7 +107,7 @@ public class AssetReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Asset register report failed");
-            return StatusCode(500, AppResponse<AssetRegisterReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AssetRegisterReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút.")));
         }
     }
 
@@ -209,7 +210,7 @@ public class AssetReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Asset assignments report failed");
-            return StatusCode(500, AppResponse<AssetReportAssignmentDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AssetReportAssignmentDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -287,7 +288,7 @@ public class AssetReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Asset transfers report failed");
-            return StatusCode(500, AppResponse<AssetTransferReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AssetTransferReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -369,7 +370,7 @@ public class AssetReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Asset stock ledger report failed");
-            return StatusCode(500, AppResponse<AssetStockLedgerReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AssetStockLedgerReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -485,7 +486,7 @@ public class AssetReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Asset inventory variance report failed");
-            return StatusCode(500, AppResponse<AssetInventoryVarianceReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AssetInventoryVarianceReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -569,7 +570,7 @@ public class AssetReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Asset warranty expiring report failed");
-            return StatusCode(500, AppResponse<AssetWarrantyExpiringReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AssetWarrantyExpiringReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút.")));
         }
     }
 

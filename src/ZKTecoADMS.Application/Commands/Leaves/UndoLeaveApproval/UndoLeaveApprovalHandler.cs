@@ -1,5 +1,7 @@
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Leaves.UndoLeaveApproval;
 
@@ -12,7 +14,8 @@ public class UndoLeaveApprovalHandler(
     IRepository<LeaveApprovalRecord> approvalRecordRepository,
     ISystemNotificationService notificationService,
     IAnnualLeaveBalanceService annualLeaveBalance,
-    ILeavePenaltySync penaltySync
+    ILeavePenaltySync penaltySync,
+    ILogger<UndoLeaveApprovalHandler> logger
 ) : ICommandHandler<UndoLeaveApprovalCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(UndoLeaveApprovalCommand request, CancellationToken cancellationToken)
@@ -214,7 +217,8 @@ public class UndoLeaveApprovalHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "UndoLeaveApproval failed for {LeaveId}, store {StoreId}", request.LeaveId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa hoàn duyệt xong. Tải lại danh sách xem trạng thái rồi thử lại."));
         }
     }
 }

@@ -3,13 +3,16 @@ using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using System.Text.Json;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Departments.UpdateDepartment;
 
 public class UpdateDepartmentHandler(
     IRepository<Department> departmentRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<UpdateDepartmentHandler> logger
 ) : ICommandHandler<UpdateDepartmentCommand, AppResponse<DepartmentDto>>
 {
     public async Task<AppResponse<DepartmentDto>> Handle(UpdateDepartmentCommand request, CancellationToken cancellationToken)
@@ -195,7 +198,8 @@ public class UpdateDepartmentHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<DepartmentDto>.Error($"Lỗi khi cập nhật phòng ban: {ex.Message}");
+            logger.LogError(ex, "UpdateDepartment failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<DepartmentDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được phòng ban. Thử lại sau ít phút."));
         }
     }
 

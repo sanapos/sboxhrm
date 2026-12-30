@@ -4,13 +4,16 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
 using Mapster;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Meals.UpdateMealSession;
 
 public class UpdateMealSessionHandler(
     IRepository<MealSession> mealSessionRepository,
     IRepository<MealSessionShift> mealSessionShiftRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<UpdateMealSessionHandler> logger
 ) : ICommandHandler<UpdateMealSessionCommand, AppResponse<MealSessionDto>>
 {
     public async Task<AppResponse<MealSessionDto>> Handle(UpdateMealSessionCommand request, CancellationToken cancellationToken)
@@ -69,7 +72,8 @@ public class UpdateMealSessionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<MealSessionDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdateMealSession failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<MealSessionDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu xong buổi ăn. Tải lại xem đã đúng chưa rồi lưu lại."));
         }
     }
 }

@@ -8,6 +8,7 @@ using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers.Reports;
 
@@ -189,7 +190,7 @@ public class ExecutiveReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Executive summary failed");
-            return StatusCode(500, AppResponse<ExecutiveSummaryDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<ExecutiveSummaryDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút.")));
         }
     }
 

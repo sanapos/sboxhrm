@@ -8,8 +8,10 @@ using ZKTecoADMS.Application.Queries.AdvanceRequests;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.DTOs.AdvanceRequests;
 using ZKTecoADMS.Application.DTOs.Commons;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
+using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 using ZKTecoADMS.Infrastructure.Services;
@@ -496,15 +498,20 @@ public class AdvanceRequestsController(
 
     private async Task TryCreateAdvancePendingCashAsync(Guid advanceId, Guid storeId)
     {
-        var advance = await context.AdvanceRequests
-            .Include(a => a.Employee)
-            .Include(a => a.EmployeeUser)
-            .FirstOrDefaultAsync(a => a.Id == advanceId && a.StoreId == storeId);
-        if (advance == null) return;
+        CashTransaction? cashTx;
+        await using (var gate = await AdvanceRequestGate.EnterAsync(context, storeId, advanceId))
+        {
+            var advance = await context.AdvanceRequests
+                .Include(a => a.Employee)
+                .Include(a => a.EmployeeUser)
+                .FirstOrDefaultAsync(a => a.Id == advanceId && a.StoreId == storeId);
+            if (advance == null) return;
 
-        var cashTx = await PaymentFinanceHelper.CreateAdvancePendingOnApproveAsync(
-            context, advance, storeId, CurrentUserId);
-        if (cashTx == null) return;
+            cashTx = await PaymentFinanceHelper.CreateAdvancePendingOnApproveAsync(
+                context, advance, storeId, CurrentUserId);
+            if (cashTx == null) return;
+            await gate.CommitAsync();
+        }
 
         await CashTransactionNotificationHelper.NotifyOnCreatedAsync(
             context, notificationService, cashTx, CurrentUserId, storeId);

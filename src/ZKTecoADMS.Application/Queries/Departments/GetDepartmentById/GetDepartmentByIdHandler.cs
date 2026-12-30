@@ -1,12 +1,15 @@
 using ZKTecoADMS.Application.DTOs.Departments;
 using ZKTecoADMS.Domain.Entities;
 using System.Text.Json;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.Departments.GetDepartmentById;
 
 public class GetDepartmentByIdHandler(
     IRepository<Department> departmentRepository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<GetDepartmentByIdHandler> logger
 ) : IQueryHandler<GetDepartmentByIdQuery, AppResponse<DepartmentDto>>
 {
     public async Task<AppResponse<DepartmentDto>> Handle(
@@ -89,7 +92,8 @@ public class GetDepartmentByIdHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<DepartmentDto>.Error($"Lỗi khi lấy thông tin phòng ban: {ex.Message}");
+            logger.LogError(ex, "GetDepartmentById failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<DepartmentDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được phòng ban này. Thử lại sau ít phút."));
         }
     }
 }

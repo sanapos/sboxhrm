@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Leaves.CancelLeave;
 
@@ -9,7 +11,8 @@ public class CancelLeaveHandler(
     IRepository<LeaveApprovalRecord> approvalRecordRepository,
     ISystemNotificationService notificationService,
     UserManager<ApplicationUser> userManager,
-    INotificationTargetResolver targetResolver
+    INotificationTargetResolver targetResolver,
+    ILogger<CancelLeaveHandler> logger
     )
     : ICommandHandler<CancelLeaveCommand, AppResponse<bool>>
 {
@@ -96,7 +99,8 @@ public class CancelLeaveHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "CancelLeave failed for {LeaveId}, store {StoreId}", request.LeaveId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa hủy xong đơn nghỉ. Tải lại danh sách rồi hủy lại nếu vẫn còn."));
         }
     }
 }

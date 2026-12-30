@@ -1,12 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.Departments;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.Departments.GetDepartmentTree;
 
 public class GetDepartmentTreeHandler(
     IRepository<Department> departmentRepository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<GetDepartmentTreeHandler> logger
 ) : IQueryHandler<GetDepartmentTreeQuery, AppResponse<List<DepartmentTreeNodeDto>>>
 {
     public async Task<AppResponse<List<DepartmentTreeNodeDto>>> Handle(
@@ -46,7 +49,8 @@ public class GetDepartmentTreeHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<List<DepartmentTreeNodeDto>>.Error($"Lỗi khi lấy cây phòng ban: {ex.Message}");
+            logger.LogError(ex, "GetDepartmentTree failed for store {StoreId}", request.StoreId);
+            return AppResponse<List<DepartmentTreeNodeDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách phòng ban. Thử lại sau ít phút."));
         }
     }
 

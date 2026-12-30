@@ -1893,7 +1893,7 @@ public class ReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error exporting daily report to Excel");
-            return BadRequest($"Export failed: {ex.Message}");
+            return BadRequest(UserErrorText.For(ex, "Máy chủ chưa xuất được Excel. Thử lại sau ít phút."));
         }
     }
 
@@ -1997,7 +1997,7 @@ public class ReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error exporting monthly report to Excel");
-            return BadRequest($"Export failed: {ex.Message}");
+            return BadRequest(UserErrorText.For(ex, "Máy chủ chưa xuất được Excel. Thử lại sau ít phút."));
         }
     }
 
@@ -2084,7 +2084,7 @@ public class ReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error exporting employee report to Excel");
-            return BadRequest($"Export failed: {ex.Message}");
+            return BadRequest(UserErrorText.For(ex, "Máy chủ chưa xuất được Excel. Thử lại sau ít phút."));
         }
     }
 
@@ -2174,7 +2174,7 @@ public class ReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error exporting late/early report to Excel");
-            return BadRequest($"Export failed: {ex.Message}");
+            return BadRequest(UserErrorText.For(ex, "Máy chủ chưa xuất được Excel. Thử lại sau ít phút."));
         }
     }
 
@@ -2252,7 +2252,7 @@ public class ReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error exporting department summary to Excel");
-            return BadRequest($"Export failed: {ex.Message}");
+            return BadRequest(UserErrorText.For(ex, "Máy chủ chưa xuất được Excel. Thử lại sau ít phút."));
         }
     }
 
@@ -2337,7 +2337,7 @@ public class ReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error exporting overtime report to Excel");
-            return BadRequest($"Export failed: {ex.Message}");
+            return BadRequest(UserErrorText.For(ex, "Máy chủ chưa xuất được Excel. Thử lại sau ít phút."));
         }
     }
 
@@ -2422,7 +2422,7 @@ public class ReportsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error exporting leave summary to Excel");
-            return BadRequest($"Export failed: {ex.Message}");
+            return BadRequest(UserErrorText.For(ex, "Máy chủ chưa xuất được Excel. Thử lại sau ít phút."));
         }
     }
 

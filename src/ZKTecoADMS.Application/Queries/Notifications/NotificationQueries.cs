@@ -4,6 +4,8 @@ using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Application.DTOs.Notifications;
 using ZKTecoADMS.Application.DTOs.Commons;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.Notifications;
 
@@ -48,7 +50,8 @@ internal static class NotificationVisibilityFilter
 
 public class GetUserNotificationsHandler(
     IRepository<Notification> notificationRepository,
-    IRepository<Attendance> attendanceRepository
+    IRepository<Attendance> attendanceRepository,
+    ILogger<GetUserNotificationsHandler> logger
 ) : IQueryHandler<GetUserNotificationsQuery, AppResponse<PagedResult<NotificationDto>>>
 {
     public async Task<AppResponse<PagedResult<NotificationDto>>> Handle(GetUserNotificationsQuery request, CancellationToken cancellationToken)
@@ -98,7 +101,8 @@ public class GetUserNotificationsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<NotificationDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetUserNotifications failed for {UserId}, store {StoreId}", request.UserId, request.StoreId);
+            return AppResponse<PagedResult<NotificationDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thông báo. Thử lại sau ít phút."));
         }
     }
 
@@ -112,7 +116,8 @@ public record GetNotificationByIdQuery(
     bool IsCrossStoreUser) : IQuery<AppResponse<NotificationDto>>;
 
 public class GetNotificationByIdHandler(
-    IRepository<Notification> notificationRepository
+    IRepository<Notification> notificationRepository,
+    ILogger<GetNotificationByIdHandler> logger
 ) : IQueryHandler<GetNotificationByIdQuery, AppResponse<NotificationDto>>
 {
     public async Task<AppResponse<NotificationDto>> Handle(GetNotificationByIdQuery request, CancellationToken cancellationToken)
@@ -136,7 +141,8 @@ public class GetNotificationByIdHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<NotificationDto>.Error(ex.Message);
+            logger.LogError(ex, "GetNotificationById failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<NotificationDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thông báo. Thử lại sau ít phút."));
         }
     }
 }
@@ -149,7 +155,8 @@ public record GetNotificationSummaryQuery(
 
 public class GetNotificationSummaryHandler(
     IRepository<Notification> notificationRepository,
-    IRepository<Attendance> attendanceRepository
+    IRepository<Attendance> attendanceRepository,
+    ILogger<GetNotificationSummaryHandler> logger
 ) : IQueryHandler<GetNotificationSummaryQuery, AppResponse<NotificationSummaryDto>>
 {
     public async Task<AppResponse<NotificationSummaryDto>> Handle(GetNotificationSummaryQuery request, CancellationToken cancellationToken)
@@ -185,7 +192,8 @@ public class GetNotificationSummaryHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<NotificationSummaryDto>.Error(ex.Message);
+            logger.LogError(ex, "GetNotificationSummary failed for {UserId}, store {StoreId}", request.UserId, request.StoreId);
+            return AppResponse<NotificationSummaryDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thông báo. Thử lại sau ít phút."));
         }
     }
 }
@@ -197,7 +205,8 @@ public record GetUnreadCountQuery(
     bool IsCrossStoreUser) : IQuery<AppResponse<int>>;
 
 public class GetUnreadCountHandler(
-    IRepository<Notification> notificationRepository
+    IRepository<Notification> notificationRepository,
+    ILogger<GetUnreadCountHandler> logger
 ) : IQueryHandler<GetUnreadCountQuery, AppResponse<int>>
 {
     public async Task<AppResponse<int>> Handle(GetUnreadCountQuery request, CancellationToken cancellationToken)
@@ -213,7 +222,8 @@ public class GetUnreadCountHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<int>.Error(ex.Message);
+            logger.LogError(ex, "GetUnreadCount failed for {UserId}, store {StoreId}", request.UserId, request.StoreId);
+            return AppResponse<int>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thông báo. Thử lại sau ít phút."));
         }
     }
 }

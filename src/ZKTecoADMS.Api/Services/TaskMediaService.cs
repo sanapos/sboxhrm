@@ -7,6 +7,7 @@ using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Drive.v3;
 using Google.Apis.Services;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Settings;
 using ZKTecoADMS.Domain.Entities;
@@ -254,7 +255,7 @@ public sealed class TaskMediaService(
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     logger.LogWarning(ex, "Upload Google Drive lỗi — lưu máy chủ (store {Store})", task.StoreId);
-                    await MarkDriveErrorAsync(task.StoreId, ex.Message, ct);
+                    await MarkDriveErrorAsync(task.StoreId, UserErrorText.For(ex, "Google Drive chưa nhận được tệp. Bấm «Kiểm tra kết nối» xem lại."), ct);
                     // Luồng đã đọc hết — SaveBytesAsync lưu lại máy chủ bằng dữ liệu gốc.
                     throw new DriveFallbackException("Google Drive lỗi — ảnh đã lưu tạm trên máy chủ.", ex);
                 }
@@ -352,8 +353,10 @@ public sealed class TaskMediaService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await MarkDriveErrorAsync(storeId, ex.Message, ct);
-            return "Google Drive báo lỗi: " + ex.Message;
+            logger.LogWarning(ex, "Google Drive test failed for store {StoreId}", storeId);
+            var error = UserErrorText.For(ex, "Chưa ghi được vào Google Drive. Ngắt kết nối, kết nối lại rồi thử lại.");
+            await MarkDriveErrorAsync(storeId, error, ct);
+            return error;
         }
     }
 }

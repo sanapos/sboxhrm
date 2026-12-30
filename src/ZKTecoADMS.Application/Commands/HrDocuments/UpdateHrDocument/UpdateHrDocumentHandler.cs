@@ -1,9 +1,12 @@
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.HrDocuments.UpdateHrDocument;
 
 public class UpdateHrDocumentHandler(
-    IRepository<HrDocument> documentRepository
+    IRepository<HrDocument> documentRepository,
+    ILogger<UpdateHrDocumentHandler> logger
 ) : ICommandHandler<UpdateHrDocumentCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -37,7 +40,8 @@ public class UpdateHrDocumentHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi cập nhật tài liệu: {ex.Message}");
+            logger.LogError(ex, "UpdateHrDocument failed for {DocumentId}, store {StoreId}", request.DocumentId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được tài liệu. Thử lại sau ít phút."));
         }
     }
 }

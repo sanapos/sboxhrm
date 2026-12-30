@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.Shipping;
 
@@ -475,7 +476,7 @@ public class AhamoveShippingClient(IHttpClientFactory httpClientFactory, ILogger
         catch (Exception ex)
         {
             logger.LogWarning(ex, "AhaMove quote failed");
-            return new(false, CarrierCode, 0, Message: ex.Message);
+            return new(false, CarrierCode, 0, Message: UserErrorText.For(ex, "Chưa lấy được cước AhaMove. Thử lại sau ít phút."));
         }
     }
 
@@ -622,7 +623,7 @@ public class AhamoveShippingClient(IHttpClientFactory httpClientFactory, ILogger
         catch (Exception ex)
         {
             logger.LogWarning(ex, "AhaMove create failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa rõ AhaMove đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn."));
         }
     }
 
@@ -685,7 +686,7 @@ public class AhamoveShippingClient(IHttpClientFactory httpClientFactory, ILogger
         catch (Exception ex)
         {
             logger.LogWarning(ex, "AhaMove cancel failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa hủy được vận đơn AhaMove. Thử lại sau ít phút."));
         }
     }
 
@@ -735,7 +736,7 @@ public class AhamoveShippingClient(IHttpClientFactory httpClientFactory, ILogger
         catch (Exception ex)
         {
             logger.LogWarning(ex, "AhaMove tracking failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa tra được hành trình AhaMove. Thử lại sau ít phút."));
         }
     }
 

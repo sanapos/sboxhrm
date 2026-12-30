@@ -2,12 +2,15 @@ using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Meals.DeleteMealSession;
 
 public class DeleteMealSessionHandler(
     IRepository<MealSession> repository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<DeleteMealSessionHandler> logger
 ) : ICommandHandler<DeleteMealSessionCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteMealSessionCommand request, CancellationToken cancellationToken)
@@ -40,7 +43,8 @@ public class DeleteMealSessionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteMealSession failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được buổi ăn. Thử lại sau ít phút."));
         }
     }
 }

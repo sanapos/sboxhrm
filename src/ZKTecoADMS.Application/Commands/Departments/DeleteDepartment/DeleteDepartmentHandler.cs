@@ -1,13 +1,16 @@
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Departments.DeleteDepartment;
 
 public class DeleteDepartmentHandler(
     IRepository<Department> departmentRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<DeleteDepartmentHandler> logger
 ) : ICommandHandler<DeleteDepartmentCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteDepartmentCommand request, CancellationToken cancellationToken)
@@ -67,7 +70,8 @@ public class DeleteDepartmentHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi xóa phòng ban: {ex.Message}");
+            logger.LogError(ex, "DeleteDepartment failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được phòng ban. Thử lại sau ít phút."));
         }
     }
 }

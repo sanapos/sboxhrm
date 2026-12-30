@@ -21,7 +21,8 @@ namespace ZKTecoADMS.Api.Controllers;
 public class TransactionsController(
     IMediator mediator,
     ZKTecoDbContext context,
-    ISystemNotificationService notificationService) : AuthenticatedControllerBase
+    ISystemNotificationService notificationService,
+    ILogger<TransactionsController> logger) : AuthenticatedControllerBase
 {
     [HttpGet]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
@@ -377,7 +378,7 @@ public class TransactionsController(
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[BulkPay ERROR] Id={id}, Exception={ex.Message}, Inner={ex.InnerException?.Message}");
+                logger.LogError(ex, "Bulk pay failed for transaction {TransactionId}", id);
                 failed++;
             }
         }

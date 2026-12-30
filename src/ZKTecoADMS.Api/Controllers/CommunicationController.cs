@@ -884,7 +884,7 @@ public class CommunicationController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error streaming AI content");
-            await WriteSseEvent("error", $"Lỗi khi tạo nội dung AI: {ex.Message}");
+            await WriteSseEvent("error", UserErrorText.For(ex, "AI chưa viết xong bài này. Thử lại sau ít phút."));
         }
     }
 
@@ -978,7 +978,7 @@ public class CommunicationController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error generating AI content");
-            return StatusCode(500, AppResponse<AiGeneratedContentDto>.Fail($"Lỗi khi tạo nội dung AI: {ex.Message}"));
+            return StatusCode(500, AppResponse<AiGeneratedContentDto>.Fail(UserErrorText.For(ex, "AI chưa viết xong bài này. Thử lại sau ít phút.")));
         }
     }
 
@@ -1568,7 +1568,7 @@ public class CommunicationController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error updating Gemini config");
-            return StatusCode(500, AppResponse<object>.Fail($"Lỗi khi cập nhật cấu hình AI: {ex.Message}"));
+            return StatusCode(500, AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa lưu được cấu hình AI. Thử lại sau ít phút.")));
         }
     }
 
@@ -1645,7 +1645,7 @@ public class CommunicationController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Gemini AI test failed");
-            return Ok(AppResponse<object>.Fail($"Kết nối thất bại: {ex.Message}"));
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Chưa gọi được Gemini. Thử lại sau ít phút, vẫn lỗi thì kiểm tra lại API Key.")));
         }
     }
 
@@ -1769,7 +1769,7 @@ public class CommunicationController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error updating DeepSeek config");
-            return StatusCode(500, AppResponse<object>.Fail($"Lỗi khi cập nhật cấu hình DeepSeek: {ex.Message}"));
+            return StatusCode(500, AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa lưu được cấu hình AI. Thử lại sau ít phút.")));
         }
     }
 
@@ -1823,7 +1823,7 @@ public class CommunicationController(
         catch (Exception ex)
         {
             logger.LogError(ex, "DeepSeek AI test failed");
-            return Ok(AppResponse<object>.Fail($"Kết nối thất bại: {ex.Message}"));
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Chưa gọi được DeepSeek. Thử lại sau ít phút, vẫn lỗi thì kiểm tra lại API Key.")));
         }
     }
 

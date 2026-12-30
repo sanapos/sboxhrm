@@ -1,4 +1,6 @@
 using ZKTecoADMS.Application.DTOs.Settings;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Settings;
 
@@ -15,7 +17,8 @@ public record CreateOrUpdateEmployeeTaxDeductionCommand(
 
 public class CreateOrUpdateEmployeeTaxDeductionHandler(
     IRepository<EmployeeTaxDeduction> repository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<CreateOrUpdateEmployeeTaxDeductionHandler> logger
 ) : ICommandHandler<CreateOrUpdateEmployeeTaxDeductionCommand, AppResponse<EmployeeTaxDeductionDto>>
 {
     static string? NormalizeTaxMethod(string? m) => (m ?? "").Trim().ToLowerInvariant() switch
@@ -82,7 +85,8 @@ public class CreateOrUpdateEmployeeTaxDeductionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<EmployeeTaxDeductionDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateOrUpdateEmployeeTaxDeduction failed for {EmployeeId}, store {StoreId}", request.EmployeeId, request.StoreId);
+            return AppResponse<EmployeeTaxDeductionDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được giảm trừ gia cảnh. Thử lại sau ít phút."));
         }
     }
 }

@@ -6,6 +6,7 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 using ZKTecoADMS.Infrastructure.Services;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.Shipping;
 
@@ -516,7 +517,7 @@ public partial class PosShippingService(
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Compare quote failed for {Carrier}", code);
-                return new List<ShippingCompareQuoteItem> { new(code, name, false, 0, Message: ex.Message) };
+                return new List<ShippingCompareQuoteItem> { new(code, name, false, 0, Message: UserErrorText.For(ex, "Chưa lấy được cước của hãng này. Thử lại sau ít phút.")) };
             }
         }).ToList();
         var quotes = (await Task.WhenAll(tasks)).SelectMany(x => x).ToList();

@@ -2,6 +2,8 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.Transactions;
 using ZKTecoADMS.Application.DTOs.Commons;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.Transactions;
 
@@ -19,7 +21,8 @@ public record GetTransactionsQuery(
     Guid? StoreId = null) : IQuery<AppResponse<PagedResult<PaymentTransactionDto>>>;
 
 public class GetTransactionsHandler(
-    IRepository<PaymentTransaction> transactionRepository
+    IRepository<PaymentTransaction> transactionRepository,
+    ILogger<GetTransactionsHandler> logger
 ) : IQueryHandler<GetTransactionsQuery, AppResponse<PagedResult<PaymentTransactionDto>>>
 {
     public async Task<AppResponse<PagedResult<PaymentTransactionDto>>> Handle(GetTransactionsQuery request, CancellationToken cancellationToken)
@@ -63,7 +66,8 @@ public class GetTransactionsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<PaymentTransactionDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetTransactions failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<PaymentTransactionDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được phiếu thưởng/phạt. Thử lại sau ít phút."));
         }
     }
 }
@@ -72,7 +76,8 @@ public class GetTransactionsHandler(
 public record GetTransactionByIdQuery(Guid Id) : IQuery<AppResponse<PaymentTransactionDto>>;
 
 public class GetTransactionByIdHandler(
-    IRepository<PaymentTransaction> transactionRepository
+    IRepository<PaymentTransaction> transactionRepository,
+    ILogger<GetTransactionByIdHandler> logger
 ) : IQueryHandler<GetTransactionByIdQuery, AppResponse<PaymentTransactionDto>>
 {
     public async Task<AppResponse<PaymentTransactionDto>> Handle(GetTransactionByIdQuery request, CancellationToken cancellationToken)
@@ -93,7 +98,8 @@ public class GetTransactionByIdHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PaymentTransactionDto>.Error(ex.Message);
+            logger.LogError(ex, "GetTransactionById failed for {Id}", request.Id);
+            return AppResponse<PaymentTransactionDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được phiếu thưởng/phạt. Thử lại sau ít phút."));
         }
     }
 }
@@ -116,7 +122,8 @@ public class TransactionSummaryDto
 }
 
 public class GetTransactionSummaryHandler(
-    IRepository<PaymentTransaction> transactionRepository
+    IRepository<PaymentTransaction> transactionRepository,
+    ILogger<GetTransactionSummaryHandler> logger
 ) : IQueryHandler<GetTransactionSummaryQuery, AppResponse<TransactionSummaryDto>>
 {
     public async Task<AppResponse<TransactionSummaryDto>> Handle(GetTransactionSummaryQuery request, CancellationToken cancellationToken)
@@ -156,7 +163,8 @@ public class GetTransactionSummaryHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<TransactionSummaryDto>.Error(ex.Message);
+            logger.LogError(ex, "GetTransactionSummary failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<TransactionSummaryDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tính được tổng thưởng/phạt. Thử lại sau ít phút."));
         }
     }
 }

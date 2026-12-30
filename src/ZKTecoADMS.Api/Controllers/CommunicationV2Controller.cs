@@ -15,6 +15,7 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 using ZKTecoADMS.Infrastructure.Services;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -2023,7 +2024,8 @@ public class CommunicationV2Controller(
         }
         catch (Exception ex) when (ex is InvalidOperationException or AiApiException or HttpRequestException)
         {
-            return Ok(AppResponse<CommAiDraftDto>.Error(ex.Message));
+            logger.LogWarning(ex, "AI write communication failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<CommAiDraftDto>.Error(UserErrorText.For(ex, "AI chưa viết xong bài này. Thử lại sau ít phút.")));
         }
     }
 
@@ -2084,7 +2086,8 @@ public class CommunicationV2Controller(
         }
         catch (Exception ex) when (ex is InvalidOperationException or AiApiException or HttpRequestException)
         {
-            result.Warnings.Add(ex.Message);
+            logger.LogWarning(ex, "AI read documents failed for store {StoreId}", CurrentStoreId);
+            result.Warnings.Add(UserErrorText.For(ex, "AI chưa đọc được tài liệu. Tệp vẫn được đính kèm, bạn tự viết bài hoặc thử lại sau ít phút."));
         }
         return Ok(AppResponse<CommAiDocumentResultDto>.Success(result));
     }

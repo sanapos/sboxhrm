@@ -3,13 +3,16 @@ using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using System.Text.Json;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Departments.CreateDepartment;
 
 public class CreateDepartmentHandler(
     IRepository<Department> departmentRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<CreateDepartmentHandler> logger
 ) : ICommandHandler<CreateDepartmentCommand, AppResponse<DepartmentDto>>
 {
     public async Task<AppResponse<DepartmentDto>> Handle(CreateDepartmentCommand request, CancellationToken cancellationToken)
@@ -136,7 +139,8 @@ public class CreateDepartmentHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<DepartmentDto>.Error($"Lỗi khi tạo phòng ban: {ex.Message}");
+            logger.LogError(ex, "CreateDepartment failed for store {StoreId}", request.StoreId);
+            return AppResponse<DepartmentDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được phòng ban. Thử lại sau ít phút."));
         }
     }
 }
