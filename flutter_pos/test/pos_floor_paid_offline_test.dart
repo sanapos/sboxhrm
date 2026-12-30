@@ -28,6 +28,8 @@ import 'package:sbox_pos/utils/navigation_notifier.dart';
 import 'package:sbox_pos/utils/pos_sell_settings_helper.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 
+import 'fixtures/store_disk.dart';
+
 /// Khách trả tiền lúc mất mạng: máy chủ chưa biết nên vẫn báo bàn có khách. Sơ đồ phải báo mất mạng, trả bàn về trống để
 /// đón khách mới, có mạng lại thì gửi đơn đã thu TRƯỚC khi mở bàn, và không bao giờ mở lại đơn đã thu.
 /// Đặt SBOX_SHOT_DIR để lưu ảnh từng bước.
@@ -198,6 +200,7 @@ Future<void> _tapText(WidgetTester t, String text) async {
 }
 
 void main() {
+  waitForStoreDisk();
   final off = PosOfflineService.instance;
   final mon = PosNetworkMonitor.instance;
   late _Server srv;

@@ -28,6 +28,8 @@ import 'package:sbox_pos/utils/pos_sell_store_settings.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 import 'package:sbox_pos/widgets/pos/pos_numeric_keypad.dart';
 
+import 'store_disk.dart';
+
 /// Quán thử của các bài giảm giá: máy bán thật trên máy chủ giả, có nhớ tiền giảm và mức % như máy chủ thật.
 /// Gọi [useShop] ở đầu `main`. Đặt SBOX_SHOT_DIR để lưu ảnh từng bước.
 
@@ -200,6 +202,7 @@ var _shops = 0;
 
 /// Mỗi bài thử một cửa hàng mới, thư mục dữ liệu mới, đang có mạng.
 void useShop() {
+  waitForStoreDisk();
   setUpAll(() async {
     final font = FontLoader('BeVietnamPro');
     for (final f in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {

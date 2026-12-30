@@ -22,6 +22,8 @@ import 'package:sbox_pos/utils/pos_sell_settings_helper.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/store_disk.dart';
+
 /// Bán tại quầy (HĐ 1, không bàn): thu tiền xong mà mất câu trả lời, máy chủ đã cấp đơn mới cho ô HĐ. Giỏ phải còn để
 /// bấm lại lấy kết quả và in hóa đơn; trước đây giỏ bị làm trống ngầm, màn thanh toán hiện số cũ và bấm lại im lặng.
 
@@ -144,6 +146,7 @@ Future<void> _settle(WidgetTester t) async {
 bool _sees(String s) => find.textContaining(s).hitTestable().evaluate().isNotEmpty;
 
 void main() {
+  waitForStoreDisk();
   setUpAll(() async {
     _mockDevice();
     SharedPreferences.setMockInitialValues({});

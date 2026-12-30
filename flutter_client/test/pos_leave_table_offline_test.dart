@@ -32,6 +32,8 @@ import 'package:zkteco_flutter_client/utils/pos_sell_settings_helper.dart';
 import 'package:zkteco_flutter_client/utils/pos_sell_stock_patch.dart';
 import 'package:zkteco_flutter_client/widgets/notification_overlay.dart';
 
+import 'fixtures/store_disk.dart';
+
 /// Phục vụ rời bàn lúc mất mạng rồi sang bàn khác: món của bàn nào ở lại bàn đó, không hỏi «món sẽ mất», có mạng thì gửi đúng một
 /// lần và nhả bàn cho máy khác. Đặt SBOX_SHOT_DIR để lưu ảnh từng bước.
 
@@ -326,6 +328,7 @@ Future<void> _settle(WidgetTester t, [int n = 14]) async {
 }
 
 void main() {
+  waitForStoreDisk();
   final off = PosOfflineService.instance;
   final mon = PosNetworkMonitor.instance;
   late _Server srv;

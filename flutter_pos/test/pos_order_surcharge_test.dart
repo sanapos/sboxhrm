@@ -37,6 +37,8 @@ import 'package:sbox_pos/utils/pos_sell_store_settings.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 import 'package:sbox_pos/widgets/settings/settings_page.dart';
 
+import 'fixtures/store_disk.dart';
+
 /// Phụ thu / phí dịch vụ. Chủ quán bật 5% mà nhân viên đăng nhập không thấy: thiết lập chỉ ghi trên máy chủ quán, và bàn
 /// vừa mở thì phí về 0, phí 5% mở lại thành số tiền cứng. Đặt SBOX_SHOT_DIR để lưu ảnh từng bước.
 
@@ -219,6 +221,7 @@ Future<void> _closeStore(WidgetTester t) async {
 }
 
 void main() {
+  waitForStoreDisk();
   final key = GlobalKey();
 
   Future<void> shot(WidgetTester t, String name) async {

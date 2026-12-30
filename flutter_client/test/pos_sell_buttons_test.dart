@@ -33,6 +33,7 @@ import 'package:zkteco_flutter_client/utils/pos_sell_settings_helper.dart';
 import 'package:zkteco_flutter_client/widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/widgets/pos/pos_numeric_keypad.dart';
 
+import 'fixtures/store_disk.dart';
 import 'guide_shots/guide_shot_kit.dart';
 import 'guide_shots/pos_guide_common.dart';
 
@@ -367,6 +368,7 @@ Future<void> _clearOffline(WidgetTester t) async {
 }
 
 void main() {
+  waitForStoreDisk();
   setUpAll(() async {
     _mockDevice();
     SharedPreferences.setMockInitialValues({});

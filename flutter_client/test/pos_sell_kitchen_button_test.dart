@@ -15,6 +15,7 @@ import 'package:zkteco_flutter_client/utils/pos_sell_category_layout.dart';
 import 'package:zkteco_flutter_client/utils/pos_sell_settings_helper.dart';
 import 'package:zkteco_flutter_client/widgets/pos/pos_sell_category_rail.dart';
 
+import 'fixtures/store_disk.dart';
 import 'guide_shots/guide_shot_kit.dart';
 import 'guide_shots/pos_guide_common.dart';
 
@@ -89,6 +90,7 @@ bool _sees(String s) => find.textContaining(s).hitTestable().evaluate().isNotEmp
 bool get _seesRail => find.byType(PosSellCategoryRail).hitTestable().evaluate().isNotEmpty;
 
 void main() {
+  waitForStoreDisk();
   setUpAll(() async {
     _mockDevice();
     SharedPreferences.setMockInitialValues({});

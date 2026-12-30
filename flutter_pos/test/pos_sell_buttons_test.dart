@@ -39,6 +39,8 @@ import 'package:sbox_pos/utils/pos_sell_settings_helper.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 import 'package:sbox_pos/widgets/pos/pos_numeric_keypad.dart';
 
+import 'fixtures/store_disk.dart';
+
 
 /// Các nút trên màn bán thật ở nhiều cỡ máy: không tràn, Menu luôn bấm được, tên món đọc được, phím tắt có tác dụng.
 /// Đặt KITCHEN_SHOT_DIR để lưu ảnh từng bước.
@@ -454,6 +456,7 @@ Future<void> _clearOffline(WidgetTester t) async {
 }
 
 void main() {
+  waitForStoreDisk();
   setUpAll(() async {
     await _loadFonts();
     _mockDevice();

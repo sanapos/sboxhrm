@@ -9,10 +9,12 @@ import 'package:sbox_pos/services/pos_offline_service.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/store_disk.dart';
 import 'support/pos_screen_harness.dart';
 
 /// Ca thu ngân: chi tiết tiền mặt trong ca, nhắc ca mở nhiều ngày, ca chưa đếm két để trống, còn đơn offline thì chưa đóng ca.
 void main() {
+  waitForStoreDisk();
   Map<String, Object?> shift({Duration age = const Duration(hours: 2)}) => {
         'id': 'ca1', 'status': 'Open', 'openedByName': 'Thu ngân Lan', 'openingCash': 500000, 'expectedCash': 1250000,
         // Máy chủ vẫn ghi khóa, giá trị null: ca đang mở chưa đếm két.
