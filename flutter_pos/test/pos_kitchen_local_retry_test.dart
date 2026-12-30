@@ -58,13 +58,24 @@ void main() {
 
   test('phiếu treo mang lý do in thẳng lỗi thay cho «không thiết bị nào nhận»', () {
     final o = PosPrintOrchestrator.instance;
-    expect(o.hangReason('job-x', 'QA_Bar_gia', printerId: bar.id), contains('Chưa in sau 60s'));
+    expect(o.hangReason('job-x', 'QA_Bar_gia', printerId: bar.id), contains('chưa in phiếu này'));
     o.debugNoteLocalFail(bar, barProfile);
     expect(o.localFailReason('bar-local'), contains('192.168.1.50:9102'));
     expect(o.hangReason('job-x', 'QA_Bar_gia', printerId: bar.id),
         startsWith('Không kết nối được máy in QA_Bar_gia'));
     // Máy khác không bị ảnh hưởng.
-    expect(o.hangReason('job-x', 'Bếp', printerId: 'OTHER'), contains('Chưa in sau 60s'));
+    expect(o.hangReason('job-x', 'Bếp', printerId: 'OTHER'), contains('chưa in phiếu này'));
+  });
+
+  test('lệnh hỏng ở máy in hộ: phiếu treo ghi đúng lý do máy chủ trả, không ghi «chưa in sau 60 giây»', () {
+    final o = PosPrintOrchestrator.instance;
+    o.debugNoteJobFail('job-1', 'Không kết nối được máy in 192.168.1.50:9100');
+    expect(o.hangReason('job-1', 'Bếp nóng', printerId: 'P1'), 'Không kết nối được máy in 192.168.1.50:9100 (Bếp nóng)');
+    o.debugNoteJobFail('job-2', 'Máy in Bếp nóng hết giấy');
+    expect(o.hangReason('job-2', 'Bếp nóng'), 'Máy in Bếp nóng hết giấy');
+    // Chỉ có tên trạng thái thì dùng câu chung.
+    o.debugNoteJobFail('job-3', 'Failed');
+    expect(o.hangReason('job-3', 'Bếp nóng'), contains('chưa in phiếu này (Bếp nóng)'));
   });
 
   test('máy nội bộ không chia sẻ → không có đường cloud; đã chia sẻ (bản Agent) → có', () {

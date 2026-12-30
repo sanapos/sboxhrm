@@ -6628,7 +6628,8 @@ class _PosSellScreenState extends State<_PosSellBody>
                   lines: lines,
                   printerId: printerId,
                   printerName: printerName,
-                  errorMessage: 'Chưa in phiếu hủy sau 60s ($printerName)',
+                  errorMessage: PosPrintOrchestrator.instance
+                      .hangReason(jobId, printerName, printerId: printerId),
                 ),
               );
             },
@@ -16636,7 +16637,8 @@ class _PosSellScreenState extends State<_PosSellBody>
                     lines: lines,
                     printerId: printerId,
                     printerName: printerName,
-                    errorMessage: 'Chưa in báo bếp sau TT ($printerName)',
+                    errorMessage: PosPrintOrchestrator.instance
+                        .hangReason(jobId, printerName, printerId: printerId),
                   ),
                 );
               },
@@ -17247,7 +17249,9 @@ class _PosSellScreenState extends State<_PosSellBody>
           tableLabel: tableLabel,
           orderNo: orderNo,
           sourceJobId: jobId,
-          errorMessage: '${message ?? 'Chưa in sau 90s'} ($printerName)',
+          errorMessage: message == null
+              ? PosPrintOrchestrator.instance.hangReason(jobId, printerName)
+              : '$message ($printerName)',
         ));
       };
 
@@ -18096,7 +18100,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         }) {
           _enqueueFailedSalePrint(
             saleForHang,
-            errorMessage: 'Chưa in sau 30s ($printerName)',
+            errorMessage: PosPrintOrchestrator.instance
+                .hangReason(jobId, printerName, printerId: printerId),
             sourceJobId: jobId,
           );
           NotificationOverlayManager().showWarning(

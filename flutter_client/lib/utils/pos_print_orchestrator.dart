@@ -390,9 +390,11 @@ class PosPrintOrchestrator {
     _hangTimers[jobId] = Timer(hangAfter, () {
       _hangTimers.remove(jobId);
       unawaited(() async {
-        String? status;
+        String? status, reason;
         try {
-          status = posPrintJobStatusOf(await _api.getPosPrintJob(jobId));
+          final res = await _api.getPosPrintJob(jobId);
+          status = posPrintJobStatusOf(res);
+          if (res['data'] is Map) reason = (res['data'] as Map)['errorMessage']?.toString();
         } catch (_) {
           status = null;
         }
@@ -405,6 +407,7 @@ class PosPrintOrchestrator {
           case PosHangCheckAction.done:
             _hangCallbacks.remove(jobId);
           case PosHangCheckAction.hang:
+            _noteJobFail(jobId, reason);
             _invokeHangCallback(jobId);
           case PosHangCheckAction.recheck:
             if (status == null) {
@@ -503,6 +506,7 @@ class PosPrintOrchestrator {
     if (outcome.ok || outcome.isCancelled) {
       _hangCallbacks.remove(jobId);
     } else {
+      _noteJobFail(jobId, outcome.error);
       _invokeHangCallback(jobId);
     }
     final completer = _pendingJobs[jobId];
@@ -1873,16 +1877,32 @@ class PosPrintOrchestrator {
   }
 
   /// Lý do ghi trên phiếu treo: không ai nhận (đã treo sau 12 s) khác máy in chậm / không phản hồi.
-  /// Trước luôn «Chưa in sau 60s» — sai thời gian và không nói phải làm gì.
+  /// Lệnh hỏng có lý do từ máy chủ / thiết bị in hộ thì ghi đúng lý do đó.
   /// Máy có cổng trên chính thiết bị này vừa in lỗi → nói đúng nguyên nhân (không kết nối được máy in),
   /// không đổ cho «không thiết bị nào nhận» / «bật Chia sẻ máy in».
   String hangReason(String jobId, String printerName, {String? printerId}) {
     final local = printerId == null ? null : localFailReason(printerId);
     if (local != null) return local;
+    final why = _jobFailReasons[jobId];
+    if (why != null && !_noReceiverJobs.contains(jobId)) return why.contains(printerName) ? why : '$why ($printerName)';
     return _noReceiverJobs.contains(jobId)
         ? 'Không thiết bị nào nhận máy ${printerName.replaceFirst(RegExp(r'^Máy in\s+', caseSensitive: false), '')} — bật «Chia sẻ máy in» ở thiết bị cắm máy, hoặc bấm «Máy khác»'
-        : 'Chưa in sau 60s ($printerName) — chọn máy khác hoặc in lại';
+        : 'Máy in chưa in phiếu này ($printerName) — chọn máy khác hoặc in lại';
   }
+
+  /// Mã lệnh → lý do máy chủ / thiết bị in hộ báo khi lệnh hỏng.
+  final Map<String, String> _jobFailReasons = {};
+
+  void _noteJobFail(String jobId, String? reason) {
+    final r = (reason ?? '').trim();
+    // Trạng thái trần (Failed / Expired) không nói được gì cho thu ngân.
+    if (r.isEmpty || r == 'Failed' || r == 'Expired') return;
+    if (_jobFailReasons.length > 300) _jobFailReasons.clear();
+    _jobFailReasons[jobId] = r;
+  }
+
+  @visibleForTesting
+  void debugNoteJobFail(String jobId, String? reason) => _noteJobFail(jobId, reason);
 
   /// printerId (chữ thường) → lý do lần in thẳng gần nhất trên thiết bị này lỗi.
   final Map<String, ({String reason, DateTime at})> _localFails = {};
