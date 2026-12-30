@@ -5,6 +5,7 @@ import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:intl/intl.dart';
 import '../services/api_service.dart';
 import '../utils/responsive_helper.dart';
+import '../widgets/api_action.dart';
 import '../widgets/hrm/hrm_settings_mobile_kit.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/notification_overlay.dart';
@@ -482,6 +483,15 @@ class _ProductSalarySettingsScreenState
 
   // ═══════════ DIALOGS ═══════════
 
+  /// Thiếu ô bắt buộc thì nhắc; trước đây bấm «Thêm», «Lưu» không thấy gì.
+  bool _filled(bool ok, String title, String message) {
+    if (!ok) appNotification.showWarning(title: title, message: message);
+    return ok;
+  }
+
+  bool _hasGroupName(TextEditingController name) =>
+      _filled(name.text.trim().isNotEmpty, 'Chưa nhập tên nhóm', 'Nhập tên nhóm sản phẩm.');
+
   void _showAddGroupDialog() {
     final nameCtl = TextEditingController();
     final descCtl = TextEditingController();
@@ -512,21 +522,17 @@ class _ProductSalarySettingsScreenState
           TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(tr('Hủy'))),
-          FilledButton(
+          BusyButton(
             onPressed: () async {
-              if (nameCtl.text.trim().isEmpty) return;
-              Navigator.pop(ctx);
-              final res = await _apiService.createProductGroup({
+              if (!_hasGroupName(nameCtl)) return;
+              final sending = _apiService.createProductGroup({
                 'name': nameCtl.text.trim(),
                 'description': descCtl.text.trim(),
                 'sortOrder': _groups.length,
               });
-              if (res['isSuccess'] == true) {
-                appNotification.showSuccess(title: 'Thành công', message: tr('Đã thêm nhóm sản phẩm'));
-                _loadData();
-              } else {
-                appNotification.showError(title: 'Không thêm được nhóm sản phẩm', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
-              }
+              if (!await closeWhenDone(ctx, sending, failed: 'Không thêm được nhóm sản phẩm')) return;
+              appNotification.showSuccess(title: 'Thành công', message: tr('Đã thêm nhóm sản phẩm'));
+              _loadData();
             },
             child: Text(tr('Thêm')),
           ),
@@ -585,13 +591,12 @@ class _ProductSalarySettingsScreenState
               if (confirm == true) {
                 final res = await _apiService
                     .deleteProductGroup(group['id'].toString());
-                if (res['isSuccess'] == true) {
-                  appNotification.showSuccess(title: 'Thành công', message: tr('Đã xóa nhóm'));
-                  if (_selectedGroupId == group['id']?.toString()) {
-                    _selectedGroupId = null;
-                  }
-                  _loadData();
+                if (!apiDone(res, failed: 'Không xóa được nhóm sản phẩm')) return;
+                appNotification.showSuccess(title: 'Thành công', message: tr('Đã xóa nhóm'));
+                if (_selectedGroupId == group['id']?.toString()) {
+                  _selectedGroupId = null;
                 }
+                _loadData();
               }
             },
             child: Text(tr('Xóa nhóm'),
@@ -601,19 +606,17 @@ class _ProductSalarySettingsScreenState
           TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(tr('Hủy'))),
-          FilledButton(
+          BusyButton(
             onPressed: () async {
-              if (nameCtl.text.trim().isEmpty) return;
-              Navigator.pop(ctx);
-              final res = await _apiService.updateProductGroup(
+              if (!_hasGroupName(nameCtl)) return;
+              final sending = _apiService.updateProductGroup(
                   group['id'].toString(), {
                 'name': nameCtl.text.trim(),
                 'description': descCtl.text.trim(),
               });
-              if (res['isSuccess'] == true) {
-                appNotification.showSuccess(title: 'Thành công', message: tr('Đã cập nhật nhóm'));
-                _loadData();
-              }
+              if (!await closeWhenDone(ctx, sending, failed: 'Không lưu được nhóm sản phẩm')) return;
+              appNotification.showSuccess(title: 'Thành công', message: tr('Đã cập nhật nhóm'));
+              _loadData();
             },
             child: Text(tr('Lưu')),
           ),
@@ -662,13 +665,13 @@ class _ProductSalarySettingsScreenState
       priceCtls.add(TextEditingController(text: p is double ? '${p.toInt()}' : '${p ?? 0}'));
     }
 
-    Future<void> onSave() async {
-      if (codeCtl.text.trim().isEmpty ||
-          nameCtl.text.trim().isEmpty ||
-          selectedGroupId == null) {
+    Future<void> onSave(BuildContext ctx) async {
+      if (!_filled(
+          codeCtl.text.trim().isNotEmpty && nameCtl.text.trim().isNotEmpty && selectedGroupId != null,
+          'Chưa đủ thông tin sản phẩm',
+          'Chọn nhóm, nhập mã và tên sản phẩm.')) {
         return;
       }
-      Navigator.pop(context);
       // Sync controller values to tier data
       for (int i = 0; i < tiers.length; i++) {
         tiers[i]['minQuantity'] = int.tryParse(minCtls[i].text) ?? 0;
@@ -692,18 +695,16 @@ class _ProductSalarySettingsScreenState
                 })
             .toList(),
       };
-      final res = isEdit
-          ? await _apiService.updateProductItem(
+      final sending = isEdit
+          ? _apiService.updateProductItem(
               item['id'].toString(), data)
-          : await _apiService.createProductItem(data);
-      if (res['isSuccess'] == true) {
-        appNotification.showSuccess(title: 'Thành công',
-            message: isEdit ? 'Đã cập nhật sản phẩm' : 'Đã thêm sản phẩm');
-        _loadData();
-      } else {
-        appNotification.showError(
-            title: isEdit ? 'Không lưu được sản phẩm' : 'Không thêm được sản phẩm', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
-      }
+          : _apiService.createProductItem(data);
+      final saved = await closeWhenDone(ctx, sending,
+          failed: isEdit ? 'Không lưu được sản phẩm' : 'Không thêm được sản phẩm');
+      if (!saved) return;
+      appNotification.showSuccess(title: 'Thành công',
+          message: isEdit ? 'Đã cập nhật sản phẩm' : 'Đã thêm sản phẩm');
+      _loadData();
     }
 
     Widget buildFormContent(StateSetter setDlgState) {
@@ -1010,9 +1011,11 @@ class _ProductSalarySettingsScreenState
                   backgroundColor: SboxColors.isBoss ? SboxColors.bar : HrmPageChrome.primaryNavy,
                   foregroundColor: SboxColors.isBoss ? SboxColors.onBar : Colors.white,
                   actions: sboxBarActions([
-                    TextButton(
-                      onPressed: onSave,
-                      style: TextButton.styleFrom(foregroundColor: SboxColors.isBoss ? SboxColors.onBar : Colors.white),
+                    BusyButton.text(
+                      onPressed: () => onSave(ctx),
+                      style: TextButton.styleFrom(
+                          foregroundColor: SboxColors.isBoss ? SboxColors.onBar : Colors.white,
+                          disabledForegroundColor: SboxColors.isBoss ? SboxColors.onBar : Colors.white70),
                       child: Text(tr(isEdit ? 'Lưu' : 'Thêm')),
                     ),
                   ]),
@@ -1036,8 +1039,8 @@ class _ProductSalarySettingsScreenState
               TextButton(
                   onPressed: () => Navigator.pop(ctx),
                   child: Text(tr('Hủy'))),
-              FilledButton(
-                onPressed: onSave,
+              BusyButton(
+                onPressed: () => onSave(ctx),
                 child: Text(tr(isEdit ? 'Lưu' : 'Thêm')),
               ),
             ],
@@ -1066,10 +1069,9 @@ class _ProductSalarySettingsScreenState
     );
     if (confirm == true) {
       final res = await _apiService.deleteProductItem(item['id'].toString());
-      if (res['isSuccess'] == true) {
-        appNotification.showSuccess(title: 'Thành công', message: tr('Đã xóa sản phẩm'));
-        _loadData();
-      }
+      if (!apiDone(res, failed: 'Không xóa được sản phẩm')) return;
+      appNotification.showSuccess(title: 'Thành công', message: tr('Đã xóa sản phẩm'));
+      _loadData();
     }
   }
 }

@@ -8,6 +8,7 @@ import '../../services/api_service.dart';
 import '../../utils/pos_kiot_time_range.dart';
 import '../../utils/pos_report_export.dart';
 import '../../utils/pos_report_open.dart';
+import '../../widgets/api_action.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/reports/pos_report_widgets.dart';
 import '../../widgets/reports/report_drill_sheet.dart';
@@ -242,17 +243,23 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
 
   Future<void> _settleCod() async {
     if (_codPicked.isEmpty) return;
+    final picked = _codPicked.length;
     final res = await _api.settlePosShipmentCod(_codPicked.toList());
-    if (!mounted) return;
-    if (res['isSuccess'] == true) {
-      final errs = ((res['data'] is Map ? (res['data'] as Map)['errors'] : null) as List?)?.map((e) => '$e').toList() ?? const [];
-      NotificationOverlayManager().showSuccess(
-          title: 'Đã đối soát COD',
-          message: tr('${_codPicked.length - errs.length} đơn: đã ghi phiếu thu «Thu hộ COD» vào sổ quỹ, cập nhật đã trả và công nợ khách${errs.isEmpty ? '' : '\n${errs.take(2).join('\n')}'}'));
-      _load();
+    if (!apiDone(res, failed: 'Không đối soát được COD')) return;
+    final errs = ((res['data'] is Map ? (res['data'] as Map)['errors'] : null) as List?)?.map((e) => '$e').toList() ?? const [];
+    final done = '${picked - errs.length} đơn: đã ghi phiếu thu «Thu hộ COD» vào sổ quỹ, cập nhật đã trả và công nợ khách';
+    if (errs.isEmpty) {
+      NotificationOverlayManager().showSuccess(title: 'Đã đối soát COD', message: done);
     } else {
-      NotificationOverlayManager().showError(title: 'Không cập nhật được', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
+      unawaited(showNotAllDone(
+        mounted ? context : null,
+        title: 'Mới đối soát được ${picked - errs.length}/$picked đơn',
+        done: done,
+        reasons: errs,
+        next: 'Đơn nào giao xong thì đối soát lại đơn đó.',
+      ));
     }
+    if (mounted) _load();
   }
 
   @override

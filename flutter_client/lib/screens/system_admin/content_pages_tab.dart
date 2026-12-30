@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
+import '../../widgets/api_action.dart';
 import 'system_admin_helpers.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -636,16 +637,14 @@ class _BugReportsSubTabState extends State<_BugReportsSubTab> {
 
   Future<void> _updateStatus(String id, String status) async {
     final res = await _api.adminUpdateAppBugReport(id, {'status': status});
-    if (!mounted) return;
-    if (res['isSuccess'] == true) {
-      await _load();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(tr('Cập nhật trạng thái thành công')),
-              backgroundColor: SboxColors.okSwatch),
-        );
-      }
+    if (!apiDone(res, failed: 'Không đổi được trạng thái') || !mounted) return;
+    await _load();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(tr('Cập nhật trạng thái thành công')),
+            backgroundColor: SboxColors.okSwatch),
+      );
     }
   }
 }

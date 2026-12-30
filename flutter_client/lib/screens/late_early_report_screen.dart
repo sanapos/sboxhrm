@@ -10,6 +10,7 @@ import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../utils/attendance_date_range_presets.dart';
 import '../utils/attendance_load_utils.dart';
+import '../utils/new_penalty.dart';
 import '../utils/paid_leave_schedule_utils.dart';
 import '../utils/report_access_utils.dart';
 import '../utils/report_screen_helpers.dart';
@@ -17,6 +18,7 @@ import '../utils/responsive_helper.dart';
 import '../utils/salary_profile_load_utils.dart';
 import '../utils/shift_records_calculator.dart';
 import '../utils/vietnamese_font.dart';
+import '../widgets/api_action.dart';
 import '../widgets/app_responsive_dialog.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/notification_overlay.dart';
@@ -730,23 +732,27 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
 
     setState(() => _actionBusy = true);
     try {
+      var made = 0;
+      var approved = true;
       for (final p in payloads) {
         if (note.isNotEmpty) p['description'] = note;
         final res = await _api.createPenaltyTicket(p);
-        if (res['isSuccess'] != true) {
-          appNotification.showError(
-              title: 'Không tạo được phiếu phạt', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
+        if (!apiDone(res,
+            failed: made == 0 ? 'Không tạo được phiếu phạt' : 'Mới tạo được $made/${payloads.length} phiếu phạt')) {
+          // Phiếu trước đã tạo: tải lại để bấm «Phạt» lần nữa không tạo trùng.
+          if (made > 0) await _reloadTicketsOnly();
           return;
         }
+        made++;
         final id = res['data']?['id']?.toString();
-        if (id != null && canApprove) {
-          await _api.approvePenaltyTicket(id);
-        }
+        if (id != null && canApprove && !await approveNewPenalty(_api, id)) approved = false;
         final type = p['type']?.toString() ?? '';
         _draftExplanations.remove(_draftKey(e, type));
       }
-      appNotification.showSuccess(
-          title: 'Thành công', message: tr('Đã tạo phiếu phạt'));
+      if (approved) {
+        appNotification.showSuccess(
+            title: 'Thành công', message: tr('Đã tạo phiếu phạt'));
+      }
       await _reloadTicketsOnly();
     } catch (err) {
       appNotification.showError(title: 'Không tạo được phiếu phạt', message: AppErrorUtils.userMessage(err));
@@ -815,16 +821,18 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
 
     setState(() => _actionBusy = true);
     try {
+      var cancelled = 0;
       for (final t in active) {
         final id = t['id']?.toString();
         if (id == null) continue;
         final res =
             await _api.cancelPenaltyTicket(id, reason: reason);
-        if (res['isSuccess'] != true) {
-          appNotification.showError(
-              title: 'Không hủy được phiếu phạt', message: res['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
+        if (!apiDone(res,
+            failed: cancelled == 0 ? 'Không hủy được phiếu phạt' : 'Mới hủy được $cancelled/${active.length} phiếu phạt')) {
+          if (cancelled > 0) await _reloadTicketsOnly();
           return;
         }
+        cancelled++;
       }
       appNotification.showSuccess(
           title: 'Thành công', message: tr('Đã hủy phiếu phạt'));
@@ -893,11 +901,12 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
     for (final t in pending) {
       final id = t['id']?.toString();
       if (id == null) continue;
-      await _api.updatePenaltyTicket(id, {
+      final res = await _api.updatePenaltyTicket(id, {
         'description': text.isEmpty
             ? (t['description'] ?? '')
             : text,
       });
+      if (!apiDone(res, failed: 'Chưa ghi được giải trình vào phiếu phạt')) break;
     }
     if (pending.isNotEmpty) await _reloadTicketsOnly();
   }

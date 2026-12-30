@@ -608,7 +608,10 @@ class AgentsTabState extends State<AgentsTab> {
   Future<void> _regenerateToken(Map<String, dynamic> agent) async {
     final res = await _apiService.regenerateAgentToken(
         agentId: agent['id']?.toString());
-    if (mounted && res['isSuccess'] == true) {
+    if (!mounted) return;
+    if (res['isSuccess'] != true) {
+      AdminHelpers.showApiError(context, res, 'Không tạo lại được token đăng ký');
+    } else {
       final data = res['data'] as Map<String, dynamic>?;
       final regLink = data?['registrationLink']?.toString() ?? '';
       if (regLink.isNotEmpty) {

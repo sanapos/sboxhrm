@@ -5,6 +5,8 @@ import '../l10n/app_tr.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../utils/lunar_converter.dart';
+import '../widgets/api_action.dart';
+import '../widgets/notification_overlay.dart';
 import '../widgets/sbox/sbox_ui.dart';
 import '../widgets/settings/settings_page.dart';
 
@@ -168,6 +170,7 @@ class _HolidaySettingsScreenState extends State<HolidaySettingsScreen> {
     if (ok != true) return;
     setState(() => _busy = true);
     var added = 0;
+    var bad = const <String, dynamic>{};
     for (final (p, d) in missing) {
       final r = await _api.createHolidaySetting({
         'name': p.name,
@@ -178,11 +181,21 @@ class _HolidaySettingsScreenState extends State<HolidaySettingsScreen> {
         'category': p.category,
         'employeeIds': <String>[],
       });
-      if (r['isSuccess'] == true) added++;
+      if (r['isSuccess'] == true) {
+        added++;
+      } else {
+        bad = r;
+        if (lostConnection(r)) break;
+      }
+    }
+    if (added < missing.length) {
+      appNotification.showWarning(
+          title: added == 0 ? 'Không thêm được ngày lễ' : 'Mới thêm được $added/${missing.length} ngày lễ',
+          message: apiReason(bad));
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    _toast('Đã thêm $added/${missing.length} ngày lễ');
+    if (added == missing.length) _toast('Đã thêm $added/${missing.length} ngày lễ');
     _load();
   }
 

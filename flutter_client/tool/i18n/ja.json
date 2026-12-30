@@ -2768,6 +2768,8 @@
   "Chưa bật đọc tem cân": "はかりラベルの読み取りがオフです",
   "Chưa bật ảnh hiện trường": "現場写真がオフです",
   "Chưa bỏ được": "解除できませんでした",
+  "Chưa chi bù được": "不足分を支払えませんでした",
+  "Chưa chi được tiền ứng": "前払い金を支払えませんでした",
   "Chưa chia sẻ": "未共有",
   "Chưa chia sẻ Google Sheet": "Google Sheetが共有されていません",
   "Chưa chia sẻ máy in nào": "共有プリンターなし",
@@ -3460,6 +3462,8 @@
   "Chưa cập nhật được gateway": "ゲートウェイを更新できませんでした",
   "Chưa duyệt": "未承認",
   "Chưa duyệt được chấm công trên điện thoại": "モバイル勤怠を承認できませんでした",
+  "Chưa duyệt được phiếu nào": "伝票を1件も承認できませんでした",
+  "Chưa duyệt được yêu cầu nào": "申請を1件も承認できませんでした",
   "Chưa duyệt được. Kiểm tra kết nối rồi thử lại.": "承認できませんでした。接続を確認して、もう一度お試しください。",
   "Chưa dùng": "未使用",
   "Chưa dùng với ngành": "この業種では未使用",
@@ -3471,6 +3475,8 @@
   "Chưa ghi nhận": "未記録",
   "Chưa ghi nhận khách chốt": "顧客の確定が記録されていません",
   "Chưa ghi nhận thiết bị đăng nhập.": "ログイン端末の記録がありません。",
+  "Chưa ghi được giải trình vào phiếu phạt": "弁明を罰金伝票に記録できませんでした",
+  "Chưa ghi đủ chỉ tiêu ra Google Sheet": "一部の目標をGoogle Sheetに書き込めませんでした",
   "Chưa giao": "未割り当て",
   "Chưa giao chỉ tiêu cho nhân viên nào": "目標が割り当てられた従業員がいません",
   "Chưa gán": "未割り当て",
@@ -3497,9 +3503,11 @@
   "Chưa gắn ngân hàng": "銀行未連携",
   "Chưa gắn nhân viên": "従業員未紐付け",
   "Chưa gắn vào món nào — bấm để gắn": "どのメニューにも紐付いていません — タップして紐付け",
+  "Chưa gắn được thẻ nào": "タグを1枚も紐付けできませんでした",
   "Chưa gọi": "未呼出",
   "Chưa gồm tăng ca, thưởng phạt, tạm ứng và thuế TNCN.": "残業、賞与・罰金、前払い、個人所得税は含まれていません。",
   "Chưa gộp được Print Agent": "Print Agent を統合できませんでした",
+  "Chưa gỡ được máy nào": "端末を1台も外せませんでした",
   "Chưa gửi": "未送信",
   "Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại": "スキャンしたコードがすべてサーバーに送信されていません — ネットワークを確認して再試行してください",
   "Chưa gửi hết mã đã quét lên máy chủ. Kiểm tra kết nối rồi thử lại.": "読み取ったコードの一部をサーバーに送信できていません。接続を確認してからもう一度お試しください。",
@@ -3609,11 +3617,15 @@
   "Chưa nhập tiêu đề hoặc nội dung": "タイトルまたは内容が未入力です",
   "Chưa nhập tên gói": "プラン名が未入力です",
   "Chưa nhập tên hàng mẫu": "サンプル商品名が未入力です",
+  "Chưa nhập tên nhóm": "グループ名が未入力です",
   "Chưa nhập tên thiết bị": "端末名が未入力です",
   "Chưa nhập tên trong máy": "端末の表示名が未入力です",
   "Chưa nhập tên tài liệu": "書類名が未入力です",
   "Chưa nhập tồn kho": "在庫未入力",
   "Chưa nhập đơn vị tính": "単位が未入力です",
+  "Chưa nhập được dòng nào": "1行も取り込めませんでした",
+  "Chưa nhập được lần chấm nào": "打刻を1件も取り込めませんでした",
+  "Chưa nhập đủ doanh số": "一部の売上実績を取り込めませんでした",
   "Chưa nhắc được": "リマインドできませんでした",
   "Chưa nối cân — bấm ô cân để thiết lập": "はかりが接続されていません — はかりの欄をタップして設定してください",
   "Chưa nối được Tingee": "Tingeeに接続できませんでした",
@@ -3643,6 +3655,7 @@
   "Chưa sửa được": "修正できませんでした",
   "Chưa thanh toán": "未払い",
   "Chưa thanh toán được": "まだ会計できません",
+  "Chưa thay được ảnh khuôn mặt": "顔写真を差し替えられませんでした",
   "Chưa thay đổi": "変更なし",
   "Chưa thiết lập": "未設定",
   "Chưa thiết lập ca làm việc nên hệ thống chưa tính đi trễ / về sớm. ": "シフトが未設定のため、遅刻 / 早退はまだ計算されません。 ",
@@ -3675,6 +3688,7 @@
   "Chưa tìm thấy gateway nào": "ゲートウェイが見つかりませんでした",
   "Chưa tìm thấy hồ sơ nhân viên": "従業員プロフィールが見つかりません",
   "Chưa tìm thấy thiết bị trong mạng. Kiểm tra lại rồi thử dò lần nữa.": "ネットワーク上で端末が見つかりません。確認して再度検出してください。",
+  "Chưa tính lương KPI cho kỳ này — bấm «Tính lương» trước khi duyệt": "この期間のKPI給与は未計算です — 承認する前に「給与計算」を押してください",
   "Chưa tính đi trễ / về sớm": "遅刻 / 早退は未計算",
   "Chưa tạo phiếu Thu chi liên kết": "紐付く入出金伝票が作成されていません",
   "Chưa tạo vận đơn": "送り状未作成",
@@ -3707,6 +3721,7 @@
   "Chưa tới giờ": "まだ時間前",
   "Chưa tới giờ vào ca": "シフト開始前",
   "Chưa tới ngày": "まだその日ではありません",
+  "Chưa từ chối được yêu cầu nào": "申請を1件も却下できませんでした",
   "Chưa từ chối được. Kiểm tra kết nối rồi thử lại.": "却下できませんでした。接続を確認して、もう一度お試しください。",
   "Chưa tự in được tem vận đơn": "送り状ラベルを自動印刷できませんでした",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "勤怠集計に反映されていません — 人事勤怠連携で紐付けてください",
@@ -3714,6 +3729,7 @@
   "Chưa vân tay": "指紋 未登録",
   "Chưa xem được dung lượng cần dọn. Thử lại sau ít phút.": "整理できる容量を確認できませんでした。数分後にもう一度お試しください。",
   "Chưa xong / chưa hủy và đã qua hạn.": "未完了・未キャンセルで期限切れ。",
+  "Chưa xoá hết ca ngày này": "この日のシフトの一部を削除できませんでした",
   "Chưa xoá được": "削除できませんでした",
   "Chưa xuất": "未出力",
   "Chưa xuất HĐĐT": "電子インボイス未発行",
@@ -3762,12 +3778,14 @@
   "Chưa đọc được file .xls. Mở bằng Excel, chọn Lưu thành (Save As) dạng .xlsx rồi chọn lại.": ".xlsファイルを読み込めません。Excelで開き「名前を付けて保存」で.xlsx形式にしてから選び直してください。",
   "Chưa đọc được mã của máy này. Đóng app hẳn rồi mở lại.": "この端末のIDを読み取れませんでした。アプリを完全に終了してから開き直してください。",
   "Chưa đồng bộ máy in": "プリンターが同期されていません",
+  "Chưa đồng bộ đủ doanh số": "一部の売上実績を同期できませんでした",
   "Chưa đổi": "未変更",
   "Chưa đổi chi nhánh": "支店は変更されていません",
   "Chưa đổi được": "変更できませんでした",
   "Chưa đổi được mẫu": "テンプレートを変更できませんでした",
   "Chưa đủ số liệu để gợi ý.": "提案するにはデータが不足しています。",
   "Chưa đủ số liệu — bấm «Theo dõi mạng» trên các máy bán hàng (ít nhất 1 giờ)": "データ不足 — 販売端末で「ネットワーク監視」を押してください（1時間以上）",
+  "Chưa đủ thông tin sản phẩm": "製品の情報が足りません",
   "Chưa đủ ảnh": "写真が足りません",
   "Chưa đủ ảnh khuôn mặt": "顔写真が足りません",
   "Chưa ảnh": "写真なし",
@@ -4527,6 +4545,7 @@
   "Chọn nhóm thông báo bạn muốn nhận. Tắt nhóm nào sẽ không nhận thông báo loại đó.": "受け取りたい通知グループを選択してください。オフにしたグループの通知は届きません。",
   "Chọn nhóm topping đã tạo sẵn — mọi món gắn cùng nhóm dùng chung danh sách.": "作成済みのトッピンググループを選択してください — 同じグループのすべてのメニューが同じリストを共有します。",
   "Chọn nhóm việc bạn cần:": "必要な作業グループを選んでください：",
+  "Chọn nhóm, nhập mã và tên sản phẩm.": "グループを選び、製品コードと製品名を入力してください。",
   "Chọn năm (ngày bất kỳ)": "年を選択（任意の日付）",
   "Chọn phiếu": "伝票を選択",
   "Chọn phiếu bên trái": "左側から伝票を選択してください",
@@ -4663,6 +4682,7 @@
   "Chốt lương không khóa chấm công, phép, lịch và chưa có nút mở chốt: sửa dữ liệu sau khi chốt thì bấm «Chốt lương» lại để cập nhật phiếu (phiếu đã trả sẽ báo chênh lệch).": "給与確定は勤怠・休暇・スケジュールをロックせず、確定解除ボタンもまだありません：確定後にデータを修正した場合は、もう一度«給与確定»をタップして明細を更新します（支払済みの明細には差額が表示されます）。",
   "Chốt lương thất bại": "給与確定に失敗しました",
   "Chốt lương tại Tổng hợp lương để tạo phiếu": "給与集計で給与を確定して伝票を作成します",
+  "Chốt lại kỳ này cho người còn thiếu.": "残りの従業員について、この期間を再度確定してください。",
   "Chốt ngày khác": "別の日に締め",
   "Chốt năm": "年次締め",
   "Chốt tiền giờ": "時間給の確定",
@@ -5146,6 +5166,8 @@
   "Còn chỗ [ ... ] cần điền nội dung thật": "実際の内容を入力すべき[ ... ]が残っています",
   "Còn chỗ trống": "空きあり",
   "Còn chờ bếp": "キッチン待ち",
+  "Còn dòng chưa nhập được": "取り込めなかった行があります",
+  "Còn dữ liệu chưa đồng bộ được": "同期できなかったデータがあります",
   "Còn hàng": "在庫あり",
   "Còn hàng nhưng dưới mức tối thiểu": "在庫はあるが最低数量未満",
   "Còn hàng trong kho": "在庫あり",
@@ -6659,6 +6681,7 @@
   "Giao cho tôi": "自分に割り当て",
   "Giao cho…": "割り当て先…",
   "Giao chỉ tiêu": "目標を割り当て",
+  "Giao chỉ tiêu cho các nhân viên này hoặc sửa mã trên Google Sheet, rồi ghi lại.": "これらの従業員に目標を割り当てるか、Google Sheetのコードを修正してから、もう一度書き込んでください。",
   "Giao chỉ tiêu cho nhân viên": "従業員に目標を割り当て",
   "Giao diện": "外観",
   "Giao diện cũ": "旧デザイン",
@@ -7397,6 +7420,7 @@
   "Gửi lại mọi bản ghi còn trên máy": "デバイスに残っているすべての記録を再送信",
   "Gửi lại đúng máy in ban đầu của từng lệnh.": "各コマンドを元のプリンターへそのまま再送信します。",
   "Gửi lại đơn lỗi": "エラー注文を再送信",
+  "Gửi lại ảnh": "写真を再送信",
   "Gửi lệnh": "コマンドを送信",
   "Gửi lệnh in": "印刷コマンドを送信",
   "Gửi lệnh in thất bại": "印刷コマンドの送信に失敗しました",
@@ -8823,6 +8847,7 @@
   "Khóa đơn tạm đa máy": "複数端末の保留注文ロック",
   "Khôi phục": "復元",
   "Khôi phục cài đặt gốc": "初期設定に戻す",
+  "Khôi phục dữ liệu chưa trọn vẹn": "データは完全には復元されていません",
   "Khôi phục gốc": "オリジナルに戻す",
   "Khôi phục máy in đã cài?": "インストール済みのプリンターを復元しますか？",
   "Khôi phục mẫu gốc": "元のテンプレートに戻す",
@@ -8867,6 +8892,7 @@
   "Không bật được gói dịch vụ": "サービスプランを有効にできませんでした",
   "Không bật được khuyến mãi": "プロモーションをオンにできませんでした",
   "Không bật được tự duyệt thiết bị": "端末の自動承認をオンにできませんでした",
+  "Không bật được tự động đồng bộ": "自動同期をオンにできませんでした",
   "Không bật được ảnh hiện trường": "現場写真をオンにできませんでした",
   "Không bắt buộc": "任意",
   "Không bắt buộc. Chọn chức danh thì tài khoản dùng bảng quyền của chức danh đó thay cho bảng quyền của vai trò.": "任意です。役職を選ぶと、アカウントは役割の権限ではなくその役職の権限を使います。",
@@ -8895,6 +8921,7 @@
   "Không chuyển được bàn": "テーブルを移動できませんでした",
   "Không chuyển được thiết bị": "端末を移動できませんでした",
   "Không chuyển được tài sản": "資産を引き渡せませんでした",
+  "Không chép được cấu hình Google Sheet": "Google Sheetの設定をコピーできませんでした",
   "Không chấm": "打刻なし",
   "Không chấm công": "打刻なし",
   "Không chấm công (none): không bắt buộc chấm — tránh dùng nếu vẫn muốn phạt quên chấm": "打刻なし（none）：打刻は必須ではありません — 打刻忘れの罰金を科したい場合は使用しないでください",
@@ -9274,6 +9301,7 @@
   "Không cần đổi WiFi điện thoại sang sóng SoftAP — tránh mất mạng.": "スマートフォンのWiFiをSoftAPに切り替える必要はありません — 接続が切れるのを防げます。",
   "Không cập nhật job": "ジョブを更新しません",
   "Không cập nhật được": "更新できません",
+  "Không cập nhật được doanh số": "売上実績を更新できませんでした",
   "Không cập nhật được gateway": "ゲートウェイを更新できません",
   "Không cập nhật được quyền": "権限を更新できません",
   "Không cập nhật được quyền — PermissionId không hợp lệ hoặc không khớp module": "権限を更新できません — PermissionIdが無効、またはモジュールと一致しません",
@@ -9284,10 +9312,12 @@
   "Không cộng": "加算しない",
   "Không duyệt được": "承認できません",
   "Không duyệt được bảng lương KPI": "KPI給与を承認できませんでした",
+  "Không duyệt được chu kỳ KPI": "KPIサイクルを承認できませんでした",
   "Không duyệt được chấm công": "勤怠を承認できませんでした",
   "Không duyệt được hạch toán": "精算を承認できませんでした",
   "Không duyệt được phiếu": "伝票を承認できません",
   "Không duyệt được phiếu phạt": "罰金伝票を承認できませんでした",
+  "Không duyệt được phiếu ứng": "前払いを承認できませんでした",
   "Không duyệt được tăng ca": "残業を承認できませんでした",
   "Không duyệt được yêu cầu": "申請を承認できませんでした",
   "Không duyệt được yêu cầu đổi ca": "シフト交換の申請を承認できませんでした",
@@ -9321,6 +9351,7 @@
   "Không gia hạn được cửa hàng": "店舗を延長できませんでした",
   "Không giao hàng": "配達なし",
   "Không giao được": "配達できません",
+  "Không giao được chỉ tiêu KPI": "KPI目標を割り当てられませんでした",
   "Không giao được phiếu": "チケットを割り当てられませんでした",
   "Không giao được tài sản": "資産を割り当てられませんでした",
   "Không giao được việc": "タスクを割り当てられませんでした",
@@ -9409,6 +9440,7 @@
   "Không gửi được đăng ký ca": "シフト登録を送信できませんでした",
   "Không gửi được đơn nghỉ": "休暇申請を送信できませんでした",
   "Không gửi được đốc thúc": "催促を送信できませんでした",
+  "Không gửi được ảnh": "写真を送信できませんでした",
   "Không gửi được, vui lòng thử lại": "送信できませんでした。もう一度お試しください",
   "Không hiển thị trên màn hình bán hàng": "販売画面に表示しない",
   "Không hiện": "表示しない",
@@ -9497,6 +9529,7 @@
   "Không in được trên máy in đã chọn": "選択したプリンターで印刷できません",
   "Không in được — kiểm tra cấu hình máy in": "印刷できません — プリンター設定を確認してください",
   "Không khung": "枠なし",
+  "Không khóa được chu kỳ KPI": "KPIサイクルを締められませんでした",
   "Không khóa được đơn": "注文をロックできません",
   "Không khôi phục được": "復元できません",
   "Không khôi phục được dữ liệu": "データを復元できませんでした",
@@ -9556,6 +9589,7 @@
   "Không lưu được chính sách tính lương": "給与計算ポリシーを保存できません",
   "Không lưu được chấm cơm": "食事の記録を保存できませんでした",
   "Không lưu được chấm đi đường": "移動中の打刻を保存できません",
+  "Không lưu được chỉ tiêu KPI": "KPI目標を保存できませんでした",
   "Không lưu được chữ ký": "署名を保存できません",
   "Không lưu được cài đặt chấm công mobile": "モバイル勤怠の設定を保存できませんでした",
   "Không lưu được cài đặt video": "動画の設定を保存できませんでした",
@@ -9588,6 +9622,7 @@
   "Không lưu được khuyến mãi": "プロモーションを保存できませんでした",
   "Không lưu được khuyến mãi key": "キープロモーションを保存できませんでした",
   "Không lưu được khách hàng (lỗi mạng)": "顧客を保存できません（ネットワークエラー）",
+  "Không lưu được kết nối Google Sheet": "Google Sheetの連携を保存できませんでした",
   "Không lưu được kết nối Tingee": "Tingeeの接続を保存できませんでした",
   "Không lưu được logo": "ロゴを保存できませんでした",
   "Không lưu được loại chi phí": "費用タイプを保存できませんでした",
@@ -9607,6 +9642,7 @@
   "Không lưu được nhân viên": "従業員を保存できませんでした",
   "Không lưu được nhân viên trên máy": "端末に従業員を保存できませんでした",
   "Không lưu được nhóm hàng mẫu": "サンプル商品のカテゴリを保存できませんでした",
+  "Không lưu được nhóm sản phẩm": "製品グループを保存できませんでした",
   "Không lưu được nhóm topping": "トッピンググループを保存できませんでした",
   "Không lưu được nội dung riêng": "独自の内容を保存できません",
   "Không lưu được nội dung trang chủ": "トップページの内容を保存できませんでした",
@@ -9653,6 +9689,8 @@
   "Không lưu được vai trò": "ロールを保存できません",
   "Không lưu được voucher": "バウチャーを保存できませんでした",
   "Không lưu được vị trí": "場所を保存できませんでした",
+  "Không lưu được vị trí ô": "セルの位置を保存できませんでした",
+  "Không lưu được yêu cầu tư vấn": "相談リクエストを保存できませんでした",
   "Không lưu được đăng ký cơm": "食事の申し込みを保存できませんでした",
   "Không lưu được đơn hàng": "注文を保存できませんでした",
   "Không lưu được đơn nghỉ": "休暇申請を保存できませんでした",
@@ -9699,6 +9737,7 @@
   "Không mở chốt được": "締め画面を開けません",
   "Không mở kinh doanh được": "販売を再開できませんでした",
   "Không mở lại được": "再オープンできません",
+  "Không mở lại được chu kỳ KPI": "KPIサイクルを再開できませんでした",
   "Không mở lại được phiếu": "チケットを再開できませんでした",
   "Không mở màn local — mở link trên TV/máy khác": "ローカル画面を開かない — TV/別の端末でリンクを開いてください",
   "Không mở màn phụ gắn trên máy — mở link trên TV / máy khác": "端末内蔵のサブ画面を開かない — テレビ / 他の端末でリンクを開く",
@@ -9854,6 +9893,8 @@
   "Không thêm được khu": "エリアを追加できませんでした",
   "Không thêm được máy in A4": "A4 プリンターを追加できませんでした",
   "Không thêm được món": "料理を追加できませんでした",
+  "Không thêm được mốc giờ đồng bộ": "同期時刻を追加できませんでした",
+  "Không thêm được ngày lễ": "祝日を追加できませんでした",
   "Không thêm được nhân viên": "従業員を追加できませんでした",
   "Không thêm được nhân viên vào máy": "端末に従業員を追加できませんでした",
   "Không thêm được nhóm sản phẩm": "製品グループを追加できませんでした",
@@ -10033,6 +10074,7 @@
   "Không thể tải ảnh": "画像を読み込めません",
   "Không thể tải ảnh lên": "画像をアップロードできません",
   "Không thể từ chối": "却下できません",
+  "Không thể tự duyệt / chi khoản công tác của chính mình": "自分の出張費を自分で承認・支払いすることはできません",
   "Không thể upload": "アップロードできません",
   "Không thể vô hiệu hóa tài khoản chủ cửa hàng": "店舗オーナーのアカウントを無効化できません",
   "Không thể xuất Excel": "Excelに出力できません",
@@ -10140,6 +10182,7 @@
   "Không tìm thấy bàn/phòng": "テーブル/ルームが見つかりません",
   "Không tìm thấy báo cáo": "レポートが見つかりません",
   "Không tìm thấy báo giá": "見積書が見つかりません",
+  "Không tìm thấy bút toán.": "記録が見つかりません。",
   "Không tìm thấy bản ghi": "記録が見つかりません",
   "Không tìm thấy bản ghi check-in": "チェックイン記録が見つかりません",
   "Không tìm thấy bản ghi chấm công": "打刻記録が見つかりません",
@@ -10204,6 +10247,7 @@
   "Không tìm thấy license phù hợp": "適切なライセンスが見つかりません",
   "Không tìm thấy loại chi phí": "費用の種類が見つかりません",
   "Không tìm thấy luồng duyệt": "承認フローが見つかりません",
+  "Không tìm thấy lịch này — hãy tải lại bảng xếp ca": "このスケジュールが見つかりません — シフト表を再読み込みしてください",
   "Không tìm thấy máy in": "プリンターが見つかりません",
   "Không tìm thấy máy in BT": "BTプリンターが見つかりません",
   "Không tìm thấy máy in đã gán — kiểm tra Máy in cửa hàng / gán SP": "割り当て済みのプリンターが見つかりません — 店舗プリンター / 商品の割り当てを確認してください",
@@ -10212,6 +10256,7 @@
   "Không tìm thấy mã số thuế": "税番号が見つかりません",
   "Không tìm thấy mã yêu cầu": "リクエストコードが見つかりません",
   "Không tìm thấy món ăn": "料理が見つかりません",
+  "Không tìm thấy mẫu": "テンプレートが見つかりません",
   "Không tìm thấy mẫu in": "印刷テンプレートが見つかりません",
   "Không tìm thấy mẫu thiết lập để xóa (hoặc phòng ban đang có nhân viên).": "削除する設定テンプレートが見つかりません (または部署に従業員がいます)。",
   "Không tìm thấy mục kiểm kê": "棚卸の項目が見つかりません",
@@ -10238,6 +10283,7 @@
   "Không tìm thấy phiếu chuyển quỹ": "資金移動伝票が見つかりません",
   "Không tìm thấy phiếu duyệt chấm công.": "勤怠承認伝票が見つかりません。",
   "Không tìm thấy phiếu hoạch toán": "会計処理伝票が見つかりません",
+  "Không tìm thấy phiếu hạch toán": "精算伝票が見つかりません",
   "Không tìm thấy phiếu kiểm kê": "棚卸伝票が見つかりません",
   "Không tìm thấy phiếu lương": "給与明細が見つかりません",
   "Không tìm thấy phiếu nhập": "仕入伝票が見つかりません",
@@ -10311,6 +10357,7 @@
   "Không tính được tiền cơm": "食事代を計算できませんでした",
   "Không tạo file Excel": "Excelファイルを作成しない",
   "Không tạo file Word": "Wordファイルを作成しない",
+  "Không tạo lại được token đăng ký": "登録トークンを再生成できませんでした",
   "Không tạo máy in Agent": "Agentプリンターを作成しない",
   "Không tạo trùng": "重複して作成しない",
   "Không tạo được": "作成できません",
@@ -10338,6 +10385,7 @@
   "Không tạo được chức danh": "役職を作成できませんでした",
   "Không tạo được chứng từ dư ứng": "前払い超過の証憑を作成できません",
   "Không tạo được công việc": "タスクを作成できませんでした",
+  "Không tạo được danh mục chi phí": "費用の一覧を作成できませんでした",
   "Không tạo được file": "ファイルを作成できません",
   "Không tạo được file Excel hợp lệ.": "有効なExcelファイルを作成できません。",
   "Không tạo được file mẫu Excel hợp lệ": "有効なExcelサンプルファイルを作成できません",
@@ -10608,10 +10656,12 @@
   "Không tắt được gói dịch vụ": "サービスプランを無効にできませんでした",
   "Không tắt được khuyến mãi": "プロモーションをオフにできませんでした",
   "Không tắt được tự duyệt thiết bị": "端末の自動承認をオフにできませんでした",
+  "Không tắt được tự động đồng bộ": "自動同期をオフにできませんでした",
   "Không tắt được ảnh hiện trường": "現場写真をオフにできませんでした",
   "Không từ chối được": "却下できません",
   "Không từ chối được chấm công": "勤怠を却下できませんでした",
   "Không từ chối được hạch toán": "精算を却下できませんでした",
+  "Không từ chối được phiếu ứng": "前払いを却下できませんでした",
   "Không từ chối được tăng ca": "残業を却下できませんでした",
   "Không từ chối được việc": "タスクを辞退できませんでした",
   "Không từ chối được yêu cầu": "申請を却下できませんでした",
@@ -10682,7 +10732,10 @@
   "Không xóa được bàn": "テーブルを削除できませんでした",
   "Không xóa được chi nhánh": "支店を削除できませんでした",
   "Không xóa được chiến dịch": "キャンペーンを削除できませんでした",
+  "Không xóa được chu kỳ KPI": "KPIサイクルを削除できませんでした",
+  "Không xóa được chương trình khuyến mãi": "プロモーションを削除できませんでした",
   "Không xóa được chấm cơm": "食事の記録を削除できませんでした",
+  "Không xóa được chỉ tiêu KPI": "KPI目標を削除できませんでした",
   "Không xóa được chức danh": "役職を削除できませんでした",
   "Không xóa được công việc": "タスクを削除できませんでした",
   "Không xóa được cặp đi đường": "移動中の打刻ペアを削除できません",
@@ -10691,6 +10744,7 @@
   "Không xóa được danh mục": "カテゴリを削除できませんでした",
   "Không xóa được dòng": "行を削除できません",
   "Không xóa được dòng hàng": "商品行を削除できませんでした",
+  "Không xóa được dòng phép năm này": "この年休の記録を削除できませんでした",
   "Không xóa được dữ liệu chấm công": "勤怠データを削除できませんでした",
   "Không xóa được dữ liệu cửa hàng": "店舗データを削除できませんでした",
   "Không xóa được dữ liệu mẫu": "サンプルデータを削除できません",
@@ -10711,11 +10765,16 @@
   "Không xóa được license": "ライセンスを削除できませんでした",
   "Không xóa được loại chi phí": "費用タイプを削除できませんでした",
   "Không xóa được lịch": "スケジュールを削除できませんでした",
+  "Không xóa được món": "メニューを削除できませんでした",
   "Không xóa được mẫu": "テンプレートを削除できませんでした",
+  "Không xóa được mẫu thông báo": "通知テンプレートを削除できませんでした",
+  "Không xóa được mẫu việc": "タスクテンプレートを削除できませんでした",
+  "Không xóa được mốc giờ đồng bộ": "同期時刻を削除できませんでした",
   "Không xóa được nhân viên": "従業員を削除できませんでした",
   "Không xóa được nhân viên khỏi máy": "端末から従業員を削除できませんでした",
   "Không xóa được nhóm": "グループを削除できませんでした",
   "Không xóa được nhóm hàng mẫu": "サンプル商品のカテゴリを削除できませんでした",
+  "Không xóa được nhóm sản phẩm": "製品グループを削除できませんでした",
   "Không xóa được nhóm topping": "トッピンググループを削除できませんでした",
   "Không xóa được phiếu": "伝票を削除できません",
   "Không xóa được phiếu chuyển quỹ": "資金移動伝票を削除できませんでした",
@@ -10727,15 +10786,18 @@
   "Không xóa được phiếu xuất kho": "出庫伝票を削除できませんでした",
   "Không xóa được phiếu đi đường": "移動伝票を削除できませんでした",
   "Không xóa được sản lượng": "生産量を削除できませんでした",
+  "Không xóa được sản phẩm": "製品を削除できませんでした",
   "Không xóa được thiết bị": "端末を削除できませんでした",
   "Không xóa được thông báo": "通知を削除できませんでした",
   "Không xóa được thực đơn": "メニューを削除できませんでした",
   "Không xóa được tài khoản": "アカウントを削除できません",
   "Không xóa được tài liệu": "書類を削除できませんでした",
   "Không xóa được tài sản": "資産を削除できませんでした",
+  "Không xóa được tệp sao lưu": "バックアップファイルを削除できませんでした",
   "Không xóa được vân tay": "指紋を削除できませんでした",
   "Không xóa được vị trí": "場所を削除できませんでした",
   "Không xóa được yêu cầu": "申請を削除できませんでした",
+  "Không xóa được yêu cầu tư vấn": "相談リクエストを削除できませんでした",
   "Không xóa được yêu cầu ứng lương": "給与前払い申請を削除できませんでした",
   "Không xóa được đăng ký": "登録を削除できませんでした",
   "Không xóa được đơn": "注文を削除できません",
@@ -10810,6 +10872,7 @@
   "Không đọc được ảnh (dùng PNG / JPG)": "画像を読み取れません（PNG / JPGを使用）",
   "Không đọc được ảnh. Chọn ảnh khác rồi thử lại.": "写真を読み取れませんでした。別の写真を選んでもう一度お試しください。",
   "Không đối chiếu được dòng hàng. Vui lòng thử lại.": "商品行を照合できませんでした。もう一度お試しください。",
+  "Không đối soát được COD": "COD照合ができませんでした",
   "Không đồng": "ゼロドン",
   "Không đồng bộ được hành trình": "配送状況を同期できませんでした",
   "Không đồng bộ được khuôn mặt": "顔を同期できませんでした",
@@ -11001,6 +11064,7 @@
   "Kiểm tra lại": "再確認",
   "Kiểm tra lại các ô báo đỏ": "赤く表示された欄をもう一度確認してください",
   "Kiểm tra lại cấu hình IP máy.": "端末のIP設定をもう一度確認してください。",
+  "Kiểm tra lại dữ liệu trước khi cho cửa hàng dùng.": "店舗で使う前にデータを確認してください。",
   "Kiểm tra lại trước khi tạo: loại hàng, đơn vị, giá. Size ghi dạng «M 30.000; L 38k». ": "作成前にもう一度確認してください：商品タイプ、単位、価格。サイズは「M 30.000; L 38k」の形式で入力します。 ",
   "Kiểm tra lại trước khi tạo: loại hàng, đơn vị, giá. Size ghi dạng «M 30.000; L 38k». Topping được gom thành nhóm topping và gắn vào các nhóm / món ghi ở «Gắn vào». Món đã có trong cửa hàng được bỏ chọn sẵn.": "作成前にもう一度確認してください：商品タイプ、単位、価格。サイズは「M 30.000; L 38k」の形式で入力します。トッピングはトッピンググループにまとめられ、「紐づけ先」に記載されたカテゴリ / メニューに紐づきます。店舗に既にあるメニューは、初期状態で選択解除されています。",
   "Kiểm tra lại đơn hàng trước khi thử lại.": "もう一度試す前に注文を確認してください。",
@@ -11017,6 +11081,8 @@
   "Kiểm tra máy in, Print Agent hoặc gán SP → máy in kho": "プリンター、Print Agent、または商品 → 倉庫プリンターの割り当てを確認",
   "Kiểm tra máy online": "端末のオンラインを確認",
   "Kiểm tra máy đang bật và có mạng rồi thử lại.": "端末の電源とネットワーク接続を確認してもう一度お試しください。",
+  "Kiểm tra mã nhân viên và số trong Google Sheet rồi đồng bộ lại.": "Google Sheetの従業員コードと数値を確認してから、もう一度同期してください。",
+  "Kiểm tra mã trong tệp và chỉ tiêu đã giao cho các nhân viên này, rồi nhập lại.": "ファイル内のコードと、これらの従業員に割り当てた目標を確認してから、もう一度取り込んでください。",
   "Kiểm tra mạng / đăng nhập cửa hàng rồi bấm Đồng bộ.": "ネットワークを確認 / 店舗にログインしてから同期を押してください。",
   "Kiểm tra mạng của máy này rồi bấm In lại.": "この端末のネットワークを確認してから「再印刷」を押してください。",
   "Kiểm tra mạng của máy rồi đăng ký lại.": "端末のネットワークを確認してもう一度登録してください。",
@@ -11182,6 +11248,7 @@
   "Kết thúc kỳ": "期間終了",
   "Kết thúc yên lặng": "静かに終了",
   "Kỳ": "期間",
+  "Kỳ KPI đã khóa / đã tính lương — chuyển kỳ về «Mở» nếu cần sửa chỉ tiêu hoặc số thực tế": "KPI期間は締め済みか給与計算済みです — 目標や実績を直すには期間を「開く」に戻してください",
   "Kỳ báo cáo": "レポート期間",
   "Kỳ có hơn 5.000 vận đơn — chỉ tính 5.000 vận đơn mới nhất.": "期間内の送り状が5,000件を超えるため、最新の5,000件のみ集計します。",
   "Kỳ có hơn 500 đơn": "期間内の注文が500件を超えています",
@@ -14196,6 +14263,7 @@
   "Người phụ thuộc: Cài đặt → Thuế TNCN → mục «Người phụ thuộc của nhân viên»; tham gia BH bật trên Thiết lập lương từng NV": "扶養家族：個人設定 → 個人所得税 →「従業員の扶養家族」欄。保険加入は各従業員の給与設定でオン",
   "Người phụ thuộc: Thuế TNCN › mục «Người phụ thuộc của nhân viên»; mức đóng BHXH chọn trên Thiết lập lương từng NV": "扶養家族：個人所得税 › «従業員の扶養家族»の項目。社会保険の納付額は従業員ごとの給与設定で選択します",
   "Người phụ trách": "担当者",
+  "Người phụ trách không phải nhân viên của cửa hàng": "担当者がこの店舗の従業員ではありません",
   "Người quản lý": "マネージャー",
   "Người sử dụng": "利用者",
   "Người thao tác": "操作者",
@@ -14360,6 +14428,7 @@
   "Nhân viên làm *": "担当従業員 *",
   "Nhân viên nghỉ": "休暇中の従業員",
   "Nhân viên nhận việc trên điện thoại": "従業員がスマホで業務を受け取る",
+  "Nhân viên này không thuộc phạm vi bạn quản lý.": "この従業員はあなたの管理範囲外です。",
   "Nhân viên này đã nghỉ việc.": "この従業員は退職済みです。",
   "Nhân viên nộp tiền mặt, ghi vào sổ thu chi": "従業員が現金を納め、入出金帳に記録されます",
   "Nhân viên phải bấm «Nhận việc»": "従業員が「タスクを受ける」を押す必要があります",
@@ -14844,6 +14913,7 @@
   "Nhập tên mẫu in": "印刷テンプレート名を入力",
   "Nhập tên mẫu việc": "業務テンプレート名を入力",
   "Nhập tên mức lương": "給与ランク名を入力",
+  "Nhập tên nhóm sản phẩm.": "製品グループ名を入力してください。",
   "Nhập tên nhóm topping": "トッピンググループ名を入力",
   "Nhập tên phiếu dịch vụ": "サービス伝票の名称を入力してください",
   "Nhập tên phòng ban": "部署名を入力",
@@ -15229,6 +15299,7 @@
   "Phiếu chi không thuộc bán / nhập / trả hàng, không gồm chi lương, ứng lương, mua tài sản. ": "販売／仕入／返品に属さない出金伝票。給与・給与前払い・資産購入は含みません。 ",
   "Phiếu chi kỳ": "期間の出金伝票",
   "Phiếu chi lương chỉ ghi số thực nhận (đã trừ tiền ứng). Kỳ lương được chi lần đầu trong kỳ này ": "給与の出金伝票は実支給額のみ記録します（前払い控除後）。この期間に初めて支払われた給与期間 ",
+  "Phiếu chi nằm trong Thu chi": "出金伝票は入出金にあります",
   "Phiếu chi phí": "経費伝票",
   "Phiếu chi sổ quỹ trừ nhập hàng, trả hàng khách, hoàn cọc, ứng lương, mua tài sản. ": "仕入・顧客返品・預り金返金・給与前払い・資産購入を除く出納帳の出金伝票。 ",
   "Phiếu chi sổ quỹ trừ nhập hàng, trả hàng khách, hoàn cọc, ứng lương, mua tài sản. Phiếu «Thu hoàn ứng công tác» ghi số âm (giảm chi phí).": "仕入・顧客返品・預り金返金・給与前払い・資産購入を除く出納帳の出金伝票。「出張前払い精算戻し」伝票はマイナスで記録されます（経費の減少）。",
@@ -15267,6 +15338,7 @@
   "Phiếu hoạch toán sẽ trả về nhân viên để bổ sung/sửa khoản chi và đính kèm. Nhập nội dung cần bổ sung:": "会計伝票を従業員に差し戻し、支出項目の追加・修正と添付をしてもらいます。追加が必要な内容を入力してください：",
   "Phiếu hoạch toán đã được xử lý": "会計伝票は処理済みです",
   "Phiếu hạch toán sẽ trả về nhân viên để bổ sung/sửa khoản chi và đính kèm. Nhập nội dung cần bổ sung:": "精算は従業員に差し戻され、経費と添付を追加・修正します。補足が必要な内容を入力してください:",
+  "Phiếu hạch toán đã được xử lý": "精算は処理済みです",
   "Phiếu hủy": "キャンセル伝票",
   "Phiếu hủy bếp": "厨房キャンセル伝票",
   "Phiếu hủy bếp chưa in": "厨房キャンセル伝票未印刷",
@@ -15399,6 +15471,8 @@
   "Phiếu «Thu hoàn ứng công tác» ghi số âm (giảm chi phí).": "「出張前払い精算戻し」伝票はマイナスで記録されます（経費の減少）。",
   "Phiếu ăn mới nhất": "最新の食券",
   "Phiếu ăn sẽ tự in sau mỗi lượt chấm": "打刻のたびに食事券が自動印刷されます",
+  "Phiếu đang chờ chi tiền": "支払い待ちです",
+  "Phiếu đang chờ cấp tiếp theo duyệt": "次の承認者の承認待ちです",
   "Phiếu đang khiếu nại": "クレーム中の伝票",
   "Phiếu đang mở": "未完了の伝票",
   "Phiếu đang soạn dở": "作成途中の伝票",
@@ -15417,6 +15491,7 @@
   "Phiếu đã trả hàng — hãy Hủy trước khi xóa": "返品済みの伝票です — 削除する前にキャンセルしてください",
   "Phiếu đã tồn tại cùng kỳ sẽ được cập nhật.": "同じ期間に既にある伝票は更新されます。",
   "Phiếu đã xuất — hãy Hủy trước khi xóa": "出庫済みの伝票です — 削除する前にキャンセルしてください",
+  "Phiếu đã đóng — hãy mở lại nếu chưa được giải quyết thoả đáng": "受付は終了しています — 十分に解決していない場合は再開してください",
   "Phiếu đã được gửi — bạn sẽ nhận thông báo khi có phản hồi.": "伝票が送信されました — 返信があれば通知が届きます。",
   "Phiếu đăng ký người phụ thuộc": "扶養家族登録届",
   "Phiếu đặt hàng (không phải hóa đơn thanh toán).": "注文書（支払い用の伝票ではありません）。",
@@ -16944,6 +17019,8 @@
   "Sửa chữ trên trang giấy rồi bấm Lưu riêng. Không đổi mẫu in chung và không đổi chứng từ khác.": "用紙上の文言を編集して「個別に保存」を押してください。共通の印刷テンプレートや他の伝票は変更されません。",
   "Sửa chữa": "修理",
   "Sửa combo": "コンボを編集",
+  "Sửa các dòng này rồi gắn lại.": "これらの行を修正してから再度紐付けてください。",
+  "Sửa các dòng này rồi nhập lại.": "これらの行を修正してから再度取り込んでください。",
   "Sửa câu chữ": "文言を編集",
   "Sửa công": "出勤日数を修正",
   "Sửa công việc": "タスクを編集",
@@ -16967,6 +17044,8 @@
   "Sửa gán chức vụ": "役職の割り当てを編集",
   "Sửa gói dịch vụ": "サービスパッケージを編集",
   "Sửa gốc (ca, mode chấm, ân hạn) trước khi xóa hàng loạt phiếu phạt — tránh phạt lại ngày hôm sau.": "罰金伝票を一括削除する前に、元の設定（シフト、打刻モード、猶予時間）を修正してください — 翌日に再度罰金が発生するのを防げます。",
+  "Sửa hoặc bỏ các dòng này rồi nhập lại, dòng đã nhập không bị cộng thêm.": "これらの行を修正または削除して再度取り込んでください。取り込み済みの行が二重に加算されることはありません。",
+  "Sửa hoặc bỏ các mã này trong tệp rồi nhập lại. Lần chấm đã nhập không bị trùng.": "ファイル内のこれらのコードを修正または削除して再度取り込んでください。取り込み済みの打刻は重複しません。",
   "Sửa hàng hóa": "商品を編集",
   "Sửa hàng hóa / giá": "商品 / 価格を編集",
   "Sửa hàng mẫu": "サンプル商品を編集",
@@ -17029,6 +17108,7 @@
   "Sửa riêng nội dung (số liệu tự cập nhật)": "内容を個別に編集 (数値は自動更新)",
   "Sửa riêng nội dung báo giá": "見積書の内容のみ個別に編集",
   "Sửa riêng nội dung báo giá này": "この見積書の内容だけを個別に編集",
+  "Sửa rồi chỉ nhập lại các dòng này. Nhập lại cả tệp thì số đếm bị cộng hai lần.": "修正後、これらの行だけを再度取り込んでください。ファイル全体を取り込み直すと数量が二重に加算されます。",
   "Sửa sản lượng": "生産量を編集",
   "Sửa sản phẩm": "製品を編集",
   "Sửa thiết lập": "設定を編集",
@@ -17040,6 +17120,7 @@
   "Sửa topping": "トッピングを編集",
   "Sửa topping bán lỗ / hết hàng trước, rồi tăng tỷ lệ ly có topping.": "赤字販売 / 在庫切れのトッピングを先に直してから、トッピング付きの杯の比率を上げましょう。",
   "Sửa trong thiết lập": "設定で編集",
+  "Sửa trên Google Sheet rồi đồng bộ lại.": "Google スプレッドシートで修正してから再度同期してください。",
   "Sửa trường": "フィールドを編集",
   "Sửa tài khoản": "アカウントを編集",
   "Sửa tài khoản NH": "銀行口座を編集",
@@ -20983,6 +21064,7 @@
   "Từ chối hạch toán": "精算を却下",
   "Từ chối một phần": "一部却下",
   "Từ chối nhận việc": "タスクの受諾を拒否",
+  "Từ chối phiếu ứng": "前払いを却下",
   "Từ chối thất bại": "却下に失敗しました",
   "Từ chối tăng ca": "残業を却下",
   "Từ chối tất cả": "すべて却下",
@@ -21581,6 +21663,7 @@
   "Vào trước ngày 20": "20日より前に入社",
   "Vào trễ trong khoảng này không tính đi trễ": "この範囲内の遅れは遅刻として計算しません",
   "Vào từng gateway → Đổi WiFi / cấu hình máy để sửa.": "各ゲートウェイを開き → WiFi変更 / 端末設定で修正してください。",
+  "Vào «Thiết lập lương» gán bảng lương cho người còn thiếu, rồi chốt lại kỳ này.": "「給与設定」で未設定の従業員に給与を割り当ててから、この期間を再度確定してください。",
   "Vân tay": "指紋",
   "Vân tay / khuôn mặt: xem trên máy": "指紋 / 顔：端末で確認",
   "Vân tay chưa được lưu. Bấm đăng ký lại khi cần.": "指紋は保存されていません。必要なときにもう一度登録してください。",
@@ -24478,6 +24561,7 @@
   "Đã check-out": "チェックアウト済み",
   "Đã chi": "支出済",
   "Đã chi bù": "不足分支払済み",
+  "Đã chi tiền ứng": "前払い金を支払いました",
   "Đã chi trong kỳ": "期間内の出金",
   "Đã chi trong tháng": "当月の支出",
   "Đã chi tạm ứng": "仮払い支出済み",
@@ -24521,6 +24605,7 @@
   "Đã chọn ảnh — bấm để đổi": "画像を選択済み — タップで変更",
   "Đã chọn:": "選択済:",
   "Đã chốt": "確定済",
+  "Đã chốt lương, tiền đã trả chưa khớp": "給与を確定しましたが、支払済みの金額と一致しません",
   "Đã chốt tiền giờ": "時間料金を確定しました",
   "Đã chụp": "撮影済",
   "Đã chụp lại khuôn mặt cho": "顔を撮り直しました:",
@@ -24632,11 +24717,13 @@
   "Đã duyệt bản ghi mobile nhưng không đồng bộ được vào dữ liệu thô. Vui lòng liên hệ quản trị.": "モバイル記録を承認しましたが、生データに同期できませんでした。管理者にお問い合わせください。",
   "Đã duyệt chi": "支出承認済み",
   "Đã duyệt chưa chi": "承認済み・未支払い",
+  "Đã duyệt cấp này": "この段階を承認しました",
   "Đã duyệt một phần": "一部承認済",
   "Đã duyệt một phần (yêu cầu ban đầu": "一部承認済(元のリクエスト",
   "Đã duyệt nghỉ phép": "休暇承認済み",
   "Đã duyệt phiếu phạt": "罰金伝票を承認しました",
   "Đã duyệt phiếu phạt và tạo phiếu thu": "罰金伝票を承認し、入金伝票を作成しました",
+  "Đã duyệt phiếu ứng": "前払いを承認しました",
   "Đã duyệt thành công": "承認しました",
   "Đã duyệt tăng ca": "残業を承認しました",
   "Đã duyệt và thêm vào chấm công chi tiết": "承認し、詳細な打刻記録に追加しました",
@@ -25187,6 +25274,7 @@
   "Đã thêm user PIN=": "ユーザーを追加しました PIN=",
   "Đã thêm user. ID sẽ được cấp tự động. Vui lòng tải lại để xem ID mới.": "ユーザーを追加しました。IDは自動で付与されます。新しいIDを確認するには再読み込みしてください。",
   "Đã thêm vào lịch chăm sóc khách": "顧客フォロー予定に追加しました",
+  "Đã thêm vào máy, chưa liên kết được nhân viên": "端末に追加しましたが、従業員と紐付けできませんでした",
   "Đã thêm vào phiếu": "伝票に追加しました",
   "Đã thêm vị trí mới": "新しい場所を追加しました",
   "Đã thêm ảnh": "写真を追加しました",
@@ -25833,6 +25921,7 @@
   "Đơn nghỉ phép, phép năm còn lại": "休暇申請、年次有給の残日数",
   "Đơn nghỉ trừ phép năm": "年次有給から差し引く休暇申請",
   "Đơn nháp / bàn mở": "下書き注文 / 開いているテーブル",
+  "Đơn nào giao xong thì đối soát lại đơn đó.": "残りの注文は配達が完了してから照合してください。",
   "Đơn này": "この注文",
   "Đơn này cần: ": "この注文に必要なもの: ",
   "Đơn nợ lâu hơn hạn thanh toán. Tắt: chỉ cảnh báo.": "支払期限を過ぎた掛け注文です。オフにすると警告のみ表示します。",
@@ -26713,6 +26802,7 @@
   "Ảnh không hợp lệ, vui lòng chụp lại": "写真が無効です。撮り直してください",
   "Ảnh không được vượt quá 2 MB": "写真は2 MBを超えられません",
   "Ảnh kiểm kê": "棚卸の写真",
+  "Ảnh kiểm kê chưa tải lên được": "棚卸の写真をアップロードできませんでした",
   "Ảnh lưu trên máy chủ SBOX": "SBOXサーバーに保存された写真",
   "Ảnh lưu vào Google Drive của bạn": "写真をご自身のGoogleドライブに保存",
   "Ảnh mới sẽ lưu trên máy chủ SBOX. Ảnh cũ vẫn nằm trên Drive của bạn.": "新しい写真はSBOXサーバーに保存されます。既存の写真はご自身のDriveに残ります。",
@@ -31535,6 +31625,10 @@
    "FaceNet: {0}ms、写真{1}枚、スコア: {2}"
   ],
   [
+   "File quá lớn (tối đa {0}MB).",
+   "ファイルが大きすぎます（最大 {0}MB）。"
+  ],
+  [
    "Firmware: thiết bị {0} · máy chủ {1}",
    "ファームウェア：端末 {0} · サーバー {1}"
   ],
@@ -33631,6 +33725,18 @@
    "\"{0}\"が見つかりません"
   ],
   [
+   "Không tìm thấy NV '{0}'",
+   "従業員「{0}」が見つかりません"
+  ],
+  [
+   "Không tìm thấy SP '{0}'",
+   "製品「{0}」が見つかりません"
+  ],
+  [
+   "Không tìm thấy chỉ tiêu cho mã NV '{0}'",
+   "従業員コード「{0}」の目標が見つかりません"
+  ],
+  [
    "Không tìm thấy cửa hàng với mã «{0}»",
    "コード«{0}»の店舗が見つかりません"
   ],
@@ -35379,6 +35485,10 @@
    "伝票番号: {0}"
   ],
   [
+   "Mã sản phẩm «{0}» đã tồn tại",
+   "製品コード「{0}」は既に存在します"
+  ],
+  [
    "Mã tra cứu: {0}",
    "照会コード: {0}"
   ],
@@ -35639,12 +35749,36 @@
    "新規 +{0}"
   ],
   [
+   "Mới chốt được lương cho {0}/{1} nhân viên",
+   "給与を確定できたのは従業員 {0}/{1} 名のみです"
+  ],
+  [
    "Mới có {0} trên 5 ảnh. Chụp lại cho đủ.",
    "5枚中{0}枚しかありません。残りを撮影してください。"
   ],
   [
+   "Mới duyệt được {0}/{1} phiếu",
+   "伝票は {0}/{1} 件のみ承認しました"
+  ],
+  [
+   "Mới duyệt được {0}/{1} yêu cầu",
+   "申請は {0}/{1} 件のみ承認しました"
+  ],
+  [
    "Mới giao {0}",
    "新規割当 {0}"
+  ],
+  [
+   "Mới gắn được {0}/{1} thẻ",
+   "タグは {0}/{1} 枚のみ紐付けました"
+  ],
+  [
+   "Mới gỡ được {0}/{1} máy",
+   "端末は {0}/{1} 台のみ外しました"
+  ],
+  [
+   "Mới hủy được {0}/{1} phiếu phạt",
+   "罰金伝票は {0}/{1} 件のみ取り消しました"
   ],
   [
    "Mới in {0}/{1} phiếu. Phiếu còn lại nằm ở «In treo».",
@@ -35663,6 +35797,14 @@
    "バリエーション{1}件のうち{0}件のみ保存しました。もう一度「保存」を押してください。"
   ],
   [
+   "Mới nhập được {0}/{1} dòng",
+   "{0}/{1} 行のみ取り込みました"
+  ],
+  [
+   "Mới nhập được {0}/{1} lần chấm",
+   "打刻は {0}/{1} 件のみ取り込みました"
+  ],
+  [
    "Mới phát sinh so với {0}",
    "{0}比 新規発生"
   ],
@@ -35671,8 +35813,24 @@
    "新規発生{0}"
   ],
   [
+   "Mới thêm được {0}/{1} ngày lễ",
+   "祝日は {0}/{1} 日のみ追加しました"
+  ],
+  [
+   "Mới tạo được {0}/{1} phiếu phạt",
+   "罰金伝票は {0}/{1} 件のみ作成しました"
+  ],
+  [
+   "Mới từ chối được {0}/{1} yêu cầu",
+   "申請は {0}/{1} 件のみ却下しました"
+  ],
+  [
    "Mới về {0}",
    "新着 {0}"
+  ],
+  [
+   "Mới đối soát được {0}/{1} đơn",
+   "注文は {0}/{1} 件のみ照合しました"
   ],
   [
    "Mời {0} (PIN {1}) nhìn vào camera trên máy {2}. Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.",
@@ -35747,6 +35905,10 @@
    "{1} 用に {0} を開く"
   ],
   [
+   "Mở {0} trong danh sách rồi liên kết với hồ sơ nhân viên.",
+   "一覧で {0} を開き、従業員プロフィールと紐付けてください。"
+  ],
+  [
    "Mở {0} · {1}",
    "{0} 開始 · {1}"
   ],
@@ -35815,12 +35977,24 @@
    "製造日: {0}"
   ],
   [
+   "NV '{0}' tháng {1} đã chốt lương — bỏ qua",
+   "従業員「{0}」の {1} の給与は確定済みのためスキップ"
+  ],
+  [
    "NV {0}",
    "従業員 {0}"
   ],
   [
    "NV {0} ({1})",
    "従業員 {0}（{1}）"
+  ],
+  [
+   "NV {0}: bảng lương không tồn tại",
+   "従業員 {0}：給与が存在しません"
+  ],
+  [
+   "NV {0}: thiếu bảng lương",
+   "従業員 {0}：給与が未設定です"
   ],
   [
    "NV: {0}",
@@ -41095,12 +41269,20 @@
    "{0}\n売上に対し付加価値税{1}% + 個人所得税{2}%。\n\n税率は「個人事業主の書類」に保存されます。申告前に事業登録証の業種と照合してください。"
   ],
   [
+   "{0}\nGửi lại, hoặc bỏ ảnh này rồi gửi.",
+   "{0}\nもう一度送信するか、この写真を外して送信してください。"
+  ],
+  [
    "{0}\nHết BH: {1} · {2}\nNgười giữ: {3}",
    "{0}\n保証期限: {1} · {2}\n保管者: {3}"
   ],
   [
    "{0}\nMáy in cloud · {1} sản phẩm",
    "{0}\nクラウドプリンター · 商品{1}点"
+  ],
+  [
+   "{0}\nMở Phiếu phạt để duyệt lại.",
+   "{0}\n罰金伝票を開いて、もう一度承認してください。"
   ],
   [
    "{0}\nTrên máy này · {1} sản phẩm",
@@ -41121,6 +41303,10 @@
   [
    "{0}\nĐã nhớ — lần sau tự dùng máy này",
    "{0}\n記憶しました — 次回からこの端末を自動で使用"
+  ],
+  [
+   "{0}\nẢnh cũ đã xóa. Đăng ký lại thì nhân viên mới chấm công bằng khuôn mặt được.",
+   "{0}\n古い写真は削除済みです。もう一度登録すると、従業員は顔で打刻できます。"
   ],
   [
    "{0}    Khu: {1}",
@@ -41339,8 +41525,24 @@
    "電子インボイスエラー {0}件"
   ],
   [
+   "{0} Không tìm thấy NV '{1}'",
+   "{0} 従業員「{1}」が見つかりません"
+  ],
+  [
+   "{0} Không tìm thấy SP '{1}'",
+   "{0} 製品「{1}」が見つかりません"
+  ],
+  [
    "{0} NV",
    "従業員 {0}名"
+  ],
+  [
+   "{0} NV '{1}' đã chốt lương tháng {2} — bỏ qua",
+   "{0} 従業員「{1}」の {2} の給与は確定済みのためスキップ"
+  ],
+  [
+   "{0} NV chưa có bảng lương — bỏ qua: {1}",
+   "給与が未設定の従業員 {0} 名をスキップしました：{1}"
   ],
   [
    "{0} NV có mặt",
@@ -44271,6 +44473,10 @@
    "注文 {0} 件、粗利 {1}。"
   ],
   [
+   "{0} đơn: đã ghi phiếu thu «Thu hộ COD» vào sổ quỹ, cập nhật đã trả và công nợ khách",
+   "注文 {0}件：COD代金の入金伝票を出納帳に記録し、支払済み額と顧客の売掛金を更新しました"
+  ],
+  [
    "{0} đơn: đã ghi phiếu thu «Thu hộ COD» vào sổ quỹ, cập nhật đã trả và công nợ khách{1}",
    "注文 {0}件: 入金伝票「COD代理回収」を現金出納帳に記録し、支払済みと顧客の未収を更新しました{1}"
   ],
@@ -44727,8 +44933,16 @@
    "{0}: 在庫切れ — 見積書には追加されます。納期を確認してください"
   ],
   [
+   "{0}: không có quyền",
+   "{0}：権限がありません"
+  ],
+  [
    "{0}: không có quyền (403)",
    "{0}: 権限がありません (403)"
+  ],
+  [
+   "{0}: không có trong sổ",
+   "{0}：台帳にありません"
   ],
   [
    "{0}: không mở được ảnh (định dạng lạ hoặc ảnh quá lớn) — ",
@@ -44741,6 +44955,10 @@
   [
    "{0}: không mở được ảnh — chụp lại hoặc lưu dạng JPG / PNG rồi thử lại.",
    "{0}: 画像を開けません — 撮り直すか JPG / PNG で保存して再試行してください。"
+  ],
+  [
+   "{0}: không tìm thấy nhân viên",
+   "{0}：従業員が見つかりません"
   ],
   [
    "{0}: lỗi",
@@ -44773,6 +44991,10 @@
   [
    "{0}: máy không xem trước được ảnh HEIC, vẫn gửi cho AI đọc. Nếu AI báo lỗi, chuyển ảnh sang JPG rồi thử lại.",
    "{0}: この端末ではHEIC画像をプレビューできませんが、AIには送信します。AIがエラーを返した場合は、画像をJPGに変換してもう一度お試しください。"
+  ],
+  [
+   "{0}: mã thẻ {1} đã gắn cho máy khác",
+   "{0}：タグ {1} は既に別の機器に紐付けられています"
   ],
   [
    "{0}: món chưa vào hóa đơn",
@@ -44899,6 +45121,18 @@
    "{0}: 販売を再開しました"
   ],
   [
+   "{0}: đã trả {1}đ, thực lĩnh mới {2}đ — trả thừa {3}đ, lập phiếu thu hoàn trong Thu chi.",
+   "{0}：支払済み {1}đ、新しい手取り額 {2}đ — {3}đ の過払いです。入出金で返金の入金伝票を作成してください。"
+  ],
+  [
+   "{0}: đã trả {1}đ, thực lĩnh mới {2}đ — tạo phiếu chi bổ sung {3}đ.",
+   "{0}：支払済み {1}đ、新しい手取り額 {2}đ — 追加の出金伝票 {3}đ を作成しました。"
+  ],
+  [
+   "{0}: đơn chưa giao thành công — chưa có tiền COD để đối soát",
+   "{0}：まだ配達が完了していないため、照合するCOD代金がありません"
+  ],
+  [
    "{0}: đặt IP tĩnh bằng SBOX Print Agent trên máy tính Windows, hoặc giữ IP theo MAC trên router.",
    "{0}：WindowsパソコンのSBOX Print Agentで固定IPを設定するか、ルーターでMACによるIP予約を設定してください。"
   ],
@@ -45005,6 +45239,10 @@
   [
    "«{0}» chỉ in cho máy này.",
    "「{0}」はこの端末専用で印刷します。"
+  ],
+  [
+   "«{0}» có biến thể (size / màu…) — quét / chọn đúng biến thể để kiểm",
+   "「{0}」にはバリエーション（サイズ・色など）があります。正しいものを読み取るか選んで数えてください"
   ],
   [
    "«{0}» cần chọn đủ {1} seri (đang có {2})",
@@ -45831,6 +46069,10 @@
    "従業員 {0} 名の売上実績を更新しました"
   ],
   [
+   "Đã cập nhật doanh số cho {0}/{1} nhân viên",
+   "従業員 {0}/{1} 名の売上実績を更新しました"
+  ],
+  [
    "Đã cập nhật dữ liệu từ máy ({0} user).",
    "端末からデータを更新しました (ユーザー {0} 名)。"
   ],
@@ -45977,6 +46219,10 @@
   [
    "Đã dừng · {0}",
    "停止 · {0}"
+  ],
+  [
+   "Đã ghi chỉ tiêu cho {0}/{1} nhân viên vào cột D Google Sheet",
+   "従業員 {0}/{1} 名の目標を Google Sheet の D 列に記録しました"
   ],
   [
    "Đã ghi chỉ tiêu cho {0}/{1} nhân viên vào cột D Google Sheet{2}",
@@ -46463,6 +46709,10 @@
    "アカウント {0} を保存しました"
   ],
   [
+   "Đã lưu tài sản, còn {0} ảnh chưa tải lên",
+   "資産は保存しましたが、写真 {0} 枚が未アップロードです"
+  ],
+  [
    "Đã lưu vào Tải về/SBOX HRM: {0}",
    "ダウンロード/SBOX HRM に保存しました: {0}"
   ],
@@ -46561,6 +46811,10 @@
   [
    "Đã nhập tồn đầu kỳ cho {0} dòng hàng",
    "{0}商品行の期首在庫を入力しました"
+  ],
+  [
+   "Đã nhập {0} dòng",
+   "{0}行を取り込みました"
   ],
   [
    "Đã nhập {0} mã",
@@ -47205,6 +47459,10 @@
   [
    "Đã đồng bộ doanh số cho {0} nhân viên từ Google Sheet{1}",
    "Google Sheet から従業員 {0} 名の売上実績を同期しました{1}"
+  ],
+  [
+   "Đã đồng bộ doanh số cho {0}/{1} nhân viên từ Google Sheet",
+   "Google Sheet から従業員 {0}/{1} 名の売上実績を同期しました"
   ],
   [
    "Đã đồng bộ khuôn mặt cho {0}",
@@ -48035,6 +48293,10 @@
    "予想手数料: {0} đ"
   ],
   [
+   "Ảnh của «{0}» chưa tải lên được.\n{1}",
+   "「{0}」の写真をアップロードできませんでした。\n{1}"
+  ],
+  [
    "Ảnh hóa đơn ({0}/{1})",
    "請求書画像（{0}/{1}）"
   ],
@@ -48057,6 +48319,10 @@
   [
    "Ảnh quảng cáo ({0}/5)",
    "広告画像 ({0}/5)"
+  ],
+  [
+   "Ảnh thứ {0} chưa tải lên, phiếu chưa gửi",
+   "{0} 枚目の写真が未アップロードのため、送信していません"
   ],
   [
    "Ảnh {0}",

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import '../../services/api_service.dart';
@@ -6,6 +8,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
 import '../../utils/app_error_utils.dart';
+import '../../widgets/api_action.dart';
 class DatabaseTab extends StatefulWidget {
   final List<Map<String, dynamic>> stores;
 
@@ -487,8 +490,17 @@ class DatabaseTabState extends State<DatabaseTab> {
               setState(() => _isBackingUp = true);
               final res =
                   await _apiService.restoreDatabase(fileName);
+              final data = res['data'];
               if (mounted) {
-                if (res['isSuccess'] == true) {
+                if (data is Map && (data['exitCode'] ?? 0) != 0) {
+                  // Lệnh khôi phục trên máy chủ hỏng hay sót bảng thì máy chủ vẫn trả «thành công» kèm mã thoát khác 0.
+                  unawaited(showNotAllDone(
+                    context,
+                    title: 'Khôi phục dữ liệu chưa trọn vẹn',
+                    reasons: '${data['warnings']}'.split('\n').where((l) => l.contains('error')).take(10),
+                    next: 'Kiểm tra lại dữ liệu trước khi cho cửa hàng dùng.',
+                  ));
+                } else if (res['isSuccess'] == true) {
                   AdminHelpers.showSuccess(
                       context, 'Restore thành công!');
                 } else {
@@ -513,7 +525,7 @@ class DatabaseTabState extends State<DatabaseTab> {
     final confirm = await AdminHelpers.showConfirmDialog(
         context, 'Xóa file backup', 'Bạn có chắc muốn xóa "$fileName"?');
     if (confirm == true) {
-      await _apiService.deleteBackupFile(fileName);
+      apiDone(await _apiService.deleteBackupFile(fileName), failed: 'Không xóa được tệp sao lưu');
       if (mounted) loadData();
     }
   }

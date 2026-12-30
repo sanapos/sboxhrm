@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/pos_product.dart';
 import '../../models/pos_stock_count.dart';
 import '../../services/api_service.dart';
 import '../../utils/file_saver.dart' as file_saver;
+import '../api_action.dart';
 import '../notification_overlay.dart';
 import 'pos_doc_line_import_sheet.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -300,11 +303,20 @@ Future<PosStockCount?> importPosStockCountLinesFromFile(
   final updated = ((d['updated'] ?? d['Updated']) as num?)?.toInt() ?? 0;
   final created = ((d['created'] ?? d['Created']) as num?)?.toInt() ?? 0;
   final errors = ((d['errors'] ?? d['Errors']) as List?)?.map((e) => '$e').toList() ?? const <String>[];
-  NotificationOverlayManager().showSuccess(
-    title: tr('Đã nhập số đếm'),
-    message: tr('$updated dòng cập nhật, $created dòng mới') +
-        (errors.isEmpty ? '' : tr(' · bỏ qua ${errors.length} dòng: ${errors.first}')),
-  );
+  final done = '$updated dòng cập nhật, $created dòng mới';
+  if (errors.isEmpty) {
+    NotificationOverlayManager().showSuccess(title: 'Đã nhập số đếm', message: done);
+  } else {
+    unawaited(showNotAllDone(
+      context.mounted ? context : null,
+      title: 'Còn dòng chưa nhập được',
+      done: done,
+      reasons: errors,
+      next: mode == 'add'
+          ? 'Sửa rồi chỉ nhập lại các dòng này. Nhập lại cả tệp thì số đếm bị cộng hai lần.'
+          : 'Sửa các dòng này rồi nhập lại.',
+    ));
+  }
   final count = d['count'] ?? d['Count'];
   return count is Map ? PosStockCount.fromJson(Map<String, dynamic>.from(count)) : null;
 }

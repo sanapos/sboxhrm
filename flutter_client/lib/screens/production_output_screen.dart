@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:excel/excel.dart' as xl;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -16,6 +18,7 @@ import '../utils/branch_filter_helper.dart';
 import '../utils/file_saver.dart' as file_saver;
 import '../utils/report_screen_helpers.dart';
 import '../utils/responsive_helper.dart';
+import '../widgets/api_action.dart';
 import '../widgets/app_scroll_safe.dart';
 import '../widgets/employee_search_picker.dart';
 import '../widgets/hrm_fab_clearance.dart';
@@ -2439,11 +2442,19 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
             });
             if (res['isSuccess'] == true) {
               final data = res['data'];
-              final created = data?['created'] ?? 0;
+              // Nhập lại cùng ngày thì máy chủ cập nhật dòng cũ, không tạo dòng mới.
+              final done = ((data?['created'] ?? 0) + (data?['updated'] ?? 0)).toInt();
               final errors = List<String>.from(data?['errors'] ?? []);
-              appNotification.showSuccess(
-                  title: 'Import thành công',
-                  message: 'Đã tạo $created bản ghi${errors.isNotEmpty ? '\n${errors.length} lỗi' : ''}');
+              if (errors.isEmpty) {
+                appNotification.showSuccess(title: 'Import thành công', message: 'Đã nhập $done dòng');
+              } else {
+                unawaited(showNotAllDone(
+                  mounted ? context : null,
+                  title: done == 0 ? 'Chưa nhập được dòng nào' : 'Mới nhập được $done/${previewRows.length} dòng',
+                  reasons: errors,
+                  next: 'Sửa hoặc bỏ các dòng này rồi nhập lại, dòng đã nhập không bị cộng thêm.',
+                ));
+              }
               _reloadCurrentTab();
             } else {
               appNotification.showError(
@@ -2797,9 +2808,18 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
               final data = res['data'];
               final created = data?['created'] ?? data?['totalCreated'] ?? 0;
               final errors = List<String>.from(data?['errors'] ?? []);
-              appNotification.showSuccess(
-                  title: 'Đồng bộ thành công',
-                  message: 'Đã tạo $created bản ghi từ ${tabs.length} sheet${errors.isNotEmpty ? ' (${errors.length} lỗi)' : ''}');
+              final done = 'Đã tạo $created bản ghi từ ${tabs.length} sheet';
+              if (errors.isEmpty) {
+                appNotification.showSuccess(title: 'Đồng bộ thành công', message: done);
+              } else {
+                unawaited(showNotAllDone(
+                  mounted ? context : null,
+                  title: 'Còn dữ liệu chưa đồng bộ được',
+                  done: done,
+                  reasons: errors,
+                  next: 'Sửa trên Google Sheet rồi đồng bộ lại.',
+                ));
+              }
               _reloadCurrentTab();
             } else {
               appNotification.showError(

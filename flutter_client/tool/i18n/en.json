@@ -1670,6 +1670,8 @@
   "Chưa bật đọc tem cân": "Scale label reading is off",
   "Chưa bật ảnh hiện trường": "Scene photos are off",
   "Chưa bỏ được": "Could not remove",
+  "Chưa chi bù được": "The shortfall wasn't paid",
+  "Chưa chi được tiền ứng": "The advance wasn't paid",
   "Chưa chia sẻ Google Sheet": "The Google Sheet isn't shared yet",
   "Chưa chia sẻ máy in nào": "No printer shared yet",
   "Chưa chia đợt thanh toán — bấm «Sửa» để chia (cọc, lắp đặt, nghiệm thu…).": "Payments are not split into installments — tap “Edit” to split them (deposit, installation, acceptance…).",
@@ -2039,6 +2041,8 @@
   "Chưa cập nhật được gateway": "Gateway not updated",
   "Chưa duyệt": "Not approved",
   "Chưa duyệt được chấm công trên điện thoại": "Couldn't approve the mobile attendance",
+  "Chưa duyệt được phiếu nào": "No tickets were approved",
+  "Chưa duyệt được yêu cầu nào": "No requests were approved",
   "Chưa duyệt được. Kiểm tra kết nối rồi thử lại.": "Not approved yet. Check the connection and try again.",
   "Chưa dùng với ngành": "Not used in this industry",
   "Chưa dùng được: iPhone chưa cài Face ID / Touch ID, hoặc quyền Face ID của app đang tắt. Bấm để mở Cài đặt.": "Not available: Face ID / Touch ID isn't set up on this iPhone, or Face ID permission is off for this app. Tap to open Settings.",
@@ -2049,6 +2053,8 @@
   "Chưa ghi nhận": "Not recorded",
   "Chưa ghi nhận khách chốt": "Customer confirmation not recorded yet",
   "Chưa ghi nhận thiết bị đăng nhập.": "No login devices recorded.",
+  "Chưa ghi được giải trình vào phiếu phạt": "The explanation wasn't added to the penalty ticket",
+  "Chưa ghi đủ chỉ tiêu ra Google Sheet": "Not all targets were written to the Google Sheet",
   "Chưa gán ca": "No shift assigned",
   "Chưa gán gói": "No plan assigned",
   "Chưa gán loa nào. Bấm \"Thêm loa\" để thêm mã.": "No speakers assigned. Tap \"Add speaker\" to add a code.",
@@ -2060,8 +2066,10 @@
   "Chưa gắn ngân hàng": "No bank linked",
   "Chưa gắn nhân viên": "No employee linked",
   "Chưa gắn vào món nào — bấm để gắn": "Not linked to any item — tap to link",
+  "Chưa gắn được thẻ nào": "No tags were attached",
   "Chưa gồm tăng ca, thưởng phạt, tạm ứng và thuế TNCN.": "Excludes overtime, bonuses/penalties, advances and personal income tax.",
   "Chưa gộp được Print Agent": "Couldn't merge Print Agent",
+  "Chưa gỡ được máy nào": "No devices were removed",
   "Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại": "Not all scanned codes reached the server — check the network and try again",
   "Chưa gửi hết mã đã quét lên máy chủ. Kiểm tra kết nối rồi thử lại.": "Not all scanned codes reached the server. Check the connection and try again.",
   "Chưa gửi lệnh đặt giờ xuống máy. Kiểm tra kết nối rồi thử lại.": "The time-setting command wasn't sent to the device. Check your connection and try again.",
@@ -2146,11 +2154,15 @@
   "Chưa nhập tiêu đề hoặc nội dung": "No title or content entered",
   "Chưa nhập tên gói": "No package name entered",
   "Chưa nhập tên hàng mẫu": "No sample product name entered",
+  "Chưa nhập tên nhóm": "No group name yet",
   "Chưa nhập tên thiết bị": "No device name entered",
   "Chưa nhập tên trong máy": "No device display name entered",
   "Chưa nhập tên tài liệu": "No document name entered",
   "Chưa nhập tồn kho": "Stock not entered",
   "Chưa nhập đơn vị tính": "No unit entered",
+  "Chưa nhập được dòng nào": "No rows were imported",
+  "Chưa nhập được lần chấm nào": "No punches were imported",
+  "Chưa nhập đủ doanh số": "Not all sales were imported",
   "Chưa nhắc được": "Could not send a reminder",
   "Chưa nối cân — bấm ô cân để thiết lập": "Scale not connected — tap the scale box to set it up",
   "Chưa nối được Tingee": "Couldn't connect to Tingee",
@@ -2171,6 +2183,7 @@
   "Chưa sẵn sàng bán offline": "Not ready for offline selling",
   "Chưa sửa được": "Could not edit",
   "Chưa thanh toán được": "Can't take payment yet",
+  "Chưa thay được ảnh khuôn mặt": "The face photo wasn't replaced",
   "Chưa thay đổi": "No changes",
   "Chưa thiết lập ca làm việc nên hệ thống chưa tính đi trễ / về sớm. ": "Work shifts are not set up, so late / early leave is not calculated yet. ",
   "Chưa thiết lập ca làm việc nên hệ thống chưa tính đi trễ / về sớm. Vào Thiết lập lương để tạo ca và gán ca cho nhân viên.": "No work shifts are set up, so late / early leave is not calculated yet. Go to Salary settings to create shifts and assign them to employees.",
@@ -2194,6 +2207,7 @@
   "Chưa thực hiện được": "Could not perform",
   "Chưa triển khai": "Not rolled out",
   "Chưa trả": "Unpaid",
+  "Chưa tính lương KPI cho kỳ này — bấm «Tính lương» trước khi duyệt": "KPI pay hasn't been calculated for this period — tap “Calculate salary” before approving",
   "Chưa tính đi trễ / về sớm": "Late / early leave not calculated",
   "Chưa tạo vận đơn": "No waybill created",
   "Chưa tạo được": "Could not create",
@@ -2222,6 +2236,7 @@
   "Chưa tới ca": "Shift not started",
   "Chưa tới giờ": "Not started yet",
   "Chưa tới giờ vào ca": "Shift not started yet",
+  "Chưa từ chối được yêu cầu nào": "No requests were rejected",
   "Chưa từ chối được. Kiểm tra kết nối rồi thử lại.": "Not rejected yet. Check the connection and try again.",
   "Chưa tự in được tem vận đơn": "Could not auto-print the waybill label",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "Not in the attendance summary — link it under HR attendance",
@@ -2229,6 +2244,7 @@
   "Chưa vân tay": "No fingerprint",
   "Chưa xem được dung lượng cần dọn. Thử lại sau ít phút.": "Couldn't check how much can be cleaned up. Try again in a few minutes.",
   "Chưa xong / chưa hủy và đã qua hạn.": "Not done / not canceled and past due.",
+  "Chưa xoá hết ca ngày này": "Some shifts of this day weren't deleted",
   "Chưa xoá được": "Could not delete",
   "Chưa xuất HĐĐT": "No e-invoice issued",
   "Chưa xuất được HĐĐT": "Could not issue the e-invoice",
@@ -2261,12 +2277,14 @@
   "Chưa đọc được file .xls": "Can't read .xls files yet",
   "Chưa đọc được file .xls. Mở bằng Excel, chọn Lưu thành (Save As) dạng .xlsx rồi chọn lại.": "Can't read .xls files. Open it in Excel, choose Save As .xlsx, then select it again.",
   "Chưa đọc được mã của máy này. Đóng app hẳn rồi mở lại.": "Couldn't read this device's ID. Fully close the app and open it again.",
+  "Chưa đồng bộ đủ doanh số": "Not all sales were synced",
   "Chưa đổi": "Not changed",
   "Chưa đổi chi nhánh": "Branch not changed",
   "Chưa đổi được": "Could not change",
   "Chưa đổi được mẫu": "Could not change the template",
   "Chưa đủ số liệu để gợi ý.": "Not enough data to suggest yet.",
   "Chưa đủ số liệu — bấm «Theo dõi mạng» trên các máy bán hàng (ít nhất 1 giờ)": "Not enough data — tap «Monitor network» on the sales devices (at least 1 hour)",
+  "Chưa đủ thông tin sản phẩm": "The product is missing some details",
   "Chưa đủ ảnh khuôn mặt": "Not enough face photos",
   "Chưa ảnh": "No photo",
   "Chương trình": "Program",
@@ -2656,6 +2674,7 @@
   "Chọn nhóm có sẵn hoặc nhập tên nhóm mới.": "Choose an existing group or enter a new group name.",
   "Chọn nhóm có sẵn hoặc tạo mới bên dưới": "Choose an existing group or create a new one below",
   "Chọn nhóm việc bạn cần:": "Choose what you need help with:",
+  "Chọn nhóm, nhập mã và tên sản phẩm.": "Pick a group, then enter the product code and name.",
   "Chọn năm (ngày bất kỳ)": "Select year (any date)",
   "Chọn phiếu bên trái": "Select a document on the left",
   "Chọn phiếu chuyển bên trái": "Select a transfer on the left",
@@ -2732,6 +2751,7 @@
   "Chốt chênh lệch thẻ kho": "Settle stock card difference",
   "Chốt chênh lệch thẻ kho (tất cả)": "Settle stock card difference (all)",
   "Chốt lương không khóa chấm công, phép, lịch và chưa có nút mở chốt: sửa dữ liệu sau khi chốt thì bấm «Chốt lương» lại để cập nhật phiếu (phiếu đã trả sẽ báo chênh lệch).": "Finalizing payroll does not lock attendance, leave or schedules, and there is no unlock button yet: if you edit data after finalizing, tap «Finalize payroll» again to update the payslips (paid payslips will show the difference).",
+  "Chốt lại kỳ này cho người còn thiếu.": "Finalize this period again for those still missing.",
   "Chốt ngày khác": "Close on another day",
   "Chốt năm": "Year-end close",
   "Chốt tiền giờ": "Finalize hourly pay",
@@ -3048,6 +3068,8 @@
   "Còn chỗ [ ... ] cần điền nội dung thật": "Placeholders [ ... ] still need real content",
   "Còn chỗ trống": "Spots available",
   "Còn chờ bếp": "Still waiting for kitchen",
+  "Còn dòng chưa nhập được": "Some rows were not imported",
+  "Còn dữ liệu chưa đồng bộ được": "Some data was not synced",
   "Còn hàng": "In stock",
   "Còn hàng nhưng dưới mức tối thiểu": "In stock but below minimum",
   "Còn hạn": "Not expired",
@@ -3896,6 +3918,7 @@
   "Giao cho người có ca làm lúc đó": "Assign to whoever is on shift at that time",
   "Giao cho tôi": "Assigned to me",
   "Giao cho…": "Assign to…",
+  "Giao chỉ tiêu cho các nhân viên này hoặc sửa mã trên Google Sheet, rồi ghi lại.": "Assign targets to these employees or fix the codes in the Google Sheet, then write again.",
   "Giao diện cũ": "Old interface",
   "Giao diện sáng": "Light theme",
   "Giao diện tối": "Dark theme",
@@ -4370,6 +4393,7 @@
   "Gửi lại lần lượt từng phiếu.": "Resend each ticket one by one.",
   "Gửi lại đúng máy in ban đầu của từng lệnh.": "Resend each job to its original printer.",
   "Gửi lại đơn lỗi": "Resend failed orders",
+  "Gửi lại ảnh": "Send again",
   "Gửi máy này để quản lý duyệt": "Submit this phone for manager approval",
   "Gửi mã xong, trang này tự cập nhật. Bot trả lời «Đã liên kết» là xong.": "After you send the code, this page updates automatically. Done when the bot replies «Linked».",
   "Gửi một câu hỏi thử bằng cấu hình đã lưu": "Send a test question using the saved configuration",
@@ -5230,6 +5254,7 @@
   "Khóa thiết bị": "Lock device",
   "Khóa thiết bị của cửa hàng được gửi kèm tự động.": "The store's device key is attached automatically.",
   "Khóa đơn tạm đa máy": "Multi-device held-order lock",
+  "Khôi phục dữ liệu chưa trọn vẹn": "The data was not fully restored",
   "Khôi phục máy in đã cài?": "Restore the installed printers?",
   "Khôi phục mẫu gốc?": "Restore the original template?",
   "Khôi phục mặc định?": "Restore defaults?",
@@ -5258,6 +5283,7 @@
   "Không bật được gói dịch vụ": "Couldn't enable the service package",
   "Không bật được khuyến mãi": "Couldn't turn on the promotion",
   "Không bật được tự duyệt thiết bị": "Couldn't turn on automatic device approval",
+  "Không bật được tự động đồng bộ": "Couldn't turn on auto sync",
   "Không bật được ảnh hiện trường": "Couldn't turn on scene photos",
   "Không bắt buộc. Chọn chức danh thì tài khoản dùng bảng quyền của chức danh đó thay cho bảng quyền của vai trò.": "Optional. If you choose a title, the account uses that title's permissions instead of its role's permissions.",
   "Không bắt buộc. Liên kết để nhân viên xem công, lương, gửi đơn của mình.": "Optional. Link so the employee can view their own attendance and pay, and submit requests.",
@@ -5283,6 +5309,7 @@
   "Không chuyển được bàn": "Couldn't move the table",
   "Không chuyển được thiết bị": "Couldn't move the device",
   "Không chuyển được tài sản": "Couldn't transfer the asset",
+  "Không chép được cấu hình Google Sheet": "Couldn't copy the Google Sheet setup",
   "Không chấm": "No punch",
   "Không chấm công được": "Cannot punch",
   "Không chấm công: không bắt buộc chấm — tránh dùng nếu vẫn muốn phạt quên chấm": "No timekeeping: punching is not required — avoid it if you still want to penalize missing punches",
@@ -5502,15 +5529,18 @@
   "Không cấp được quyền cho thiết bị": "Couldn't grant the device access",
   "Không cấp được số hóa đơn offline": "Cannot allocate an offline invoice number",
   "Không cần đổi WiFi điện thoại sang sóng SoftAP — tránh mất mạng.": "No need to switch the phone's WiFi to the SoftAP — avoids losing the connection.",
+  "Không cập nhật được doanh số": "Couldn't update the sales",
   "Không cập nhật được gateway": "Couldn't update the gateway",
   "Không cập nhật được tiến độ": "Couldn't update the progress",
   "Không cộng": "Don't add",
   "Không duyệt được": "Cannot approve",
   "Không duyệt được bảng lương KPI": "Couldn't approve the KPI payroll",
+  "Không duyệt được chu kỳ KPI": "Couldn't approve the KPI cycle",
   "Không duyệt được chấm công": "Couldn't approve the attendance",
   "Không duyệt được hạch toán": "Couldn't approve the settlement",
   "Không duyệt được phiếu": "Unable to approve the ticket",
   "Không duyệt được phiếu phạt": "Couldn't approve the penalty ticket",
+  "Không duyệt được phiếu ứng": "Couldn't approve the advance",
   "Không duyệt được tăng ca": "Couldn't approve the overtime",
   "Không duyệt được yêu cầu": "Couldn't approve the request",
   "Không duyệt được yêu cầu đổi ca": "Couldn't approve the shift swap request",
@@ -5535,6 +5565,7 @@
   "Không ghi được khoản chi": "Couldn't record the expense",
   "Không ghi được khoản thu": "Couldn't record the income",
   "Không gia hạn được cửa hàng": "Couldn't renew the store",
+  "Không giao được chỉ tiêu KPI": "Couldn't assign the KPI targets",
   "Không giao được phiếu": "Couldn't assign the ticket",
   "Không giao được tài sản": "Couldn't assign the asset",
   "Không giao được việc": "Couldn't assign the task",
@@ -5596,6 +5627,7 @@
   "Không gửi được đăng ký ca": "Couldn't send the shift registration",
   "Không gửi được đơn nghỉ": "Couldn't send the leave request",
   "Không gửi được đốc thúc": "Couldn't send the urging",
+  "Không gửi được ảnh": "Couldn't send the photo",
   "Không gửi được, vui lòng thử lại": "Could not send, please try again",
   "Không hiện": "Hidden",
   "Không hiện được gói dịch vụ": "Couldn't show the service package",
@@ -5657,6 +5689,7 @@
   "Không in được tem tài sản": "Couldn't print the asset label",
   "Không in được — kiểm tra cấu hình máy in": "Cannot print — check the printer configuration",
   "Không khung": "No frame",
+  "Không khóa được chu kỳ KPI": "Couldn't lock the KPI cycle",
   "Không khôi phục được": "Unable to restore",
   "Không khôi phục được dữ liệu": "Couldn't restore the data",
   "Không khôi phục được nhân viên": "Couldn't restore the employee",
@@ -5690,6 +5723,7 @@
   "Không lưu được chi nhánh": "Couldn't save the branch",
   "Không lưu được chính sách tính lương": "Cannot save payroll policy",
   "Không lưu được chấm cơm": "Couldn't save the meal punch",
+  "Không lưu được chỉ tiêu KPI": "Couldn't save the KPI target",
   "Không lưu được chữ ký": "Couldn't save the signature",
   "Không lưu được cài đặt chấm công mobile": "Couldn't save the mobile attendance settings",
   "Không lưu được cài đặt video": "Couldn't save the video settings",
@@ -5718,6 +5752,7 @@
   "Không lưu được khuyến mãi": "Couldn't save the promotion",
   "Không lưu được khuyến mãi key": "Couldn't save the key promotion",
   "Không lưu được khách hàng (lỗi mạng)": "Unable to save the customer (network error)",
+  "Không lưu được kết nối Google Sheet": "Couldn't save the Google Sheet connection",
   "Không lưu được kết nối Tingee": "Couldn't save the Tingee connection",
   "Không lưu được logo": "Couldn't save the logo",
   "Không lưu được loại chi phí": "Couldn't save the expense type",
@@ -5736,6 +5771,7 @@
   "Không lưu được nhân viên": "Couldn't save the employee",
   "Không lưu được nhân viên trên máy": "Couldn't save the employee on the device",
   "Không lưu được nhóm hàng mẫu": "Couldn't save the sample product group",
+  "Không lưu được nhóm sản phẩm": "Couldn't save the product group",
   "Không lưu được nhóm topping": "Couldn't save the topping group",
   "Không lưu được nội dung riêng": "Unable to save custom content",
   "Không lưu được nội dung trang chủ": "Couldn't save the home page content",
@@ -5774,6 +5810,8 @@
   "Không lưu được vai trò": "Cannot save the role",
   "Không lưu được voucher": "Couldn't save the voucher",
   "Không lưu được vị trí": "Couldn't save the place",
+  "Không lưu được vị trí ô": "Couldn't save the cell positions",
+  "Không lưu được yêu cầu tư vấn": "Couldn't save the consultation request",
   "Không lưu được đăng ký cơm": "Couldn't save the meal sign-up",
   "Không lưu được đơn hàng": "Couldn't save the order",
   "Không lưu được đơn nghỉ": "Couldn't save the leave request",
@@ -5805,6 +5843,7 @@
   "Không mở chốt được": "Cannot open the close-out",
   "Không mở kinh doanh được": "Couldn't put the product back on sale",
   "Không mở lại được": "Cannot reopen",
+  "Không mở lại được chu kỳ KPI": "Couldn't reopen the KPI cycle",
   "Không mở lại được phiếu": "Couldn't reopen the ticket",
   "Không mở màn phụ gắn trên máy — mở link trên TV / máy khác": "Don't open the built-in second screen — open the link on a TV / another device",
   "Không mở xem trước in PDF": "Unable to open PDF print preview",
@@ -5908,6 +5947,8 @@
   "Không thêm được khu": "Couldn't add the area",
   "Không thêm được máy in A4": "Couldn't add the A4 printer",
   "Không thêm được món": "Couldn't add the dish",
+  "Không thêm được mốc giờ đồng bộ": "Couldn't add the sync time",
+  "Không thêm được ngày lễ": "Couldn't add the holidays",
   "Không thêm được nhân viên": "Couldn't add the employee",
   "Không thêm được nhân viên vào máy": "Couldn't add the employee to the device",
   "Không thêm được nhóm sản phẩm": "Couldn't add the product group",
@@ -5941,6 +5982,7 @@
   "Không thể khôi phục nhân viên": "Could not restore employee",
   "Không thể kéo về «Chờ xác nhận»": "Cannot move back to \"Awaiting confirmation\"",
   "Không thể thêm chấm công": "Unable to add attendance record",
+  "Không thể tự duyệt / chi khoản công tác của chính mình": "You can't approve or pay your own business trip",
   "Không thể xóa hoàn toàn đơn này": "This order can't be fully deleted",
   "Không thời hạn": "No expiry",
   "Không trích xuất được đặc trưng": "Unable to extract facial features",
@@ -5956,6 +5998,7 @@
   "Không tách được hóa đơn": "Couldn't split the bill",
   "Không tìm thấy báo cáo": "Report not found",
   "Không tìm thấy báo giá": "Quotation not found",
+  "Không tìm thấy bút toán.": "Entry not found.",
   "Không tìm thấy camera trên máy này.": "No camera found on this device.",
   "Không tìm thấy chức năng phù hợp": "No matching feature found",
   "Không tìm thấy giờ chấm này. Tải lại dữ liệu rồi thử lại.": "This punch wasn't found. Reload the data and try again.",
@@ -5966,8 +6009,11 @@
   "Không tìm thấy hội viên": "Member not found",
   "Không tìm thấy hợp đồng": "Contract not found",
   "Không tìm thấy khách": "Guest not found",
+  "Không tìm thấy lịch này — hãy tải lại bảng xếp ca": "This schedule wasn't found — reload the shift board",
   "Không tìm thấy máy in đã gán — xem lại ở Thiết lập SBOX › Máy in": "Assigned printer not found — check it in SBOX Setup › Printer",
   "Không tìm thấy mã số thuế": "Tax code not found",
+  "Không tìm thấy mẫu": "Template not found",
+  "Không tìm thấy phiếu hạch toán": "Settlement not found",
   "Không tìm thấy thiết lập": "Settings not found",
   "Không tìm được IP trống — nhập tay một IP chưa dùng.": "No free IP found — enter an unused IP manually.",
   "Không tính": "Not counted",
@@ -5983,6 +6029,7 @@
   "Không tính được tiền cơm": "Couldn't calculate the meal cost",
   "Không tạo file Excel": "Do not create Excel file",
   "Không tạo file Word": "Do not create Word file",
+  "Không tạo lại được token đăng ký": "Couldn't regenerate the registration token",
   "Không tạo được Google Sheet mẫu": "Couldn't create the sample Google Sheet",
   "Không tạo được PDF trên máy chủ": "Cannot create the PDF on the server",
   "Không tạo được PDF từ máy chủ — kiểm tra kết nối mạng": "The server could not create the PDF — check the network connection",
@@ -6004,6 +6051,7 @@
   "Không tạo được chu kỳ KPI": "Couldn't create the KPI period",
   "Không tạo được chức danh": "Couldn't create the title",
   "Không tạo được công việc": "Couldn't create the task",
+  "Không tạo được danh mục chi phí": "Couldn't create the expense list",
   "Không tạo được file": "Cannot create the file",
   "Không tạo được hàng hóa": "Unable to create the product",
   "Không tạo được hóa đơn trống để mở đơn này — giỏ đang bán vẫn giữ nguyên, thử lại sau": "Could not create an empty invoice to open this order — the current cart is unchanged, try again later",
@@ -6201,9 +6249,11 @@
   "Không tắt được gói dịch vụ": "Couldn't disable the service package",
   "Không tắt được khuyến mãi": "Couldn't turn off the promotion",
   "Không tắt được tự duyệt thiết bị": "Couldn't turn off automatic device approval",
+  "Không tắt được tự động đồng bộ": "Couldn't turn off auto sync",
   "Không tắt được ảnh hiện trường": "Couldn't turn off scene photos",
   "Không từ chối được chấm công": "Couldn't reject the attendance",
   "Không từ chối được hạch toán": "Couldn't reject the settlement",
+  "Không từ chối được phiếu ứng": "Couldn't reject the advance",
   "Không từ chối được tăng ca": "Couldn't reject the overtime",
   "Không từ chối được việc": "Couldn't decline the task",
   "Không từ chối được yêu cầu": "Couldn't reject the request",
@@ -6252,13 +6302,17 @@
   "Không xóa được bàn": "Couldn't delete the table",
   "Không xóa được chi nhánh": "Couldn't delete the branch",
   "Không xóa được chiến dịch": "Couldn't delete the campaign",
+  "Không xóa được chu kỳ KPI": "Couldn't delete the KPI cycle",
+  "Không xóa được chương trình khuyến mãi": "Couldn't delete the promotion",
   "Không xóa được chấm cơm": "Couldn't delete the meal punch",
+  "Không xóa được chỉ tiêu KPI": "Couldn't delete the KPI target",
   "Không xóa được chức danh": "Couldn't delete the title",
   "Không xóa được công việc": "Couldn't delete the task",
   "Không xóa được cửa hàng": "Couldn't delete the store",
   "Không xóa được cửa sổ bảo trì": "Couldn't delete the maintenance window",
   "Không xóa được danh mục": "Couldn't delete the category",
   "Không xóa được dòng hàng": "Couldn't delete the line",
+  "Không xóa được dòng phép năm này": "Couldn't delete this annual leave entry",
   "Không xóa được dữ liệu chấm công": "Couldn't delete the attendance data",
   "Không xóa được dữ liệu cửa hàng": "Couldn't delete the store data",
   "Không xóa được dữ liệu mẫu": "Couldn't delete sample data",
@@ -6278,11 +6332,16 @@
   "Không xóa được license": "Couldn't delete the license",
   "Không xóa được loại chi phí": "Couldn't delete the expense type",
   "Không xóa được lịch": "Couldn't delete the schedule",
+  "Không xóa được món": "Couldn't delete the dish",
   "Không xóa được mẫu": "Couldn't delete the template",
+  "Không xóa được mẫu thông báo": "Couldn't delete the notification template",
+  "Không xóa được mẫu việc": "Couldn't delete the task template",
+  "Không xóa được mốc giờ đồng bộ": "Couldn't delete the sync time",
   "Không xóa được nhân viên": "Couldn't delete the employee",
   "Không xóa được nhân viên khỏi máy": "Couldn't remove the employee from the device",
   "Không xóa được nhóm": "Couldn't delete the group",
   "Không xóa được nhóm hàng mẫu": "Couldn't delete the sample product group",
+  "Không xóa được nhóm sản phẩm": "Couldn't delete the product group",
   "Không xóa được nhóm topping": "Couldn't delete the topping group",
   "Không xóa được phiếu chuyển quỹ": "Couldn't delete the fund transfer",
   "Không xóa được phiếu kiểm kho": "Couldn't delete the stock count",
@@ -6293,15 +6352,18 @@
   "Không xóa được phiếu xuất kho": "Couldn't delete the warehouse release note",
   "Không xóa được phiếu đi đường": "Couldn't delete the travel slip",
   "Không xóa được sản lượng": "Couldn't delete the production entry",
+  "Không xóa được sản phẩm": "Couldn't delete the product",
   "Không xóa được thiết bị": "Couldn't delete the device",
   "Không xóa được thông báo": "Couldn't delete the notification",
   "Không xóa được thực đơn": "Couldn't delete the menu",
   "Không xóa được tài khoản": "Unable to delete the account",
   "Không xóa được tài liệu": "Couldn't delete the document",
   "Không xóa được tài sản": "Couldn't delete the asset",
+  "Không xóa được tệp sao lưu": "Couldn't delete the backup file",
   "Không xóa được vân tay": "Couldn't delete the fingerprint",
   "Không xóa được vị trí": "Couldn't delete the place",
   "Không xóa được yêu cầu": "Couldn't delete the request",
+  "Không xóa được yêu cầu tư vấn": "Couldn't delete the consultation request",
   "Không xóa được yêu cầu ứng lương": "Couldn't delete the salary advance request",
   "Không xóa được đăng ký": "Couldn't delete the sign-up",
   "Không xóa được đơn hàng": "Couldn't delete the order",
@@ -6362,6 +6424,7 @@
   "Không đọc được ảnh (dùng PNG / JPG)": "Unable to read image (use PNG / JPG)",
   "Không đọc được ảnh. Chọn ảnh khác rồi thử lại.": "Couldn't read the photo. Choose another one and try again.",
   "Không đối chiếu được dòng hàng. Vui lòng thử lại.": "Couldn't match item lines. Please try again.",
+  "Không đối soát được COD": "Couldn't reconcile COD",
   "Không đồng bộ được hành trình": "Couldn't sync the tracking",
   "Không đồng bộ được khuôn mặt": "Couldn't sync the face",
   "Không đồng bộ được từ Google Sheet": "Couldn't sync from Google Sheet",
@@ -6469,6 +6532,7 @@
   "Kiểm tra lại": "Please check",
   "Kiểm tra lại các ô báo đỏ": "Re-check the fields flagged in red",
   "Kiểm tra lại cấu hình IP máy.": "Re-check the device IP configuration.",
+  "Kiểm tra lại dữ liệu trước khi cho cửa hàng dùng.": "Check the data before letting stores use it.",
   "Kiểm tra lại trước khi tạo: loại hàng, đơn vị, giá. Size ghi dạng «M 30.000; L 38k». ": "Double-check before creating: item type, unit, price. Write sizes as \"M 30.000; L 38k\". ",
   "Kiểm tra lại trước khi tạo: loại hàng, đơn vị, giá. Size ghi dạng «M 30.000; L 38k». Topping được gom thành nhóm topping và gắn vào các nhóm / món ghi ở «Gắn vào». Món đã có trong cửa hàng được bỏ chọn sẵn.": "Double-check before creating: item type, unit, price. Sizes are written as «M 30.000; L 38k». Toppings are grouped into topping groups and attached to the categories / dishes listed under «Attach to». Dishes already in the store are unchecked by default.",
   "Kiểm tra lại đơn hàng trước khi thử lại.": "Check the order before trying again.",
@@ -6480,6 +6544,8 @@
   "Kiểm tra máy in đã bật, đúng khổ giấy và đúng loại lệnh in (TSPL hoặc ESC/POS) trong thiết lập máy in.": "Check that the printer is on, and that the paper size and command type (TSPL or ESC/POS) are right in the printer settings.",
   "Kiểm tra máy in — thử in lại": "Check the printer — try printing again",
   "Kiểm tra máy đang bật và có mạng rồi thử lại.": "Make sure the device is on and online, then try again.",
+  "Kiểm tra mã nhân viên và số trong Google Sheet rồi đồng bộ lại.": "Check the employee codes and figures in the Google Sheet, then sync again.",
+  "Kiểm tra mã trong tệp và chỉ tiêu đã giao cho các nhân viên này, rồi nhập lại.": "Check the codes in the file and the targets assigned to these employees, then import again.",
   "Kiểm tra mạng của máy này rồi bấm In lại.": "Check this device's network, then tap Reprint.",
   "Kiểm tra mạng của máy rồi đăng ký lại.": "Check the device's network and enroll again.",
   "Kiểm tra mạng ngay": "Check network now",
@@ -6567,6 +6633,7 @@
   "Kết quả «Đã tải X nhân viên… Y thất bại» kèm PIN đã cấp. Log hiện PIN lạ: mã trên máy và mã trong hồ sơ không khớp.": "The result shows «Downloaded X employees… Y failed» along with the assigned PINs. If the log shows an unfamiliar PIN, the code on the device does not match the code in the employee record.",
   "Kết thúc kỳ": "End of period",
   "Kết thúc yên lặng": "Quiet finish",
+  "Kỳ KPI đã khóa / đã tính lương — chuyển kỳ về «Mở» nếu cần sửa chỉ tiêu hoặc số thực tế": "The KPI period is locked or already paid — set it back to “Open” to change targets or actual figures",
   "Kỳ báo cáo": "Reporting period",
   "Kỳ có hơn 5.000 vận đơn — chỉ tính 5.000 vận đơn mới nhất.": "The period has more than 5,000 shipments — only the latest 5,000 are counted.",
   "Kỳ có hơn 500 đơn": "The period has more than 500 orders",
@@ -8290,6 +8357,7 @@
   "Người phụ thuộc của nhân viên": "Employee dependants",
   "Người phụ thuộc: Cài đặt → Thuế TNCN → mục «Người phụ thuộc của nhân viên»; tham gia BH bật trên Thiết lập lương từng NV": "Dependants: Settings → Personal income tax → “Employees' dependants” section; insurance participation is turned on in each employee's Salary setup",
   "Người phụ thuộc: Thuế TNCN › mục «Người phụ thuộc của nhân viên»; mức đóng BHXH chọn trên Thiết lập lương từng NV": "Dependants: Personal income tax › «Employee dependants» section; the social insurance contribution level is selected in each employee's Salary settings",
+  "Người phụ trách không phải nhân viên của cửa hàng": "The person in charge is not an employee of this store",
   "Người thao tác": "Operator",
   "Người thay ca": "Cover person",
   "Người thay ca (không bắt buộc)": "Cover person (optional)",
@@ -8397,6 +8465,7 @@
   "Nhân viên làm *": "Employee who did it *",
   "Nhân viên nghỉ": "Employees on leave",
   "Nhân viên nhận việc trên điện thoại": "Employees receive tasks on their phone",
+  "Nhân viên này không thuộc phạm vi bạn quản lý.": "This employee is outside the scope you manage.",
   "Nhân viên này đã nghỉ việc.": "This employee has resigned.",
   "Nhân viên nộp tiền mặt, ghi vào sổ thu chi": "Employee hands in cash, recorded in the income & expense book",
   "Nhân viên phải bấm «Nhận việc»": "The employee must tap «Accept task»",
@@ -8652,6 +8721,7 @@
   "Nhập tên mẫu": "Enter template name",
   "Nhập tên mẫu việc": "Enter task template name",
   "Nhập tên mức lương": "Enter pay tier name",
+  "Nhập tên nhóm sản phẩm.": "Enter the product group name.",
   "Nhập tên phiếu dịch vụ": "Enter the service ticket name",
   "Nhập tên phòng ban": "Enter department name",
   "Nhập tên phụ cấp": "Enter allowance name",
@@ -8881,6 +8951,7 @@
   "Phiếu chi không thuộc bán / nhập / trả hàng, không gồm chi lương, ứng lương, mua tài sản. ": "Expense vouchers not related to sales / purchases / returns; excluding salary, salary advances and asset purchases. ",
   "Phiếu chi kỳ": "Period payment vouchers",
   "Phiếu chi lương chỉ ghi số thực nhận (đã trừ tiền ứng). Kỳ lương được chi lần đầu trong kỳ này ": "Salary expense vouchers record only the net amount paid (after deducting advances). A payroll period paid for the first time in this period ",
+  "Phiếu chi nằm trong Thu chi": "The payment voucher is in the Cash book",
   "Phiếu chi phí": "Expense voucher",
   "Phiếu chi sổ quỹ trừ nhập hàng, trả hàng khách, hoàn cọc, ứng lương, mua tài sản. ": "Cash book expense vouchers excluding purchases, customer returns, deposit refunds, salary advances and asset purchases. ",
   "Phiếu chi sổ quỹ trừ nhập hàng, trả hàng khách, hoàn cọc, ứng lương, mua tài sản. Phiếu «Thu hoàn ứng công tác» ghi số âm (giảm chi phí).": "Cash book payment vouchers excluding purchases, customer returns, deposit refunds, salary advances and asset purchases. “Business trip advance refund” vouchers are recorded as negative (reducing expenses).",
@@ -8907,6 +8978,7 @@
   "Phiếu gần đây": "Recent slips",
   "Phiếu hoàn thành": "Completed slips",
   "Phiếu hạch toán sẽ trả về nhân viên để bổ sung/sửa khoản chi và đính kèm. Nhập nội dung cần bổ sung:": "The settlement will be returned to the employee to add/fix expenses and attachments. Enter what needs to be added:",
+  "Phiếu hạch toán đã được xử lý": "The settlement has already been processed",
   "Phiếu hủy": "Cancellation slip",
   "Phiếu hủy bếp chưa in": "Kitchen cancellation slip not printed",
   "Phiếu hủy bếp chưa in đủ": "Kitchen cancellation slips not all printed",
@@ -8984,6 +9056,8 @@
   "Phiếu «Thu hoàn ứng công tác» ghi số âm (giảm chi phí).": "\"Business trip advance refund\" vouchers are recorded as negative (reducing expenses).",
   "Phiếu ăn mới nhất": "Latest meal ticket",
   "Phiếu ăn sẽ tự in sau mỗi lượt chấm": "Meal ticket prints automatically after each punch",
+  "Phiếu đang chờ chi tiền": "It is waiting to be paid",
+  "Phiếu đang chờ cấp tiếp theo duyệt": "It is waiting for the next approver",
   "Phiếu đang khiếu nại": "Vouchers under complaint",
   "Phiếu đang mở": "Open vouchers",
   "Phiếu đang soạn dở": "Unfinished draft",
@@ -8991,6 +9065,7 @@
   "Phiếu đã duyệt, trừ vào lương.": "Approved vouchers, deducted from salary.",
   "Phiếu đã duyệt: bấm «Chi / thu» khi chi tiền — phiếu chi tự ghi vào Sổ quỹ": "Approved requests: tap «Pay / Collect» when paying out — the payment voucher is recorded in the Cash book automatically",
   "Phiếu đã in từ trước": "The ticket was already printed",
+  "Phiếu đã đóng — hãy mở lại nếu chưa được giải quyết thoả đáng": "The ticket is closed — reopen it if it wasn't resolved properly",
   "Phiếu đã được gửi — bạn sẽ nhận thông báo khi có phản hồi.": "The ticket was sent — you'll be notified when there's a reply.",
   "Phiếu ẩn danh: hệ thống không tiết lộ người gửi cho bất kỳ ai. Trao đổi trực tiếp tại đây, người gửi vẫn nhận được thông báo.": "Anonymous ticket: the system never reveals the sender to anyone. Discuss right here; the sender still gets notified.",
   "Phát hiện cấu hình xung đột": "Conflicting configuration detected",
@@ -9768,6 +9843,8 @@
   "Sửa chính tả, ngữ pháp": "Fix spelling and grammar",
   "Sửa chữ trên trang giấy rồi bấm Lưu riêng. Không đổi mẫu in chung và không đổi chứng từ khác.": "Edit the text on the page, then tap Save separately. This does not change the shared print template or other documents.",
   "Sửa chữa": "Repair",
+  "Sửa các dòng này rồi gắn lại.": "Fix these lines and attach again.",
+  "Sửa các dòng này rồi nhập lại.": "Fix these rows and import again.",
   "Sửa câu chữ": "Edit wording",
   "Sửa công": "Edit work days",
   "Sửa công việc": "Edit task",
@@ -9776,6 +9853,8 @@
   "Sửa ghi chú": "Edit note",
   "Sửa giữ chỗ": "Edit reservation",
   "Sửa gốc (ca, mode chấm, ân hạn) trước khi xóa hàng loạt phiếu phạt — tránh phạt lại ngày hôm sau.": "Fix the root cause (shift, punch mode, grace period) before bulk-deleting penalty tickets — otherwise they get fined again the next day.",
+  "Sửa hoặc bỏ các dòng này rồi nhập lại, dòng đã nhập không bị cộng thêm.": "Fix or remove these rows, then import again. Rows already imported are not added twice.",
+  "Sửa hoặc bỏ các mã này trong tệp rồi nhập lại. Lần chấm đã nhập không bị trùng.": "Fix or remove these codes in the file, then import again. Punches already imported won't be duplicated.",
   "Sửa hàng hóa / giá": "Edit product / price",
   "Sửa hàng mẫu": "Edit sample product",
   "Sửa hệ số": "Edit coefficient",
@@ -9812,10 +9891,12 @@
   "Sửa riêng nội dung (số liệu tự cập nhật)": "Edit content separately (figures update automatically)",
   "Sửa riêng nội dung báo giá": "Edit the quote content separately",
   "Sửa riêng nội dung báo giá này": "Edit the content of this quotation only",
+  "Sửa rồi chỉ nhập lại các dòng này. Nhập lại cả tệp thì số đếm bị cộng hai lần.": "Fix and import only these rows. Importing the whole file again would add the counts twice.",
   "Sửa thiết lập": "Edit setup",
   "Sửa thoải mái lời văn, điều khoản, bố cục của riêng chứng từ này. Các ô {…} là số liệu tự lấy từ báo giá (hàng hóa, tiền, đợt thanh toán) — giữ lại để luôn đúng số. «Xem trước» dùng số liệu thật. Mẫu chung và báo giá / hợp đồng khác không đổi.": "Freely edit the wording, terms and layout of this document only. The {…} fields are figures taken from the quote (goods, money, payment installments) — keep them so the figures are always correct. «Preview» uses real data. The shared template and other quotes / contracts are unchanged.",
   "Sửa topping": "Edit topping",
   "Sửa topping bán lỗ / hết hàng trước, rồi tăng tỷ lệ ly có topping.": "Fix loss-making / out-of-stock toppings first, then raise the share of cups with toppings.",
+  "Sửa trên Google Sheet rồi đồng bộ lại.": "Fix it in Google Sheets, then sync again.",
   "Sửa trường": "Edit field",
   "Sửa xong bấm Lưu rồi xem lại tab «Mẫu gắn trường» / «Bản in thử».": "After editing, tap Save and review the “Field templates” / “Test print” tabs again.",
   "Sửa xong — chờ trả": "Repaired — awaiting pickup",
@@ -11904,6 +11985,7 @@
   "Từ chối / hủy": "Reject / cancel",
   "Từ chối bảo hành": "Reject warranty",
   "Từ chối hạch toán": "Reject settlement",
+  "Từ chối phiếu ứng": "Reject the advance",
   "Từ chối việc này?": "Reject this request?",
   "Từ chối đổi ca": "Reject shift swap",
   "Từ chối — chờ trả": "Rejected — awaiting pickup",
@@ -12181,6 +12263,7 @@
   "Vào trước ngày 20": "Started before day 20",
   "Vào trễ trong khoảng này không tính đi trễ": "Arriving late within this range is not counted as late",
   "Vào từng gateway → Đổi WiFi / cấu hình máy để sửa.": "Open each gateway → Change WiFi / device config to fix it.",
+  "Vào «Thiết lập lương» gán bảng lương cho người còn thiếu, rồi chốt lại kỳ này.": "Open “Payroll setup”, assign payroll to those without it, then finalize this period again.",
   "Vân tay / khuôn mặt: xem trên máy": "Fingerprint / face: check on the device",
   "Vân tay chưa được lưu. Bấm đăng ký lại khi cần.": "The fingerprint wasn't saved. Enroll again when needed.",
   "Vân tay đã trên máy.\nĐang nhận file về server (thường 15–60 giây)…": "The fingerprint is on the device.\nReceiving the file on the server (usually 15–60 seconds)…",
@@ -13734,6 +13817,7 @@
   "Đã check-out": "Checked out",
   "Đã chi": "Paid",
   "Đã chi bù": "Shortfall paid",
+  "Đã chi tiền ứng": "The advance is paid",
   "Đã chi trong kỳ": "Paid out in period",
   "Đã chi trong tháng": "Spent this month",
   "Đã chi tạm ứng": "Advance paid out",
@@ -13761,6 +13845,7 @@
   "Đã chọn mẫu": "Template selected",
   "Đã chọn mẫu đang dùng": "Template in use selected",
   "Đã chọn ảnh — bấm để đổi": "Image selected — tap to change",
+  "Đã chốt lương, tiền đã trả chưa khớp": "Payroll finalized, amounts already paid don't match",
   "Đã chốt tiền giờ": "Time charge finalized",
   "Đã chụp đủ 5 góc": "All 5 angles captured",
   "Đã copy": "Copied",
@@ -13804,8 +13889,10 @@
   "Đã cộng token": "Tokens added",
   "Đã duyệt chi": "Approved & paid",
   "Đã duyệt chưa chi": "Approved, not yet paid",
+  "Đã duyệt cấp này": "This level is approved",
   "Đã duyệt nghỉ phép": "Leave approved",
   "Đã duyệt phiếu phạt": "Penalty ticket approved",
+  "Đã duyệt phiếu ứng": "The advance is approved",
   "Đã duyệt tăng ca": "Overtime approved",
   "Đã duyệt và đăng": "Approved and posted",
   "Đã duyệt · chờ chi": "Approved · awaiting payment",
@@ -14096,6 +14183,7 @@
   "Đã thêm hết": "All added",
   "Đã thêm thiết bị — đang Online": "Device added — Online",
   "Đã thêm vào lịch chăm sóc khách": "Added to customer care schedule",
+  "Đã thêm vào máy, chưa liên kết được nhân viên": "Added to the device, but not linked to the employee",
   "Đã thêm vào phiếu": "Added to document",
   "Đã thích": "Liked",
   "Đã thôi in hộ": "Stopped printing for other devices",
@@ -14405,6 +14493,7 @@
   "Đơn nghỉ chờ duyệt": "Leave requests pending approval",
   "Đơn nghỉ trừ phép năm": "Leave request deducting annual leave",
   "Đơn nháp / bàn mở": "Draft orders / open tables",
+  "Đơn nào giao xong thì đối soát lại đơn đó.": "Reconcile each remaining order once it is delivered.",
   "Đơn này": "This order",
   "Đơn này cần: ": "This order needs: ",
   "Đơn nợ lâu hơn hạn thanh toán. Tắt: chỉ cảnh báo.": "Order debt is past the payment due date. Off: warning only.",
@@ -14896,6 +14985,7 @@
   "Ảnh hồ sơ": "Profile photo",
   "Ảnh khuôn mặt mờ / thiếu sáng": "Face photo is blurry / too dark",
   "Ảnh không có mã QR rõ nét — thử ảnh sắc nét/thẳng hơn, hoặc dùng \"Quét QR\" bằng camera.": "The image has no clear QR code — try a sharper/straighter image, or use \"Scan QR\" with the camera.",
+  "Ảnh kiểm kê chưa tải lên được": "The stocktake photo didn't upload",
   "Ảnh lưu trên máy chủ SBOX": "Photos stored on the SBOX server",
   "Ảnh lưu vào Google Drive của bạn": "Photos saved to your Google Drive",
   "Ảnh mới sẽ lưu trên máy chủ SBOX. Ảnh cũ vẫn nằm trên Drive của bạn.": "New photos will be stored on the SBOX server. Old photos stay on your Drive.",
@@ -19437,6 +19527,10 @@
    "FaceNet: {0}ms, {1} photos, score: {2}"
   ],
   [
+   "File quá lớn (tối đa {0}MB).",
+   "The file is too large (max {0}MB)."
+  ],
+  [
    "Firmware: thiết bị {0} · máy chủ {1}",
    "Firmware: device {0} · server {1}"
   ],
@@ -21533,6 +21627,18 @@
    "\"{0}\" not found"
   ],
   [
+   "Không tìm thấy NV '{0}'",
+   "Employee '{0}' not found"
+  ],
+  [
+   "Không tìm thấy SP '{0}'",
+   "Product '{0}' not found"
+  ],
+  [
+   "Không tìm thấy chỉ tiêu cho mã NV '{0}'",
+   "No target found for employee code '{0}'"
+  ],
+  [
    "Không tìm thấy cửa hàng với mã «{0}»",
    "No store found with code “{0}”"
   ],
@@ -23281,6 +23387,10 @@
    "Voucher code: {0}"
   ],
   [
+   "Mã sản phẩm «{0}» đã tồn tại",
+   "Product code “{0}” already exists"
+  ],
+  [
    "Mã tra cứu: {0}",
    "Lookup code: {0}"
   ],
@@ -23541,12 +23651,36 @@
    "New +{0}"
   ],
   [
+   "Mới chốt được lương cho {0}/{1} nhân viên",
+   "Payroll finalized for only {0}/{1} employees"
+  ],
+  [
    "Mới có {0} trên 5 ảnh. Chụp lại cho đủ.",
    "Only {0} of 5 photos taken. Take the rest."
   ],
   [
+   "Mới duyệt được {0}/{1} phiếu",
+   "Only {0}/{1} tickets were approved"
+  ],
+  [
+   "Mới duyệt được {0}/{1} yêu cầu",
+   "Only {0}/{1} requests were approved"
+  ],
+  [
    "Mới giao {0}",
    "Newly assigned {0}"
+  ],
+  [
+   "Mới gắn được {0}/{1} thẻ",
+   "Only {0}/{1} tags were attached"
+  ],
+  [
+   "Mới gỡ được {0}/{1} máy",
+   "Only {0}/{1} devices were removed"
+  ],
+  [
+   "Mới hủy được {0}/{1} phiếu phạt",
+   "Only {0}/{1} penalty tickets were cancelled"
   ],
   [
    "Mới in {0}/{1} phiếu. Phiếu còn lại nằm ở «In treo».",
@@ -23565,6 +23699,14 @@
    "Only {0} of {1} variants were saved. Tap Save again."
   ],
   [
+   "Mới nhập được {0}/{1} dòng",
+   "Only {0}/{1} rows were imported"
+  ],
+  [
+   "Mới nhập được {0}/{1} lần chấm",
+   "Only {0}/{1} punches were imported"
+  ],
+  [
    "Mới phát sinh so với {0}",
    "New vs {0}"
   ],
@@ -23573,8 +23715,24 @@
    "Newly incurred{0}"
   ],
   [
+   "Mới thêm được {0}/{1} ngày lễ",
+   "Only {0}/{1} holidays were added"
+  ],
+  [
+   "Mới tạo được {0}/{1} phiếu phạt",
+   "Only {0}/{1} penalty tickets were created"
+  ],
+  [
+   "Mới từ chối được {0}/{1} yêu cầu",
+   "Only {0}/{1} requests were rejected"
+  ],
+  [
    "Mới về {0}",
    "Newly arrived {0}"
+  ],
+  [
+   "Mới đối soát được {0}/{1} đơn",
+   "Only {0}/{1} orders were reconciled"
   ],
   [
    "Mời {0} (PIN {1}) nhìn vào camera trên máy {2}. Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.",
@@ -23649,6 +23807,10 @@
    "Open {0} for: {1}"
   ],
   [
+   "Mở {0} trong danh sách rồi liên kết với hồ sơ nhân viên.",
+   "Open {0} in the list, then link the employee profile."
+  ],
+  [
    "Mở {0} · {1}",
    "Opened {0} · {1}"
   ],
@@ -23717,12 +23879,24 @@
    "Mfg. date: {0}"
   ],
   [
+   "NV '{0}' tháng {1} đã chốt lương — bỏ qua",
+   "Payroll of employee '{0}' for {1} is finalized — skipped"
+  ],
+  [
    "NV {0}",
    "Employee {0}"
   ],
   [
    "NV {0} ({1})",
    "Employee {0} ({1})"
+  ],
+  [
+   "NV {0}: bảng lương không tồn tại",
+   "Employee {0}: the assigned payroll no longer exists"
+  ],
+  [
+   "NV {0}: thiếu bảng lương",
+   "Employee {0}: no payroll assigned"
   ],
   [
    "NV: {0}",
@@ -28997,12 +29171,20 @@
    "{0}\nVAT {1}% + PIT {2}% of revenue.\n\nThe rate is saved to the «Household-business profile». Check the business line on your registration certificate before filing."
   ],
   [
+   "{0}\nGửi lại, hoặc bỏ ảnh này rồi gửi.",
+   "{0}\nSend again, or remove this photo and send."
+  ],
+  [
    "{0}\nHết BH: {1} · {2}\nNgười giữ: {3}",
    "{0}\nWarranty ends: {1} · {2}\nHolder: {3}"
   ],
   [
    "{0}\nMáy in cloud · {1} sản phẩm",
    "{0}\nCloud printer · {1} products"
+  ],
+  [
+   "{0}\nMở Phiếu phạt để duyệt lại.",
+   "{0}\nOpen Penalty tickets to approve it."
   ],
   [
    "{0}\nTrên máy này · {1} sản phẩm",
@@ -29023,6 +29205,10 @@
   [
    "{0}\nĐã nhớ — lần sau tự dùng máy này",
    "{0}\nRemembered — this device will be used automatically next time"
+  ],
+  [
+   "{0}\nẢnh cũ đã xóa. Đăng ký lại thì nhân viên mới chấm công bằng khuôn mặt được.",
+   "{0}\nThe old photo is deleted. Enroll again so the employee can clock in by face."
   ],
   [
    "{0}    Khu: {1}",
@@ -29241,8 +29427,24 @@
    "{0} e-invoice errors"
   ],
   [
+   "{0} Không tìm thấy NV '{1}'",
+   "{0} Employee '{1}' not found"
+  ],
+  [
+   "{0} Không tìm thấy SP '{1}'",
+   "{0} Product '{1}' not found"
+  ],
+  [
    "{0} NV",
    "{0} employees"
+  ],
+  [
+   "{0} NV '{1}' đã chốt lương tháng {2} — bỏ qua",
+   "{0} Payroll of employee '{1}' for {2} is finalized — skipped"
+  ],
+  [
+   "{0} NV chưa có bảng lương — bỏ qua: {1}",
+   "{0} employees have no payroll and were skipped: {1}"
   ],
   [
    "{0} NV có mặt",
@@ -32173,6 +32375,10 @@
    "{0} orders, gross profit {1}."
   ],
   [
+   "{0} đơn: đã ghi phiếu thu «Thu hộ COD» vào sổ quỹ, cập nhật đã trả và công nợ khách",
+   "{0} orders: COD collection receipts recorded in the cash book, paid amounts and customer debt updated"
+  ],
+  [
    "{0} đơn: đã ghi phiếu thu «Thu hộ COD» vào sổ quỹ, cập nhật đã trả và công nợ khách{1}",
    "{0} orders: recorded the receipt voucher «COD collection» in the cash book, updated paid amount and customer debt{1}"
   ],
@@ -32629,8 +32835,16 @@
    "{0}: out of stock — still added to the quotation; check the delivery time"
   ],
   [
+   "{0}: không có quyền",
+   "{0}: no permission"
+  ],
+  [
    "{0}: không có quyền (403)",
    "{0}: no permission (403)"
+  ],
+  [
+   "{0}: không có trong sổ",
+   "{0}: not in the serial records"
   ],
   [
    "{0}: không mở được ảnh (định dạng lạ hoặc ảnh quá lớn) — ",
@@ -32643,6 +32857,10 @@
   [
    "{0}: không mở được ảnh — chụp lại hoặc lưu dạng JPG / PNG rồi thử lại.",
    "{0}: couldn't open the image — retake it or save as JPG / PNG and try again."
+  ],
+  [
+   "{0}: không tìm thấy nhân viên",
+   "{0}: employee not found"
   ],
   [
    "{0}: lỗi",
@@ -32675,6 +32893,10 @@
   [
    "{0}: máy không xem trước được ảnh HEIC, vẫn gửi cho AI đọc. Nếu AI báo lỗi, chuyển ảnh sang JPG rồi thử lại.",
    "{0}: this device can't preview HEIC images, but they are still sent for the AI to read. If the AI reports an error, convert the image to JPG and try again."
+  ],
+  [
+   "{0}: mã thẻ {1} đã gắn cho máy khác",
+   "{0}: tag {1} is already attached to another item"
   ],
   [
    "{0}: món chưa vào hóa đơn",
@@ -32801,6 +33023,18 @@
    "{0}: back on sale"
   ],
   [
+   "{0}: đã trả {1}đ, thực lĩnh mới {2}đ — trả thừa {3}đ, lập phiếu thu hoàn trong Thu chi.",
+   "{0}: paid {1}đ, new net pay {2}đ — overpaid by {3}đ, create a refund receipt in Income & Expenses."
+  ],
+  [
+   "{0}: đã trả {1}đ, thực lĩnh mới {2}đ — tạo phiếu chi bổ sung {3}đ.",
+   "{0}: paid {1}đ, new net pay {2}đ — an extra payment voucher of {3}đ was created."
+  ],
+  [
+   "{0}: đơn chưa giao thành công — chưa có tiền COD để đối soát",
+   "{0}: not delivered yet — no COD money to reconcile"
+  ],
+  [
    "{0}: đặt IP tĩnh bằng SBOX Print Agent trên máy tính Windows, hoặc giữ IP theo MAC trên router.",
    "{0}: set a static IP with SBOX Print Agent on a Windows computer, or reserve the IP by MAC on the router."
   ],
@@ -32907,6 +33141,10 @@
   [
    "«{0}» chỉ in cho máy này.",
    "«{0}» prints only for this device."
+  ],
+  [
+   "«{0}» có biến thể (size / màu…) — quét / chọn đúng biến thể để kiểm",
+   "“{0}” has variants (size / color…) — scan or pick the right variant to count"
   ],
   [
    "«{0}» cần chọn đủ {1} seri (đang có {2})",
@@ -33733,6 +33971,10 @@
    "Updated sales for {0} employees"
   ],
   [
+   "Đã cập nhật doanh số cho {0}/{1} nhân viên",
+   "Updated sales for {0}/{1} employees"
+  ],
+  [
    "Đã cập nhật dữ liệu từ máy ({0} user).",
    "Data updated from the device ({0} users)."
   ],
@@ -33879,6 +34121,10 @@
   [
    "Đã dừng · {0}",
    "Stopped · {0}"
+  ],
+  [
+   "Đã ghi chỉ tiêu cho {0}/{1} nhân viên vào cột D Google Sheet",
+   "Wrote targets for {0}/{1} employees to column D of the Google Sheet"
   ],
   [
    "Đã ghi chỉ tiêu cho {0}/{1} nhân viên vào cột D Google Sheet{2}",
@@ -34365,6 +34611,10 @@
    "Saved account {0}"
   ],
   [
+   "Đã lưu tài sản, còn {0} ảnh chưa tải lên",
+   "The asset is saved, {0} photos didn't upload"
+  ],
+  [
    "Đã lưu vào Tải về/SBOX HRM: {0}",
    "Saved to Downloads/SBOX HRM: {0}"
   ],
@@ -34463,6 +34713,10 @@
   [
    "Đã nhập tồn đầu kỳ cho {0} dòng hàng",
    "Opening stock imported for {0} item lines"
+  ],
+  [
+   "Đã nhập {0} dòng",
+   "Imported {0} rows"
   ],
   [
    "Đã nhập {0} mã",
@@ -35107,6 +35361,10 @@
   [
    "Đã đồng bộ doanh số cho {0} nhân viên từ Google Sheet{1}",
    "Synced sales for {0} employees from the Google Sheet{1}"
+  ],
+  [
+   "Đã đồng bộ doanh số cho {0}/{1} nhân viên từ Google Sheet",
+   "Synced sales for {0}/{1} employees from the Google Sheet"
   ],
   [
    "Đã đồng bộ khuôn mặt cho {0}",
@@ -35937,6 +36195,10 @@
    "Estimated fee: {0} đ"
   ],
   [
+   "Ảnh của «{0}» chưa tải lên được.\n{1}",
+   "The photo of “{0}” didn't upload.\n{1}"
+  ],
+  [
    "Ảnh hóa đơn ({0}/{1})",
    "Invoice images ({0}/{1})"
   ],
@@ -35959,6 +36221,10 @@
   [
    "Ảnh quảng cáo ({0}/5)",
    "Promo images ({0}/5)"
+  ],
+  [
+   "Ảnh thứ {0} chưa tải lên, phiếu chưa gửi",
+   "Photo {0} didn't upload, so nothing was sent"
   ],
   [
    "Ảnh {0}",

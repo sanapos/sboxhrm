@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../theme/sbox_tokens.dart';
 import '../utils/image_source_picker.dart';
 import '../utils/vietnamese_font.dart';
+import '../widgets/api_action.dart';
 import '../widgets/auth_cached_image.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/notification_overlay.dart';
@@ -118,9 +119,12 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
     setState(() => _sending = true);
     final r = await _api.createFeedbackReply(widget.feedbackId, {'content': '📷 Hình ảnh', 'internal': _internal});
     final id = (r['data'] as Map?)?['id']?.toString();
-    if (r['isSuccess'] == true && id != null) {
+    if (apiDone(r, failed: 'Không gửi được ảnh') && id != null) {
       final name = picked.name.contains('.') ? picked.name : 'anh.jpg';
-      await _api.uploadFeedbackReplyImageBytes(widget.feedbackId, id, picked.bytes, name);
+      // Tin đã tạo mà ảnh chưa lên: gửi lại vào chính tin đó, không thì người nhận chỉ thấy chữ «📷 Hình ảnh».
+      await sendPhotos(this, [picked.bytes],
+          (bytes) => _api.uploadFeedbackReplyImageBytes(widget.feedbackId, id, bytes, name),
+          missing: (_) => 'Không gửi được ảnh');
     }
     if (!mounted) return;
     setState(() => _sending = false);

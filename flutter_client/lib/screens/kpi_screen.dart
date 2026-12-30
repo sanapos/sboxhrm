@@ -1,4 +1,5 @@
 import '../widgets/export_file_icon.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -16,6 +17,7 @@ import '../services/api_service.dart';
 import '../utils/number_formatter.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/branch_filter_helper.dart';
+import '../widgets/api_action.dart';
 import '../widgets/hrm_responsive_list_layout.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:provider/provider.dart';
@@ -2544,7 +2546,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 icon: const Icon(Icons.delete_outline_rounded, size: 20),
                 color: Colors.red.shade300,
                 onPressed: () =>
-                    _deleteItem(() => _api.deleteKpiPeriod(p['id'].toString())),
+                    _deleteItem(() => _api.deleteKpiPeriod(p['id'].toString()), failed: 'Không xóa được chu kỳ KPI'),
               ),
           ]),
         ]),
@@ -2793,7 +2795,13 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _updatePeriodStatus(dynamic id, int status) async {
-    await _api.updateKpiPeriodStatus(id.toString(), status.toString());
+    final res = await _api.updateKpiPeriodStatus(id.toString(), status.toString());
+    apiDone(res,
+        failed: switch (status) {
+          0 => 'Không mở lại được chu kỳ KPI',
+          1 => 'Không khóa được chu kỳ KPI',
+          _ => 'Không duyệt được chu kỳ KPI',
+        });
     await _loadData(showLoading: false);
   }
 
@@ -3104,9 +3112,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                               IconButton(
                                 icon: Icon(Icons.delete_outline_rounded,
                                     size: 18, color: Colors.red.shade300),
-                                onPressed: () => _deleteItem(() =>
-                                    _api.deleteKpiEmployeeTarget(
-                                        t['id'].toString())),
+                                onPressed: () => _deleteItem(
+                                    () => _api.deleteKpiEmployeeTarget(t['id'].toString()),
+                                    failed: 'Không xóa được chỉ tiêu KPI'),
                                 tooltip: tr('Xóa'),
                                 constraints: const BoxConstraints(
                                     minWidth: 34, minHeight: 34),
@@ -3598,16 +3606,13 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                     'penaltyTiersJson': _tiersToJson(penaltyTiers),
                   })
               .toList();
-          final res = await _api.saveKpiEmployeeTargets(_selPeriodId!, batch);
-          if (ctx.mounted) Navigator.pop(ctx);
-          if (res['isSuccess'] == true) {
-            if (mounted) {
-              NotificationOverlayManager().showSuccess(
-                  title: 'Thành công',
-                  message: tr('Đã giao chỉ tiêu cho ${selectedEmpIds.length} nhân viên'));
-            }
-            _loadPeriodData();
-          }
+          final saved = await closeWhenDone(ctx, _api.saveKpiEmployeeTargets(_selPeriodId!, batch),
+              failed: 'Không giao được chỉ tiêu KPI');
+          if (!saved) return;
+          NotificationOverlayManager().showSuccess(
+              title: 'Thành công',
+              message: tr('Đã giao chỉ tiêu cho ${batch.length} nhân viên'));
+          _loadPeriodData();
         }
 
         final formBody = Column(
@@ -3741,7 +3746,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 actions: sboxBarActions([
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton(
+                    child: BusyButton(
                       onPressed: selectedEmpIds.isEmpty ? null : onSave,
                       style: FilledButton.styleFrom(backgroundColor: _accent),
                       child: Text(tr('Giao (${selectedEmpIds.length})')),
@@ -3768,7 +3773,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-            FilledButton(
+            BusyButton(
               onPressed: selectedEmpIds.isEmpty ? null : onSave,
               style: FilledButton.styleFrom(backgroundColor: _accent),
               child: Text(tr('Giao (${selectedEmpIds.length})')),
@@ -3814,9 +3819,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
             'penaltyTiersJson': _tiersToJson(penaltyTiers),
             'notes': notesCtrl.text,
           };
-          final res = await _api.saveKpiEmployeeTargets(_selPeriodId!, [data]);
-          if (ctx.mounted) Navigator.pop(ctx);
-          if (res['isSuccess'] == true) await _loadPeriodData();
+          final saved = await closeWhenDone(ctx, _api.saveKpiEmployeeTargets(_selPeriodId!, [data]),
+              failed: 'Không lưu được chỉ tiêu KPI');
+          if (saved) await _loadPeriodData();
         }
 
         final formBody = Column(
@@ -3868,7 +3873,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 actions: sboxBarActions([
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton(
+                    child: BusyButton(
                       onPressed: onSave,
                       style: FilledButton.styleFrom(backgroundColor: _accent),
                       child: Text(tr('Cập nhật')),
@@ -3895,7 +3900,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-            FilledButton(
+            BusyButton(
               onPressed: onSave,
               style: FilledButton.styleFrom(backgroundColor: _accent),
               child: Text(tr('Cập nhật')),
@@ -3931,9 +3936,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           'notes': t['notes'],
         });
       }
-      final res = await _api.saveKpiEmployeeTargets(_selPeriodId!, updates);
-      if (ctx.mounted) Navigator.pop(ctx);
-      if (res['isSuccess'] == true) await _loadPeriodData();
+      final saved = await closeWhenDone(ctx, _api.saveKpiEmployeeTargets(_selPeriodId!, updates),
+          failed: 'Không cập nhật được doanh số');
+      if (saved) await _loadPeriodData();
     }
 
     Widget buildList() {
@@ -4011,7 +4016,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 actions: sboxBarActions([
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton(
+                    child: BusyButton(
                       onPressed: () => onSave(ctx),
                       style: FilledButton.styleFrom(backgroundColor: _accent),
                       child: Text(tr('Lưu tất cả')),
@@ -4040,7 +4045,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-            FilledButton(
+            BusyButton(
               onPressed: () => onSave(ctx),
               style: FilledButton.styleFrom(backgroundColor: _accent),
               child: Text(tr('Lưu tất cả')),
@@ -4999,8 +5004,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
   //  SHARED HELPERS
   // ------------------------------------------------
 
-  Future<void> _deleteItem(
-      Future<Map<String, dynamic>> Function() apiCall) async {
+  Future<void> _deleteItem(Future<Map<String, dynamic>> Function() apiCall, {required String failed}) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
@@ -5018,8 +5022,8 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       ),
     );
     if (ok == true) {
-      await apiCall();
-      _loadData();
+      apiDone(await apiCall(), failed: failed);
+      if (mounted) _loadData();
     }
   }
 
@@ -5793,15 +5797,12 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
             'autoSyncEnabled': period['autoSyncEnabled'] == true,
             'autoSyncTimeSlots': period['autoSyncTimeSlots'],
           };
-          final res = await _api.saveKpiGSheetConfig(_selPeriodId!, data);
-          if (ctx.mounted) Navigator.pop(ctx);
-          if (res['isSuccess'] == true) {
-            if (mounted) {
-              NotificationOverlayManager().showSuccess(
-                  title: 'Thành công', message: tr('Đã lưu kết nối Google Sheet'));
-              _loadData();
-            }
-          }
+          final saved = await closeWhenDone(ctx, _api.saveKpiGSheetConfig(_selPeriodId!, data),
+              failed: 'Không lưu được kết nối Google Sheet');
+          if (!saved) return;
+          NotificationOverlayManager().showSuccess(
+              title: 'Thành công', message: tr('Đã lưu kết nối Google Sheet'));
+          if (mounted) _loadData();
         }
 
         final formBody = Column(
@@ -6220,16 +6221,13 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       builder: (ctx) => StatefulBuilder(builder: (ctx, ss) {
         Future<void> onSave() async {
           if (selectedSourceId == null) return;
-          final res =
-              await _api.copyKpiGSheetConfig(_selPeriodId!, selectedSourceId!);
-          if (ctx.mounted) Navigator.pop(ctx);
-          if (res['isSuccess'] == true && mounted) {
-            final count = res['data']?['copiedCount'] ?? 0;
-            NotificationOverlayManager().showSuccess(
-                title: 'Thành công',
-                message: tr('Đã copy cấu hình ($count nhân viên)'));
-            _loadData();
-          }
+          final sending = _api.copyKpiGSheetConfig(_selPeriodId!, selectedSourceId!);
+          if (!await closeWhenDone(ctx, sending, failed: 'Không chép được cấu hình Google Sheet')) return;
+          final count = (await sending)['data']?['copiedCount'] ?? 0;
+          NotificationOverlayManager().showSuccess(
+              title: 'Thành công',
+              message: tr('Đã copy cấu hình ($count nhân viên)'));
+          if (mounted) _loadData();
         }
 
         final formBody = Column(
@@ -6281,7 +6279,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 actions: sboxBarActions([
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton(
+                    child: BusyButton(
                       onPressed: selectedSourceId == null ? null : onSave,
                       style: FilledButton.styleFrom(backgroundColor: _accent),
                       child: Text(tr('Sao chép')),
@@ -6308,7 +6306,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-            FilledButton(
+            BusyButton(
               onPressed: selectedSourceId == null ? null : onSave,
               style: FilledButton.styleFrom(backgroundColor: _accent),
               child: Text(tr('Sao chép')),
@@ -6349,13 +6347,12 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         'employeeMappings': mappings,
       };
 
-      final res = await _api.saveKpiGSheetConfig(_selPeriodId!, data);
-      if (ctx.mounted) Navigator.pop(ctx);
-      if (res['isSuccess'] == true && mounted) {
-        NotificationOverlayManager()
-            .showSuccess(title: 'Thành công', message: tr('Đã lưu vị trí ô'));
-        _loadPeriodData();
-      }
+      final saved = await closeWhenDone(ctx, _api.saveKpiGSheetConfig(_selPeriodId!, data),
+          failed: 'Không lưu được vị trí ô');
+      if (!saved) return;
+      NotificationOverlayManager()
+          .showSuccess(title: 'Thành công', message: tr('Đã lưu vị trí ô'));
+      _loadPeriodData();
     }
 
     Widget buildContent() {
@@ -6456,7 +6453,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 actions: sboxBarActions([
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton(
+                    child: BusyButton(
                       onPressed: () => onSave(ctx),
                       style: FilledButton.styleFrom(backgroundColor: _accent),
                       child: Text(tr('Lưu tất cả')),
@@ -6484,7 +6481,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-            FilledButton(
+            BusyButton(
               onPressed: () => onSave(ctx),
               style: FilledButton.styleFrom(backgroundColor: _accent),
               child: Text(tr('Lưu tất cả')),
@@ -6519,7 +6516,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-          FilledButton(
+          BusyButton(
             onPressed: () async {
               final empId = target['employeeId']?.toString() ?? '';
               final period = _periods.firstWhere(
@@ -6536,13 +6533,12 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 ],
               };
 
-              final res = await _api.saveKpiGSheetConfig(_selPeriodId!, data);
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (res['isSuccess'] == true && mounted) {
-                NotificationOverlayManager().showSuccess(
-                    title: 'Thành công', message: tr('Đã lưu vị trí ô'));
-                _loadPeriodData();
-              }
+              final saved = await closeWhenDone(ctx, _api.saveKpiGSheetConfig(_selPeriodId!, data),
+                  failed: 'Không lưu được vị trí ô');
+              if (!saved) return;
+              NotificationOverlayManager().showSuccess(
+                  title: 'Thành công', message: tr('Đã lưu vị trí ô'));
+              _loadPeriodData();
             },
             style: FilledButton.styleFrom(backgroundColor: _accent),
             child: Text(tr('Lưu')),
@@ -6565,9 +6561,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       'autoSyncTimeSlots': json.encode(currentSlots),
     };
     final res = await _api.saveKpiGSheetConfig(_selPeriodId!, data);
-    if (res['isSuccess'] == true && mounted) {
-      _loadData();
-    }
+    final done = apiDone(res,
+        failed: enabled ? 'Không bật được tự động đồng bộ' : 'Không tắt được tự động đồng bộ');
+    if (done && mounted) _loadData();
   }
 
   void _removeTimeSlot(String slot, List<String> currentSlots) async {
@@ -6582,7 +6578,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       'autoSyncTimeSlots': json.encode(updated),
     };
     final res = await _api.saveKpiGSheetConfig(_selPeriodId!, data);
-    if (res['isSuccess'] == true && mounted) _loadData();
+    if (apiDone(res, failed: 'Không xóa được mốc giờ đồng bộ') && mounted) _loadData();
   }
 
   void _showAddTimeSlotDialog(List<String> currentSlots) {
@@ -6650,7 +6646,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),
                       child: Text(tr('Hủy'))),
-                  FilledButton(
+                  BusyButton(
                     onPressed: () async {
                       final slot =
                           '${selectedHour.toString().padLeft(2, '0')}:${selectedMinute.toString().padLeft(2, '0')}';
@@ -6661,8 +6657,6 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                         return;
                       }
                       final updated = [...currentSlots, slot]..sort();
-                      Navigator.pop(ctx);
-
                       final period = _periods.firstWhere(
                           (p) => p['id']?.toString() == _selPeriodId,
                           orElse: () => {});
@@ -6673,9 +6667,9 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                         'autoSyncEnabled': period['autoSyncEnabled'] == true,
                         'autoSyncTimeSlots': json.encode(updated),
                       };
-                      final res =
-                          await _api.saveKpiGSheetConfig(_selPeriodId!, data);
-                      if (res['isSuccess'] == true && mounted) _loadData();
+                      final saved = await closeWhenDone(ctx, _api.saveKpiGSheetConfig(_selPeriodId!, data),
+                          failed: 'Không thêm được mốc giờ đồng bộ');
+                      if (saved && mounted) _loadData();
                     },
                     style: FilledButton.styleFrom(backgroundColor: _accent),
                     child: Text(tr('Thêm')),
@@ -6688,6 +6682,17 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
   // ------------------------------------------------
   //  IMPORT EXCEL / SYNC GSHEET
   // ------------------------------------------------
+
+  /// Nhập Excel, ghi hay đồng bộ Google Sheet xong cho [count] người. Có dòng không khớp ([errors]) hay không ghi được ai
+  /// thì liệt kê đủ từng dòng và việc cần làm ([next]), không báo «Thành công».
+  void _reportRows(num count, String said, List<Object?> errors,
+      {required String done, required String partial, required String next}) {
+    if (count > 0 && errors.isEmpty) {
+      NotificationOverlayManager().showSuccess(title: done, message: said);
+    } else {
+      unawaited(showNotAllDone(context, title: partial, done: said, reasons: errors.map((e) => '$e'), next: next));
+    }
+  }
 
   Future<void> _importExcelActuals() async {
     if (_selPeriodId == null) return;
@@ -6751,9 +6756,11 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       if (mounted) {
         if (res['isSuccess'] == true) {
           final count = res['data']?['updatedCount'] ?? 0;
-          NotificationOverlayManager().showSuccess(
-              title: 'Import thành công',
-              message: tr('Đã cập nhật doanh số cho $count nhân viên'));
+          _reportRows(count, 'Đã cập nhật doanh số cho $count/${importData.length} nhân viên',
+              res['data']?['errors'] as List? ?? const [],
+              done: 'Import thành công',
+              partial: 'Chưa nhập đủ doanh số',
+              next: 'Kiểm tra mã trong tệp và chỉ tiêu đã giao cho các nhân viên này, rồi nhập lại.');
           _loadPeriodData();
         } else {
           NotificationOverlayManager().showError(
@@ -6826,11 +6833,11 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
         if (res['isSuccess'] == true) {
           final count = res['data']?['writtenCount'] ?? 0;
           final total = res['data']?['totalRows'] ?? 0;
-          final errors = res['data']?['errors'] as List? ?? [];
-          final errMsg = errors.isNotEmpty ? '\n${errors.join('\n')}' : '';
-          NotificationOverlayManager().showSuccess(
-              title: 'Ghi chỉ tiêu',
-              message: tr('Đã ghi chỉ tiêu cho $count/$total nhân viên vào cột D Google Sheet$errMsg'));
+          _reportRows(count, 'Đã ghi chỉ tiêu cho $count/$total nhân viên vào cột D Google Sheet',
+              res['data']?['errors'] as List? ?? const [],
+              done: 'Ghi chỉ tiêu',
+              partial: 'Chưa ghi đủ chỉ tiêu ra Google Sheet',
+              next: 'Giao chỉ tiêu cho các nhân viên này hoặc sửa mã trên Google Sheet, rồi ghi lại.');
         } else {
           NotificationOverlayManager()
               .showError(title: 'Không ghi được chỉ tiêu ra Google Sheet', message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
@@ -6853,11 +6860,16 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
       if (mounted) {
         if (res['isSuccess'] == true) {
           final count = res['data']?['updatedCount'] ?? 0;
-          final errors = res['data']?['errors'] as List? ?? [];
-          final errMsg = errors.isNotEmpty ? '\n${errors.join('\n')}' : '';
-          NotificationOverlayManager().showSuccess(
-              title: 'Đồng bộ',
-              message: tr('Đã đồng bộ doanh số cho $count nhân viên từ Google Sheet$errMsg'));
+          final total = res['data']?['totalTargets'] ?? _targets.length;
+          final errors = [
+            // «Sheet codes: […]», «DB codes: […]» là dòng dò lỗi của máy chủ.
+            for (final e in res['data']?['errors'] as List? ?? const [])
+              if (!'$e'.contains(' codes: [')) e,
+          ];
+          _reportRows(count, 'Đã đồng bộ doanh số cho $count/$total nhân viên từ Google Sheet', errors,
+              done: 'Đồng bộ',
+              partial: 'Chưa đồng bộ đủ doanh số',
+              next: 'Kiểm tra mã nhân viên và số trong Google Sheet rồi đồng bộ lại.');
           _loadPeriodData();
         } else {
           NotificationOverlayManager()

@@ -17,6 +17,7 @@ import '../utils/responsive_helper.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/notification_overlay.dart';
+import '../widgets/api_action.dart';
 import '../widgets/hrm_collapsible_overview.dart';
 import '../widgets/hrm_responsive_list_layout.dart';
 import '../widgets/app_scroll_safe.dart';
@@ -2717,7 +2718,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                         child: Text(tr('Hủy'), style: TextStyle(color: SboxColors.slate500)),
                       ),
                       const SizedBox(width: 12),
-                      FilledButton(
+                      BusyButton(
                         onPressed: () => _saveAsset(
                           context, isEdit: isEdit, assetId: asset?.id,
                           code: codeCtrl.text, name: nameCtrl.text, description: descCtrl.text,
@@ -2826,9 +2827,9 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
       return;
     }
 
-    Map<String, dynamic> result;
+    final Future<Map<String, dynamic>> sending;
     if (isEdit && assetId != null) {
-      result = await _apiService.updateAsset(
+      sending = _apiService.updateAsset(
         assetId,
         assetCode: code, name: name,
         description: description?.isNotEmpty == true ? description : null,
@@ -2847,7 +2848,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
         notes: notes?.isNotEmpty == true ? notes : null,
       );
     } else {
-      result = await _apiService.createAsset(
+      sending = _apiService.createAsset(
         assetCode: code, name: name,
         description: description?.isNotEmpty == true ? description : null,
         serialNumber: serial?.isNotEmpty == true ? serial : null,
@@ -2866,32 +2867,27 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
       );
     }
 
-    if (!mounted) return;
-    if (dialogContext.mounted) Navigator.pop(dialogContext);
-    if (result['isSuccess'] == true) {
-      // Upload images if any
-      final savedAssetId = assetId ?? result['data']?['id']?.toString();
-      if (savedAssetId != null && images != null && images.isNotEmpty) {
-        for (int i = 0; i < images.length; i++) {
-          final img = images[i];
-          final uploadResult = await _apiService.uploadFile(img.bytes.toList(), img.name, folder: 'assets');
-          if (uploadResult['isSuccess'] == true && uploadResult['data'] != null) {
-            final fileUrl = uploadResult['data']['fileUrl'];
-            await _apiService.addAssetImage(
-              assetId: savedAssetId,
-              imageUrl: fileUrl,
-              fileName: img.name,
-              isPrimary: i == 0,
-            );
-          }
-        }
-      }
-      NotificationOverlayManager().showSuccess(title: 'Thành công', message: isEdit ? 'Đã cập nhật tài sản' : 'Đã thêm tài sản mới');
-      _loadAssets();
-      _loadStatistics();
-    } else {
-      NotificationOverlayManager().showError(title: 'Không lưu được tài sản', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
+    if (!await closeWhenDone(dialogContext, sending, failed: 'Không lưu được tài sản')) return;
+    // Upload images if any
+    final savedAssetId = assetId ?? (await sending)['data']?['id']?.toString();
+    if (savedAssetId != null && images != null && images.isNotEmpty) {
+      await sendPhotos(this, images.indexed, (photo) async {
+        final (i, img) = photo;
+        final uploadResult = await _apiService.uploadFile(img.bytes.toList(), img.name, folder: 'assets');
+        final fileUrl = uploadResult['data']?['fileUrl'];
+        if (uploadResult['isSuccess'] != true || fileUrl == null) return {...uploadResult, 'isSuccess': false};
+        return _apiService.addAssetImage(
+          assetId: savedAssetId,
+          imageUrl: fileUrl,
+          fileName: img.name,
+          isPrimary: i == 0,
+        );
+      }, missing: (left) => 'Đã lưu tài sản, còn $left ảnh chưa tải lên');
     }
+    if (!mounted) return;
+    NotificationOverlayManager().showSuccess(title: 'Thành công', message: isEdit ? 'Đã cập nhật tài sản' : 'Đã thêm tài sản mới');
+    _loadAssets();
+    _loadStatistics();
   }
 
   void _showAssetDetail(Asset asset) {
@@ -3349,6 +3345,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
     Map<String, String> itemNotes = {}; // assetId -> notes
     Map<String, Uint8List?> itemImages = {}; // assetId -> image bytes
     Map<String, String?> itemImageNames = {}; // assetId -> image filename
+    final sentImages = <Uint8List, String>{}; // ảnh đã lên máy chủ: bấm «Tạo» lại không phải gửi lần nữa
     Map<String, TextEditingController> actualQtyControllers = {};
     String? expandedItemId;
     int step = 0; // 0 = info, 1 = select items with qty
@@ -3782,17 +3779,26 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                         try {
                           // Upload images first
                           final Map<String, String?> imageUrls = {};
-                          for (final entry in itemImages.entries) {
-                            if (entry.value != null) {
+                          for (final entry in {...itemImages}.entries) {
+                            final bytes = entry.value;
+                            if (bytes == null) continue;
+                            if (sentImages[bytes] == null) {
                               final uploadResult = await _apiService.uploadFile(
-                                entry.value!.toList(),
+                                bytes.toList(),
                                 itemImageNames[entry.key] ?? 'inventory_check.jpg',
                                 folder: 'inventory',
                               );
-                              if (uploadResult['isSuccess'] == true && uploadResult['data'] != null) {
-                                imageUrls[entry.key] = uploadResult['data']['fileUrl'];
+                              final fileUrl = uploadResult['data']?['fileUrl']?.toString();
+                              if (uploadResult['isSuccess'] != true || fileUrl == null) {
+                                final name = allAssets.where((a) => a.id == entry.key).firstOrNull?.name ?? '';
+                                NotificationOverlayManager().showError(
+                                    title: 'Không tạo được đợt kiểm kê',
+                                    message: 'Ảnh của «$name» chưa tải lên được.\n${apiReason(uploadResult)}');
+                                return;
                               }
+                              sentImages[bytes] = fileUrl;
                             }
+                            imageUrls[entry.key] = sentImages[bytes];
                           }
                           // Build items list with quantities + actual qty + notes
                           final items = itemQuantities.entries.map((e) {
@@ -3808,7 +3814,8 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                             if (note != null && note.isNotEmpty) item['notes'] = note;
                             return item;
                           }).toList();
-                          final result = await _apiService.createAssetInventory(
+                          if (!context.mounted) return;
+                          final sending = _apiService.createAssetInventory(
                             name: nameCtrl.text,
                             description: descCtrl.text.isNotEmpty ? descCtrl.text : null,
                             startDate: startDate, endDate: endDate,
@@ -3816,15 +3823,9 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                             notes: notesCtrl.text.isNotEmpty ? notesCtrl.text : null,
                             items: items,
                           );
-                          if (!context.mounted) return;
-                          Navigator.pop(context);
-                          if (!mounted) return;
-                          if (result['isSuccess'] == true) {
-                            NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã tạo đợt kiểm kê với $selectedCount hàng hóa'));
-                            _loadInventories();
-                          } else {
-                            NotificationOverlayManager().showError(title: 'Không tạo được đợt kiểm kê', message: result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');
-                          }
+                          if (!await closeWhenDone(context, sending, failed: 'Không tạo được đợt kiểm kê') || !mounted) return;
+                          NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã tạo đợt kiểm kê với $selectedCount hàng hóa'));
+                          _loadInventories();
                         } finally {
                           if (context.mounted) setDialogState(() => isCreating = false);
                         }
@@ -4911,10 +4912,11 @@ class _InventoryDetailDialogState extends State<_InventoryDetailDialog> {
     // Upload image if selected
     String? imageUrl;
     if (imageBytes != null) {
-      final uploadResult = await widget.apiService.uploadFile(imageBytes!.toList(), imageName ?? 'inventory_check.jpg', folder: 'inventory');
-      if (uploadResult['isSuccess'] == true && uploadResult['data'] != null) {
-        imageUrl = uploadResult['data']['fileUrl'];
-      }
+      await sendPhotos(this, [imageBytes!], (bytes) async {
+        final uploadResult = await widget.apiService.uploadFile(bytes.toList(), imageName ?? 'inventory_check.jpg', folder: 'inventory');
+        imageUrl = uploadResult['data']?['fileUrl'];
+        return uploadResult;
+      }, missing: (_) => 'Ảnh kiểm kê chưa tải lên được');
     }
 
     final result = await widget.apiService.checkInventoryItem(

@@ -4,6 +4,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/api_datetime.dart';
+import '../../widgets/api_action.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/page_top_actions.dart';
@@ -212,13 +213,19 @@ class _PosSerialCountScreenState extends State<PosSerialCountScreen> {
       return;
     }
     final r = await _api.bindPosSerialTags(items);
-    if (!mounted) return;
     if (r['isSuccess'] != true) return _toast(r, '');
     final d = r['data'] as Map?;
+    final bound = d?['bound'] ?? 0;
     final errs = (d?['errors'] as List?) ?? const [];
-    NotificationOverlayManager().showSuccess(
-      title: 'Gắn thẻ RFID',
-      message: tr('Đã gắn ${d?['bound'] ?? 0} máy${errs.isEmpty ? '' : ', lỗi ${errs.length}: ${errs.take(3).join('; ')}'}'),
+    if (errs.isEmpty) {
+      NotificationOverlayManager().showSuccess(title: 'Gắn thẻ RFID', message: tr('Đã gắn $bound máy'));
+      return;
+    }
+    await showNotAllDone(
+      mounted ? context : null,
+      title: bound == 0 ? 'Chưa gắn được thẻ nào' : 'Mới gắn được $bound/${bound + errs.length} thẻ',
+      reasons: errs.map((e) => '$e'),
+      next: 'Sửa các dòng này rồi gắn lại.',
     );
   }
 

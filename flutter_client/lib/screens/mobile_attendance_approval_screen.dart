@@ -7,6 +7,7 @@ import '../widgets/hrm_collapsible_overview.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/mobile_attendance_record_detail_sheet.dart';
 import '../widgets/punch_photo_preview.dart';
+import '../widgets/api_action.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:provider/provider.dart';
 import '../providers/permission_provider.dart';
@@ -985,31 +986,40 @@ class _MobileAttendanceApprovalScreenState
       final records = List<MobileAttendanceRecord>.from(_pendingRecords);
       int successCount = 0;
       int failCount = 0;
+      var bad = const <String, dynamic>{};
 
       for (var record in records) {
         try {
-          final result = await _apiService.approveMobileAttendance(
-            recordId: record.id,
-            approved: approve,
-            rejectionReason: approve ? null : 'Từ chối hàng loạt',
-          );
+          // Mất mạng thì yêu cầu sau cũng hỏng, khỏi bắt chờ từng yêu cầu.
+          final result = lostConnection(bad)
+              ? bad
+              : await _apiService.approveMobileAttendance(
+                  recordId: record.id,
+                  approved: approve,
+                  rejectionReason: approve ? null : 'Từ chối hàng loạt',
+                );
           if (result['isSuccess'] == true) {
             successCount++;
+            _pendingRecords.remove(record);
           } else {
             failCount++;
+            bad = result;
           }
         } catch (_) {
           failCount++;
         }
       }
 
-      await _loadData();
-
-      if (!mounted) return;
+      // Báo cả khi người bấm đã rời màn.
       if (failCount > 0) {
         appNotification.showWarning(
-          title: 'Hoàn tất',
-          message: tr('Thành công: $successCount, Thất bại: $failCount'),
+          title: switch ((approve, successCount)) {
+            (true, 0) => 'Chưa duyệt được yêu cầu nào',
+            (false, 0) => 'Chưa từ chối được yêu cầu nào',
+            (true, _) => 'Mới duyệt được $successCount/${records.length} yêu cầu',
+            (false, _) => 'Mới từ chối được $successCount/${records.length} yêu cầu',
+          },
+          message: apiReason(bad),
         );
       } else {
         if (approve) {
@@ -1019,6 +1029,13 @@ class _MobileAttendanceApprovalScreenState
           NotificationOverlayManager().showInfo(
               title: 'Từ chối', message: tr('Đã từ chối $successCount yêu cầu'));
         }
+      }
+      if (!mounted) return;
+      if (lostConnection(bad)) {
+        // Tải lại cũng hỏng: danh sách sẽ trống và thẻ lỗi của nó đè mất câu trên. Giữ các yêu cầu còn lại để bấm lại.
+        setState(() {});
+      } else {
+        await _loadData();
       }
     }
   }

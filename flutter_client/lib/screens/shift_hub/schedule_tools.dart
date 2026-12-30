@@ -117,7 +117,12 @@ class ScheduleCopier {
     }
     for (final (id, day) in dayOffs) {
       final r = await api.createWorkSchedule({'employeeUserId': id, 'date': day, 'isDayOff': true});
-      r['isSuccess'] == true ? created++ : failed++;
+      if (r['isSuccess'] == true) {
+        created++;
+      } else {
+        failed++;
+        if ('${r['message'] ?? ''}'.isNotEmpty) reasons.add('${r['message']}');
+      }
     }
   }
 
