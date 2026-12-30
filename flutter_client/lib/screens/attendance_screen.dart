@@ -107,7 +107,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   // Mobile UI state
   bool _showMobileSearch = false;
-  bool _showOverviewPanel = true;
+  bool _showOverviewPanel = hrmOverviewDefaultOpen;
 
   // Pagination
   int _currentPage = 1;
@@ -2036,6 +2036,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary([_filterDateLabel(), _filterDeviceLabel(), _filterEmployeeLabel()]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2647,9 +2648,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       if (e['employeeCode']?.toString() == _filterEmployeeCode) {
         final name =
             '${e['lastName'] ?? ''} ${e['firstName'] ?? ''}'.trim();
-        if (name.isNotEmpty) {
-          return name.length > 20 ? '${name.substring(0, 20)}…' : name;
-        }
+        if (name.isNotEmpty) return name;
       }
     }
     return _filterEmployeeCode!;

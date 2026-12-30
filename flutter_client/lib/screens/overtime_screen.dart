@@ -34,7 +34,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
   late TabController _tabController;
   late final RecordNews _news;
   bool _isLoading = false;
-  bool _showOverviewPanel = true;
+  bool _showOverviewPanel = hrmOverviewDefaultOpen;
   int _currentPage = 1;
   final int _pageSize = 20;
 

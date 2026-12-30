@@ -4180,7 +4180,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
             ),
           ),
           Expanded(
-            child: ListView(
+            // Lớp vẽ riêng: nền dòng đang chọn không tràn xuống dưới nút «Đăng xuất» khi danh sách cuộn.
+            child: Material(type: MaterialType.transparency, child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 4),
               children: [
                 const _DrawerBranchPicker(),
@@ -4252,7 +4253,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
                 );
               }).toList(),
               ],
-            ),
+            )),
           ),
           const Divider(),
           ListTile(

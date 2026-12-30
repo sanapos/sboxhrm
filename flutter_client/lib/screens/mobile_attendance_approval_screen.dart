@@ -51,7 +51,7 @@ class _MobileAttendanceApprovalScreenState
   String _empSearch = '';
   DateTime? _filterFrom;
   DateTime? _filterTo;
-  bool _filtersExpanded = true;
+  bool _filtersExpanded = hrmOverviewDefaultOpen;
   final _empSearchCtrl = TextEditingController();
   final _empFocus = FocusNode();
 

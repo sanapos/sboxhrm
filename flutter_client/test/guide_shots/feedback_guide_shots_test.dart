@@ -95,7 +95,7 @@ void main() {
         crumbs: _crumbs,
         size: size,
         act: (t) async {
-          await t.tap(find.text('Gửi kiến nghị').first);
+          await t.tap(GuideMark.action('Gửi kiến nghị').first);
           await extrasSettle(t);
         },
         marks: [

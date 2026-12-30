@@ -1922,6 +1922,10 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary([
+        hrmTimePresetLabel(_selectedTimePreset, from: _fromDate, to: _toDate),
+        if (_selectedStatus != null || _searchQuery.isNotEmpty) 'Đang lọc',
+      ]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

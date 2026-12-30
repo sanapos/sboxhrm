@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 /// Nút nổi biết nhường chỗ: cuộn xuống đọc danh sách thì thu nhỏ còn biểu tượng để không che tên và số tiền,
 /// cuộn lên hoặc về đầu trang thì hiện đủ lại. Lúc thu nhỏ vẫn bấm được.
 class ScrollAwareFab extends StatefulWidget {
-  const ScrollAwareFab({super.key, required this.builder, this.resetKey});
+  const ScrollAwareFab({super.key, required this.builder, this.longBuilder, this.resetKey});
 
   final Widget Function(BuildContext context, bool compact) builder;
+
+  /// Dạng lúc chưa cuộn khi nội dung dài quá một màn (dưới nút chắc chắn có dòng danh sách). Bỏ trống = dùng [builder].
+  final WidgetBuilder? longBuilder;
 
   /// Đổi giá trị (vd sang màn khác) → hiện đủ lại.
   final Object? resetKey;
@@ -17,6 +20,7 @@ class ScrollAwareFab extends StatefulWidget {
 class _ScrollAwareFabState extends State<ScrollAwareFab> {
   ScrollNotificationObserverState? _observer;
   bool _compact = false;
+  bool _long = false;
   double _run = 0;
 
   @override
@@ -45,6 +49,11 @@ class _ScrollAwareFabState extends State<ScrollAwareFab> {
 
   void _onScroll(ScrollNotification n) {
     if (!mounted || n is! ScrollUpdateNotification || n.metrics.axis != Axis.vertical) return;
+    // Danh sách vừa vẽ xong / vừa thêm dòng cũng báo về đây (scrollDelta rỗng). Bỏ qua khung cuộn nhỏ như ô ghi chú, bộ lọc.
+    if (widget.longBuilder != null && n.metrics.viewportDimension > 250) {
+      final long = n.metrics.maxScrollExtent > n.metrics.minScrollExtent + 8;
+      if (long != _long) setState(() => _long = long);
+    }
     final d = n.scrollDelta ?? 0;
     if (d == 0) return;
     _run = d.sign == _run.sign ? _run + d : d;
@@ -63,7 +72,10 @@ class _ScrollAwareFabState extends State<ScrollAwareFab> {
         duration: const Duration(milliseconds: 140),
         layoutBuilder: (current, previous) => Stack(alignment: Alignment.bottomRight, children: [...previous, if (current != null) current]),
         transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
-        child: KeyedSubtree(key: ValueKey(_compact), child: widget.builder(context, _compact)),
+        child: KeyedSubtree(
+          key: ValueKey((_compact, _long)),
+          child: !_compact && _long ? widget.longBuilder!(context) : widget.builder(context, _compact),
+        ),
       );
 }
 

@@ -1488,7 +1488,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
-      subtitle: statusLabel,
+      subtitle: hrmOverviewSummary([hrmTimePresetLabel(_selectedDatePreset, from: _fromDate, to: _toDate), if (_statusFilter >= 0) statusLabel]),
       child: _buildFilters(),
     );
   }
@@ -2496,18 +2496,18 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       ];
       final colWidths = [
         40,
-        150,
+        200, // tên nhân viên: đủ chỗ cho tên 5 chữ
         80,
         80,
         90,
         70,
         90,
         70,
-        150,
+        260,
         120,
+        200,
         120,
-        120,
-        120
+        260
       ];
       final totalWidth = colWidths.fold<int>(0, (sum, w) => sum + w) + 20;
       const rowHeight = 28;
@@ -2569,9 +2569,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
               req['approverNote'] ?? '',
             ];
             for (int i = 0; i < cells.length; i++) {
-              final text = cells[i].length > 20
-                  ? '${cells[i].substring(0, 20)}...'
-                  : cells[i];
+              final text = cells[i].length > 42 ? '${cells[i].substring(0, 41)}…' : cells[i];
               ctx.fillText(text, x, y + 19);
               x += colWidths[i];
             }
@@ -2632,9 +2630,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                 req['approverNote'] ?? '',
               ];
               for (int i = 0; i < cells.length; i++) {
-                final text = cells[i].length > 20
-                    ? '${cells[i].substring(0, 20)}...'
-                    : cells[i];
+                final text = cells[i].length > 42 ? '${cells[i].substring(0, 41)}…' : cells[i];
                 ctx.fillText(text, x2, y + 19);
                 x2 += colWidths[i];
               }

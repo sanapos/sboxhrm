@@ -101,6 +101,21 @@ class GuideMark {
       .ancestor(of: f, matching: find.byWidgetPredicate((w) => w is ButtonStyleButton || w is InkResponse))
       .first;
 
+  /// Nút thao tác của trang: chữ [label], hoặc biểu tượng trong nút nổi tên [label] — điện thoại có danh sách dài thì nút nổi bỏ chữ.
+  static Finder action(String label) => find.byElementPredicate((e) {
+        final w = e.widget;
+        if (w is Text) return w.data == label;
+        if (w is! Icon) return false;
+        var hit = false;
+        e.visitAncestorElements((a) {
+          final f = a.widget;
+          if (f is! FloatingActionButton) return true;
+          hit = f.tooltip == label;
+          return false;
+        });
+        return hit;
+      }, description: 'nút «$label»');
+
   /// Thẻ / ô có viền hoặc nền gần nhất chứa [f] — khung bao trọn thẻ thay vì cắt ngang chữ, biểu tượng trong thẻ.
   static Finder box(Finder f) => find.ancestor(of: f, matching: find.byWidgetPredicate((w) {
         if (w is Card) return true;

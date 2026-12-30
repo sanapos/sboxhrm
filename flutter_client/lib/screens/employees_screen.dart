@@ -1197,7 +1197,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   String _filterSearchLabel() {
     final q = _searchQuery.trim();
     if (q.isEmpty) return 'Tất cả';
-    return q.length > 22 ? '${q.substring(0, 22)}…' : q;
+    return q;
   }
 
   String _filterBranchLabel() {
@@ -1576,6 +1576,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary(['${_filteredEmployees.length} nhân viên', if (_hasActiveEmpFilters()) 'Đang lọc']),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

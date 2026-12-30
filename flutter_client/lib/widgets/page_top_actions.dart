@@ -45,8 +45,8 @@ class PageTopActions extends ChangeNotifier {
     if (hrm.isEmpty) return 0;
     final hasPrimary = hrm.any((a) => a.primary && a.onPressed != null);
     if (!hasPrimary) return 56;
-    // FAB có chữ 48 + (nút ⋯ nhỏ 40 + khoảng 10 nếu còn thao tác phụ).
-    return 48 + (hrm.length > 1 ? 50 : 0);
+    // FAB 56 + (nút ⋯ nhỏ, vùng chạm 48 + khoảng 10 nếu còn thao tác phụ).
+    return 56 + (hrm.length > 1 ? 58 : 0);
   }
 }
 
@@ -352,16 +352,18 @@ class PageTopActionsFab extends StatelessWidget {
       builder: (context, _) {
         final acts = PageTopActions.instance.actions;
         final hrm = acts.whereType<HrmTopBarAction>().toList(growable: false);
-        if (hrm.isEmpty) return const SizedBox.shrink();
+        // Luôn dựng ScrollAwareFab, kể cả lúc trang chưa đăng ký nút: danh sách có thể vẽ xong trước, dựng sau thì không biết nó dài.
         return ScrollAwareFab(
           resetKey: hrm.map((a) => a.label).join('|'),
+          longBuilder: (context) => _build(context, hrm, false, long: true),
           builder: (context, compact) => _build(context, hrm, compact),
         );
       },
     );
   }
 
-  Widget _build(BuildContext context, List<HrmTopBarAction> hrm, bool compact) {
+  Widget _build(BuildContext context, List<HrmTopBarAction> hrm, bool compact, {bool long = false}) {
+        if (hrm.isEmpty) return const SizedBox.shrink();
         // Đang cuộn đọc danh sách: chỉ còn một nút nhỏ, đỡ che tên và số tiền.
         if (compact) {
           final only = hrm.length == 1 ? hrm.first : null;
@@ -380,6 +382,31 @@ class PageTopActionsFab extends StatelessWidget {
         final primary = hrm.where((a) => a.primary && a.onPressed != null).firstOrNull;
         if (primary != null) {
           final rest = hrm.where((a) => !identical(a, primary)).toList(growable: false);
+          // Điện thoại, danh sách dài quá màn: nút có chữ + nút «…» chiếm hơn nửa bề ngang, đè lên tên nhân viên ngay khi mở
+          // trang → chỉ để biểu tượng, xếp dọc sát mép phải (cột nút ⋮ / số). Danh sách ngắn, màn trống thì vẫn đủ chữ.
+          if (long && MediaQuery.sizeOf(context).width < 480) {
+            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (rest.isNotEmpty) ...[
+                FloatingActionButton.small(
+                  heroTag: 'page_top_actions_more',
+                  tooltip: tr('Thao tác khác'),
+                  backgroundColor: Colors.white,
+                  foregroundColor: PosTheme.kiotBlue,
+                  onPressed: () => showPageTopActionsSheet(context, rest),
+                  child: const Icon(Icons.more_horiz_rounded),
+                ),
+                const SizedBox(height: 10),
+              ],
+              FloatingActionButton(
+                heroTag: 'page_top_actions_fab',
+                tooltip: tr(primary.label),
+                backgroundColor: SboxColors.isBoss ? SboxColors.action : PosTheme.kiotBlue,
+                foregroundColor: SboxColors.isBoss ? SboxColors.onAction : Colors.white,
+                onPressed: primary.onPressed,
+                child: primary.leadingIcon(size: 26),
+              ),
+            ]);
+          }
           return Row(mainAxisSize: MainAxisSize.min, children: [
             if (rest.isNotEmpty) ...[
               FloatingActionButton.small(

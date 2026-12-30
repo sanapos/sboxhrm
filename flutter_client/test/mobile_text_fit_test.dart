@@ -3,6 +3,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/utils/mobile_attendance_vertical_layout.dart';
 import 'package:zkteco_flutter_client/widgets/attendance/attendance_employee_list.dart';
+import 'package:zkteco_flutter_client/widgets/hrm_collapsible_overview.dart';
+import 'package:zkteco_flutter_client/widgets/page_top_actions.dart';
 import 'package:zkteco_flutter_client/widgets/pos/pos_mobile_widgets.dart';
 import 'package:zkteco_flutter_client/widgets/sbox/sbox_ui.dart';
 
@@ -107,6 +109,56 @@ void main() {
     expect(find.text('Thêm nhân viên'), findsOneWidget);
     await t.tap(find.byType(FloatingActionButton));
     expect(bam, 2);
+  });
+
+  testWidgets('Trang nhân sự vừa mở trên điện thoại: danh sách dài thì cụm nút nổi sát mép phải, không đè tên; danh sách ngắn thì nút đủ chữ', (t) async {
+    _dienThoai(t);
+    var them = 0;
+    PageTopActions.instance.setActions([
+      HrmTopBarAction(icon: Icons.person_add, label: 'Thêm nhân viên', primary: true, onPressed: () => them++),
+      HrmTopBarAction(icon: Icons.download, label: 'Xuất Excel', onPressed: () {}),
+    ]);
+    addTearDown(PageTopActions.instance.clear);
+    final nut = find.byType(FloatingActionButton);
+    Widget trang(int soDong) => MaterialApp(
+          home: Scaffold(
+            floatingActionButton: const PageTopActionsFab(),
+            body: ListView.builder(itemCount: soDong, itemBuilder: (_, i) => SizedBox(height: 90, child: Text('Người $i'))),
+          ),
+        );
+
+    await t.pumpWidget(trang(3));
+    await t.pumpAndSettle();
+    expect(find.text('Thêm nhân viên'), findsOneWidget);
+
+    await t.pumpWidget(trang(30));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.text('Thêm nhân viên'), findsNothing);
+    expect(nut, findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      expect(t.getTopLeft(nut.at(i)).dx, greaterThan(280));
+    }
+    expect(PageTopActions.instance.fabStackHeight(), greaterThanOrEqualTo(t.getSize(find.byType(PageTopActionsFab)).height));
+    await t.tap(find.byTooltip('Thêm nhân viên'));
+    expect(them, 1);
+  });
+
+  testWidgets('Trang danh sách nhân sự: điện thoại thu gọn khung bộ lọc nhưng vẫn ghi đang lọc gì, máy tính bảng mở sẵn', (t) async {
+    _dienThoai(t);
+    expect(hrmOverviewDefaultOpen, isFalse);
+    await t.pumpWidget(_app(HrmCollapsibleOverview(
+      expanded: hrmOverviewDefaultOpen,
+      onToggle: () {},
+      subtitle: hrmOverviewSummary([hrmTimePresetLabel('this_month'), null, 'Đang lọc']),
+      child: const Text('ô số'),
+    )));
+    expect(find.text('ô số'), findsNothing);
+    expect(find.text('Tháng này · Đang lọc'), findsOneWidget);
+    expect(hrmTimePresetLabel('custom', from: DateTime(2026, 12, 3), to: DateTime(2026, 12, 9)), '03/12 – 09/12');
+
+    t.view.physicalSize = const Size(1280, 800);
+    expect(hrmOverviewDefaultOpen, isTrue);
   });
 
   testWidgets('Nút và chữ gợi ý dài thì thu nhỏ cho vừa, không cắt', (t) async {

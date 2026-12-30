@@ -59,7 +59,7 @@ void main() {
         crumbs: _crumbs,
         size: size,
         marks: [
-          GuideMark(1, [GuideMark.button(find.text('Thêm ca'))]),
+          GuideMark(1, [GuideMark.button(GuideMark.action('Thêm ca'))]),
           GuideMark(2, [GuideMark.button(find.byTooltip('Thao tác'))]),
         ],
       );

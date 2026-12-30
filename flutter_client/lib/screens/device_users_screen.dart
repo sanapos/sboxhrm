@@ -504,6 +504,15 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                       prefixIcon: Icon(Icons.devices),
                       border: OutlineInputBorder(),
                     ),
+                    // Tên máy dài: ô đã chọn thu nhỏ cho vừa một dòng, danh sách xổ ra thì xuống dòng — không cắt «(C…».
+                    selectedItemBuilder: (_) => [
+                      for (final d in _devices)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text('${d.deviceName} (${d.serialNumber})'),
+                        ),
+                    ],
                     items: _devices.map((d) {
                       final online = _isDeviceOnline(d.lastOnline);
                       return DropdownMenuItem(
@@ -515,8 +524,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                                 color: online ? SboxColors.okSwatch : SboxColors.slate500),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text('${d.deviceName} (${d.serialNumber})',
-                                  overflow: TextOverflow.ellipsis),
+                              child: Text('${d.deviceName} (${d.serialNumber})', maxLines: 2, overflow: TextOverflow.ellipsis),
                             ),
                           ],
                         ),
@@ -1652,6 +1660,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: _hasActiveOverviewFilter ? hrmOverviewSummary(['Đang lọc', _overviewFilterLabel]) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

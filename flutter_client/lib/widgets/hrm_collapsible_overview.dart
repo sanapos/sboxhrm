@@ -1,21 +1,47 @@
-import 'dart:ui' show PlatformDispatcher;
-
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
-import '../config/sbox_app_variant.dart';
 import '../l10n/app_tr.dart';
 import 'pos/pos_theme.dart';
 
 import '../theme/sbox_tokens.dart';
-/// Trạng thái mở sẵn của khung «Tổng quan & bộ lọc». SBOX BOSS trên điện thoại thu gọn:
-/// mở sẵn thì các ô số chiếm gần hai màn, chủ phải cuộn mãi mới thấy danh sách.
+/// Trạng thái mở sẵn của khung «Tổng quan & bộ lọc» ở các trang danh sách nhân sự. Điện thoại thì thu gọn:
+/// mở sẵn là các ô số và bộ lọc chiếm hơn nửa màn, vào trang chỉ thấy được một tên nhân viên.
 bool get hrmOverviewDefaultOpen {
-  if (!SboxAppVariant.bossApp) return true;
-  final views = PlatformDispatcher.instance.views;
+  final views = WidgetsBinding.instance.platformDispatcher.views;
   if (views.isEmpty) return true;
   final v = views.first;
   return v.physicalSize.shortestSide / v.devicePixelRatio >= 600;
 }
+
+/// Tên kỳ đang lọc, để dòng tóm tắt lúc khung thu gọn vẫn cho biết danh sách đang xem khoảng nào.
+String hrmTimePresetLabel(String preset, {DateTime? from, DateTime? to}) {
+  switch (preset) {
+    case 'today':
+      return 'Hôm nay';
+    case 'yesterday':
+      return 'Hôm qua';
+    case 'this_week':
+      return 'Tuần này';
+    case 'last_week':
+      return 'Tuần trước';
+    case 'this_month':
+      return 'Tháng này';
+    case 'last_month':
+      return 'Tháng trước';
+    case 'all':
+      return 'Tất cả thời gian';
+  }
+  if (from == null) return 'Tùy chọn';
+  final f = DateFormat('dd/MM');
+  return to == null ? f.format(from) : '${f.format(from)} – ${f.format(to)}';
+}
+
+/// Dòng tóm tắt khi khung thu gọn: các phần có nội dung, cách nhau bằng « · ».
+String hrmOverviewSummary(List<String?> parts) => [
+      for (final p in parts)
+        if (p != null && p.trim().isNotEmpty) tr(p),
+    ].join(' · ');
 
 /// Thanh «Tổng quan & bộ lọc» — bấm để ẩn/hiện. [subtitle] hiện khi đang thu.
 class HrmCollapsibleOverview extends StatelessWidget {

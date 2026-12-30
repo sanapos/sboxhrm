@@ -125,7 +125,7 @@ void main() {
         size: size,
         act: (t) async => _dump('production'),
         marks: [
-          GuideMark(1, [GuideMark.button(find.text('Nhập sản lượng').last)], pad: 4),
+          GuideMark(1, [GuideMark.button(GuideMark.action('Nhập sản lượng').last)], pad: 4),
           GuideMark(2, [
             if (size.width < 600) _card(find.text('Nguyễn Thị Hằng').first) else ...[
               find.text(DateFormat('dd/MM/yyyy').format(_date(14))).first,

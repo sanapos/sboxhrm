@@ -1417,6 +1417,10 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
       expanded: _showOverviewPanel,
       onToggle: () =>
           setState(() => _showOverviewPanel = !_showOverviewPanel),
+      subtitle: hrmOverviewSummary([
+        hrmTimePresetLabel(_datePreset, from: _dateRange?.start, to: _dateRange?.end),
+        if (_filterStatus != null || _filterType != null) 'Đang lọc',
+      ]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
