@@ -21,8 +21,46 @@ bool cupPendingClearedByPrint({
   return (pendingOrderNo ?? '').trim() == printed;
 }
 
+/// Đầu tên món trên tem in lại vì ghi chú / topping đổi sau khi đã dán. Không có chữ này thì quầy tưởng gọi thêm,
+/// pha dư một ly (phiếu bếp cũng ghi «BỔ SUNG: » vì lý do đó).
+const posCupRedoPrefix = 'SỬA: ';
+
+/// Câu máy chủ tự ghi vào ghi chú đơn: đơn online, tọa độ khách, tiền cọc đặt chỗ, đơn tách, bán lúc mất mạng.
+final _systemOrderNote = RegExp(
+  r'\[ĐẶT NGOÀI GIỜ[^\]]*\]'
+  r'|QR online — quán gọi lại xác nhận\.?'
+  r'|GPS -?\d[\d.,-]*'
+  r'|Cọc đã thu: [\d.,]+ ?đ'
+  r'|^Tách từ \S+$'
+  r'|Máy khác gọi thêm lúc mất mạng — tách từ [^,]+, chưa thu'
+  r'|(?: ?\| ?)?Bán offline — cần xem lại: .*',
+);
+
+/// Ghi chú đơn đưa lên tem: chỉ phần quán hoặc khách gõ. Tem 50×30 mm không đủ chỗ cho câu máy chủ tự ghi và
+/// quầy pha chế không cần. Cùng cách lọc với PosOrderNoteText.ForLabel phía API.
+String cupOrderNote(String? orderNote) => (orderNote ?? '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim()
+    .replaceAll(_systemOrderNote, '')
+    .split(' · ')
+    .map((e) => e.trim())
+    .where((e) => e.isNotEmpty)
+    .join(' · ');
+
+/// Ghi chú trên một tem: ghi chú món trước, rồi ghi chú cả đơn. Trước đây tem bỏ qua ô «Ghi chú đơn hàng» trong khi
+/// đó là ô ghi chú duy nhất thấy ngay trên màn bán. Gõ trùng ở cả hai ô thì chỉ in một lần.
+String? cupLabelNote({String? lineNote, String? orderNote}) {
+  final line = (lineNote ?? '').trim();
+  final order = cupOrderNote(orderNote);
+  final both = [
+    if (line.isNotEmpty) line,
+    if (order.isNotEmpty && !line.toLowerCase().contains(order.toLowerCase())) order,
+  ].join(' · ');
+  return both.isEmpty ? null : both;
+}
+
 /// Khóa dòng giỏ để nhớ số tem đã in qua lần mở lại bàn. Giỏ máy bán không giữ Id dòng phía máy chủ
-/// nên dùng hàng + biến thể + ĐVT; nhiều dòng cùng khóa thì chia lần lượt ([distributeCupPrinted]).
+/// nên dùng hàng + biến thể + ĐVT; nhiều dòng cùng khóa thì chia lần lượt ([matchCupPrinted]).
 String cupLineSignature({
   required String productId,
   String? variantId,
@@ -30,6 +68,13 @@ String cupLineSignature({
 }) =>
     '${productId.trim().toLowerCase()}|${(variantId ?? '').trim().toLowerCase()}'
     '|${(unitLabel ?? '').trim().toLowerCase()}';
+
+/// Khóa dòng kèm nội dung đã in trên tem (topping + ghi chú món). Bản nhớ của app cũ chỉ có [sig], không có nội dung.
+String cupPrintedKey(String sig, String content) => '$sig\n$content';
+
+/// Số tem đã in của một dòng và nội dung trên các tem đó. [content] khác nội dung hiện tại của dòng → tem đang dán
+/// đã sai, phải in lại.
+typedef CupPrinted = ({double qty, String? content});
 
 /// Tổng số tem đã in theo khóa (cộng các dòng cùng khóa).
 Map<String, double> aggregateCupPrinted(
@@ -43,55 +88,89 @@ Map<String, double> aggregateCupPrinted(
   return out;
 }
 
-/// Chia tổng tem đã in (theo khóa) lại cho từng dòng giỏ, lần lượt theo thứ tự, không vượt SL dòng.
-List<double> distributeCupPrinted(
+/// Chia tổng tem đã in ([cupPrintedKey]) lại cho từng dòng giỏ, lần lượt theo thứ tự, không vượt SL dòng.
+///
+/// Tem in đúng nội dung đang có được chia trước. Còn dư tem của cùng món mà nội dung khác thì dòng đó đã đổi ghi chú /
+/// topping sau khi in: trả kèm nội dung cũ để màn bán biết phải in lại.
+List<CupPrinted> matchCupPrinted(
   Map<String, double> totals,
-  List<({String sig, double qty})> lines,
+  List<({String sig, String content, double qty})> lines,
 ) {
   final left = Map<String, double>.from(totals);
-  return [
-    for (final l in lines)
-      () {
-        final have = left[l.sig] ?? 0;
-        if (have <= 0 || l.qty <= 0) return 0.0;
-        final take = math.min(have, l.qty);
-        left[l.sig] = have - take;
-        return take;
-      }(),
+  double take(String key, double want) {
+    final have = left[key] ?? 0;
+    if (have <= 0 || want <= 0) return 0;
+    final n = math.min(have, want);
+    left[key] = have - n;
+    return n;
+  }
+
+  final out = <CupPrinted>[
+    for (final l in lines) (qty: take(cupPrintedKey(l.sig, l.content), l.qty), content: l.content),
   ];
+  // Bản nhớ của app cũ không ghi nội dung: coi như tem còn đúng, đừng in lại cả đơn đang mở ngay sau khi cập nhật app.
+  for (var i = 0; i < lines.length; i++) {
+    final more = take(lines[i].sig, lines[i].qty - out[i].qty);
+    if (more > 0) out[i] = (qty: out[i].qty + more, content: lines[i].content);
+  }
+  for (var i = 0; i < lines.length; i++) {
+    if (out[i].qty > 0) continue;
+    final prefix = cupPrintedKey(lines[i].sig, '');
+    final old = left.entries.where((e) => e.value > 0 && e.key.startsWith(prefix)).firstOrNull;
+    if (old == null) continue;
+    out[i] = (qty: take(old.key, lines[i].qty), content: old.key.substring(prefix.length));
+  }
+  return out;
 }
 
 /// Giỏ được dựng lại trong lúc đang in tem (đồng bộ / tải lại đơn sau báo bếp): dòng vừa in tem không còn trong
 /// giỏ, số tem đã in ghi lên dòng cũ bị mất → lần báo sau in lại tem cũ («1/2, 2/2»). Chuyển tổng tem đã in
 /// theo khóa ([printedTotals]) sang các dòng hiện tại cùng khóa, lần lượt, không vượt SL — giữ số lớn hơn.
-List<double> carryCupPrinted({
-  required List<({String sig, double qty, double printed})> current,
+List<CupPrinted> carryCupPrinted({
+  required List<({String sig, String content, double qty, CupPrinted printed})> current,
   required Map<String, double> printedTotals,
 }) {
-  final dist = distributeCupPrinted(
+  final dist = matchCupPrinted(
     printedTotals,
-    [for (final c in current) (sig: c.sig, qty: c.qty)],
+    [for (final c in current) (sig: c.sig, content: c.content, qty: c.qty)],
   );
   return [
-    for (var i = 0; i < current.length; i++) math.max(current[i].printed, dist[i]),
+    for (var i = 0; i < current.length; i++)
+      () {
+        final had = current[i].printed;
+        final got = dist[i];
+        final hadNow = had.content == null || had.content == current[i].content;
+        final gotNow = got.content == current[i].content;
+        if (got.qty <= 0 || (hadNow && !gotNow && had.qty > 0)) return had;
+        if (hadNow && gotNow) return (qty: math.max(had.qty, got.qty), content: got.content);
+        return got;
+      }(),
   ];
 }
 
 /// Số tem coi là đã in khi dựng lại giỏ từ đơn (mở lại bàn / đồng bộ).
 ///
-/// Máy chủ không lưu số tem đã in. Nguồn: (1) bộ nhớ giỏ trước đó, (2) bản nhớ trên máy
-/// ([PosCupLabelPrintedStore]), (3) chế độ «Tự in tem khi báo bếp»: tem in cùng lúc báo bếp ⇒ số tem đã
-/// in ≈ SL đã báo bếp ([kitchenSentQty] từ máy chủ — đúng cả khi mở bàn trên máy khác).
-double restoredCupPrintedQty({
+/// Máy chủ không lưu số tem đã in. Nguồn: (1) bản nhớ trong giỏ trước đó / trên máy ([saved], xem
+/// [PosCupLabelPrintedStore]), (2) chế độ «Tự in tem khi báo bếp»: tem in cùng lúc báo bếp ⇒ số tem đã
+/// in ≈ SL đã báo bếp ([kitchenSentQty] từ máy chủ — đúng cả khi mở bàn trên máy khác), mang nội dung lúc báo bếp
+/// ([kitchenContent], null = không rõ, coi như chưa đổi).
+CupPrinted restoredCupPrinted({
   required double qty,
-  double inMemory = 0,
-  double saved = 0,
+  required String content,
+  CupPrinted saved = (qty: 0, content: null),
   double kitchenSentQty = 0,
+  String? kitchenContent,
   required bool cupPrintedWithKitchen,
 }) {
-  var v = math.max(inMemory, saved);
-  if (cupPrintedWithKitchen) v = math.max(v, kitchenSentQty);
-  return v.clamp(0.0, qty < 0 ? 0.0 : qty).toDouble();
+  final cap = qty < 0 ? 0.0 : qty;
+  final savedNow = saved.qty > 0 && (saved.content == null || saved.content == content);
+  final sentNow = kitchenContent == null || kitchenContent == content;
+  // Đổi ghi chú / topping mà chưa báo bếp lại thì tem còn mang nội dung cũ; đã bấm «Tem» in riêng thì tin bản nhớ.
+  if (cupPrintedWithKitchen && (sentNow || !savedNow)) {
+    final n = savedNow ? math.max(saved.qty, kitchenSentQty) : kitchenSentQty;
+    return (qty: n.clamp(0.0, cap).toDouble(), content: sentNow ? content : kitchenContent);
+  }
+  return (qty: saved.qty.clamp(0.0, cap).toDouble(), content: savedNow ? content : saved.content);
 }
 
 /// Nhớ số tem đã in theo đơn trên máy (SharedPreferences) — giỏ dựng lại từ máy chủ không in trùng tem.

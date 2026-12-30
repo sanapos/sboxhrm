@@ -16,6 +16,8 @@ import '../../services/api_service.dart';
 import '../../services/pos_product_image_cache.dart';
 import '../../utils/image_source_picker.dart';
 import '../../utils/pos_product_editor_prefs.dart';
+import '../../utils/pos_sell_settings_helper.dart';
+import '../../utils/pos_unit_defaults.dart';
 import '../../utils/pos_area_dims.dart';
 import '../../utils/pos_qty_rules.dart';
 import '../../utils/pos_combo_stock.dart';
@@ -306,6 +308,13 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   List<PosProductToppingGroup> _availableToppingGroups = [];
   late final TextEditingController _unitCtrl;
 
+  /// Đơn vị điền sẵn theo ngành và loại hàng.
+  late String _autoUnit;
+  String get _unitName => _unitCtrl.text.trim().isEmpty ? _autoUnit : _unitCtrl.text.trim();
+
+  /// Đơn vị còn là chữ điền sẵn (hoặc «Cái» của hàng tạo từ trước) thì được đổi theo loại gói / thẻ.
+  bool get _unitIsAuto => {'', 'Cái', _autoUnit}.contains(_unitCtrl.text.trim());
+
   String? _categoryId;
   String? _brandId;
   String? _locationId;
@@ -566,6 +575,16 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         PosProductEditorSection.loyalty => !_isMaterial && !_isToppingType,
       };
 
+  /// Vừa biết ngành của cửa hàng: đổi đơn vị điền sẵn của hàng mới, đơn vị người dùng đã chọn thì giữ.
+  void _fillDefaultUnit() {
+    final before = _autoUnit;
+    _autoUnit = posDefaultUnitName(_sellProfile, _type);
+    if (_isEditing || _isCopyFromTemplate || _unitCtrl.text.trim() != before) return;
+    final clean = !_isDirty;
+    _unitCtrl.text = _autoUnit;
+    if (clean && _cleanSig != null) _cleanSig = _formSig(); // không hỏi «chưa lưu» vì chữ app tự điền
+  }
+
   /// Hàng gym tạo trước khi có ĐVT mặc định «Thẻ» / «Gói» còn «Cái» → đề xuất lại, Lưu là cập nhật.
   /// Gọi cả lúc biết ngành và lúc nạp xong dữ liệu hàng (hai việc chạy song song, không biết cái nào xong trước).
   void _suggestGymUnit() {
@@ -598,6 +617,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _editorSections = resolved;
       _editorPrefsLoaded = true;
       _sellProfile = profile;
+      _fillDefaultUnit();
       _suggestGymUnit();
       // Tạo topping mới (không phải sao chép): quán FnB mặc định không quản lý tồn.
       if (widget.product == null && widget.templateProduct == null && _isToppingType) {
@@ -840,7 +860,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         text: formatViDecimalInput(p?.widthCm));
     _heightCtrl = TextEditingController(
         text: formatViDecimalInput(p?.heightCm));
-    _unitCtrl = TextEditingController(text: p?.baseUnitName ?? 'Cái');
+    _autoUnit = posDefaultUnitName(PosSellSettingsHelper.lastProfile, _type);
+    _unitCtrl = TextEditingController(text: p?.baseUnitName ?? _autoUnit);
     _categoryId = p?.categoryId;
     _brandId = p?.brandId;
     _locationId = p?.storageLocationId;
@@ -1038,7 +1059,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _supplierId = data.supplierId;
       _saleQuickNotes = List<String>.from(data.saleQuickNotes);
       _unitCtrl.text =
-          data.baseUnitName.trim().isEmpty ? 'Cái' : data.baseUnitName.trim();
+          data.baseUnitName.trim().isEmpty ? _autoUnit : data.baseUnitName.trim();
       final baseFromUnits = data.units
           ?.where((u) => u.isBaseUnit)
           .map((u) => u.unitName.trim())
@@ -1564,8 +1585,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       'reservedQty': widget.product?.reservedQty ?? 0,
       if (widget.product != null) 'originalOnHandQty': _stockLoadedQty,
       // ĐVT: luôn gửi (hàng/dịch vụ/combo) — không mặc định «Cái» khi user đã nhập.
-      'baseUnitName':
-          _unitCtrl.text.trim().isEmpty ? 'Cái' : _unitCtrl.text.trim(),
+      'baseUnitName': _unitName,
       if (_tracksStock) ...{
         'minStockQty': _parseNum(_minStockCtrl.text),
         'maxStockQty': _parseNum(_maxStockCtrl.text),
@@ -2015,7 +2035,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _toppingTrackStock = !_sellProfile.usesFnbItemTypes;
     _toppingOptions = [];
     _toppingGroupIds = [];
-    _unitCtrl.text = 'Cái';
+    _unitCtrl.text = _autoUnit;
     _imageBase64 = null;
     _imagePreviewUrl = null;
     _imageStamp = null;
@@ -2909,6 +2929,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           onCreate: _quickCreateCategory,
           manageKind: PosCatalogKind.category,
         ),
+        if (_unitInBasics) ...[_unitField('Đơn vị tính'), const SizedBox(height: 12)],
         if (!_isCombo && _showSection(PosProductEditorSection.brand))
           _masterDropdown(
             label: 'Thương hiệu',
@@ -3081,8 +3102,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                     onChanged: (v) => setState(() {
                       if (v == true) {
                         _sessionPackCountCtrl.text = '9999';
-                        // ĐVT mặc định «Cái» không hợp thẻ tập → «Thẻ».
-                        if (_unitCtrl.text.trim().isEmpty || _unitCtrl.text.trim() == 'Cái') _unitCtrl.text = 'Thẻ';
+                        // ĐVT điền sẵn không hợp thẻ tập → «Thẻ».
+                        if (_unitIsAuto) _unitCtrl.text = 'Thẻ';
                         if ((int.tryParse(_sessionPackValidDaysCtrl.text.trim()) ?? 0) <= 0) {
                           _sessionPackValidDaysCtrl.text = '30';
                         }
@@ -3174,6 +3195,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           onCreate: _quickCreateCategory,
           manageKind: PosCatalogKind.category,
         ),
+        if (_unitInBasics) ...[_unitField('Đơn vị tính'), const SizedBox(height: 12)],
         if (_showSection(PosProductEditorSection.brand))
           _masterDropdown(
             label: 'Thương hiệu',
@@ -3367,6 +3389,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           onCreate: _quickCreateCategory,
           manageKind: PosCatalogKind.category,
         ),
+        if (_unitInBasics) ...[_unitField('Đơn vị tính'), const SizedBox(height: 12)],
         const SizedBox(height: 12),
         _buildComboQtyField(),
       ],
@@ -4270,8 +4293,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         },
         'isDirectSale': _directSale,
         'isFavorite': widget.product?.isFavorite ?? false,
-        'baseUnitName':
-            _unitCtrl.text.trim().isEmpty ? 'Cái' : _unitCtrl.text.trim(),
+        'baseUnitName': _unitName,
       };
 
   List<UnitAttributeRowInput> _attributeRowsForSetup() {
@@ -4315,9 +4337,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     final result = await showUnitAttributeSetupDialog(
       context,
       input: UnitAttributeSetupInput(
-        baseUnitName: _unitCtrl.text.trim().isEmpty
-            ? 'Cái'
-            : _unitCtrl.text.trim(),
+        baseUnitName: _unitName,
         basePrice: _parseNum(_priceCtrl.text),
         costPrice: _parseNum(_costCtrl.text),
         baseDirectSale: _directSale,
@@ -4456,9 +4476,39 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     return combos * multiplier;
   }
 
+  /// Form không hiện mục «Đơn vị tính cơ bản» (quán ăn, spa, combo, nguyên liệu…) thì ô đơn vị nằm ngay dưới nhóm hàng:
+  /// trước đây ô này bị ẩn mà món vẫn lưu «Cái». Dịch vụ tính giờ có đơn vị theo cách tính nên không hỏi.
+  bool get _unitInBasics =>
+      _editorPrefsLoaded &&
+      !(_isService && _serviceBillingMode.isTimed) &&
+      !((_isGoods || _isService) && _showSection(PosProductEditorSection.unitsVariants));
+
+  /// Ô đơn vị + nút chọn nhanh. Nút ghi đúng chữ sẽ lưu nên không dịch: bảng dịch chung hiểu «Cái» là giống cái.
+  Widget _unitField(String label) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _unitCtrl,
+            decoration: PosTheme.inputDecoration(label: label, hint: _autoUnit),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final u in posQuickUnitNames(_sellProfile, _type))
+                ChoiceChip(
+                  label: Text(u),
+                  selected: _unitCtrl.text.trim().toLowerCase() == u.toLowerCase(),
+                  onSelected: (_) => setState(() => _unitCtrl.text = u),
+                ),
+            ],
+          ),
+        ],
+      );
+
   Widget _buildUnitsAttributesExpansion() {
-    final baseName =
-        _unitCtrl.text.trim().isEmpty ? 'Cái' : _unitCtrl.text.trim();
+    final baseName = _unitName;
     final extraUnits = _units.where((u) => !u.isBaseUnit).toList();
     final narrow = MediaQuery.sizeOf(context).width < 520;
     final sizeMode = _sellProfile == PosSellProfile.restaurant;
@@ -4476,14 +4526,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                controller: _unitCtrl,
-                decoration: PosTheme.inputDecoration(
-                  label: 'Tên đơn vị cơ bản *',
-                  hint: 'Cái',
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
+              _unitField('Tên đơn vị cơ bản *'),
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),

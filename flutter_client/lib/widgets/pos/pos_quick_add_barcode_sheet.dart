@@ -8,6 +8,8 @@ import '../../models/pos_product.dart';
 import '../../utils/screen_refresh_notifier.dart';
 import '../../services/api_service.dart';
 import '../../utils/number_formatter.dart';
+import '../../utils/pos_sell_settings_helper.dart';
+import '../../utils/pos_unit_defaults.dart';
 import '../notification_overlay.dart';
 import 'pos_theme.dart';
 import '../../theme/sbox_tokens.dart';
@@ -192,7 +194,9 @@ class _QuickAddBarcodeSheetState extends State<_QuickAddBarcodeSheet> {
           : '',
     );
     _unitCtrl = TextEditingController(
-      text: (h.unitName ?? '').trim().isEmpty ? 'Cái' : h.unitName!.trim(),
+      text: (h.unitName ?? '').trim().isEmpty
+          ? posDefaultUnitName(PosSellSettingsHelper.lastProfile, _productType)
+          : h.unitName!.trim(),
     );
     _categoryCtrl = TextEditingController(text: (h.categoryName ?? '').trim());
     _brandCtrl = TextEditingController(text: (h.brandName ?? '').trim());
@@ -486,7 +490,12 @@ class _QuickAddBarcodeSheetState extends State<_QuickAddBarcodeSheet> {
           ),
       ],
       onChanged: (v) {
-        if (v != null) setState(() => _productType = v);
+        if (v == null) return;
+        final profile = PosSellSettingsHelper.lastProfile;
+        if (_unitCtrl.text.trim() == posDefaultUnitName(profile, _productType)) {
+          _unitCtrl.text = posDefaultUnitName(profile, v);
+        }
+        setState(() => _productType = v);
       },
     );
     final nameField = TextField(

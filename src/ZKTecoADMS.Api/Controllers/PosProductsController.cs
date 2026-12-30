@@ -818,7 +818,9 @@ public partial class PosProductsController(
             LengthCm = dto.LengthCm is > 0 ? dto.LengthCm : null,
             WidthCm = dto.WidthCm is > 0 ? dto.WidthCm : null,
             HeightCm = dto.HeightCm is > 0 ? dto.HeightCm : null,
-            BaseUnitName = string.IsNullOrWhiteSpace(dto.BaseUnitName) ? "Cái" : dto.BaseUnitName.Trim(),
+            BaseUnitName = string.IsNullOrWhiteSpace(dto.BaseUnitName)
+                ? PosUnitDefaults.For(await StoreSellProfileAsync(storeId), dto.ProductType)
+                : dto.BaseUnitName.Trim(),
             IsDirectSale = dto.IsDirectSale,
             IsFavorite = dto.IsFavorite,
             SortOrder = await NextProductSortOrderAsync(storeId, dto.CategoryId),
@@ -1489,14 +1491,15 @@ public partial class PosProductsController(
     /// Mặc định «Quản lý tồn kho» khi tạo topping chưa nói rõ: quán ăn / đồ uống (FnB) tự làm trân châu, thạch…
     /// nên tắt; ngành khác (topping = phụ kiện bán kèm) bật.
     /// </summary>
-    internal async Task<bool> DefaultToppingTrackStockAsync(Guid storeId)
-    {
-        var profile = await dbContext.PosStoreSellSettings.AsNoTracking()
+    internal async Task<bool> DefaultToppingTrackStockAsync(Guid storeId) =>
+        await StoreSellProfileAsync(storeId) != PosSellProfile.Restaurant;
+
+    /// <summary>Ngành bán của cửa hàng; null = chưa có thiết lập bán hàng.</summary>
+    private Task<PosSellProfile?> StoreSellProfileAsync(Guid storeId) =>
+        dbContext.PosStoreSellSettings.AsNoTracking()
             .Where(s => s.StoreId == storeId && s.Deleted == null)
             .Select(s => (PosSellProfile?)s.SellProfile)
             .FirstOrDefaultAsync();
-        return profile != PosSellProfile.Restaurant;
-    }
 
     private async Task<DateTime> ResolveStoreBusinessDateAsync(Guid storeId)
     {

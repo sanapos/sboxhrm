@@ -2772,12 +2772,13 @@ public class PosQrTableOrderController(
             {
                 var whole = row.Qty == Math.Floor(row.Qty);
                 var copies = whole ? (int)Math.Clamp(row.Qty, 1, 50) : 1;
+                var labelNote = PosOrderNoteText.LabelNote(row.Line.LineNote, order.Note);
                 for (var i = 0; i < copies; i++)
                 {
                     tickets.Add(new Dictionary<string, object?>
                     {
                         ["productName"] = row.Line.ProductName,
-                        ["note"] = KitchenNoteText(row.Line.ToppingsJson, row.Line.LineNote),
+                        ["note"] = KitchenNoteText(row.Line.ToppingsJson, labelNote),
                         ["qtyLabel"] = whole ? null : row.Qty.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")),
                         ["tableLabel"] = tableName,
                         ["orderNo"] = order.OrderNo,
@@ -2786,7 +2787,7 @@ public class PosQrTableOrderController(
                         // Mẫu tem đặt topping / ghi chú ở hai ô riêng và có mã vạch sản phẩm.
                         // «note» (gộp) giữ cho Agent bản cũ.
                         ["toppings"] = KitchenNoteText(row.Line.ToppingsJson, null),
-                        ["lineNote"] = string.IsNullOrWhiteSpace(row.Line.LineNote) ? null : row.Line.LineNote.Trim(),
+                        ["lineNote"] = labelNote,
                         ["barcode"] = string.IsNullOrWhiteSpace(row.Product.Barcode) ? null : row.Product.Barcode.Trim(),
                         ["productCode"] = string.IsNullOrWhiteSpace(row.Product.ProductCode) ? null : row.Product.ProductCode.Trim(),
                     });

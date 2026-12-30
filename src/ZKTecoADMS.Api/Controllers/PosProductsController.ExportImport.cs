@@ -6,6 +6,7 @@ using ZKTecoADMS.Api.Controllers.Reports;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
+using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 
@@ -569,6 +570,7 @@ public partial class PosProductsController
             + "Giờ hát / giờ bàn thêm được «; tối thiểu 60 phút; làm tròn 15 phút». Giá bán là giá 1 giờ / 1 block / 1 đêm / cả gói. Để trống thì giữ nguyên; hàng mới tự hiểu theo đơn vị (Giờ, Đêm) và tên gói.",
             "18. «" + PosToppingGroupExcel.Header + "»: ở dòng MÓN ghi nhóm topping khách được chọn (vd Topping trà sữa; Kem), ghi thẳng tên topping cũng được; ở dòng TOPPING ghi nhóm chứa topping đó — nhóm chưa có sẽ được tạo. "
             + "Ô trống thì giữ nguyên; ghi «Không» để gỡ hết; bớt tên nhóm trong ô là gỡ nhóm đó khỏi món.",
+            "19. «Đơn vị» để trống: hàng đã có giữ đơn vị đang dùng; hàng mới là «Phần» ở quán ăn, «Cái» ở ngành khác (nguyên vật liệu luôn là «Cái»).",
             "",
             "CÁC SHEET",
             "- HangHoa / DichVu / ComboHang / NVL / Topping: danh sách hàng. Có thể gộp hết vào MỘT sheet nếu có cột «Loại hàng».",
@@ -654,7 +656,7 @@ public partial class PosProductsController
             ws.Cell(row, c++).Value = 0;
             ws.Cell(row, c++).Value = 0;
             ws.Cell(row, c++).Value = tracks ? 999999999 : 0;
-            ws.Cell(row, c++).Value = sizedSample ? "M" : "Cái";
+            ws.Cell(row, c++).Value = sizedSample ? "M" : PosUnitDefaults.For(fnb ? PosSellProfile.Restaurant : null, t);
             ws.Cell(row, c++).Value = sizedSample ? "L=35000; XL=40000" : "";
             ws.Cell(row, c++).Value = typeName;
             ws.Cell(row, c++).Value = t == PosProductType.Service ? PosServiceBillingText.Examples[0] : "";
@@ -980,7 +982,7 @@ public partial class PosProductsController
             .Where(p => p.StoreId == storeId && p.Deleted != null)
             .Select(p => p.ProductCode)
             .ToListAsync());
-        bool? defaultToppingTrackStock = null; // tra ngành cửa hàng một lần, chỉ khi có hàng mới
+        var sellProfile = await StoreSellProfileAsync(storeId);
 
         string NextTypedCode(PosProductType type)
         {
@@ -1158,6 +1160,8 @@ public partial class PosProductsController
                 }
                 if (entity == null)
                 {
+                    if (!row.Has(PosImportCols.Unit))
+                        row = row with { BaseUnitName = PosUnitDefaults.For(sellProfile, row.ProductType) };
                     var code = row.ProductCode?.Trim();
                     if (string.IsNullOrEmpty(code) || usedCodes.Contains(code))
                         code = NextTypedCode(row.ProductType);
@@ -1172,8 +1176,7 @@ public partial class PosProductsController
                         IsActive = true,
                         CreatedBy = CurrentUserEmail,
                         // Topping mới: quán FnB mặc định không quản lý tồn (xem DefaultToppingTrackStockAsync).
-                        ToppingTrackStock = row.ProductType != PosProductType.Topping
-                            || (defaultToppingTrackStock ??= await DefaultToppingTrackStockAsync(storeId)),
+                        ToppingTrackStock = row.ProductType != PosProductType.Topping || sellProfile != PosSellProfile.Restaurant,
                     };
                     dbContext.PosProducts.Add(entity);
                     var baseUnit = new PosProductUnit
@@ -1181,7 +1184,7 @@ public partial class PosProductsController
                         Id = Guid.NewGuid(),
                         StoreId = storeId,
                         ProductId = entity.Id,
-                        UnitName = string.IsNullOrWhiteSpace(row.BaseUnitName) ? "Cái" : row.BaseUnitName,
+                        UnitName = row.BaseUnitName,
                         ConversionRate = 1,
                         BasePrice = row.BasePrice,
                         IsDirectSale = row.IsDirectSale,
@@ -1214,8 +1217,7 @@ public partial class PosProductsController
                     if (row.Weight != null) entity.Weight = row.Weight;
                     if (!string.IsNullOrWhiteSpace(row.Description)) entity.Description = row.Description;
                     if (SanitizeImportedImageUrl(row.ImageUrl) is { } img) entity.ImageUrl = img;
-                    if (row.Has(PosImportCols.Unit) && !string.IsNullOrWhiteSpace(row.BaseUnitName))
-                        entity.BaseUnitName = row.BaseUnitName;
+                    if (row.Has(PosImportCols.Unit)) entity.BaseUnitName = row.BaseUnitName;
                     entity.UpdatedAt = DateTime.UtcNow;
                     entity.UpdatedBy = CurrentUserEmail;
                     touched.Add(entity);
@@ -1354,7 +1356,7 @@ public partial class PosProductsController
                     if (catalogCache.TryGetValue(ck, out var catRow))
                     {
                         catRow.Name = row.Name;
-                        if (!string.IsNullOrWhiteSpace(row.BaseUnitName)) catRow.UnitName = row.BaseUnitName;
+                        catRow.UnitName = entity.BaseUnitName;
                         if (!string.IsNullOrWhiteSpace(row.BrandName)) catRow.BrandName = row.BrandName;
                         if (!string.IsNullOrWhiteSpace(row.CategoryName)) catRow.CategoryName = row.CategoryName;
                         catRow.UpdatedAt = DateTime.UtcNow;
@@ -1367,7 +1369,7 @@ public partial class PosProductsController
                             StoreId = storeId,
                             Barcode = row.Barcode.Trim(),
                             Name = row.Name,
-                            UnitName = string.IsNullOrWhiteSpace(row.BaseUnitName) ? null : row.BaseUnitName,
+                            UnitName = entity.BaseUnitName,
                             BrandName = row.BrandName,
                             CategoryName = row.CategoryName,
                             IsActive = true,

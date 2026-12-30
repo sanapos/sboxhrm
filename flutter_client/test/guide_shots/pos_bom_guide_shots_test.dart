@@ -81,13 +81,18 @@ void main() {
             await t.pump(const Duration(milliseconds: 400));
             await t.tap(find.text('Nguyên vật liệu').last);
             await t.pump(const Duration(milliseconds: 400));
+            final ml = find.widgetWithText(ChoiceChip, 'ml');
+            await t.ensureVisible(ml);
+            await t.pump();
+            await t.tap(ml);
+            await t.pump();
             t.widget<TextField>(catalogField('Giá vốn')).controller!.text = '32';
             await t.enterText(catalogField('Tồn kho'), '18000');
             await t.pump();
             await catalogReveal(t, catalogField(mobile ? 'Tên hàng *' : 'Tên hàng *'), alignment: mobile ? 0.0 : 0.05);
           },
           marks: [
-            GuideMark(1, [catalogField('Tên hàng *'), GuideMark.within(find.text('Nhóm hàng').first, 'Row')]),
+            GuideMark(1, [catalogField('Tên hàng *'), GuideMark.within(find.text('Nhóm hàng').first, 'Row'), catalogField('Đơn vị tính')]),
             GuideMark(2, [catalogField('Giá vốn')]),
             GuideMark(3, [catalogField('Tồn kho')]),
           ]);

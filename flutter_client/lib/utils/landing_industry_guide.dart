@@ -77,7 +77,7 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
         'Nhiều máy (thu ngân + điện thoại phục vụ) cùng bán: bật «Khóa đơn tạm đa máy» để 2 người không sửa cùng một bàn.',
     accent: Color(0xFFC62828),
     shots: [
-      GuideShot('ind-restaurant-1', afterBullet: 1, caption: '① Đặt tên nhóm / khu (vd Tầng 2). ② Chọn số bàn trong nhóm và số bắt đầu. ③ Bấm «Tạo» — hệ thống tạo sẵn cả dãy bàn.'),
+      GuideShot('ind-restaurant-1', afterBullet: 1, caption: '① Đặt tên nhóm / khu (vd Tầng 2); muốn bàn có tên riêng thì gõ «Tên bàn» (vd VIP). ② Chọn số bàn trong nhóm và số bắt đầu. ③ Bấm «Tạo» — hệ thống tạo sẵn cả dãy bàn.'),
       GuideShot('ind-restaurant-2', afterBullet: 3, caption: '① Chạm bàn trống → chọn số khách. ② Bấm «Mở bàn» rồi vào chọn món.'),
     ],
   ),

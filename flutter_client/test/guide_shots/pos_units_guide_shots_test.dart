@@ -28,7 +28,7 @@ void main() {
         size: size,
         act: (t) async {
           await pumpFrames(t);
-          await scrollFormTo(t, find.text('Đơn vị tính cơ bản'));
+          await scrollFormTo(t, find.text('Đơn vị tính cơ bản'), alignment: 0.02);
         },
         marks: [
           GuideMark(1, [find.widgetWithText(TextField, 'Tên đơn vị cơ bản *')]),

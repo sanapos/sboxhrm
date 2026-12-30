@@ -539,6 +539,9 @@ internal static partial class PosProductExcelImportParser
             if (sheetType.HasValue) rowPresent |= PosImportCols.TypeFromSheet;
             // Ô «Loại hàng» trống = không nói gì về loại: trước đây hàng đã có là dịch vụ / combo bị đổi thành hàng hóa.
             if (typeRaw.Length == 0) rowPresent &= ~PosImportCols.Type;
+            // Ô «Đơn vị» trống cũng vậy: trước đây món đang là «Ly» bị đổi về «Cái» sau mỗi lần nhập.
+            var unit = Cell(ws, r, cols.UnitCol).Trim();
+            if (unit.Length == 0) rowPresent &= ~PosImportCols.Unit;
 
             var (code, secondCode, lost) = SplitCodes(codeRaw);
             var barcode = NullIfEmpty(Cell(ws, r, cols.BarcodeCol));
@@ -577,7 +580,7 @@ internal static partial class PosProductExcelImportParser
                 NumCell(ws, r, cols.MinStockCol),
                 // KiotViet ghi 999999999 khi không đặt mức tồn cao nhất.
                 NumCell(ws, r, cols.MaxStockCol) is var max && max < 99_999_999 ? max : 0,
-                string.IsNullOrWhiteSpace(Cell(ws, r, cols.UnitCol)) ? "Cái" : Cell(ws, r, cols.UnitCol).Trim(),
+                unit.Length == 0 ? "Cái" : unit,
                 productType,
                 // Chữ lạ («Đang bán», «ok»…) coi là bán được: trước đây chỉ nhận đúng chữ «Có» nên hàng ghi «x», «Đúng» bị ẩn khỏi màn bán.
                 ParseActive(Cell(ws, r, cols.DirectSaleCol)) != false,

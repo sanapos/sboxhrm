@@ -49,6 +49,7 @@ import '../../widgets/pos/pos_still_picture.dart';
 import 'pos_appointment_day_screen.dart';
 import 'pos_kitchen_void_list_screen.dart';
 import 'pos_kds_screen.dart';
+import 'setup_wizard/pos_setup_quick_tables.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/l10n/app_ui_locale.dart';
 import '../../widgets/hrm_page_chrome.dart';
@@ -4166,24 +4167,32 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                       child: Row(
                         children: [
-                          TextButton.icon(
-                            onPressed: () async {
-                              Navigator.pop(ctx);
-                              await _addArea();
-                            },
-                            icon: const Icon(Icons.add),
-                            label: Text(tr('Thêm')),
+                          // Máy cầm tay 360: ba nút không vừa một hàng, «Lưu thứ tự» bị cắt.
+                          Expanded(
+                            child: Wrap(
+                              spacing: 4,
+                              children: [
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+                                  onPressed: () async {
+                                    Navigator.pop(ctx);
+                                    await _addArea();
+                                  },
+                                  icon: const Icon(Icons.add),
+                                  label: Text(tr('Thêm')),
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+                                  onPressed: () async {
+                                    Navigator.pop(ctx);
+                                    await _showQuickCreateTables();
+                                  },
+                                  icon: const Icon(Icons.playlist_add),
+                                  label: Text(tr('Tạo nhanh')),
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(width: 4),
-                          TextButton.icon(
-                            onPressed: () async {
-                              Navigator.pop(ctx);
-                              await _showQuickCreateTables();
-                            },
-                            icon: const Icon(Icons.playlist_add),
-                            label: Text(tr('Tạo nhanh')),
-                          ),
-                          const Spacer(),
                           FilledButton(
                             onPressed: () async {
                               final items = <Map<String, dynamic>>[];
@@ -4228,7 +4237,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
   Future<void> _addResource() => _showResourceEditor();
 
-  /// Tạo nhanh: nhập tên nhóm + số bàn → tự sinh mã/tên Bàn 1…N.
+  /// Tạo nhanh: nhập tên nhóm + số bàn → tự sinh mã/tên Bàn 1…N, hoặc theo tên quán đặt (VIP 1…N).
   Future<void> _showQuickCreateTables() async {
     var initialGroup = '';
     if (_areaFilter != null) {
@@ -4240,6 +4249,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       }
     }
     final groupCtrl = TextEditingController(text: initialGroup);
+    final nameCtrl = TextEditingController();
     var count = 8;
     var startNo = 1;
     var capacity = 4;
@@ -4253,40 +4263,27 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     final startCtrl = TextEditingController(text: '$startNo');
     final capacityCtrl = TextEditingController(text: '$capacity');
 
-    String kindLabel(PosResourceKind k) => switch (k) {
-          PosResourceKind.chair => 'Ghế',
-          PosResourceKind.room => 'Phòng',
-          PosResourceKind.other => 'Ô',
-          PosResourceKind.table => 'Bàn',
-        };
-
-    List<({String code, String name, int no})> previewFor(
-      String groupName,
-      int n,
-      int start,
-      PosResourceKind k,
-    ) {
-      final label = kindLabel(k);
-      final prefix = _quickTableCodePrefix(groupName);
-      final existingCodes = {
-        for (final r in _resources) r.code.trim().toUpperCase(),
+    /// Tên bàn đã có trong nhóm [groupName] (nhóm chưa có → rỗng).
+    Set<String> namesIn(String groupName) {
+      final ids = {
+        for (final a in _areas)
+          if (a.name.trim().toLowerCase() == groupName.toLowerCase()) a.id,
       };
-      final out = <({String code, String name, int no})>[];
-      var no = start < 1 ? 1 : start;
-      var safety = 0;
-      while (out.length < n && safety < 500) {
-        safety++;
-        final code = '$prefix${no.toString().padLeft(2, '0')}';
-        if (existingCodes.contains(code.toUpperCase()) ||
-            out.any((e) => e.code.toUpperCase() == code.toUpperCase())) {
-          no++;
-          continue;
-        }
-        out.add((code: code, name: '$label $no', no: no));
-        no++;
-      }
-      return out;
+      return {
+        for (final r in _resources)
+          if (ids.contains(r.areaId)) r.name,
+      };
     }
+
+    List<({String code, String name})> previewFor(String groupName) => PosSetupQuickTables.plan(
+          areaName: groupName,
+          count: count,
+          kind: kind,
+          usedCodes: {for (final r in _resources) r.code},
+          usedNames: namesIn(groupName),
+          naming: nameCtrl.text,
+          startNo: startNo,
+        );
 
     final ok = await showDialog<bool>(
       context: context,
@@ -4294,13 +4291,14 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         builder: (ctx, setLocal) {
           final groupName = groupCtrl.text.trim();
           final preview = groupName.isEmpty
-              ? const <({String code, String name, int no})>[]
-              : previewFor(groupName, count, startNo, kind);
+              ? const <({String code, String name})>[]
+              : previewFor(groupName);
           return AlertDialog(
             title: Text(tr('Tạo ${_resNoun} nhanh')),
             content: SizedBox(
               width: 420,
               child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 8), // nhãn nổi của ô đầu không bị khung cuộn cắt
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4311,6 +4309,20 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       decoration: InputDecoration(
                         labelText: tr('Tên nhóm'),
                         hintText: tr('VD: Tầng 1, Khu A, Sân thượng…'),
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setLocal(() {}),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: nameCtrl,
+                      maxLength: 40,
+                      decoration: InputDecoration(
+                        labelText: _resText('Tên bàn'),
+                        helperText: tr('Gõ VIP thì ra VIP 1, VIP 2… Để trống thì tự đặt tên.'),
+                        helperMaxLines: 2,
+                        counterText: '',
                         border: const OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -4461,7 +4473,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (count > 99) count = 99;
     if (ok != true || groupName.isEmpty) return;
 
-    final preview = previewFor(groupName, count, startNo, kind);
+    final preview = previewFor(groupName);
     if (preview.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Không tạo được',
@@ -4515,13 +4527,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     var created = 0;
     String? lastErr;
     // Mã đã dùng (kể cả mã máy chủ báo trùng: bàn ở khu mình không được xem, bàn đã xóa trên máy chủ cũ,
-    // máy khác vừa tạo) → gặp «đã tồn tại» thì lấy số kế tiếp chưa dùng, không dừng giữa chừng.
-    final prefix = _quickTableCodePrefix(groupName);
+    // máy khác vừa tạo) → gặp «đã tồn tại» thì lấy số kế tiếp chưa dùng (tên riêng thì giữ tên, đổi mã).
     final usedCodes = {
-      for (final r in _resources) r.code.trim().toUpperCase(),
-      for (final e in preview) e.code.toUpperCase(),
+      for (final r in _resources) r.code,
+      for (final e in preview) e.code,
     };
-    var nextNo = preview.isEmpty ? startNo : preview.last.no + 1;
+    final usedNames = {...namesIn(groupName), for (final e in preview) e.name};
     var dupRetries = 0;
     for (var i = 0; i < preview.length; i++) {
       var item = preview[i];
@@ -4544,14 +4555,17 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           (res['message']?.toString() ?? '').contains('đã tồn tại') &&
           dupRetries < 200) {
         dupRetries++;
-        usedCodes.add(item.code.toUpperCase());
-        String code;
-        do {
-          code = '$prefix${nextNo.toString().padLeft(2, '0')}';
-          nextNo++;
-        } while (usedCodes.contains(code.toUpperCase()));
-        usedCodes.add(code.toUpperCase());
-        item = (code: code, name: '${kindLabel(kind)} ${nextNo - 1}', no: nextNo - 1);
+        item = PosSetupQuickTables.plan(
+          areaName: groupName,
+          count: 1,
+          kind: kind,
+          usedCodes: usedCodes,
+          usedNames: usedNames.difference({item.name}),
+          naming: nameCtrl.text,
+          startNo: startNo,
+        ).first;
+        usedCodes.add(item.code);
+        usedNames.add(item.name);
         body['code'] = item.code;
         body['name'] = item.name;
         res = await _api.createPosServiceResource(body);
@@ -4581,25 +4595,6 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             : tr('Chỉ tạo được $created/${preview.length} ${_resNoun}'),
       );
     }
-  }
-
-  /// Tiền tố mã bàn từ tên nhóm (VD: "Tầng 1" → "T1", "Khu A" → "KA").
-  String _quickTableCodePrefix(String groupName) {
-    final raw = groupName.trim();
-    if (raw.isEmpty) return 'B';
-    final digits = RegExp(r'\d+').allMatches(raw).map((m) => m.group(0)!).join();
-    final letters = raw
-        .replaceAll(RegExp(r'[^a-zA-ZÀ-ỹ]'), ' ')
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .map((w) => w[0].toUpperCase())
-        .join();
-    var prefix = '$letters$digits';
-    if (prefix.isEmpty) {
-      prefix = raw.length <= 3 ? raw.toUpperCase() : raw.substring(0, 3).toUpperCase();
-    }
-    if (prefix.length > 6) prefix = prefix.substring(0, 6);
-    return prefix;
   }
 
   Future<void> _showManageResourceActions(PosServiceResourceDto r) async {

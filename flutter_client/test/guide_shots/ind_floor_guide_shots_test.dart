@@ -163,8 +163,8 @@ void main() {
             await t.pump(const Duration(milliseconds: 300));
           },
           marks: [
-            GuideMark(1, [_inDialog(TextField).first]),
-            GuideMark(2, [find.text('Số bàn trong nhóm'), _inDialog(TextField).at(2)]),
+            GuideMark(1, [_inDialog(TextField).first, _inDialog(TextField).at(1)]),
+            GuideMark(2, [find.text('Số bàn trong nhóm'), _inDialog(TextField).at(3)]),
             GuideMark(3, [GuideMark.button(find.text('Tạo'))]),
           ]);
     });

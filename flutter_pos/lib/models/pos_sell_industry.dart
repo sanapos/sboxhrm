@@ -2203,7 +2203,7 @@ class PosServiceBillingCalc {
 
   // ─── Đơn vị tính khi bán ──────────────────────────────────────────
 
-  static const _autoUnitNames = {'', 'cái', 'chiếc', 'giờ', 'phút', 'block', 'ngày', 'lượt'};
+  static const _autoUnitNames = {'', 'cái', 'chiếc', 'phần', 'lần', 'giờ', 'phút', 'block', 'ngày', 'lượt'};
 
   /// ĐVT dịch vụ tính giờ theo cách tính (khớp máy chủ): SL là giờ / phút / block nên không hiện «cái».
   /// ĐVT tự đặt khác (vd «Đêm») được giữ.

@@ -3514,6 +3514,7 @@ const Map<String, String> kEnUiMap = <String, String>{
   'Gõ RESET (chữ in hoa) để xác nhận reset cấu hình gateway:': 'Type RESET (capital letters) to confirm reset of gateway configuration:',
   'Gõ RESET (chữ in hoa) để xác nhận xóa toàn bộ dữ liệu': 'Type RESET (capital letters) to confirm deletion of all data',
   'Gõ RESET (chữ in hoa) để xác nhận xóa toàn bộ dữ liệu ': 'Gõ RESET (chữ in hoa) để xác nhận xóa toàn bộ dữ liệu ',
+  'Gõ VIP thì ra VIP 1, VIP 2… Để trống thì tự đặt tên.': 'Type VIP to get VIP 1, VIP 2… Leave blank to use the default names.',
   'Gõ hoặc chọn tên…': 'Type or select a name…',
   'Gạch chân': 'Underline',
   'Gạch chân (Ctrl+U)': 'Underline (Ctrl+U)',

@@ -139,11 +139,6 @@ public partial class PosProductsController
             brandId = brand.Id;
         }
 
-        var unit = string.IsNullOrWhiteSpace(dto.BaseUnitName)
-            ? (sample?.UnitName ?? "Cái")
-            : dto.BaseUnitName.Trim();
-        if (string.IsNullOrWhiteSpace(unit)) unit = "Cái";
-
         // Dùng chung ảnh catalog: không copy theo từng cửa hàng để giảm dữ liệu lưu trữ.
         var imageUrl = !string.IsNullOrWhiteSpace(dto.ImageUrl)
             ? NormalizeStoredImageUrl(dto.ImageUrl!)
@@ -159,6 +154,9 @@ public partial class PosProductsController
             ?? PosProductType.Goods;
         if (!Enum.IsDefined(productType))
             productType = PosProductType.Goods;
+        var unit = !string.IsNullOrWhiteSpace(dto.BaseUnitName) ? dto.BaseUnitName.Trim()
+            : !string.IsNullOrWhiteSpace(sample?.UnitName) ? sample.UnitName.Trim()
+            : PosUnitDefaults.For(await StoreSellProfileAsync(storeId), productType);
 
         var vatExempt = dto.VatExempt ?? sample?.VatExempt ?? false;
         var vatRate = vatExempt
