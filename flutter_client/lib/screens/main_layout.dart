@@ -9,6 +9,7 @@ import '../utils/module_deep_link_stub.dart'
     if (dart.library.html) '../utils/module_deep_link_web.dart' as module_deep_link;
 import '../widgets/branch_switcher.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'activity_log_screen.dart';
 import '../utils/nav_package_profile.dart';
 import 'package:flutter/foundation.dart';
@@ -1108,6 +1109,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       // Màn giữ ngầm đổi key theo chi nhánh → sẽ cùng tải lại một lúc; bỏ hẳn cho nhẹ.
       _keptAliveIndices.clear();
       _keptAliveLeftAt.clear();
+      // Điện thoại cất sẵn widget của ô thanh dưới, kèm GlobalKey của chi nhánh cũ: không bỏ thì màn đi theo khóa cũ, giữ nguyên dữ liệu cũ.
+      _mobileBottomScreenCache.clear();
     });
   }
 
@@ -2335,15 +2338,14 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     return _homeScreenCache!;
   }
 
-  /// Khung điện thoại và khung máy tính bảng là hai cây khác nhau: xoay máy qua mốc 768 thì màn không có GlobalKey
-  /// dựng lại từ đầu. Thiết lập SBOX hay có trang đang sửa dở nên phải giữ; mở lại, đổi chi nhánh thì mã khác, là màn mới.
-  (String, GlobalKey)? _settingsKey;
+  /// Khung điện thoại và khung máy tính bảng là hai cây khác nhau: xoay máy qua mốc 768 thì màn không có GlobalKey dựng
+  /// lại từ đầu, mất món đang chọn, giỏ hàng, chữ đang gõ. Mở lại màn, đổi chi nhánh thì mã khác, là màn mới.
+  final Map<int, (String, GlobalKey)> _screenKeys = {};
 
   Key _screenKey(int index) {
     final id = 'nav_${index}_${_moduleVisitGen[index] ?? 0}_${BranchSession.instance.currentId ?? ''}';
-    if (_navItems[index].moduleCode != 'SettingsHub') return ValueKey(id);
-    if (_settingsKey?.$1 != id) _settingsKey = (id, GlobalKey(debugLabel: id));
-    return _settingsKey!.$2;
+    if (_screenKeys[index]?.$1 != id) _screenKeys[index] = (id, GlobalKey(debugLabel: id));
+    return _screenKeys[index]!.$2;
   }
 
   Widget _getScreenForIndex(int index) {
@@ -2552,6 +2554,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
                         }
                       },
                       labelType: NavigationRailLabelType.all,
+                      // Chủ quán có hơn 70 mục, màn chỉ chứa khoảng 20: không cuộn thì không tới được phần còn lại.
+                      scrollable: true,
                       destinations: visibleIndices
                           .map((i) => NavigationRailDestination(
                                 icon: Icon(_navItems[i].icon),
@@ -3726,6 +3730,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
   // Top bar
   Widget _buildTopBar() {
     const onDark = SboxColors.darkChrome;
+    // Máy tính bảng dựng dọc: ô tìm thu còn biểu tượng, nhường chỗ cho tiêu đề và nút của trang.
+    final narrow = MediaQuery.sizeOf(context).width < 1024;
     final bar = Container(
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -3747,26 +3753,40 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
               tooltip: tr(AppLocalizations.of(context).goBack),
             ),
           if (_showBackButton) const SizedBox(width: 4),
-          Text(
-            tr(_settingsHubTitle(AppLocalizations.of(context))),
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: onDark ? SboxColors.onChrome : Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: ListenableBuilder(
-              listenable: PageTopActions.instance,
-              builder: (context, _) {
-                final acts = PageTopActions.instance.actions;
-                if (acts.isEmpty) return const SizedBox.shrink();
-                return Align(
-                  alignment: Alignment.centerRight,
-                  child: PageTopActionsBar(actions: acts),
-                );
-              },
+            child: LayoutBuilder(
+              builder: (context, box) => ListenableBuilder(
+                listenable: PageTopActions.instance,
+                builder: (context, _) {
+                  final acts = PageTopActions.instance.actions;
+                  // Tiêu đề dài thì cắt «…», chừa chỗ cho nút của trang (tự cuộn ngang), không đẩy nút tài khoản ra ngoài.
+                  final room = box.maxWidth - 12;
+                  final titleRoom = acts.isEmpty ? room : math.max(room * 0.6, narrow ? 0.0 : room - 120);
+                  return Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: math.max(0, titleRoom)),
+                        child: Text(
+                          tr(_settingsHubTitle(AppLocalizations.of(context))),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: onDark ? SboxColors.onChrome : Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: acts.isEmpty
+                            ? const SizedBox.shrink()
+                            : Align(alignment: Alignment.centerRight, child: PageTopActionsBar(actions: acts)),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -3780,7 +3800,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
               borderRadius: SboxRadius.mdAll,
               child: Container(
                 height: posWebHasTouchPoints() ? 44 : 36,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: EdgeInsets.symmetric(horizontal: narrow ? 13 : 10),
                 decoration: BoxDecoration(
                   color: onDark ? const Color(0x24FFFFFF) : SboxColors.slate50,
                   borderRadius: SboxRadius.mdAll,
@@ -3788,18 +3808,20 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.search_rounded, size: 18, color: onDark ? SboxColors.onChrome : SboxColors.slate500),
-                  const SizedBox(width: 6),
-                  Text(tr('Tìm chức năng'), style: SboxType.smallStyle(onDark ? SboxColors.onChrome : SboxColors.textMuted)),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: onDark ? const Color(0x24FFFFFF) : SboxColors.white,
-                      borderRadius: SboxRadius.smAll,
-                      border: onDark ? null : Border.all(color: SboxColors.border),
+                  if (!narrow) ...[
+                    const SizedBox(width: 6),
+                    Text(tr('Tìm chức năng'), style: SboxType.smallStyle(onDark ? SboxColors.onChrome : SboxColors.textMuted)),
+                    const SizedBox(width: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: onDark ? const Color(0x24FFFFFF) : SboxColors.white,
+                        borderRadius: SboxRadius.smAll,
+                        border: onDark ? null : Border.all(color: SboxColors.border),
+                      ),
+                      child: Text('Ctrl K', style: SboxType.captionStyle(onDark ? SboxColors.onChromeMuted : SboxColors.textMuted)),
                     ),
-                    child: Text('Ctrl K', style: SboxType.captionStyle(onDark ? SboxColors.onChromeMuted : SboxColors.textMuted)),
-                  ),
+                  ],
                 ]),
               ),
             ),

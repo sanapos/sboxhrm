@@ -16,6 +16,7 @@ import 'package:zkteco_flutter_client/utils/pos_server_clock.dart';
 import 'package:zkteco_flutter_client/models/pos_sale_order.dart';
 import 'package:zkteco_flutter_client/models/pos_sell_industry.dart';
 import 'package:zkteco_flutter_client/providers/permission_provider.dart';
+import 'package:zkteco_flutter_client/screens/pos/pos_resource_floor_screen.dart';
 import 'package:zkteco_flutter_client/screens/pos_sell_screen.dart';
 import 'package:zkteco_flutter_client/services/pos_sell_catalog_cache.dart';
 import 'package:zkteco_flutter_client/services/api_service.dart';
@@ -73,6 +74,8 @@ Duration _serverAhead = Duration.zero;
 int _forcedLocks = 0;
 /// Chi nhánh (header) của từng lần lưu đơn bàn / tải sơ đồ.
 final _saveBranches = <String?>[];
+/// Số lượng từng món của lần lưu đơn ot1 gần nhất (tên hàng → tổng số).
+Map<String, num> _savedQty = {};
 final _floorBranches = <String?>[];
 /// Sơ đồ bàn không tải được (mất đường tới máy chủ).
 bool _floorDown = false;
@@ -144,7 +147,13 @@ final _api = MockClient((req) async {
     _floorBranches.add(branch);
     if (_floorDown) throw const SocketException('refused');
   }
-  if (req.method == 'PUT' && p.endsWith('/api/pos/sales/ot1')) _saveBranches.add(branch);
+  if (req.method == 'PUT' && p.endsWith('/api/pos/sales/ot1')) {
+    _saveBranches.add(branch);
+    _savedQty = {};
+    for (final l in ((jsonDecode(req.body) as Map)['lines'] as List? ?? const []).cast<Map>()) {
+      _savedQty['${l['productId']}'] = (_savedQty['${l['productId']}'] ?? 0) + (l['qty'] as num);
+    }
+  }
   if (p.endsWith('/t1/free')) _seatCalls.add('trả trống');
   if (p.endsWith('/request-bill')) _billMarks.add(p);
   if (p.endsWith('/ot1/unlock')) _seatCalls.add('nhả khóa');
@@ -383,6 +392,7 @@ void main() {
     _forcedLocks = 0;
     _looseLockCalls.clear();
     _saveBranches.clear();
+    _savedQty = {};
     _seatCalls.clear();
     _lockReturnsOrder = _newServer;
     _lockDelay = _unlockDelay = Duration.zero;
@@ -470,6 +480,11 @@ void main() {
     }
     await _settle(t);
     return [for (final x in told.values) if (x.startsWith('Đơn ') || x.startsWith('Bàn ')) x];
+  }
+
+  Future<void> rotate(WidgetTester t, Size size) async {
+    await t.binding.setSurfaceSize(size);
+    t.view.physicalSize = size;
   }
 
   Future<void> openTable(WidgetTester t) async {
@@ -635,6 +650,7 @@ void main() {
     ('dien-thoai-ngang', const Size(740, 360)),
     ('may-ngang-960', const Size(960, 540)),
     ('may-ngang-1024', const Size(1024, 600)),
+    ('may-ngang-thap', const Size(1024, 552)), // 1024×600 trừ thanh điều hướng
     ('t1', const Size(1280, 800)),
     ('tablet-doc', const Size(800, 1280)),
   ]) {
@@ -677,6 +693,19 @@ void main() {
       expect(overflows, isEmpty);
     }, timeout: const Timeout(Duration(seconds: 90)));
   }
+
+  testWidgets('Màn ngang thấp 1024×552: vào bàn rồi về sơ đồ, chỉ có một sơ đồ và thấy bàn', (t) async {
+    await run(t, const Size(1024, 552), 'ngang-thap', (visit, shot) async {
+      await openTable(t);
+      expect(_sees('Cà phê đen'), isTrue);
+      expect(find.byType(PosResourceFloorScreen, skipOffstage: false), findsOneWidget);
+      await t.tap(find.text('Sơ đồ bàn').hitTestable().first);
+      await _settle(t);
+      await shot('ve-so-do');
+      expect(find.byType(PosResourceFloorScreen, skipOffstage: false), findsOneWidget);
+      expect(find.descendant(of: find.byType(PosResourceFloorScreen), matching: find.text('Bàn 1')).hitTestable(), findsWidgets);
+    });
+  });
 
   // Phục vụ (gọi món, không thu tiền) không vào được màn Thanh toán: nút «Tạm tính» phải nằm ngay dưới giỏ, đúng theo quyền.
   const order = {'module': 'PosSell', 'canView': true, 'canCreate': true, 'canEdit': true};
@@ -1009,6 +1038,44 @@ void main() {
         });
       }, timeout: const Timeout(Duration(seconds: 90)));
     }
+  }
+
+  for (final (how, doc, ngang, twice) in [
+    ('xoay ngang điện thoại', const Size(390, 844), const Size(844, 390), false),
+    ('xoay ngang máy 7 inch', const Size(600, 1024), const Size(1024, 600), false),
+    ('bấm đúp «Thêm vào bàn»', const Size(390, 844), const Size(844, 390), true),
+  ]) {
+    testWidgets('Đang chọn món mà $how: món vào đơn đúng một lần, vẫn ở bàn đó', (t) async {
+      _fullCatalog = true;
+      await run(t, doc, 'chon-mon', (visit, shot) async {
+        await openTable(t);
+        await t.tap(find.text('Chọn món').hitTestable().first);
+        await _settle(t);
+        for (var i = 0; i < 2; i++) {
+          await t.tap(find.text('Cà phê đen').hitTestable().last);
+          await _settle(t);
+        }
+        expect(_sees('Thêm vào bàn'), isTrue);
+        if (twice) {
+          final add = t.getCenter(find.text('Thêm vào bàn').hitTestable());
+          await t.tapAt(add);
+          await t.tapAt(add);
+        } else {
+          await rotate(t, ngang);
+        }
+        await _settle(t);
+        await _settle(t);
+        expect(_sees('Thêm vào bàn'), isFalse);
+        expect(_sees('Bàn 1'), isTrue, reason: 'bị đưa về sơ đồ bàn');
+        expect(_savedQty['p1'], 4, reason: 'đơn có sẵn 2, chọn thêm 2');
+        if (twice) return;
+        await rotate(t, doc);
+        await _settle(t);
+        expect(_sees('Thêm vào bàn'), isFalse, reason: 'xoay lại thì không còn phiếu chọn cũ');
+        expect(_sees('Bàn 1') && _sees('Cà phê đen'), isTrue);
+        expect(_savedQty['p1'], 4);
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
   }
 
   testWidgets('Bấm đúp thùng rác chỉ xóa một món, chạm thông báo thì món quay lại đúng chỗ', (t) async {

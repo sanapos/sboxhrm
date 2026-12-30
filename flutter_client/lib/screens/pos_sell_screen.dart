@@ -1308,6 +1308,9 @@ class _PosSellScreenState extends State<_PosSellBody>
   bool _mobileContinuousScan = false;
   static const _kContinuousScanKey = 'pos_scan_continuous_v1';
   bool _mobileProductPickerOpen = false;
+  bool _pickerConfirming = false;
+  /// Lần vẽ trước là bố cục điện thoại: xoay ngang thành chia đôi thì màn «Chọn món» không còn chỗ hiện.
+  bool _phoneShellShown = false;
   /// Bản nháp chọn hàng (chưa vào đơn) — chỉ đồng bộ khi bấm xác nhận.
   final Map<String, double> _pickerDraftQty = {};
   final Map<String, PosPurchaseLookupPick> _pickerDraftPicks = {};
@@ -18868,7 +18871,17 @@ class _PosSellScreenState extends State<_PosSellBody>
             final perm = context.read<PermissionProvider>();
 
             if (isMobile && !wide) {
+              _phoneShellShown = true;
               return _buildMobileShell(perm, isNormal);
+            }
+            if (_phoneShellShown) {
+              _phoneShellShown = false;
+              // Xoay ngang: lưới món nằm sẵn bên trái, chạm là vào đơn. Món đang chọn dở cũng vào đơn, kẻo tưởng mất rồi chọn lại.
+              if (_mobileProductPickerOpen) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && _mobileProductPickerOpen) unawaited(_confirmPickerDraftToCart());
+                });
+              }
             }
 
             // Mọi ngành / không-mobile: trái catalog (hoặc sơ đồ), phải hóa đơn.
@@ -23233,6 +23246,16 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   /// Đưa bản nháp vào đơn → mới autosave/đồng bộ.
   Future<void> _confirmPickerDraftToCart() async {
+    if (_pickerConfirming) return; // bấm đúp, hoặc xoay máy ngay lúc vừa bấm: món vào đơn hai lần
+    _pickerConfirming = true;
+    try {
+      await _movePickerDraftToCart();
+    } finally {
+      _pickerConfirming = false;
+    }
+  }
+
+  Future<void> _movePickerDraftToCart() async {
     if (_pickerDraftQty.isEmpty && _pickerDirectRowIds.isEmpty) {
       _closeMobileProductPicker();
       return;

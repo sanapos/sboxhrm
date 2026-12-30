@@ -17,11 +17,11 @@ class Responsive {
   /// POS F&B tablet+: sơ đồ | thực đơn + giỏ cố định, thanh toán stage riêng.
   static const double tabletLandscapeFlowBreakpoint = mobileBreakpoint;
 
-  /// true khi cạnh ngắn < 600dp (điện thoại / handheld POS như V2s).
-  static bool isMobile(BuildContext context) {
-    final s = MediaQuery.sizeOf(context);
-    return math.min(s.width, s.height) < mobileBreakpoint;
-  }
+  /// true khi cạnh ngắn < 600dp (điện thoại / handheld POS như V2s). Ngang từ 1.024 thì không phải điện thoại dù thấp:
+  /// máy 1024×600 trừ thanh điều hướng còn cao 552, trước đây màn bán dựng nửa kiểu điện thoại, nửa kiểu máy tính bảng.
+  static bool isMobile(BuildContext context) => _isPhone(MediaQuery.sizeOf(context));
+
+  static bool _isPhone(Size s) => s.width < tabletBreakpoint && math.min(s.width, s.height) < mobileBreakpoint;
 
   /// Màn hẹp / thấp (cửa sổ web nhỏ, tablet dọc, laptop 1366×768).
   static bool isCompactViewport(BuildContext context) {
@@ -176,8 +176,7 @@ class ResponsiveBuilder extends StatelessWidget {
         final w = constraints.maxWidth;
         final h = constraints.maxHeight;
         // Cùng quy ước isMobile: cạnh ngắn (sw), không chỉ width.
-        final shortest = math.min(w, h.isFinite ? h : w);
-        final isMobile = shortest < Responsive.mobileBreakpoint;
+        final isMobile = Responsive._isPhone(Size(w, h.isFinite ? h : w));
         final isTablet =
             !isMobile && w >= Responsive.mobileBreakpoint && w < Responsive.tabletBreakpoint;
         final isDesktop = !isMobile && w >= Responsive.tabletBreakpoint;
