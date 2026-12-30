@@ -13,6 +13,7 @@ import '../widgets/pos/pos_quick_sell_notes_sheet.dart';
 import '../widgets/pos/pos_ticking_text.dart';
 import '../utils/pos_scale_barcode.dart';
 import '../utils/pos_offline_cart_lock.dart';
+import '../utils/pos_offline_receipt.dart';
 import '../utils/pos_scale_reader.dart';
 import '../widgets/pos/pos_scale_device_ui.dart';
 import '../widgets/pos/pos_debt_statement.dart';
@@ -11436,22 +11437,27 @@ class _PosSellScreenState extends State<_PosSellBody>
       return;
     }
     // Hóa đơn tạm (in ra máy in nội bộ) — dữ liệu dựng từ giỏ hàng.
-    final receipt = <String, dynamic>{
-      'id': 'offline-${serial.no}',
-      'orderNo': serial.no,
-      'status': 'Completed',
-      'saleDate': now.toUtc().toIso8601String(),
-      'subTotal': _subTotal,
-      'discount': (_subTotal + _vatAmount - total).clamp(0, double.infinity),
-      'vatAmount': _vatAmount,
-      'total': total,
-      'paidAmount': _effectivePaidAmount,
-      'paymentMethod': 'Tiền mặt',
-      'customerName': body['customerName'],
-      'note': 'HÓA ĐƠN OFFLINE (mất mạng) — chưa đồng bộ máy chủ',
-      if ((_tab.serviceAreaName ?? '').isNotEmpty) 'serviceAreaName': _tab.serviceAreaName,
-      if ((_tab.serviceResourceName ?? '').isNotEmpty) 'serviceResourceName': _tab.serviceResourceName,
-      'lines': [
+    final receipt = posOfflineReceiptJson(
+      offlineNo: serial.no,
+      soldAt: now,
+      subTotal: _subTotal,
+      goodsTotal: _merchandiseAfterPromo,
+      orderDiscount: _tab.discount,
+      discountPercent: _tab.discountPercent,
+      voucherDiscount: _tab.voucherDiscount,
+      pointsDiscount: _tab.pointsDiscount,
+      vat: _vatAmount,
+      surcharge: _tab.surchargeDue,
+      surchargePercent: _tab.surchargePercentToSave,
+      deliveryFee: _tab.deliveryFeeDue,
+      paid: _effectivePaidAmount,
+      cashier: _kitchenSenderName(),
+      customerName: body['customerName']?.toString(),
+      customerPhone: _tab.customer?.phone,
+      orderNote: _tab.note,
+      areaName: _tab.serviceAreaName,
+      tableName: _tab.serviceResourceName,
+      lines: [
         for (final l in _tab.cart)
           {
             'productId': l.product.id,
@@ -11466,7 +11472,10 @@ class _PosSellScreenState extends State<_PosSellBody>
             'lineTotal': l.lineTotal,
           },
       ],
-    };
+    );
+    // Khách đưa / tiền thối — lấy trước khi xóa giỏ.
+    final printCash = _cashTenderedForPrint(_tab);
+    final printChange = printCash > 0 ? _changeAmount : 0.0;
     // Cùng điều kiện nhánh có mạng: ngành có báo bếp + chip «In bếp» đang bật. Trước đây chỉ xét chế độ in → tắt chip
     // «In bếp» (hoặc bán lẻ còn sót thiết lập in bếp) vẫn in phiếu bếp khi thanh toán offline.
     final kitchenLines = _kitchenNotifyOn &&
@@ -11518,6 +11527,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         orderJson: receipt,
         areaNameOverride: printArea,
         tableNameOverride: printTable,
+        cashTendered: printCash,
+        changeAmount: printChange,
       );
       if (kitchenLines.isNotEmpty) {
         await printKitchenCompactSlip(
