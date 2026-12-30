@@ -2334,6 +2334,17 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     return _homeScreenCache!;
   }
 
+  /// Khung điện thoại và khung máy tính bảng là hai cây khác nhau: xoay máy qua mốc 768 thì màn không có GlobalKey
+  /// dựng lại từ đầu. Thiết lập SBOX hay có trang đang sửa dở nên phải giữ; mở lại, đổi chi nhánh thì mã khác, là màn mới.
+  (String, GlobalKey)? _settingsKey;
+
+  Key _screenKey(int index) {
+    final id = 'nav_${index}_${_moduleVisitGen[index] ?? 0}_${BranchSession.instance.currentId ?? ''}';
+    if (_navItems[index].moduleCode != 'SettingsHub') return ValueKey(id);
+    if (_settingsKey?.$1 != id) _settingsKey = (id, GlobalKey(debugLabel: id));
+    return _settingsKey!.$2;
+  }
+
   Widget _getScreenForIndex(int index) {
     if (index == 0) return _getHomeScreen();
     final item = _navItems[index];
@@ -2345,7 +2356,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
             child: item.screen,
           );
     return KeyedSubtree(
-      key: ValueKey('nav_${index}_${_moduleVisitGen[index] ?? 0}_${BranchSession.instance.currentId ?? ''}'),
+      key: _screenKey(index),
       child: child,
     );
   }

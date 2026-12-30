@@ -1249,7 +1249,9 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
 
   Widget _buildToolbar() {
     final isMobile = Responsive.isMobile(context);
-    final searchField = TextField(
+    // Xoay máy, thanh này dựng lại: phải nhớ chữ đang tìm, không thì danh sách còn lọc mà ô trống.
+    final searchField = TextFormField(
+      initialValue: _searchQuery,
       onChanged: (v) => setState(() => _searchQuery = v),
       decoration: InputDecoration(
         hintText: tr('Tìm tên máy, SN, vị trí, IP'),
