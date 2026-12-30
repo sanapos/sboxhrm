@@ -314,6 +314,23 @@ public class PosKdsExtraOrderTests(PosPgFixture fx) : PosFlowTestBase(fx)
         ];
     }
 
+    /// <summary>Phiếu bếp in giấy và tem có ghi chú đơn từ trước, màn bếp thì không: bếp không thấy «ít đá».</summary>
+    [Theory]
+    [InlineData("Ít đá 50%", "Ít đá 50%")]
+    [InlineData("Ít đá · Cọc đã thu: 100.000 đ", "Ít đá")]
+    [InlineData("Tách từ HD001", null)]
+    [InlineData(null, null)]
+    public async Task Man_bep_co_ghi_chu_don_va_bo_cau_he_thong_tu_ghi(string? note, string? shown)
+    {
+        var t = await ReadyAsync();
+        await using var db = Fx.NewDb();
+        await db.PosSaleOrders.Where(o => o.Id == t.Order).ExecuteUpdateAsync(x => x.SetProperty(o => o.Note, note));
+        var r = await Kds(db, t.Store).Tickets();
+        var data = JsonSerializer.SerializeToElement(((AppResponse<object>)((OkObjectResult)r.Result!).Value!).Data);
+        var ticket = data.GetProperty("tickets").EnumerateArray().Single(x => x.GetProperty("orderId").GetGuid() == t.Order);
+        Assert.Equal(shown, ticket.GetProperty("orderNote").GetString());
+    }
+
     [Fact]
     public async Task Goi_them_mon_dang_cho_mang_ra_thi_bep_thay_phan_moi_va_mang_ra_khong_dong_phan_moi()
     {

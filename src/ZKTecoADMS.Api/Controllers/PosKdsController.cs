@@ -257,6 +257,7 @@ public class PosKdsController(
                 order.ResourceSessionId,
                 order.IsDelivery,
                 order.CustomerName,
+                OrderNote = order.Note,
                 PrinterId = product.DefaultPrinterId ?? cat.DefaultPrinterId,
                 Activity = line.UpdatedAt ?? line.KitchenSentAt ?? line.CreatedAt,
             }).ToListAsync();
@@ -430,6 +431,7 @@ public class PosKdsController(
                 AreaName = areaName,
                 Channel = first.SalesChannel,
                 CustomerName = first.CustomerName,
+                OrderNote = PosOrderNoteText.ForLabel(first.OrderNote),
                 ResourceId = first.ServiceResourceId,
                 OrderType = PosKitchenKdsHelper.OrderType(first.IsDelivery, first.SalesChannel,
                     first.ServiceResourceId != null || first.ResourceSessionId != null),
@@ -570,6 +572,7 @@ public class PosKdsController(
                 areaName = t.AreaName,
                 channel = t.Channel,
                 customerName = t.CustomerName,
+                orderNote = string.IsNullOrEmpty(t.OrderNote) ? null : t.OrderNote,
                 orderType = t.OrderType,
                 resourceId = t.ResourceId,
                 sentAt,
@@ -589,6 +592,8 @@ public class PosKdsController(
         public string? AreaName { get; set; }
         public string? Channel { get; set; }
         public string? CustomerName { get; set; }
+        /// <summary>Ghi chú cả đơn, đã bỏ câu hệ thống tự ghi (như phiếu bếp in giấy và tem).</summary>
+        public string? OrderNote { get; set; }
         public Guid? ResourceId { get; set; }
         public string OrderType { get; set; } = PosKitchenKdsHelper.Takeaway;
         public List<KdsItemAcc> Items { get; } = [];

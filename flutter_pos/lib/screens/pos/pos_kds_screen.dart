@@ -1293,6 +1293,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         areaName: t.areaName,
         channel: t.channel,
         customerName: t.customerName,
+        orderNote: t.orderNote,
         orderType: t.orderType,
         resourceId: t.resourceId,
         sentAt: t.sentAt,
@@ -2541,6 +2542,30 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         .trim();
   }
 
+  /// Cách làm một phần: topping, ghi chú món, rồi ghi chú cả đơn (gõ trùng ở hai ô thì hiện một lần).
+  static String _wayText(_KdsHit h) {
+    final note = _displayNote(h.item);
+    final order = h.ticket.orderNote;
+    if (order.isEmpty || h.item.status == 'voided' || note.toLowerCase().contains(order.toLowerCase())) return note;
+    return note.isEmpty ? order : '$note\n$order';
+  }
+
+  /// Ghi chú cả đơn nằm trên các món vì áp cho mọi món của đơn.
+  Widget _orderNoteRow(String note) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(color: _orangeSoft, borderRadius: BorderRadius.circular(8)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.sticky_note_2_outlined, size: 15, color: _orange),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(note,
+                style: TextStyle(color: _ink, fontSize: 13, height: 1.25, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+      );
+
   /// Lưới thẻ cao theo nội dung: mỗi hàng cao bằng thẻ cao nhất hàng đó. Trước cố định chiều cao —
   /// thẻ nhiều món bị cắt mất nút / che món (phải cuộn trong thẻ mới thấy), thẻ ít món thừa nửa trống.
   Widget _cardRows({
@@ -2733,12 +2758,12 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     final tablesText = perTable.isEmpty
         ? tables.join(' · ')
         : perTable.entries.map((e) => '${e.key} ×${_qtyFmt.format(e.value)}').join(' · ');
-    final noteSample = a.hits
-        .map((h) => _displayNote(h.item))
-        .where((n) => n.isNotEmpty)
-        .toSet()
-        .take(2)
-        .join(' · ');
+    // Mỗi cách làm một dòng, đủ topping và ghi chú. Trước chỉ hiện một dòng nên topping thứ hai bị khuất, bếp làm thiếu.
+    final ways = <String, double>{};
+    for (final h in a.hits) {
+      final way = _wayText(h);
+      ways[way] = (ways[way] ?? 0) + h.item.qty;
+    }
     final sub = tables.length > 1
         ? '${tables.length} ${posStoreText('bàn')}'
         : '${_qtyFmt.format(a.qty)} ${tr('phần')}';
@@ -2833,17 +2858,19 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                        if (noteSample.isNotEmpty)
-                          Text(
-                            noteSample,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: _note,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                        for (final e in ways.entries)
+                          if (e.key.isNotEmpty)
+                            Text(
+                              ways.length == 1
+                                  ? e.key
+                                  : '${_qtyFmt.format(e.value)} × ${e.key.replaceAll('\n', ' · ')}',
+                              style: TextStyle(
+                                color: _note,
+                                fontSize: 12,
+                                height: 1.25,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
                       ],
                     ),
                   ),
@@ -3129,7 +3156,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                             _statusLabel(h.item.status),
                             if (h.item.components.isNotEmpty)
                               h.item.components.map((c) => '${_qtyFmt.format(c.qty)} ${c.name}').join(', '),
-                            if (_displayNote(h.item).isNotEmpty) _displayNote(h.item),
+                            if (_wayText(h).isNotEmpty) _wayText(h),
                           ].join(' · '),
                         ),
                         trailing: voided
@@ -3314,6 +3341,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                 ),
               ],
             ),
+            if (t.orderNote.isNotEmpty) _orderNoteRow(t.orderNote),
             // Đủ mọi món (trước chỉ 4 món + «+ N» nằm trong vùng cuộn ngầm, bếp không thấy).
             for (final (item, keys) in _mergedRows(t)) _itemRow(item, t, keys: keys),
             SizedBox(height: 8),
@@ -4072,7 +4100,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                   style: TextStyle(color: _muted, fontWeight: FontWeight.w600),
                 ),
               ),
-            const SizedBox(height: 6),
+            if (t.orderNote.isNotEmpty) _orderNoteRow(t.orderNote) else const SizedBox(height: 6),
             for (final i in ready)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
@@ -4464,6 +4492,7 @@ class _KdsTicket {
     this.areaName,
     this.channel,
     this.customerName,
+    this.orderNote = '',
     this.orderType = 'takeaway',
     this.resourceId,
   });
@@ -4474,6 +4503,10 @@ class _KdsTicket {
   final String? areaName;
   final String? channel;
   final String? customerName;
+
+  /// Ô «Ghi chú đơn hàng» của máy bán. Phiếu bếp in giấy và tem đều có, màn bếp cũng phải có.
+  final String orderNote;
+
   /// dine_in · takeaway · delivery · qr · online (máy chủ cũ không gửi → suy từ kênh / bàn).
   final String orderType;
   final String? resourceId;
@@ -4516,6 +4549,7 @@ class _KdsTicket {
       areaName: (j['areaName'] ?? j['AreaName'])?.toString(),
       channel: (j['channel'] ?? j['Channel'])?.toString(),
       customerName: (j['customerName'] ?? j['CustomerName'])?.toString(),
+      orderNote: (j['orderNote'] ?? j['OrderNote'] ?? '').toString().trim(),
       resourceId: (j['resourceId'] ?? j['ResourceId'])?.toString(),
       orderType: _inferOrderType(
         (j['orderType'] ?? j['OrderType'])?.toString(),

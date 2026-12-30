@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,12 +38,16 @@ class _Kitchen {
   final calls = <Map<String, dynamic>>[];
   int chimes = 0;
 
+  /// Vé tự khai, thay cho vé Lẩu thái ở trên.
+  List<Map<String, Object?>>? board;
+
   Map<String, Object?> _item(String status, double qty, double sentQty, [String? part]) => {
         'id': 'l1', 'part': part, 'productId': 'p1', 'productName': 'Lẩu thái', 'qty': qty, 'sentQty': sentQty,
         'status': status, 'sentAt': DateTime.now().toUtc().subtract(const Duration(minutes: 3)).toIso8601String(),
       };
 
   List<Map<String, Object?>> get tickets {
+    if (board case final b?) return b;
     final items = [
       if (sent > cooked) _item(cooking ? 'cooking' : 'queued', sent - cooked, sent),
       if (cooked > out) _item('ready', cooked - out, cooked, sent > cooked ? 'ready' : null),
@@ -273,6 +278,45 @@ void main() {
         {'status': 'done', 'seenSentQty': 1},
       ]);
       expect((k.cooked, k.out), (1, 1));
+    });
+  });
+
+  // Khách chọn hai topping, đơn ghi «Ít đá 50%»: thẻ gộp món từng chỉ hiện «+ Trân châu», bếp làm thiếu phần còn lại.
+  testWidgets('bếp thấy đủ topping, ghi chú món và ghi chú đơn ở cả ba khung nhìn', (t) async {
+    Map<String, Object?> ve(int ban, String mon, {String? ghiChu, String? don, double sl = 1, String tt = 'queued'}) => {
+          'orderId': 'o$ban', 'orderNo': 'HD$ban', 'tableName': 'Bàn $ban', 'areaName': 'Tầng 1', 'status': tt,
+          'orderNote': don, 'sentAt': DateTime.now().toUtc().toIso8601String(),
+          'items': [
+            {'id': 'l$ban', 'productId': mon, 'productName': mon, 'qty': sl, 'sentQty': sl, 'status': tt, 'note': ghiChu,
+              'sentAt': DateTime.now().toUtc().toIso8601String()},
+          ],
+        };
+    final k = _Kitchen()
+      ..board = [
+        ve(1, 'Trà sữa', ghiChu: '+ Trân châu\n+ Thạch phô mai', don: 'Ít đá 50%'),
+        ve(2, 'Cà phê', ghiChu: '+ Shot x2'),
+        ve(3, 'Cà phê', sl: 2),
+        ve(4, 'Cà phê', don: 'Mang đi'),
+        ve(5, 'Bạc xỉu', ghiChu: 'ít đá 50%', don: 'Ít đá 50%'),
+      ];
+    await _board(t, k, expoStep: false, view: 'dish', act: () async {
+      expect(find.text('+ Trân châu\n+ Thạch phô mai\nÍt đá 50%'), findsOneWidget);
+      expect(find.text('1 × + Shot x2'), findsOneWidget);
+      expect(find.text('1 × Mang đi'), findsOneWidget);
+      expect(find.text('ít đá 50%'), findsOneWidget, reason: 'gõ trùng ở hai ô thì hiện một lần');
+      final o = t.renderObject<RenderParagraph>(find.descendant(
+          of: find.text('+ Trân châu\n+ Thạch phô mai\nÍt đá 50%'), matching: find.byType(RichText)));
+      expect(o.didExceedMaxLines, isFalse);
+      expect(o.size.height, greaterThan(40), reason: 'đủ ba dòng, không bị cắt');
+    });
+    await _board(t, k, expoStep: false, view: 'table', act: () async {
+      expect(find.text('+ Trân châu\n+ Thạch phô mai'), findsOneWidget);
+      expect(find.text('Ít đá 50%'), findsNWidgets(2), reason: 'ghi chú đơn của Bàn 1 và Bàn 5');
+      expect(find.text('Mang đi'), findsOneWidget);
+    });
+    k.board = [ve(1, 'Trà sữa', ghiChu: '+ Trân châu', don: 'Mang đi', tt: 'ready')];
+    await _board(t, k, expoStep: true, view: 'expo', act: () async {
+      expect(find.text('Mang đi'), findsOneWidget);
     });
   });
 
