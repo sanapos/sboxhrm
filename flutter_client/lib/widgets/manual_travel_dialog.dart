@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../services/api_service.dart';
+import '../utils/employee_label.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -32,12 +33,10 @@ Future<bool> showManualTravelDialog(
     return false;
   }
 
+  // Chỉ hiện tên; trùng tên mới kèm mã.
+  final nhan = EmployeeLabels.maps(employees);
   final sorted = List<Map<String, dynamic>>.from(employees)
-    ..sort((a, b) {
-      final na = _empLabel(a);
-      final nb = _empLabel(b);
-      return na.compareTo(nb);
-    });
+    ..sort((a, b) => nhan.ofMap(a).compareTo(nhan.ofMap(b)));
 
   String? selectedEmpId = initialEmployeeId;
   if (selectedEmpId != null &&
@@ -176,8 +175,7 @@ Future<bool> showManualTravelDialog(
                         final id = e['id']?.toString() ?? '';
                         return DropdownMenuItem(
                           value: id,
-                          child: Text(tr(_empLabel(e)),
-                              overflow: TextOverflow.ellipsis),
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(trName(nhan.ofMap(e)), maxLines: 1)),
                         );
                       }).toList(),
                       onChanged: (saving || isSupplement)
@@ -252,14 +250,4 @@ Future<bool> showManualTravelDialog(
   );
   noteCtrl.dispose();
   return saved;
-}
-
-String _empLabel(Map<String, dynamic> e) {
-  final name = (e['fullName'] ??
-          '${e['lastName'] ?? ''} ${e['firstName'] ?? ''}'.trim())
-      .toString()
-      .trim();
-  final code = e['employeeCode']?.toString() ?? '';
-  if (code.isEmpty) return name.isEmpty ? '—' : name;
-  return name.isEmpty ? code : '$name ($code)';
 }

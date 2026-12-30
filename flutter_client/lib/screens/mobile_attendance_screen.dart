@@ -1746,7 +1746,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
                       color: SboxColors.slate900,
                       fontSize: 16,
                       fontWeight: FontWeight.w700),
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2, overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(

@@ -201,16 +201,17 @@ class AaListTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(
-                    child: Text(item.employeeName, style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    child: Text(item.employeeName, style: SboxType.bodyStrong(), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ),
+                  const SizedBox(width: 6),
                   Text(tr(aaAgo(item.createdAt)), style: SboxType.captionStyle()),
                 ]),
-                Text(tr(item.title), style: SboxType.smallStyle(SboxColors.text), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(tr(item.title), style: SboxType.smallStyle(SboxColors.text), maxLines: 2, overflow: TextOverflow.ellipsis),
                 if (item.subtitle != null && item.subtitle!.isNotEmpty)
-                  Text(tr(item.subtitle!), style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(tr(item.subtitle!), style: SboxType.captionStyle(), maxLines: 2, overflow: TextOverflow.ellipsis),
                 if (item.reason != null && item.reason!.isNotEmpty)
                   Text('“${item.reason}”', style: SboxType.captionStyle(SboxColors.textSecondary).copyWith(fontStyle: FontStyle.italic),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 4),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   SboxStatusChip(label: label, tone: tone, icon: icon),

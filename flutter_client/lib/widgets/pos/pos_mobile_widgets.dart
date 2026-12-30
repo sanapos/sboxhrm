@@ -14,6 +14,7 @@ import '../safe_layout_widgets.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../sbox/sbox_table.dart';
+import '../sbox/scroll_aware_fab.dart';
 import '../../theme/sbox_tokens.dart';
 /// Xác nhận và đăng xuất khỏi POS / cửa hàng.
 Future<void> showPosLogoutDialog(BuildContext context) async {
@@ -1385,7 +1386,8 @@ class PosMobileProductRow extends StatelessWidget {
           // Chiều cao dòng cố định dù chọn hay chưa: trước đây chọn 1 món thì dòng cao thêm
           // ~16dp, các dòng dưới bị đẩy xuống → bấm liền tay trúng nhầm món khác.
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: kiotSellStyle ? 58 : 0),
+            // 58 đủ cho tên 2 dòng + dòng mã; cỡ chữ máy lớn hơn thì cao theo.
+            constraints: BoxConstraints(minHeight: kiotSellStyle ? MediaQuery.textScalerOf(context).scale(58) : 0),
             child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -1409,7 +1411,8 @@ class PosMobileProductRow extends StatelessWidget {
                   children: [
                     Text(
                       trLabel(name),
-                      maxLines: 1,
+                      // Danh sách hàng hóa: tới 3 dòng. Màn bán giữ 2 dòng cho hàng cao đều.
+                      maxLines: kiotSellStyle ? 2 : 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
@@ -1447,12 +1450,13 @@ class PosMobileProductRow extends StatelessWidget {
                             selected: isSelected,
                           ),
                         ],
+                        // Cùng hàng với mã: thêm một hàng riêng thì tên 2 dòng làm dòng cao vọt lên khi chọn.
+                        if (stockOnLeft) ...[
+                          const SizedBox(width: 6),
+                          Flexible(child: _stockLabel()),
+                        ],
                       ],
                     ),
-                    if (stockOnLeft) ...[
-                      const SizedBox(height: 2),
-                      _stockLabel(),
-                    ],
                   ],
                 ),
               ),
@@ -1516,14 +1520,16 @@ class PosMobileProductRow extends StatelessWidget {
         color: stockOut ? SboxColors.dangerSoft : SboxColors.successSoft,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(
-        tr(stockText),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: stockOut ? SboxColors.dangerText : SboxColors.successText,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          tr(stockText),
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: stockOut ? SboxColors.dangerText : SboxColors.successText,
+          ),
         ),
       ),
     );
@@ -1715,13 +1721,17 @@ class PosMobileFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FloatingActionButton(
-      onPressed: onPressed,
-      tooltip: tr(tooltip),
-      backgroundColor: SboxColors.isBoss ? SboxColors.action : PosTheme.kiotBlue,
-      foregroundColor: SboxColors.isBoss ? SboxColors.onAction : Colors.white,
-      elevation: 4,
-      child: const Icon(Icons.add, size: 28),
+    // Cuộn đọc danh sách thì thu nhỏ, đỡ che giá và tồn ở góc phải.
+    return ScrollAwareFab(
+      builder: (context, compact) => FloatingActionButton(
+        mini: compact,
+        onPressed: onPressed,
+        tooltip: tr(tooltip),
+        backgroundColor: SboxColors.isBoss ? SboxColors.action : PosTheme.kiotBlue,
+        foregroundColor: SboxColors.isBoss ? SboxColors.onAction : Colors.white,
+        elevation: 4,
+        child: Icon(Icons.add, size: compact ? 22 : 28),
+      ),
     );
   }
 }

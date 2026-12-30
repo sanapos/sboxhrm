@@ -41,7 +41,7 @@ Future<void> openStaffPage(
         : Scaffold(
             backgroundColor: SboxColors.page,
             appBar: AppBar(
-              title: Text(tr(title)),
+              title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr(title))),
               backgroundColor: SboxColors.chrome,
               surfaceTintColor: Colors.transparent,
               actions: [
@@ -199,7 +199,8 @@ class StaffQuickGrid extends StatelessWidget {
                       onTap: () => e.open(context),
                       borderRadius: SboxRadius.mdAll,
                       child: SizedBox(
-                        height: 96,
+                        // Cao theo cỡ chữ máy: để cứng 96 thì chữ lớn 2 dòng bị cắt mất đáy.
+                        height: 66 + MediaQuery.textScalerOf(context).scale(30),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: SboxSpace.xxs, vertical: SboxSpace.sm),
                           child: Column(

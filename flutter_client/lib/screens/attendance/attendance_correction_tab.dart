@@ -603,10 +603,10 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(trName(request.employeeName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trName(request.employeeName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 2, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(tr([typeLabel, DateFormat('dd/MM').format(request.correctionDate), '${request.originalTime} \u2192 ${request.requestedTime}'].join(' \u00b7 ')),
-                style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
             ]),
           ),
           if (_perm.canApprove('AttendanceCorrection'))
@@ -642,10 +642,10 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(trName(request.employeeName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(trName(request.employeeName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 2),
             Text(tr([typeLabel, DateFormat('dd/MM').format(request.correctionDate), request.processedBy ?? ''].where((s) => s.isNotEmpty).join(' \u00b7 ')),
-              style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+              style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
           ]),
         ),
         Container(

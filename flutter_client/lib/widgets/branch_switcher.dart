@@ -36,6 +36,8 @@ class BranchSwitcher extends StatelessWidget {
         final s = BranchSession.instance;
         if (!s.showSwitcher) return const SizedBox.shrink();
         final fg = onDark ? Colors.white : SboxColors.brand700;
+        // Thanh tiêu đề điện thoại: tên chi nhánh xuống 2 dòng thay vì cắt «Tất cả ch…».
+        final two = compact && MediaQuery.sizeOf(context).width < 600;
         return PopupMenuButton<String>(
           tooltip: tr('Chi nhánh đang làm việc'),
           position: PopupMenuPosition.under,
@@ -101,7 +103,7 @@ class BranchSwitcher extends StatelessWidget {
               ),
           ],
           child: Container(
-            height: posWebHasTouchPoints() ? 44 : (compact ? 32 : 36),
+            height: posWebHasTouchPoints() ? 44 : (two ? 36 : (compact ? 32 : 36)),
             padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10),
             decoration: BoxDecoration(
               color: onDark ? Colors.white.withValues(alpha: 0.14) : SboxColors.brand50,
@@ -115,9 +117,9 @@ class BranchSwitcher extends StatelessWidget {
                 constraints: BoxConstraints(maxWidth: compact ? 90 : 180),
                 child: Text(
                   tr(s.currentLabel),
-                  maxLines: 1,
+                  maxLines: two ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: fg),
+                  style: TextStyle(fontSize: two ? 11 : 13, height: two ? 1.15 : null, fontWeight: FontWeight.w700, color: fg),
                 ),
               ),
               const SizedBox(width: 2),

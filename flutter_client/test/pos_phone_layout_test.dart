@@ -33,7 +33,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('1.079.465.000 đ'), findsOneWidget);
     expect(_cut(tester, '1.079.465.000 đ'), isFalse);
-    expect(tester.getRect(find.byType(FittedBox)).width, lessThanOrEqualTo(130));
+    expect(tester.getRect(find.byType(FittedBox).first).width, lessThanOrEqualTo(130));
     expect(find.text('Tổng · 18 bàn'), findsOneWidget);
   });
 

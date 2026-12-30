@@ -466,7 +466,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                   Text(trLabel(branch.name),
                       style: const TextStyle(
                           fontSize: 14, fontWeight: FontWeight.w600),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
                   Text(

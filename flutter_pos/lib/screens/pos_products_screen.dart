@@ -2473,7 +2473,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
               child: Row(children: [
                 Expanded(
                   child: Text(trLabel(p.name),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                 ),

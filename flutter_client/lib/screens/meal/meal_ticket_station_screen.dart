@@ -314,7 +314,7 @@ class _MealTicketStationScreenState extends State<MealTicketStationScreen> {
                 ),
                 Text(t.employeeName,
                     textAlign: TextAlign.center,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: Colors.white, fontSize: big ? 30 : 22, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
@@ -395,7 +395,7 @@ class _MealTicketStationScreenState extends State<MealTicketStationScreen> {
                                 fontWeight: FontWeight.w800)),
                       ),
                       title: Text(t.employeeName,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                       subtitle: Text(

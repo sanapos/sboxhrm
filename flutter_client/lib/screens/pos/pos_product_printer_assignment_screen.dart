@@ -17,6 +17,7 @@ import '../../widgets/pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 /// Mục đích gán SP → máy in (phân biệt báo bếp / tem / kho).
 enum PosAssignPrinterPurpose {
   kitchenSlip,
@@ -1180,7 +1181,7 @@ class _PosPrinterManageProductsScreenState
         ],
       ),
       floatingActionButton: canEdit
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: _busy ? null : _addProducts,
               backgroundColor: purpose.accent,
               icon: const Icon(Icons.add),

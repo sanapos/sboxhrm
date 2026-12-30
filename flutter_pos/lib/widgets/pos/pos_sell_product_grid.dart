@@ -1320,7 +1320,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                 const SizedBox(height: 10),
                 Text(
                   trLabel(p.name),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 14,

@@ -1154,6 +1154,17 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
     );
   }
 
+  bool get _narrowFilter => MediaQuery.sizeOf(context).width < Responsive.mobileBreakpoint;
+
+  /// Chữ trong ô lọc: điện thoại hai ô một hàng, tên dài thu nhỏ vừa đủ thay vì cắt «…».
+  Widget _filterText(String text) => !_narrowFilter || text.length > 26
+      ? Text(text, overflow: TextOverflow.ellipsis)
+      : FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(text, maxLines: 1),
+        );
+
   Widget _idFilterDropdown({
     required String? value,
     required IconData icon,
@@ -1178,11 +1189,11 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
               value: null,
               child: Row(
                 children: [
-                  Icon(icon, size: 14, color: SboxColors.slate500),
-                  const SizedBox(width: 6),
-                  Expanded(
-                      child: Text(tr(allLabel),
-                          overflow: TextOverflow.ellipsis)),
+                  if (!_narrowFilter) ...[
+                    Icon(icon, size: 14, color: SboxColors.slate500),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(child: _filterText(tr(allLabel))),
                 ],
               ),
             ),
@@ -1205,8 +1216,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           .where((b) => (b['id']?.toString() ?? '').isNotEmpty)
           .map((b) => DropdownMenuItem<String?>(
                 value: b['id']?.toString(),
-                child: Text(trLabel(b['name']?.toString() ?? ''),
-                    overflow: TextOverflow.ellipsis),
+                child: _filterText(trLabel(b['name']?.toString() ?? '')),
               ))
           .toList(),
       onChanged: (v) => setState(() {
@@ -1313,13 +1323,12 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           selectedItemBuilder: (context) => [
             Row(
               children: [
-                Icon(Icons.devices,
-                    size: 14, color: Theme.of(context).primaryColor),
-                const SizedBox(width: 6),
-                Expanded(
-                    child: Text(tr(_l10n.allDevices),
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13))),
+                if (!_narrowFilter) ...[
+                  Icon(Icons.devices,
+                      size: 14, color: Theme.of(context).primaryColor),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(child: _filterText(tr(_l10n.allDevices))),
               ],
             ),
             ..._devices.map((d) => Row(
@@ -2058,7 +2067,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                               .join(' · ')),
                           style: const TextStyle(
                               color: SboxColors.slate500, fontSize: 12),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis),
                       const SizedBox(height: 4),
                       Row(
@@ -2176,9 +2185,10 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
     final primary = Theme.of(context).primaryColor;
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: Row(
+      child: LayoutBuilder(builder: (context, c) => Row(
         children: [
           Container(
+            constraints: BoxConstraints(maxWidth: c.maxWidth - 24),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: primary.withValues(alpha: 0.08),
@@ -2189,12 +2199,16 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
               children: [
                 Icon(Icons.router, size: 15, color: primary),
                 const SizedBox(width: 6),
-                Text(
-                  trLabel(deviceName),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: primary,
+                Flexible(
+                  child: Text(
+                    trLabel(deviceName),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: primary,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -2222,7 +2236,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
               child: Divider(
                   color: primary.withValues(alpha: 0.25), thickness: 1)),
         ],
-      ),
+      )),
     );
   }
 
@@ -5343,7 +5357,7 @@ class _EmployeeLinkPickerPanelState extends State<_EmployeeLinkPickerPanel> {
                 Icon(Icons.check_circle, size: 18, color: SboxColors.okSwatch.shade700),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(tr('Đã chọn: ${_selected!.fullName} (${_selected!.enrollNumber})'),
+                  child: Text(tr('Đã chọn: ${_selected!.fullName} · ${_selected!.enrollNumber}'),
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,

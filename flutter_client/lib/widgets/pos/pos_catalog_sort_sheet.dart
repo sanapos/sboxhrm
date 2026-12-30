@@ -349,7 +349,7 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
                       key: ValueKey(p.id),
                       leading: const Icon(Icons.drag_handle),
                       title: Text(trLabel(p.name),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(tr(p.productCode),

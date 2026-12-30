@@ -125,7 +125,7 @@ class _BossCashierShiftsScreenState extends State<BossCashierShiftsScreen> {
       appBar: AppBar(
         backgroundColor: SboxColors.bar,
         foregroundColor: SboxColors.isBoss ? SboxColors.onBar : SboxColors.white,
-        title: Text(tr('Ca thu ngân')),
+        title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr('Ca thu ngân'))),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: SboxSpace.sm),
@@ -282,7 +282,7 @@ class _ShiftCard extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(who.isEmpty ? tr('Không rõ người mở') : who,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.bodyStrong()),
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.bodyStrong()),
               Text(
                 [
                   '${time(opened)} – ${open ? tr('đang mở') : time(closed)}',

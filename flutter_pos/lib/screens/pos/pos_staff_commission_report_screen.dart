@@ -277,7 +277,7 @@ class _PosStaffCommissionReportScreenState
                       flex: 3,
                       minWidth: 180,
                       cell: (e) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text('${_f(e, 'productName') ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        Text('${_f(e, 'productName') ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis,
                             style: SboxType.bodyStyle().copyWith(fontWeight: SboxType.semibold)),
                         Text(
                           [
@@ -286,7 +286,7 @@ class _PosStaffCommissionReportScreenState
                             _f(e, 'employeeName'),
                             if ('${_f(e, 'comboName') ?? ''}'.isNotEmpty) 'combo ${_f(e, 'comboName')}',
                           ].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: SboxType.smallStyle(SboxColors.textMuted),
                         ),

@@ -32,6 +32,7 @@ import '../utils/excel_report_builder.dart';
 import '../providers/auth_provider.dart';
 import 'assets/asset_dashboard_view.dart';
 import 'package:zkteco_flutter_client/widgets/scanner_error_view.dart';
+import '../utils/employee_label.dart';
 class AssetManagementScreen extends StatefulWidget {
   const AssetManagementScreen({super.key});
 
@@ -55,8 +56,10 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
   List<AssetInventory> _inventories = [];
   List<Employee> _employees = [];
 
-  /// Tên kèm mã — trước chỉ có tên, 4 NV cùng tên «Ngân QA Thu» không phân biệt được khi cấp phát.
-  String _empLabel(Employee e) => e.employeeCode.isEmpty ? trName(e.fullName) : '${trName(e.fullName)} · ${e.employeeCode}';
+  /// Chỉ tên; người trùng tên («Ngân QA Thu») mới kèm mã để cấp phát đúng người.
+  String _empLabel(Employee e) =>
+      EmployeeLabels([for (final x in _employees) if (x.fullName.trim() == e.fullName.trim()) (x.fullName, x.employeeCode)])
+          .of(trName(e.fullName), e.employeeCode);
   AssetStatistics? _statistics;
   List<StockTransaction> _stockTransactions = [];
   StockSummary? _stockSummary;
@@ -962,7 +965,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Text(trLabel(asset.name), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                            Text(trLabel(asset.name), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
                                             Text(tr(asset.assetCode), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
                                           ],
                                         ),
@@ -1183,7 +1186,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
           children: [
             const Icon(Icons.inventory_2, color: HrmPageChrome.primaryNavy, size: 22),
             const SizedBox(width: 8),
-            Expanded(child: Text(trLabel(asset.name), style: const TextStyle(fontSize: 16), overflow: TextOverflow.ellipsis)),
+            Expanded(child: Text(trLabel(asset.name), style: const TextStyle(fontSize: 16), maxLines: 2, overflow: TextOverflow.ellipsis)),
           ],
         ),
         content: SizedBox(
@@ -2326,7 +2329,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(trLabel(inventory.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: SboxColors.slate900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(trLabel(inventory.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: SboxColors.slate900), maxLines: 2, overflow: TextOverflow.ellipsis),
                             const SizedBox(height: 2),
                             Row(
                               children: [
@@ -3546,7 +3549,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                                             child: Column(
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                Text(trLabel(asset.name), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                                Text(trLabel(asset.name), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
                                                 Text(tr('Mã: ${asset.assetCode}'), style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
                                               ],
                                             ),

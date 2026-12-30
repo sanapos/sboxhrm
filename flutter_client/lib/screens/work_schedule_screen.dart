@@ -34,6 +34,7 @@ import 'shift_coverage_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/employee_label.dart';
 class WorkScheduleScreen extends StatefulWidget {
   const WorkScheduleScreen({super.key});
 
@@ -1659,6 +1660,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                   'employeeCode': e.employeeCode,
                 })
             .toList();
+    final labels = EmployeeLabels.maps([for (final c in colleagues) Map<String, dynamic>.from(c as Map)]);
 
     showDialog(
       context: context,
@@ -1721,7 +1723,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                       .map((c) => DropdownMenuItem(
                             value: c['userId']?.toString(),
                             child: Text(
-                                '${c['fullName'] ?? ''} (${c['employeeCode'] ?? ''})',
+                                labels.ofMap(Map<String, dynamic>.from(c as Map)),
                                 overflow: TextOverflow.ellipsis),
                           ))
                       .toList(),
@@ -2285,7 +2287,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
         DropdownMenuItem<String>(value: null, child: Text(tr(_l10n.allEmployees))),
         ..._filteredEmployees.map((e) => DropdownMenuItem<String>(
               value: _effectiveUserId(e),
-              child: Text(trName(e.fullName), overflow: TextOverflow.ellipsis),
+              child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(trName(e.fullName), maxLines: 1)),
             )),
       ],
       onChanged: (value) {
@@ -4023,11 +4025,8 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   color: SboxColors.slate900),
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis),
-                          Text(tr(emp.employeeCode),
-                              style: const TextStyle(
-                                  fontSize: 9, color: SboxColors.slate500)),
                         ],
                       ),
                     ),
@@ -4248,7 +4247,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: SboxColors.slate900)),
-                            Text(tr(emp.employeeCode),
+                            if (MediaQuery.sizeOf(context).width >= 768) Text(tr(emp.employeeCode),
                                 style: const TextStyle(
                                     fontSize: 10, color: SboxColors.slate500)),
                           ],
@@ -4437,7 +4436,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   color: SboxColors.slate900),
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis),
                           Text(trLabel(emp.department ?? emp.employeeCode),
                               style: const TextStyle(

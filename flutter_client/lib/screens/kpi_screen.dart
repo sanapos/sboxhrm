@@ -29,6 +29,7 @@ import 'kpi/kpi_report_view.dart';
 import '../widgets/reports/report_drill_sheet.dart';
 import '../utils/api_datetime.dart';
 import '../utils/vietnamese_font.dart';
+import '../utils/employee_label.dart';
 class KpiScreen extends StatefulWidget {
   const KpiScreen({super.key});
 
@@ -433,12 +434,10 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           fontWeight: FontWeight.w600, fontSize: isMobile ? 12 : 13),
       unselectedLabelStyle: TextStyle(
           fontWeight: FontWeight.w500, fontSize: isMobile ? 12 : 13),
+      // Cỡ chữ máy lớn: thu nhỏ nhãn cho vừa 1/5 bề ngang thay vì tràn sang tab bên.
       tabs: [
-        Tab(height: isMobile ? 36 : 42, text: tr('Tổng quan')),
-        Tab(height: isMobile ? 36 : 42, text: tr('Chỉ tiêu')),
-        Tab(height: isMobile ? 36 : 42, text: tr(isMobile ? 'Lương' : 'Lương KPI')),
-        Tab(height: isMobile ? 36 : 42, text: tr('Báo cáo')),
-        Tab(height: isMobile ? 36 : 42, text: tr('Thiết lập')),
+        for (final t in ['Tổng quan', 'Chỉ tiêu', isMobile ? 'Lương' : 'Lương KPI', 'Báo cáo', 'Thiết lập'])
+          Tab(height: isMobile ? 36 : 42, child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(t), maxLines: 1))),
       ],
     );
 
@@ -775,9 +774,8 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 child: Text(tr('Tất cả'), style: TextStyle(fontSize: 13))),
             ..._employeeFilterSource.map((t) => DropdownMenuItem(
                   value: t['employeeId']?.toString(),
-                  child: Text(trName(t['employeeName']?.toString() ?? ''),
-                      style: const TextStyle(fontSize: 13),
-                      overflow: TextOverflow.ellipsis),
+                  child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(trName(t['employeeName']?.toString() ?? ''),
+                      style: const TextStyle(fontSize: 13), maxLines: 1)),
                 )),
           ],
           onChanged: (v) => apply(() => _filterEmployeeId = v),
@@ -1482,7 +1480,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                             Row(children: [
                               Expanded(
                                   child: Text(trName(name),
-                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 2, overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w500))),
@@ -1547,7 +1545,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                       SizedBox(
                           width: 140,
                           child: Text(trName(name),
-                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                   fontSize: 13, fontWeight: FontWeight.w500))),
                       Expanded(
@@ -2351,7 +2349,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                     child: Text(trLabel(name),
                         style: const TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 14),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis)),
                 if (isCurrent)
                   Container(
@@ -3654,13 +3652,14 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                       itemBuilder: (_, i) {
                         final e = filtered[i];
                         final id = e['id'].toString();
+                        final labels = EmployeeLabels.maps([for (final x in filtered) Map<String, dynamic>.from(x as Map)]);
                         return CheckboxListTile(
                           value: selectedEmpIds.contains(id),
                           onChanged: (v) => ss(() => v == true
                               ? selectedEmpIds.add(id)
                               : selectedEmpIds.remove(id)),
                           title: Text(
-                              '${e['lastName'] ?? ''} ${e['firstName'] ?? ''} (${e['employeeCode'] ?? ''})',
+                              labels.ofMap(Map<String, dynamic>.from(e as Map)),
                               style: const TextStyle(fontSize: 13)),
                           dense: true,
                           controlAffinity: ListTileControlAffinity.leading,
@@ -4296,7 +4295,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                         color: approved ? _green : _amber)),
               ),
             ]),
-            Text(tr(s['employeeCode']?.toString() ?? ''),
+            if (MediaQuery.sizeOf(context).width >= 768) Text(tr(s['employeeCode']?.toString() ?? ''),
                 style: const TextStyle(
                     color: HrmPageChrome.textMuted, fontSize: 12)),
             const Divider(height: 20),
@@ -4513,7 +4512,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                                         child: Text(trName(t['employeeName'] ?? ''),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.w600),
-                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 2, overflow: TextOverflow.ellipsis,
                                             textAlign: TextAlign.center),
                                       ))),
                                       DataCell(Center(
@@ -4916,7 +4915,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                           fontSize: 12)),
                 ),
               ]),
-              Text(tr(t['employeeCode'] ?? ''),
+              if (MediaQuery.sizeOf(context).width >= 768) Text(tr(t['employeeCode'] ?? ''),
                   style: TextStyle(color: SboxColors.slate400, fontSize: 12)),
               const Divider(height: 24),
               _mobileInfoRow('Lương cơ bản', _cur.format(salaryHT),
@@ -5218,14 +5217,18 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(
-              tr(label),
-              style: const TextStyle(
-                color: HrmPageChrome.textMuted,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                tr(label),
+                maxLines: 1,
+                style: const TextStyle(
+                  color: HrmPageChrome.textMuted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],

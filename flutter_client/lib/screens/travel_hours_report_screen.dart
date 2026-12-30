@@ -1382,7 +1382,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
                   DataCell(SizedBox(
                     width: 150,
                     child: Text(
-                      r.employeeCode.isEmpty
+                      r.employeeCode.isEmpty || MediaQuery.sizeOf(context).width < 768
                           ? r.employeeName
                           : '${r.employeeName}\n${r.employeeCode}',
                       style: const TextStyle(fontSize: 12, height: 1.25),

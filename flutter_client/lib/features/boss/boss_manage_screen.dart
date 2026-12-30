@@ -42,6 +42,7 @@ import '../../utils/permission_navigation.dart';
 import '../../utils/store_role_helper.dart';
 import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/sbox/sbox_basics.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 import '../../widgets/warehouse/wh_doc_type.dart';
 import 'boss_cashier_shifts_screen.dart';
 import 'boss_quick_products_screen.dart';
@@ -338,6 +339,7 @@ class _ToolTile extends StatelessWidget {
       textAlign: TextAlign.center,
       maxLines: singleLine ? 1 : 2,
       overflow: TextOverflow.ellipsis,
+      textWidthBasis: TextWidthBasis.longestLine,
       style: const TextStyle(fontSize: 12, height: 1.3, fontWeight: FontWeight.w500, color: SboxColors.text),
     );
     return InkWell(
@@ -348,7 +350,18 @@ class _ToolTile extends StatelessWidget {
         child: Column(children: [
           BossIconBadge(tool.icon),
           const SizedBox(height: 6),
-          if (singleLine) label else SizedBox(height: 32, child: label),
+          if (singleLine)
+            FittedBox(fit: BoxFit.scaleDown, child: label)
+          else
+            // Ô hẹp hơn 86 điểm (điện thoại, chữ lớn) thì thu nhỏ vừa ô, không cắt đuôi «món nha…».
+            SizedBox(
+              height: MediaQuery.textScalerOf(context).scale(32),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 86), child: label),
+              ),
+            ),
         ]),
       ),
     );
@@ -395,10 +408,11 @@ class _BossVouchersPageState extends State<_BossVouchersPage> {
         appBar: AppBar(
           backgroundColor: SboxColors.bar,
           foregroundColor: SboxColors.isBoss ? SboxColors.onBar : SboxColors.white,
-          title: Text(tr('Phiếu thu chi')),
+          title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr('Phiếu thu chi'))),
         ),
         body: BossVouchersScreen(refreshTick: _tick),
-        floatingActionButton: FloatingActionButton(
+        floatingActionButton: ScrollAwareFab(builder: (context, compact) => FloatingActionButton(
+          mini: compact,
           tooltip: tr('Tạo phiếu'),
           backgroundColor: SboxColors.action,
           foregroundColor: SboxColors.onAction,
@@ -406,6 +420,6 @@ class _BossVouchersPageState extends State<_BossVouchersPage> {
             if (await showBossCreateSheet(context) && mounted) setState(() => _tick++);
           },
           child: const Icon(Icons.add_rounded),
-        ),
+        )),
       );
 }

@@ -17,6 +17,7 @@ import '../widgets/reports/hrm_report_widgets.dart' show ReportKpiItem, ReportDa
 import '../widgets/reports/report_breakdown_sheet.dart';
 import '../widgets/sbox/sbox_charts.dart';
 import '../widgets/sbox/sbox_report.dart';
+import '../utils/employee_label.dart';
 class PayslipScreen extends StatefulWidget {
   const PayslipScreen({super.key});
 
@@ -846,6 +847,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
   }
 
   Widget _employeeDropdown() {
+    final labels = EmployeeLabels.maps([for (final e in _employees) Map<String, dynamic>.from(e as Map)]);
     final withUser = _employees
         .where((e) => (e['applicationUserId']?.toString() ?? '').isNotEmpty)
         .toList();
@@ -859,11 +861,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
           DropdownMenuItem(value: null, child: Text(tr('Tất cả nhân viên'))),
           ...withUser.map((e) {
             final uid = e['applicationUserId']?.toString() ?? '';
-            final name =
-                '${e['lastName'] ?? ''} ${e['firstName'] ?? ''}'.trim();
-            final code = e['employeeCode']?.toString() ?? '';
-            final label = name.isNotEmpty ? '$name ($code)' : code;
-            return DropdownMenuItem(value: uid, child: Text(tr(label)));
+            return DropdownMenuItem(value: uid, child: Text(labels.ofMap(Map<String, dynamic>.from(e as Map)), overflow: TextOverflow.ellipsis));
           }),
         ],
         onChanged: (v) => setState(() => _filterEmployeeUserId = v),

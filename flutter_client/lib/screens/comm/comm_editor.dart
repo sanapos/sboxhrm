@@ -510,7 +510,7 @@ class _CommEditorPageState extends State<CommEditorPage> {
           ],
         ]),
         floatingActionButton: wide && !_showAi
-            ? FloatingActionButton.extended(
+            ? SboxFabExtended(
                 backgroundColor: SboxColors.violet,
                 foregroundColor: Colors.white,
                 onPressed: () => setState(() => _showAi = true),

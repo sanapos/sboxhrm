@@ -504,6 +504,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (untilText.isNotEmpty) '${tr('đến')} $untilText',
               ].join(' · '),
               style: TextStyle(color: SboxColors.slate400, fontSize: 13),
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
           ),

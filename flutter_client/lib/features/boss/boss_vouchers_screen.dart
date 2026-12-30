@@ -316,13 +316,13 @@ class _VoucherTile extends StatelessWidget {
       // Ô xanh đen icon vàng như logo; thu / chi phân biệt bằng mũi tên và màu số tiền.
       leading: BossIconBadge(income ? Icons.south_west_rounded : Icons.north_east_rounded, size: 40),
       title: Text(t.description.isEmpty ? t.categoryName : t.description,
-          maxLines: 1, overflow: TextOverflow.ellipsis,
+          maxLines: 2, overflow: TextOverflow.ellipsis,
           style: TextStyle(decoration: cancelled ? TextDecoration.lineThrough : null)),
       subtitle: Text(
         '${t.transactionCode} · ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} '
         '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}'
         '${t.categoryName.isEmpty ? '' : ' · ${t.categoryName}'}',
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [

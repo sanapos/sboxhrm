@@ -8,6 +8,7 @@ import '../utils/responsive_helper.dart';
 import '../utils/vietnamese_font.dart';
 
 import '../theme/sbox_tokens.dart';
+import 'sbox/scroll_aware_fab.dart';
 /// Host đăng ký action của trang hiện tại lên top bar (main_layout).
 class PageTopActions extends ChangeNotifier {
   PageTopActions._();
@@ -352,6 +353,27 @@ class PageTopActionsFab extends StatelessWidget {
         final acts = PageTopActions.instance.actions;
         final hrm = acts.whereType<HrmTopBarAction>().toList(growable: false);
         if (hrm.isEmpty) return const SizedBox.shrink();
+        return ScrollAwareFab(
+          resetKey: hrm.map((a) => a.label).join('|'),
+          builder: (context, compact) => _build(context, hrm, compact),
+        );
+      },
+    );
+  }
+
+  Widget _build(BuildContext context, List<HrmTopBarAction> hrm, bool compact) {
+        // Đang cuộn đọc danh sách: chỉ còn một nút nhỏ, đỡ che tên và số tiền.
+        if (compact) {
+          final only = hrm.length == 1 ? hrm.first : null;
+          return FloatingActionButton.small(
+            heroTag: null,
+            tooltip: tr(only?.label ?? 'Thao tác'),
+            backgroundColor: SboxColors.isBoss ? SboxColors.action : PosTheme.kiotBlue,
+            foregroundColor: SboxColors.isBoss ? SboxColors.onAction : Colors.white,
+            onPressed: only != null ? only.onPressed : () => showPageTopActionsSheet(context, hrm),
+            child: only != null ? only.leadingIcon(size: 20) : const Icon(Icons.apps_rounded, size: 20),
+          );
+        }
 
         // Có thao tác chính (vd «Thêm ca») → nút có chữ; thao tác phụ gom vào nút nhỏ bên trái.
         // Cùng một hàng: xếp chồng thì che cột số tiền của hai dòng danh sách.
@@ -402,8 +424,6 @@ class PageTopActionsFab extends StatelessWidget {
           onPressed: () => showPageTopActionsSheet(context, hrm),
           child: const Icon(Icons.apps_rounded, size: 26),
         );
-      },
-    );
   }
 }
 

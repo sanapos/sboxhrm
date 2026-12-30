@@ -111,8 +111,11 @@ class MealUi {
           ],
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(label), maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(tr(label), maxLines: 1, style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
+              ),
               const SizedBox(height: 2),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -121,7 +124,7 @@ class MealUi {
                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: SboxColors.slate900)),
               ),
               if (note != null)
-                Text(tr(note), maxLines: 1, overflow: TextOverflow.ellipsis,
+                Text(tr(note), maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11, color: SboxColors.slate400)),
             ]),
           ),

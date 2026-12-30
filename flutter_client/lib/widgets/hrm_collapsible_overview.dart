@@ -79,7 +79,7 @@ class HrmCollapsibleOverview extends StatelessWidget {
                             subtitle!.trim().isNotEmpty)
                           Text(
                             tr(subtitle!),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 11,

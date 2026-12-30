@@ -2130,12 +2130,11 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                         Text(trName(req['employeeName'] ?? ''),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 14),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 2),
                         Text(
                           tr([
-                            req['employeeCode'] ?? '',
                             '${_formatDate(req['oldDate'])} → ${_formatDate(req['newDate'])}',
                           ].where((s) => s.isNotEmpty).join(' • ')),
                           style: const TextStyle(

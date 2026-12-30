@@ -8,6 +8,7 @@ import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/page_top_actions.dart';
 import '../../widgets/pos/pos_serial_list_dialog.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 
 /// Kiểm kho theo mã: quét barcode / thẻ RFID (đầu đọc gõ phím, máy kiểm kho cầm tay, dán lô mã) rồi đối chiếu
 /// với sổ seri — máy khớp, máy thiếu, mã lạ. Hoàn thành để ghi nhận máy thiếu và cân bằng tồn.
@@ -324,7 +325,7 @@ class _PosSerialCountScreenState extends State<PosSerialCountScreen> {
         appBar: inSession ? bar : shellAwareAppBar(context, bar),
         floatingActionButton: inSession
             ? null
-            : FloatingActionButton.extended(
+            : SboxFabExtended(
                 onPressed: _create,
                 icon: const Icon(Icons.add_rounded),
                 label: Text(tr('Phiếu kiểm mới')),

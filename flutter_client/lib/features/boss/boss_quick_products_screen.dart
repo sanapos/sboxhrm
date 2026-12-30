@@ -218,7 +218,7 @@ class _BossQuickProductsScreenState extends State<BossQuickProductsScreen> {
       appBar: AppBar(
         backgroundColor: SboxColors.bar,
         foregroundColor: SboxColors.isBoss ? SboxColors.onBar : SboxColors.white,
-        title: Text(tr('Giá & hết món nhanh')),
+        title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr('Giá & hết món nhanh'))),
       ),
       body: Column(children: [
         Padding(

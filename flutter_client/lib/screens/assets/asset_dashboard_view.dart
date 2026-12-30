@@ -407,10 +407,10 @@ class _AssetDashboardViewState extends State<AssetDashboardView> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(r['name'].toString(),
-                maxLines: 1, overflow: TextOverflow.ellipsis,
+                maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             Text('${r['code']} · ${tr('${r['reason']}')}${(r['assignee'] ?? '').toString().isEmpty ? '' : ' · ${r['assignee']}'}',
-                maxLines: 1, overflow: TextOverflow.ellipsis,
+                maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: color.withValues(alpha: 0.95))),
           ]),
         ),

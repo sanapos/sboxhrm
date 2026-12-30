@@ -447,7 +447,7 @@ class _MyScheduleViewState extends State<MyScheduleView> with WidgetsBindingObse
                         ? _line(Icons.beach_access_rounded, 'Nghỉ phép', ShiftUi.leaveTypes[approvedLeave['type']] ?? '', SboxColors.success)
                         : s == null
                             ? _line(Icons.event_busy_rounded, 'Chưa có ca',
-                                past || hasRequest ? '' : 'Bấm nút ⋯ rồi chọn «Đăng ký ca»', SboxColors.slate400)
+                                past || hasRequest ? '' : 'Bấm nút ⋯ rồi chọn «Đăng ký ca»', SboxColors.slate400, hint: true)
                             : _line(Icons.weekend_rounded, 'Ngày nghỉ', s['note']?.toString() ?? '', SboxColors.slate500),
               ),
               if (!past) _menu(d, date, s, tp),
@@ -485,15 +485,22 @@ class _MyScheduleViewState extends State<MyScheduleView> with WidgetsBindingObse
     );
   }
 
-  Widget _line(IconData icon, String title, String sub, Color color) => Row(children: [
+  /// [hint]: câu chỉ dẫn — thu nhỏ vừa một dòng cho mọi thẻ trống cao bằng nhau (cho xuống dòng thì cả tuần dài thêm, đẩy khuất thanh chọn tuần).
+  Widget _line(IconData icon, String title, String sub, Color color, {bool hint = false}) => Row(children: [
         Container(width: 4, height: 34, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
         const SizedBox(width: 8),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(title), maxLines: 1, overflow: TextOverflow.ellipsis,
+            Text(tr(title), maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate900)),
-            if (sub.isNotEmpty)
-              Text(tr(sub), maxLines: 1, overflow: TextOverflow.ellipsis,
+            if (sub.isNotEmpty && hint)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(tr(sub), maxLines: 1, style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
+              )
+            else if (sub.isNotEmpty)
+              Text(tr(sub), maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
           ]),
         ),

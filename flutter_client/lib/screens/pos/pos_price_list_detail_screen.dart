@@ -18,6 +18,7 @@ import '../../utils/screen_refresh_notifier.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 class _PriceRow {
   _PriceRow({
     required this.productId,
@@ -713,7 +714,7 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
               ],
             ),
       floatingActionButton: canEdit
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: _saving ? null : _saveAll,
               backgroundColor: SboxColors.isBoss ? SboxColors.action : PosTheme.kiotBlue,
               icon: _saving

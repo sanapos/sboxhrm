@@ -8,6 +8,7 @@ import '../../utils/pos_resource_words.dart';
 import '../../utils/store_role_helper.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'ac_common.dart';
+import '../../utils/employee_label.dart';
 
 /// Hồ sơ nhân viên chưa có tài khoản (để liên kết khi tạo).
 class AcEmployee {
@@ -24,7 +25,6 @@ class AcEmployee {
 
   String get email => '${m['companyEmail'] ?? m['personalEmail'] ?? m['email'] ?? ''}'.trim();
   String get phone => '${m['phoneNumber'] ?? ''}'.trim();
-  String get label => code.isEmpty ? name : '$name · $code';
 }
 
 /// Mở form thêm / sửa tài khoản. Trả về true khi đã lưu.
@@ -581,16 +581,17 @@ class _EmployeePicker extends StatelessWidget {
         child: Row(children: [
           const Icon(Icons.badge_outlined, color: SboxColors.brand700, size: 20),
           const SizedBox(width: 8),
-          Expanded(child: Text(selected!.label, style: SboxType.bodyStrong(SboxColors.brand700))),
+          Expanded(child: Text(selected!.name, style: SboxType.bodyStrong(SboxColors.brand700))),
           IconButton(tooltip: tr('Bỏ liên kết'), onPressed: onClear, icon: const Icon(Icons.close_rounded, size: 18)),
         ]),
       );
     }
+    final labels = EmployeeLabels([for (final e in employees) (e.name, e.code)]);
     return Autocomplete<AcEmployee>(
-      displayStringForOption: (e) => e.label,
+      displayStringForOption: (e) => labels.of(e.name, e.code),
       optionsBuilder: (v) {
         final q = v.text.trim().toLowerCase();
-        final list = q.isEmpty ? employees : employees.where((e) => e.label.toLowerCase().contains(q) || e.email.toLowerCase().contains(q));
+        final list = q.isEmpty ? employees : employees.where((e) => '${e.name} · ${e.code}'.toLowerCase().contains(q) || e.email.toLowerCase().contains(q));
         return list.take(30);
       },
       onSelected: onPick,

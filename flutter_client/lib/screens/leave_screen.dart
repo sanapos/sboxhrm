@@ -611,6 +611,7 @@ class _LeaveScreenState extends State<LeaveScreen>
     return TabBar(
       controller: _tabController,
       tabAlignment: TabAlignment.fill,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
       labelColor: theme.primaryColor,
       unselectedLabelColor: SboxColors.slate500,
       indicatorColor: theme.primaryColor,
@@ -1519,7 +1520,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                                     constraints:
                                         const BoxConstraints(maxWidth: 130),
                                     child: Text(trName(empName),
-                                        overflow: TextOverflow.ellipsis),
+                                        maxLines: 2, overflow: TextOverflow.ellipsis),
                                   ),
                                 )),
                                 DataCell(Center(
@@ -1949,7 +1950,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                             height: 1.3,
                             color: SboxColors.slate900,
                           ),
-                          maxLines: 2,
+                          maxLines: 3,
                           softWrap: true,
                         ),
                       ),

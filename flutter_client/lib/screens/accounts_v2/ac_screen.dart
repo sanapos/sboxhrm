@@ -418,8 +418,8 @@ class _AccountsV2ScreenState extends State<AccountsV2Screen> {
         ? const SizedBox(width: 40, height: 40, child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2)))
         : _menu(a, deny, self);
     final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(a.fullName, style: SboxType.bodyStrong(a.isActive ? SboxColors.text : SboxColors.textMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
-      Text(sub, style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+      Text(a.fullName, style: SboxType.bodyStrong(a.isActive ? SboxColors.text : SboxColors.textMuted), maxLines: 2, overflow: TextOverflow.ellipsis),
+      Text(sub, style: SboxType.captionStyle(), maxLines: 2, overflow: TextOverflow.ellipsis),
       const SizedBox(height: 6),
       Wrap(spacing: 6, runSpacing: 6, children: chips),
     ]);

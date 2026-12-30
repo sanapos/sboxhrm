@@ -123,7 +123,8 @@ class SboxButton extends StatelessWidget {
         else if (icon != null)
           Icon(icon, size: fs + 4),
         if (loading || icon != null) const SizedBox(width: SboxSpace.sm),
-        Flexible(child: Text(tr(label), maxLines: 1, overflow: TextOverflow.ellipsis)),
+        // Chữ dài hơn nút một chút thì thu nhỏ cho vừa, không cắt «…».
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(label), maxLines: 1))),
       ],
     );
     // Đang xử lý: giữ màu nút (không xám như nút tắt), chặn bấm lặp.
@@ -232,7 +233,7 @@ class SboxCard extends StatelessWidget {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr(title!), style: SboxType.titleSmStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(tr(title!), style: SboxType.titleSmStyle(), maxLines: 2, overflow: TextOverflow.ellipsis),
                   if (subtitle != null)
                     Text(tr(subtitle!), style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 2, overflow: TextOverflow.ellipsis),
                 ]),
@@ -396,7 +397,11 @@ class SboxMetricCard extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(label), style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(tr(label), style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 1),
+            ),
             const SizedBox(height: SboxSpace.xs),
             FittedBox(
               fit: BoxFit.scaleDown,

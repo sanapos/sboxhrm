@@ -126,7 +126,7 @@ void main() {
           await extrasSettle(t);
           await t.tap(find.text('Cấp cho *').last);
           await extrasSettle(t, 4);
-          await t.tap(find.text('Võ Minh Tuấn · 5').last);
+          await t.tap(find.text('Võ Minh Tuấn').last);
           await extrasSettle(t, 4);
           await t.enterText(fieldLabeled('Lý do'), 'Cấp máy cho ca tối làm sổ sách');
           await t.pump();

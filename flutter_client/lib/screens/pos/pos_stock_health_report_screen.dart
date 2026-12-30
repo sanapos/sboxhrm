@@ -247,7 +247,7 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
             flex: 3,
             minWidth: 220,
             cell: (r) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text('${r['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
+              Text('${r['name'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: SboxType.bodyStyle().copyWith(fontWeight: SboxType.semibold)),
               Text(
                 [r['productCode'], r['categoryName']].where((x) => '${x ?? ''}'.trim().isNotEmpty).join(' · '),

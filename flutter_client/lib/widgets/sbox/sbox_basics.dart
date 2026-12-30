@@ -131,7 +131,8 @@ class SboxButton extends StatelessWidget {
           else
             Icon(icon, size: fs + 4),
         if (loading || icon != null) const SizedBox(width: SboxSpace.sm),
-        Flexible(child: Text(tr(label), maxLines: 1, overflow: TextOverflow.ellipsis)),
+        // Chữ dài hơn nút một chút thì thu nhỏ cho vừa, không cắt «…».
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(label), maxLines: 1))),
       ],
     );
     // Đang xử lý: giữ màu nút (không xám như nút tắt), chặn bấm lặp.
@@ -198,11 +199,13 @@ class SboxStatusChip extends StatelessWidget {
           const SizedBox(width: 4),
         ],
         Flexible(
-          child: Text(
-            tr(label),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: SboxType.caption, fontWeight: SboxType.semibold, color: tone.fg, height: 1.3),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              tr(label),
+              maxLines: 1,
+              style: TextStyle(fontSize: SboxType.caption, fontWeight: SboxType.semibold, color: tone.fg, height: 1.3),
+            ),
           ),
         ),
       ]),
@@ -240,7 +243,7 @@ class SboxCard extends StatelessWidget {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr(title!), style: SboxType.titleSmStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(tr(title!), style: SboxType.titleSmStyle(), maxLines: 2, overflow: TextOverflow.ellipsis),
                   if (subtitle != null)
                     Text(tr(subtitle!), style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 2, overflow: TextOverflow.ellipsis),
                 ]),
@@ -289,7 +292,7 @@ class SboxPageHeader extends StatelessWidget {
           Text(
             tr(title),
             style: mobile ? SboxType.titleStyle() : SboxType.headlineStyle(),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
           if (subtitle != null) ...[
@@ -429,7 +432,11 @@ class SboxMetricCard extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(label), style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(tr(label), style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 1),
+            ),
             const SizedBox(height: SboxSpace.xs),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -446,7 +453,7 @@ class SboxMetricCard extends StatelessWidget {
                 Flexible(
                   child: Text(
                     tr(delta!),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: SboxType.captionStyle(deltaUp == null
                         ? SboxColors.textMuted
@@ -461,6 +468,7 @@ class SboxMetricCard extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
+            margin: const EdgeInsets.only(left: 6),
             decoration: BoxDecoration(
               color: SboxColors.isBoss ? SboxColors.brand600 : tone.bg,
               borderRadius: SboxRadius.mdAll,
@@ -530,5 +538,23 @@ abstract final class SboxDialogs {
       ),
     );
     return ok == true;
+  }
+}
+
+/// Chữ gợi ý trong ô nhập: ô hẹp thì thu nhỏ cho đủ chữ thay vì cắt ngang. Dùng cho `InputDecoration.hint`.
+class SboxFitHint extends StatelessWidget {
+  const SboxFitHint(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(text, maxLines: 1, style: (t.textTheme.bodyLarge ?? const TextStyle()).copyWith(color: t.hintColor).merge(t.inputDecorationTheme.hintStyle).merge(style)),
+    );
   }
 }

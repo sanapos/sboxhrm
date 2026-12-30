@@ -28,6 +28,7 @@ import '../../widgets/branch_switcher.dart';
 import '../../widgets/companion_account_links.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/sbox/sbox_basics.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 import '../../widgets/sbox_bottom_inset.dart';
 import 'boss_dashboard_screen.dart';
 import 'boss_inbox_screen.dart';
@@ -322,13 +323,16 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
   }
 
   Widget _buildScaffold() {
+    // Điện thoại: nút chi nhánh trên thanh tiêu đề chỉ còn 90 điểm, cắt cả tên chi nhánh lẫn tiêu đề và đè số thông báo
+    // → đưa xuống thành dòng «Đang xem: …» dùng hết bề ngang.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       backgroundColor: SboxColors.page,
       appBar: AppBar(
         backgroundColor: SboxColors.bar,
         foregroundColor: SboxColors.isBoss ? SboxColors.onBar : SboxColors.white,
         titleSpacing: SboxSpace.lg,
-        title: Text(tr(_titles[_tab])),
+        title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr(_titles[_tab]))),
         actions: [
           IconButton(
             tooltip: tr('Thông báo'),
@@ -339,30 +343,39 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
               child: const Icon(Icons.notifications_outlined),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.only(right: SboxSpace.sm),
-            child: Center(child: BranchSwitcher(compact: true)),
+          if (!narrow)
+            const Padding(
+              padding: EdgeInsets.only(right: SboxSpace.sm),
+              child: Center(child: BranchSwitcher(compact: true)),
+            )
+          else
+            const SizedBox(width: SboxSpace.sm), // chừa chỗ cho số thông báo khỏi mép màn
+        ],
+      ),
+      body: Column(children: [
+        if (narrow) const BranchViewStrip(),
+        Expanded(
+          child: IndexedStack(
+            index: _tab,
+            children: [
+              BossDashboardScreen(onOpenInbox: () => setState(() => _tab = 1)),
+              const BossInboxScreen(),
+              const BossReportsScreen(),
+              const BossManageScreen(),
+              const _BossMoreScreen(),
+            ],
           ),
-        ],
-      ),
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          BossDashboardScreen(onOpenInbox: () => setState(() => _tab = 1)),
-          const BossInboxScreen(),
-          const BossReportsScreen(),
-          const BossManageScreen(),
-          const _BossMoreScreen(),
-        ],
-      ),
+        ),
+      ]),
       floatingActionButton: _tab == 0
-          ? FloatingActionButton(
+          ? ScrollAwareFab(builder: (context, compact) => FloatingActionButton(
+              mini: compact,
               tooltip: tr('Tạo phiếu'),
               backgroundColor: SboxColors.action,
               foregroundColor: SboxColors.onAction,
               onPressed: () => showBossCreateSheet(context),
               child: const Icon(Icons.add_rounded),
-            )
+            ))
           : null,
       // Thanh dưới gọn như SBOX HRM / Nhân Viên (trước dùng NavigationBar Material 3 cao 80 — tốn chỗ hiển thị).
       bottomNavigationBar: ValueListenableBuilder<int>(
@@ -441,11 +454,13 @@ class _BossNavItem extends StatelessWidget {
               child: Icon(icon, size: 20, color: color),
             ),
             const SizedBox(height: 2),
-            Text(
-              tr(label),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10, fontWeight: selected ? FontWeight.w600 : FontWeight.w400, color: color),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                tr(label),
+                maxLines: 1,
+                style: TextStyle(fontSize: 10, fontWeight: selected ? FontWeight.w600 : FontWeight.w400, color: color),
+              ),
             ),
           ]),
         ),
@@ -510,11 +525,16 @@ class _BossMoreScreenState extends State<_BossMoreScreen> {
             const SizedBox(width: SboxSpace.md),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(user.name, style: SboxType.titleSmStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text(user.email, style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(user.name, style: SboxType.titleSmStyle(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(user.email, style: SboxType.smallStyle(SboxColors.textMuted), maxLines: 1),
+                ),
+                const SizedBox(height: SboxSpace.xs),
+                SboxStatusChip(label: trRole(_roleLabel(user.role)), tone: SboxTone.brand),
               ]),
             ),
-            SboxStatusChip(label: trRole(_roleLabel(user.role)), tone: SboxTone.brand),
           ]),
         ),
         const SizedBox(height: SboxSpace.md),

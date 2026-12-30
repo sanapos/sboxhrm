@@ -28,6 +28,7 @@ import 'meal/meal_canteen_live_view.dart';
 import 'meal/meal_report_view.dart';
 import 'meal/meal_ticket_station_screen.dart';
 import 'meal/meal_today_view.dart';
+import '../utils/employee_label.dart';
 class MealTrackingScreen extends StatefulWidget {
   const MealTrackingScreen({super.key});
   @override
@@ -2833,7 +2834,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                     }).take(20);
                   },
                   displayStringForOption: (e) =>
-                      '${e['fullName']} (${e['employeeCode'] ?? ''})',
+                      EmployeeLabels.maps(_employees.cast<Map<String, dynamic>>()).ofMap(e),
                   fieldViewBuilder: (ctx, ctl, fn, onSubmit) => TextField(
                     controller: ctl,
                     focusNode: fn,

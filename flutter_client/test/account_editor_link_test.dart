@@ -71,7 +71,7 @@ void main() {
 
     await tester.tap(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Tìm theo tên hoặc mã nhân viên'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Hồ Sơ Khác · QA01').last);
+    await tester.tap(find.text('Hồ Sơ Khác').last);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Lưu'));

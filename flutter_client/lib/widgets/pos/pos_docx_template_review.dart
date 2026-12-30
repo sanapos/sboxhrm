@@ -14,6 +14,7 @@ import 'pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../sbox/scroll_aware_fab.dart';
 const _docxMime =
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -993,7 +994,7 @@ class _DocxReviewPageState extends State<_DocxReviewPage> {
   Widget _buildFieldList() {
     return Scaffold(
       backgroundColor: PosTheme.background,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: SboxFabExtended(
         onPressed: _addManual,
         icon: const Icon(Icons.add),
         label: Text(tr('Gắn thêm trường')),

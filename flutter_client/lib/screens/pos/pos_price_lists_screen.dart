@@ -13,6 +13,7 @@ import 'pos_price_list_detail_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 /// Danh sách bảng giá POS.
 class PosPriceListsScreen extends StatefulWidget {
   const PosPriceListsScreen({super.key});
@@ -391,7 +392,7 @@ class _PosPriceListsScreenState extends State<PosPriceListsScreen> {
       backgroundColor: PosTheme.background,
       // Màn chia đôi: nút nằm ở đầu danh sách (nút nổi sẽ che nút «Lưu bảng giá» bên phải).
       floatingActionButton: canEdit && !_md
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: _createList,
               icon: const Icon(Icons.add),
               label: Text(tr('Thêm bảng giá')),

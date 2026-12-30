@@ -1844,12 +1844,13 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                           children: [
                             Text(
                               tr(name.isEmpty ? code : name),
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.w600),
                             ),
-                            if (code.isNotEmpty)
+                            // Điện thoại: chỉ tên, mã xem khi chạm vào.
+                            if (code.isNotEmpty && name.isNotEmpty && MediaQuery.sizeOf(context).width >= 768)
                               Text(tr(code),
                                   style: TextStyle(
                                       fontSize: 10,

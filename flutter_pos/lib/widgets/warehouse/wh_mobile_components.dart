@@ -327,7 +327,7 @@ class WhDocListTile extends StatelessWidget {
                 child: Text(
                   tr(meta),
                   style: WhMobileTheme.caption,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -604,7 +604,7 @@ class WhLineCard extends StatelessWidget {
                   children: [
                     Text(
                       trLabel(name),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: WhMobileTheme.titleMedium.copyWith(fontSize: 13),
                     ),

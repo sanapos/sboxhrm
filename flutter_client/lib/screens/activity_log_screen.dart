@@ -321,7 +321,8 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
   }
 
   InputDecoration _dec(String label, IconData icon) => InputDecoration(
-        labelText: label,
+        // Nhãn dài hơn ô thì thu nhỏ, không cắt.
+        label: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
         prefixIcon: Icon(icon, size: 20),
         isDense: true,
         filled: true,
@@ -482,7 +483,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
                   Row(children: [
                     Expanded(
                       child: Text(name,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate900, fontSize: 14)),
                     ),
@@ -509,7 +510,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
                   if (meta.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(tr(meta),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12, color: SboxColors.slate400)),
                   ],

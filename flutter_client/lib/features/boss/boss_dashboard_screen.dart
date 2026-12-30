@@ -375,7 +375,7 @@ class _BranchRow extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(
-                  child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.bodyStrong()),
+                  child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.bodyStrong()),
                 ),
                 Text(SboxFmt.money(revenue), style: SboxType.moneyStyle(size: SboxType.body)),
               ]),
@@ -431,7 +431,11 @@ class _HeroStat extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: SboxSpace.sm, vertical: SboxSpace.xs),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(label), style: SboxType.captionStyle(SboxColors.brand200)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(tr(label), maxLines: 1, style: SboxType.captionStyle(SboxColors.brand200)),
+              ),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -702,7 +706,8 @@ class _LiveRow extends StatelessWidget {
           label: 'Bàn đang mở',
           value: SboxFmt.number(_num(tables['count'])),
           icon: Icons.table_restaurant_rounded,
-          delta: '${tr('Tạm tính')} ${SboxFmt.compact(_num(tables['amount']))}',
+          // Dấu cách không ngắt: xuống dòng thì «1,8 tr» vẫn đi liền nhau.
+          delta: '${tr('Tạm tính')} ${SboxFmt.compact(_num(tables['amount'])).replaceAll(' ', '\u00A0')}',
           onTap: () => showBossOpenTablesSheet(
             context,
             [for (final e in (tables['items'] as List? ?? const [])) if (e is Map) Map<String, dynamic>.from(e)],

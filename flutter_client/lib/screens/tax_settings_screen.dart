@@ -469,7 +469,7 @@ class _DependentsDialogState extends State<_DependentsDialog> {
     final other = PosVndThousandsFormatter.parse(_other.text);
     final total = widget.tax.personal + widget.tax.dependent * _count + other;
     return AlertDialog(
-      title: Text('${e['employeeName'] ?? ''} · ${e['employeeCode'] ?? ''}'),
+      title: Text('${e['employeeName'] ?? e['employeeCode'] ?? ''}'),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(

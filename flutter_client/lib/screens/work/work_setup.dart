@@ -604,7 +604,7 @@ class WorkDashboardCard extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: head ? 6 : 7),
       child: Row(children: [
-        Expanded(child: Text(head ? tr('Nhân viên') : p.employeeName, maxLines: 1, overflow: TextOverflow.ellipsis, style: st())),
+        Expanded(child: Text(head ? tr('Nhân viên') : p.employeeName, maxLines: 2, overflow: TextOverflow.ellipsis, style: st())),
         cell(head ? tr('Xong') : '${p.completed}/${p.total}', 64),
         cell(head ? tr('Đúng hạn') : '${_dec(p.onTimeRate)}%', 84),
         cell(head ? tr('Làm lại') : '${p.rework}', 70, color: !head && p.rework > 0 ? SboxColors.warningText : null),
@@ -628,7 +628,7 @@ class WorkDashboardCard extends StatelessWidget {
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(p.employeeName, maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text).copyWith(fontWeight: FontWeight.w600)),
+            Text(p.employeeName, maxLines: 2, overflow: TextOverflow.ellipsis, style: SboxType.smallStyle(SboxColors.text).copyWith(fontWeight: FontWeight.w600)),
             Text(tr(facts), style: SboxType.captionStyle()),
           ]),
         ),
@@ -776,7 +776,7 @@ class WorkGuideCard extends StatelessWidget {
     if (compact) {
       return Container(
         margin: const EdgeInsets.only(bottom: SboxSpace.md),
-        padding: const EdgeInsets.only(left: SboxSpace.md),
+        padding: const EdgeInsets.only(left: SboxSpace.md, top: 4, bottom: 4),
         decoration: BoxDecoration(color: SboxColors.brand50, borderRadius: SboxRadius.mdAll),
         child: Row(children: [
           const Icon(Icons.lightbulb_outline_rounded, color: SboxColors.brand700, size: 18),
@@ -784,7 +784,7 @@ class WorkGuideCard extends StatelessWidget {
           Expanded(
             child: Text(
               tr(isManager ? 'Giao việc → nhân viên nhận → báo xong → bạn duyệt' : 'Nhận việc → làm, tick checklist → báo xong'),
-              maxLines: 1,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: SboxType.smallStyle(SboxColors.brand700),
             ),

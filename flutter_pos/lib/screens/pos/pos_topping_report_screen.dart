@@ -327,7 +327,7 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
                 Row(children: [
                   Expanded(
                     child: Text(trLabel('${d['name']}'),
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        maxLines: 2, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   ),
                   Text(tr('${_q(d['cupsWithTopping'])}/${_q(d['cups'])} ly · ${_pct(d['ratePct'])}'),

@@ -201,17 +201,22 @@ class _ReportDashboardState extends State<ReportDashboard> {
         Row(children: [
           const Icon(Icons.insights_rounded, size: 18, color: SboxColors.brand600),
           const SizedBox(width: 6),
-          Text(tr(widget.title),
-              style: vietnameseTextStyle(const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w700, color: SboxColors.slate900))),
-          const SizedBox(width: 8),
           Expanded(
-            child: widget.subtitle == null
-                ? const SizedBox.shrink()
-                : Text(tr(widget.subtitle!),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: vietnameseTextStyle(const TextStyle(fontSize: 12, color: SboxColors.slate500))),
+            // Hẹp: kỳ báo cáo xuống dòng dưới tiêu đề (trước nằm cạnh nên còn «Kỳ 01/12/2026 - 3…»).
+            child: LayoutBuilder(builder: (context, c) {
+              final title = Text(tr(widget.title),
+                  style: vietnameseTextStyle(const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700, color: SboxColors.slate900)));
+              if (widget.subtitle == null) return title;
+              final narrow = c.maxWidth < 460;
+              final sub = Text(tr(widget.subtitle!),
+                  maxLines: narrow ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: vietnameseTextStyle(const TextStyle(fontSize: 12, color: SboxColors.slate500)));
+              return narrow
+                  ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, sub])
+                  : Row(children: [title, const SizedBox(width: 8), Expanded(child: sub)]);
+            }),
           ),
           if (charts.isNotEmpty)
             TextButton.icon(
@@ -416,7 +421,7 @@ class ReportTimelineCard extends StatelessWidget {
                       child: Text(tr(title),
                           style: vietnameseTextStyle(const TextStyle(
                               fontSize: 13.5, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis),
                     ),
                     if (trailing != null)
@@ -431,7 +436,7 @@ class ReportTimelineCard extends StatelessWidget {
                     if (amount != null)
                       Expanded(
                         child: Text(tr(amount!),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: vietnameseTextStyle(TextStyle(
                                 fontSize: 14, fontWeight: FontWeight.w800, color: accentColor))),
@@ -522,7 +527,7 @@ class ReportEmployeeSummaryCard extends StatelessWidget {
                     Text(trName(name),
                         style: vietnameseTextStyle(const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w600)),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis),
                     if (meta != null)
                       Text(tr(meta!),

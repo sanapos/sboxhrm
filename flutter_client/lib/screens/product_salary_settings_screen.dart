@@ -331,7 +331,7 @@ class _ProductSalarySettingsScreenState
                           fontWeight: FontWeight.w600,
                           fontSize: 16,
                           color: SboxColors.slate900),
-                      overflow: TextOverflow.ellipsis),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
                 ),
                 if (_perm.canEdit('ProductSalary')) ...[
                   const SizedBox(width: 4),

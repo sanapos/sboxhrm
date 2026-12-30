@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/employee_label.dart';
 import '../../l10n/app_tr.dart';
 import '../../screens/attendance_screen.dart';
 import '../../screens/staff/staff_nav.dart';
@@ -62,6 +63,9 @@ class BossStaffTodayScreen extends StatefulWidget {
 
 class _BossStaffTodayScreenState extends State<BossStaffTodayScreen> {
   List<_StaffDay> _staff = const [];
+
+  /// Chỉ hiện tên; mã chỉ kèm khi có người trùng tên (mã xem ở hồ sơ).
+  EmployeeLabels _labels = EmployeeLabels(const []);
   bool _hasSchedules = false;
   DateTime? _serverNow;
   bool _loading = true;
@@ -97,6 +101,7 @@ class _BossStaffTodayScreenState extends State<BossStaffTodayScreen> {
       _loading = false;
       if (r['isSuccess'] == true && data is Map) {
         _staff = [for (final e in (data['staff'] as List? ?? const [])) if (e is Map) _StaffDay(e)];
+        _labels = EmployeeLabels([for (final s in _staff) (s.name, s.code)]);
         _hasSchedules = data['hasSchedules'] == true;
         _serverNow = DateTime.tryParse('${data['now']}');
       } else {
@@ -151,7 +156,7 @@ class _BossStaffTodayScreenState extends State<BossStaffTodayScreen> {
       appBar: AppBar(
         backgroundColor: SboxColors.bar,
         foregroundColor: SboxColors.isBoss ? SboxColors.onBar : SboxColors.white,
-        title: Text(tr('Nhân viên hôm nay')),
+        title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tr('Nhân viên hôm nay'))),
         actions: [
           IconButton(
             tooltip: tr('Nhật ký chấm công'),
@@ -162,9 +167,9 @@ class _BossStaffTodayScreenState extends State<BossStaffTodayScreen> {
               child: const AttendanceScreen(initialDatePreset: 'today'),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.only(right: SboxSpace.sm),
-            child: Center(child: BranchSwitcher(compact: true, onDark: true)),
+          Padding(
+            padding: const EdgeInsets.only(right: SboxSpace.sm),
+            child: Center(child: BranchSwitcher(compact: true, onDark: !SboxColors.isBoss)),
           ),
         ],
       ),
@@ -267,13 +272,13 @@ class _BossStaffTodayScreenState extends State<BossStaffTodayScreen> {
         ? '$name${s.shiftStart}${s.shiftEnd != null ? '–${s.shiftEnd}' : ''}'
         : null;
     final sub = [
-      if (s.code.isNotEmpty) s.code,
-      if (shift != null) '${tr('Ca')} $shift',
+      // Tên ca đa số đã mở đầu bằng «Ca» (Ca hành chính) → không ghi «Ca Ca …».
+      if (shift != null) shift.toLowerCase().startsWith('ca ') ? shift : '${tr('Ca')} $shift',
       if (s.onLeave) tr(s.leaveHalf ? 'Nghỉ phép nửa ca' : 'Nghỉ phép'),
     ].join(' · ');
     return ListTile(
-      title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: sub.isEmpty ? null : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(_labels.of(s.name, s.code), maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: sub.isEmpty ? null : Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: s.first == null
           ? null
           : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [

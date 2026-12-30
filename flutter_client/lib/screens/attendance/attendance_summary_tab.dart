@@ -54,6 +54,7 @@ import '../../widgets/sbox/sbox_basics.dart';
 import '../../widgets/sbox/sbox_charts.dart';
 import '../../widgets/sbox/sbox_report.dart';
 import '../../widgets/reports/report_breakdown_sheet.dart';
+import '../../utils/employee_label.dart';
 /// Model cho yêu cầu chỉnh sửa chấm công
 class AttendanceCorrectionRequest {
   final String id;
@@ -1935,7 +1936,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                 subtitle: '${byDayPeople[day]?.length ?? 0} người đi làm · ${h(byDay[day] ?? 0)}',
                 rows: reportGroupBreakdown<_DailySummary>(
                   rows.where((s) => s.totalHours > 0),
-                  keyOf: _summaryEmpKey,
+                  keyOf: _summaryEmpKey(summaries),
                   valueOf: (s) => s.totalHours,
                   captionOf: (n, g) => '${g.fold<int>(0, (s, x) => s + _summaryShiftCount(x))} ca',
                   valueTextOf: (v, _) => h(double.parse(v.toStringAsFixed(1))),
@@ -2547,8 +2548,11 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     ].join(' · ');
   }
 
-  static String _summaryEmpKey(_DailySummary s) =>
-      s.employeeCode.isNotEmpty ? '${s.employeeName} · ${s.employeeCode}' : s.employeeName;
+  /// Khóa gom theo người: chỉ tên cho dễ đọc, trùng tên mới kèm mã (không thì cộng nhầm hai người).
+  static String Function(_DailySummary) _summaryEmpKey(Iterable<_DailySummary> rows) {
+    final labels = EmployeeLabels([for (final s in rows) (s.employeeName, s.employeeCode)]);
+    return (s) => labels.of(s.employeeName, s.employeeCode);
+  }
 
   static int _summaryShiftCount(_DailySummary s) => [
         s.shift1Hours,
@@ -2571,7 +2575,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
           subtitle: '$period · ${summaries.length} bản ghi',
           rows: reportGroupBreakdown<_DailySummary>(
             summaries,
-            keyOf: _summaryEmpKey,
+            keyOf: _summaryEmpKey(summaries),
             captionOf: (n, g) => h(g.fold<double>(0, (s, x) => s + x.totalHours)),
             valueTextOf: (v, _) => '$v bản ghi',
           ),
@@ -2583,7 +2587,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
           subtitle: '$period · ${summaries.map((s) => s.employeeId).toSet().length} nhân viên',
           rows: reportGroupBreakdown<_DailySummary>(
             summaries,
-            keyOf: _summaryEmpKey,
+            keyOf: _summaryEmpKey(summaries),
             valueOf: (s) => s.totalHours > 0 ? 1 : 0,
             captionOf: (n, g) => '$n ngày trong bảng · ${h(g.fold<double>(0, (s, x) => s + x.totalHours))}',
             valueTextOf: (v, _) => '$v ngày đi làm',
@@ -2596,7 +2600,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
           subtitle: '$period · ${h(summaries.fold<double>(0, (s, x) => s + x.totalHours))}',
           rows: reportGroupBreakdown<_DailySummary>(
             summaries,
-            keyOf: _summaryEmpKey,
+            keyOf: _summaryEmpKey(summaries),
             valueOf: (s) => s.totalHours,
             captionOf: (n, g) => '$n ngày · ${g.fold<int>(0, (s, x) => s + _summaryShiftCount(x))} ca',
             valueTextOf: (v, _) => h(v),
@@ -2609,7 +2613,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
           subtitle: '$period · ${summaries.fold<int>(0, (s, x) => s + _summaryShiftCount(x))} ca',
           rows: reportGroupBreakdown<_DailySummary>(
             summaries,
-            keyOf: _summaryEmpKey,
+            keyOf: _summaryEmpKey(summaries),
             valueOf: _summaryShiftCount,
             captionOf: (n, g) => '$n ngày · ${h(g.fold<double>(0, (s, x) => s + x.totalHours))}',
             valueTextOf: (v, _) => '$v ca',
@@ -4387,7 +4391,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(trName(empName), overflow: TextOverflow.ellipsis),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(trName(empName), maxLines: 1)),
                 Text(tr('Mã $empCode'),
                   style: const TextStyle(
                       fontSize: 12, fontWeight: FontWeight.w400),
@@ -5195,8 +5199,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                     leading: IconButton(
                         icon: const Icon(Icons.close),
                         onPressed: () => Navigator.pop(ctx)),
-                    title: Text(trName(live.employeeName),
-                        overflow: TextOverflow.ellipsis),
+                    title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(trName(live.employeeName), maxLines: 1)),
                   ),
                   body: SingleChildScrollView(
                     padding: const EdgeInsets.all(16),

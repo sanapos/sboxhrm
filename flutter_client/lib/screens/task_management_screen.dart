@@ -1628,7 +1628,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
                           child: Text(trName(t.assigneeName!),
                               style: const TextStyle(
                                   color: SboxColors.slate500, fontSize: 11),
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis),
                         ),
                       ],

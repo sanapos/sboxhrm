@@ -1525,7 +1525,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                     style: const TextStyle(fontSize: 14),
                     decoration: InputDecoration(
                       isDense: true,
-                      hintText: tr('Tìm mã đơn, khách hàng…'),
+                      hint: SboxFitHint(tr('Tìm mã đơn, khách hàng…'), style: const TextStyle(fontSize: 14)),
                       prefixIcon: const Icon(Icons.search, size: 20),
                       contentPadding: EdgeInsets.zero,
                       filled: true,
@@ -2384,7 +2384,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                   Expanded(
                     child: Text(
                       _customerWithTable(o),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13,
@@ -2446,7 +2446,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                     child: Text(
                       // Đơn tạm / đã hủy: paymentLabel trả mã thô (Cash…) → hiện tiếng Việt.
                       tr(posPaymentMethodVi(o.paymentLabel)),
-                      maxLines: 1,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.right,
                       style: TextStyle(

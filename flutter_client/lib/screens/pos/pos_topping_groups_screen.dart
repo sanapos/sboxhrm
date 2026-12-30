@@ -11,6 +11,7 @@ import '../../widgets/pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 /// Quản lý nhóm topping dùng chung (gắn vào nhiều hàng hóa).
 class PosToppingGroupsScreen extends StatefulWidget {
   const PosToppingGroupsScreen({super.key});
@@ -522,7 +523,7 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
         ],
       )),
       floatingActionButton: canCreate
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: () => _editGroup(),
               icon: const Icon(Icons.add),
               label: Text(tr('Thêm nhóm')),

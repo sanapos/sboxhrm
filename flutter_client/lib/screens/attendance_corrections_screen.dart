@@ -21,6 +21,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
 import '../widgets/sbox_icon_tile.dart';
+import '../widgets/sbox/scroll_aware_fab.dart';
 class AttendanceCorrectionsScreen extends StatefulWidget {
   final String? highlightId;
   const AttendanceCorrectionsScreen({super.key, this.highlightId});
@@ -934,7 +935,7 @@ class _AttendanceCorrectionsScreenState
         ),
       ),
       floatingActionButton: showCreateFab
-          ? FloatingActionButton.extended(
+          ? SboxFabExtended(
               onPressed: _showCreateDialog,
               icon: const Icon(Icons.add),
               label: Text(tr('Yêu cầu mới')),

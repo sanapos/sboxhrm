@@ -1008,7 +1008,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
                     _setQuery('');
                   },
                 ),
-          hintText: tr(hint),
+          hint: SboxFitHint(tr(hint)),
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: SboxColors.border)),
@@ -1360,7 +1360,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 1),
                   child: Text(e.desc,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
                 ),

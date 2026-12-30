@@ -333,7 +333,7 @@ class _PosQuoteCareReportScreenState extends State<PosQuoteCareReportScreen> {
               SizedBox(
                 width: 170,
                 child: Text('${r['name'] ?? tr('Chưa rõ người ghi')}',
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               ),

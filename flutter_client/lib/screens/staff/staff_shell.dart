@@ -524,17 +524,16 @@ class _StaffMeTab extends StatelessWidget {
                     children: [
                       Text(
                         name.isEmpty ? (user?.email ?? '') : name,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: SboxType.titleStyle(),
                       ),
                       if (sub.isNotEmpty) Text(sub, style: SboxType.smallStyle()),
                       if (name.isNotEmpty && (user?.email ?? '').isNotEmpty)
-                        Text(
-                          user!.email,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: SboxType.smallStyle(SboxColors.textMuted),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(user!.email, maxLines: 1, style: SboxType.smallStyle(SboxColors.textMuted)),
                         ),
                     ],
                   ),

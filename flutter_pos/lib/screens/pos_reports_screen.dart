@@ -767,7 +767,7 @@ class _PosReportsScreenState extends State<PosReportsScreen>
                               flex: 3,
                               minWidth: 220,
                               cell: (p) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                                Text('${p['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                                Text('${p['name'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis,
                                     style: SboxType.bodyStyle().copyWith(fontWeight: SboxType.semibold)),
                                 Text('${p['productCode'] ?? ''}', style: SboxType.smallStyle(SboxColors.textMuted)),
                               ]),

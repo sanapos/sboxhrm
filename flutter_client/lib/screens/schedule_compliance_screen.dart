@@ -541,7 +541,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (_teamView)
-                    Text('${r.employeeName}${r.employeeCode.isEmpty ? '' : ' · ${r.employeeCode}'}',
+                    Text(r.employeeName.isEmpty ? r.employeeCode : r.employeeName,
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(
                     [

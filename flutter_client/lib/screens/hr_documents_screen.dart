@@ -11,6 +11,7 @@ import '../widgets/hrm_fab_clearance.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../widgets/sbox/scroll_aware_fab.dart';
 class HrDocumentsScreen extends StatefulWidget {
   final String? highlightId;
   const HrDocumentsScreen({super.key, this.highlightId});
@@ -173,7 +174,7 @@ class _HrDocumentsScreenState extends State<HrDocumentsScreen>
       floatingActionButton:
           Provider.of<PermissionProvider>(context, listen: false)
                   .canCreate('HrDocument')
-              ? FloatingActionButton.extended(
+              ? SboxFabExtended(
                   onPressed: () => _showDocumentDialog(),
                   icon: const Icon(Icons.note_add),
                   label: Text(tr('Thêm tài liệu')),
@@ -406,7 +407,7 @@ class _HrDocumentsScreenState extends State<HrDocumentsScreen>
                           'Tài liệu'),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 14),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
                   Text(
@@ -420,7 +421,7 @@ class _HrDocumentsScreenState extends State<HrDocumentsScreen>
                         color: showWarning
                             ? SboxColors.warning
                             : SboxColors.slate500),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],

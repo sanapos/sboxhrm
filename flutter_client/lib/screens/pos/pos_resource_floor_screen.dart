@@ -58,6 +58,7 @@ import '../../widgets/hrm_page_chrome.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_request_id.dart';
 import '../../utils/pos_server_clock.dart';
+import '../../widgets/sbox/scroll_aware_fab.dart';
 /// Kết quả chọn bàn/phòng từ sơ đồ.
 typedef PosFloorSelectCallback = void Function(Map<String, dynamic> result);
 
@@ -6059,7 +6060,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        FloatingActionButton.extended(
+        SboxFabExtended(
           heroTag: 'pos_floor_quick_create',
           onPressed: () => unawaited(_showQuickCreateTables()),
           backgroundColor: Colors.white,
@@ -6069,7 +6070,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           label: Text(_resText('Tạo bàn nhanh')),
         ),
         const SizedBox(height: 12),
-        FloatingActionButton.extended(
+        SboxFabExtended(
           heroTag: 'pos_floor_add_one',
           onPressed: () => unawaited(_addResource()),
           icon: const Icon(Icons.add),
@@ -6312,25 +6313,34 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           // (đã thể hiện bằng màu nền / icon giữa ô).
           // Ô hẹp (điện thoại, 3 cột ~108px): bỏ biểu tượng để «Bàn 1» nằm trọn một dòng.
           LayoutBuilder(
-            builder: (_, header) => Row(
+            builder: (_, header) => Stack(
+              alignment: Alignment.centerRight,
               children: [
-                if (header.maxWidth >= 100) ...[
-                  Icon(kindIcon, size: 13, color: _tileBorder(r)),
-                  const SizedBox(width: 3),
-                ],
-                Expanded(
-                  child: Text(
-                    r.name,
-                    // 2 dòng: «Phòng QA 1» trên ô ~130px bị cắt thành «Phòng Q…».
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      // 13: tên bàn đọc rõ trên máy POS ngang (12 quá nhỏ so với số tiền / giờ trong ô).
-                      fontSize: 13,
-                      color: _tileNameColor(r),
-                      height: 1.1,
+                Padding(
+                  // Tên bàn được lấn vào khoảng trống bên trái nút ⋯ («Phòng QA 1» trước vỡ thành «Phòn / g Q…»); vùng chạm của nút vẫn đủ rộng.
+                  padding: EdgeInsets.only(right: allowSellActions ? 24 : 0),
+                  child: Row(
+                  children: [
+                    if (header.maxWidth >= 100) ...[
+                      Icon(kindIcon, size: 13, color: _tileBorder(r)),
+                      const SizedBox(width: 3),
+                    ],
+                    Expanded(
+                      child: Text(
+                        r.name,
+                        // 2 dòng: «Phòng QA 1» trên ô ~130px bị cắt thành «Phòng Q…».
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          // 13: tên bàn đọc rõ trên máy POS ngang (12 quá nhỏ so với số tiền / giờ trong ô).
+                          fontSize: 13,
+                          color: _tileNameColor(r),
+                          height: 1.1,
+                        ),
+                      ),
                     ),
+                  ],
                   ),
                 ),
                 if (allowSellActions)
@@ -6384,6 +6394,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               color: SboxColors.warningText,
               iconSize: 12,
               fontSize: 10,
+              shrink: true,
             ),
           ],
           const SizedBox(height: 2),

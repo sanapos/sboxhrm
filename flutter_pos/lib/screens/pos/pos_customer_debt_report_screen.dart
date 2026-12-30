@@ -175,7 +175,7 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
                 flex: 3,
                 minWidth: 200,
                 cell: (r) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text('${r['name'] ?? '—'}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  Text('${r['name'] ?? '—'}', maxLines: 2, overflow: TextOverflow.ellipsis,
                       style: SboxType.bodyStyle().copyWith(fontWeight: SboxType.semibold)),
                   if (r['phone'] != null) Text('${r['phone']}', style: SboxType.smallStyle(SboxColors.textMuted)),
                 ]),

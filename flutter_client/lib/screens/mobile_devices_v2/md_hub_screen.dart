@@ -166,12 +166,10 @@ class _Avatar extends StatelessWidget {
 }
 
 Widget _empSubtitle(Map e) {
-  final parts = [e['employeeCode'], e['department'], e['branchName']]
-      .whereType<Object>()
-      .map((x) => '$x')
-      .where((x) => x.isNotEmpty)
-      .join(' · ');
-  return Text(tr(parts), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: SboxColors.slate500));
+  // Phòng ban và chi nhánh; mã nhân viên chỉ thế chỗ khi chưa có cả hai.
+  final o = [e['department'], e['branchName']].whereType<Object>().map((x) => '$x').where((x) => x.isNotEmpty).join(' · ');
+  final parts = o.isEmpty ? '${e['employeeCode'] ?? ''}' : o;
+  return Text(tr(parts), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: SboxColors.slate500));
 }
 
 List<Map<String, dynamic>> _rows(dynamic v) => [if (v is List) for (final x in v.whereType<Map>()) Map<String, dynamic>.from(x)];

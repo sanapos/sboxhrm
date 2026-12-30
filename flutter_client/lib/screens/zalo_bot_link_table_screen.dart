@@ -412,7 +412,7 @@ class _ZaloBotLinkTableScreenState extends State<ZaloBotLinkTableScreen> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+            Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w700, color: SboxColors.slate900)),
             const SizedBox(height: 2),
             Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
