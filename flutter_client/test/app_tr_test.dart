@@ -7,6 +7,8 @@ import 'package:zkteco_flutter_client/l10n/app_locale.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/l10n/en_ui_map.g.dart';
 import 'package:zkteco_flutter_client/l10n/tr_pack.dart';
+import 'package:zkteco_flutter_client/models/pos_sell_industry.dart';
+import 'package:zkteco_flutter_client/screens/pos/pos_quote_care_board_screen.dart';
 import 'package:zkteco_flutter_client/utils/landing_usage_guide.dart';
 import 'package:zkteco_flutter_client/utils/permission_role_options.dart';
 import 'package:zkteco_flutter_client/widgets/sbox/sbox_report.dart';
@@ -85,6 +87,42 @@ void main() {
         ['Group: All off', 'Group: View only', 'Group: Operations', 'Group: Full access']);
     expect((tr('Chọn tất cả'), tr('Bỏ tất cả'), tr('Chọn để phân quyền')),
         ('Select all', 'Deselect all', 'Select to set permissions'));
+  });
+
+  test('«Tạm tính» ở dòng tiền là tiền hàng, ở nút là phiếu in cho khách xem trước', () async {
+    const profiles = [PosSellProfile.salon, PosSellProfile.roomHourly, PosSellProfile.restaurant];
+    for (final lang in _others) {
+      await trUseLanguage(lang);
+      final slip = trAs('Tạm tính', 'Phiếu tạm tính');
+      expect(slip, isNot(tr('Tạm tính')), reason: lang);
+      expect([for (final p in profiles) p.featureHints.last], [slip, slip, slip], reason: lang);
+    }
+    await trUseLanguage('en');
+    expect((tr('Tạm tính'), trAs('Tạm tính', 'Phiếu tạm tính'), tr('Huỷ tạm tính')), ('Subtotal', 'Pre-bill', 'Cancel pre-bill'));
+    await trUseLanguage('vi');
+    expect([for (final p in profiles) p.featureHints.last], ['Tạm tính', 'Tạm tính', 'Tạm tính']);
+  });
+
+  test('Hai lựa chọn cạnh nhau không dịch trùng tên', () async {
+    const pairs = [
+      ('Nghỉ ra', 'Nghỉ vào'),
+      ('Gấp', 'Rất gấp'),
+      ('Chưa đến', 'Không đến'),
+      ('Khiển trách', 'Cảnh cáo'),
+      ('Bán chậm', 'Không bán được'),
+      ('Phiếu thu tiền.', 'Phiếu chi tiền.'),
+    ];
+    for (final lang in _others) {
+      await trUseLanguage(lang);
+      for (final (a, b) in pairs) {
+        expect(tr(a), isNot(tr(b)), reason: '$lang: $a / $b');
+      }
+      // Mức quan tâm của khách ở bảng chăm báo giá, không phải đồ ướp lạnh hay chưa chấm công.
+      final bands = [for (final b in ['hot', 'warm', 'cold', 'none']) careBandLabel(b)];
+      expect(bands.toSet().length, 4, reason: '$lang: $bands');
+      expect(bands, isNot(contains(tr('Lạnh'))), reason: lang);
+      expect(bands, isNot(contains(tr('Chưa chấm'))), reason: lang);
+    }
   });
 
   test('Nút «Bỏ» không trùng tên với «Hủy» của cùng hộp thoại', () async {

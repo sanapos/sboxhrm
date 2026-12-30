@@ -72,11 +72,12 @@ Color careBandColor(String band) => switch (band) {
       _ => SboxColors.slate500,
     };
 
+/// Already translated: «Lạnh» and «Chưa chấm» on their own are a chilled drink and a missing clock-in.
 String careBandLabel(String band) => switch (band) {
-      'hot' => 'Nóng',
-      'warm' => 'Ấm',
-      'cold' => 'Lạnh',
-      _ => 'Chưa chấm',
+      'hot' => trAs('Nóng', 'Mức quan tâm: nóng'),
+      'warm' => trAs('Ấm', 'Mức quan tâm: ấm'),
+      'cold' => trAs('Lạnh', 'Mức quan tâm: lạnh'),
+      _ => trAs('Chưa chấm', 'Chưa chấm điểm'),
     };
 
 class _PosQuoteCareBoardScreenState extends State<PosQuoteCareBoardScreen> {
@@ -344,7 +345,7 @@ class _PosQuoteCareBoardScreenState extends State<PosQuoteCareBoardScreen> {
         chip('hot', 'Nóng 8–10', _n('hot'), careBandColor('hot')),
         chip('warm', 'Ấm 5–7', _n('warm'), careBandColor('warm')),
         chip('cold', 'Lạnh 0–4', _n('cold'), careBandColor('cold')),
-        chip('none', 'Chưa chấm', _n('unscored'), careBandColor('none')),
+        chip('none', careBandLabel('none'), _n('unscored'), careBandColor('none')),
       ],
     );
   }
@@ -485,7 +486,7 @@ class _PosQuoteCareBoardScreenState extends State<PosQuoteCareBoardScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(tr(careBandLabel(i.band)),
+                Text(careBandLabel(i.band),
                     maxLines: 1,
                     style: TextStyle(
                         fontSize: 11, color: color, fontWeight: FontWeight.w600)),

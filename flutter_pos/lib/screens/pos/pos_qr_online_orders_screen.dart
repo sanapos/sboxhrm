@@ -480,7 +480,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
       if (!mounted) return;
       if (ok) {
         NotificationOverlayManager().showSuccess(
-          title: 'Tạm tính',
+          title: trAs('Tạm tính', 'Phiếu tạm tính'),
           message: tr('Đã gửi in hóa đơn tạm tính'),
         );
       }

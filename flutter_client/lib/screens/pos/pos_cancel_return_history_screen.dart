@@ -431,7 +431,7 @@ class _PosCancelReturnHistoryScreenState
             },
           ),
           SboxFilterChip<_BillPhaseFilter>(
-            label: 'Tạm tính',
+            label: trAs('Tạm tính', 'Phiếu tạm tính'),
             value: _phase,
             options: const {
               _BillPhaseFilter.all: 'Trước + sau',

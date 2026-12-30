@@ -104,7 +104,7 @@ class _StayGuestsSheetState extends State<_StayGuestsSheet> {
               FilledButton.icon(
                 onPressed: () => _edit(),
                 icon: const Icon(Icons.person_add_alt_1, size: 18),
-                label: Text(tr('Thêm khách')),
+                label: Text(trAs('Thêm khách', 'Thêm khách lưu trú')),
               ),
             ],
           ),

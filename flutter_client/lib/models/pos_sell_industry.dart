@@ -1,6 +1,7 @@
 /// Hồ sơ ngành + khu vực/bàn/phòng + phiên + gói buổi.
 library;
 
+import '../l10n/app_tr.dart';
 import '../utils/pos_kiot_time_range.dart';
 import 'dart:convert';
 import '../utils/pos_server_clock.dart';
@@ -88,20 +89,20 @@ enum PosSellProfile {
             'Quét mã vạch',
             'Xuất kho / tạm tính',
           ],
-        PosSellProfile.salon => const [
+        PosSellProfile.salon => [
             'Sơ đồ ghế',
             'Gói liệu trình',
-            'Tạm tính',
+            trAs('Tạm tính', 'Phiếu tạm tính'),
           ],
-        PosSellProfile.roomHourly => const [
+        PosSellProfile.roomHourly => [
             'Sơ đồ phòng',
             'Phí mở + block phút',
-            'Tạm tính',
+            trAs('Tạm tính', 'Phiếu tạm tính'),
           ],
-        PosSellProfile.restaurant => const [
+        PosSellProfile.restaurant => [
             'Sơ đồ bàn',
             'Báo bếp',
-            'Tạm tính',
+            trAs('Tạm tính', 'Phiếu tạm tính'),
           ],
         PosSellProfile.gym => const [
             'Thẻ tập / gói buổi',

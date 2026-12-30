@@ -2638,8 +2638,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                               ? Icons.request_quote
                               : Icons.request_quote_outlined,
                         ),
-                        title: Text(tr(
-                            r.isBillRequested ? 'Huỷ tạm tính' : 'Tạm tính')),
+                        title: Text(r.isBillRequested ? tr('Huỷ tạm tính') : trAs('Tạm tính', 'Phiếu tạm tính')),
                         onTap: () => Navigator.pop(ctx, 'bill'),
                       ),
                     ListTile(
@@ -5847,7 +5846,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                               SizedBox(width: 10),
                               _LegendDot(color: PosTheme.kiotBlue, label: 'Đang dùng'),
                               SizedBox(width: 10),
-                              _LegendDot(color: Color(0xFFEA580C), label: 'Tạm tính'),
+                              _LegendDot(color: Color(0xFFEA580C), label: 'Tạm tính', meaning: 'Phiếu tạm tính'),
                               SizedBox(width: 10),
                               _LegendDot(color: SboxColors.slate400, label: 'Chưa gọi'),
                               SizedBox(width: 10),
@@ -6525,9 +6524,12 @@ class _FloorGridPainter extends CustomPainter {
 }
 
 class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
+  const _LegendDot({required this.color, required this.label, this.meaning});
   final Color color;
   final String label;
+
+  /// The full phrase to translate when the short [label] has two senses.
+  final String? meaning;
 
   @override
   Widget build(BuildContext context) {
@@ -6544,7 +6546,7 @@ class _LegendDot extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        Text(tr(label),
+        Text(trAs(label, meaning ?? label),
             style: const TextStyle(fontSize: 11.5, color: PosTheme.textSecondary)),
       ],
     );
