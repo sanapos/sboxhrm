@@ -10,6 +10,8 @@ using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Authorization;
+using ZKTecoADMS.Infrastructure.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -43,7 +45,25 @@ public partial class PosPrintJobsController(
         List<Guid> PrinterIds,
         string? AppVersion,
         /// <summary>Subset đang in được trên thiết bị Agent (USB/LAN/BT sẵn sàng). Null = tất cả Online.</summary>
-        List<Guid>? OnlinePrinterIds = null);
+        List<Guid>? OnlinePrinterIds = null,
+        /// <summary>Agent Windows: cổng 127.0.0.1 nhận lệnh in thẳng từ trình duyệt cùng máy.</summary>
+        int? LocalPort = null,
+        /// <summary>Khóa trình duyệt phải gửi kèm khi gọi cổng đó.</summary>
+        string? LocalKey = null);
+
+    /// <summary>
+    /// Trình duyệt đã in thẳng qua Agent cùng máy (không qua hàng đợi) — ghi lại để lịch sử / hàng đợi in
+    /// / đếm lần in vẫn đủ. Không có payload: phiếu đã ra giấy.
+    /// </summary>
+    public record LocalPrintLogDto(
+        Guid PrinterId,
+        Guid? AgentId,
+        string DocumentType,
+        string? PayloadFormat,
+        int Copies,
+        string? ReferenceNo,
+        Guid? ReferenceId,
+        string? ClientRequestId);
 
     public record AgentOfflineDto(string DeviceId, bool? ForceStop = null);
 
@@ -204,6 +224,12 @@ public partial class PosPrintJobsController(
             CurrentUserId, CurrentUserRole, CurrentStoreId, "PosPrinters", ModulePermissionAction.Edit);
         var me = CurrentUserId.ToString();
 
+        // In thẳng trình duyệt → Agent cùng máy cũng là «gửi lệnh in tới máy in dùng chung»: cùng gói
+        // «Máy in cloud» như POST /print-jobs. Gói không có → không trả khóa, POS tự đi đường thường.
+        var exposeLocal = agents.Any(a => a.LocalPort != null) &&
+            PosPackageDefaults.AllowsStaffCloudPrint(
+                await StorePackageHelper.ResolveAllowedModulesAsync(db, storeId, HttpContext.RequestAborted));
+
         var items = agents.Select(a =>
         {
             var printerIds = ParsePrinterIds(a.AssignedPrinterIdsJson);
@@ -236,6 +262,10 @@ public partial class PosPrintJobsController(
                 a.IsOnline,
                 a.LastHeartbeatAt,
                 a.AppVersion,
+                // POS trên trình duyệt dò Agent cùng máy qua 127.0.0.1:localPort + localKey (chỉ trả cho
+                // tài khoản cùng cửa hàng — website khác không có khóa nên không gọi được Agent).
+                localPort = exposeLocal ? a.LocalPort : null,
+                localKey = exposeLocal ? a.LocalKey : null,
             };
         }).ToList();
 
@@ -339,6 +369,43 @@ public partial class PosPrintJobsController(
                 connectionType = printer.ConnectionType.ToString(),
                 status = job.Status.ToString(),
                 agentOnlineForPrinter,
+            }));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(AppResponse<object>.Fail(ex.Message));
+        }
+    }
+
+    [HttpPost("local-log")]
+    [RequireModulePermission("PosSell", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<object>>> LogLocalPrint([FromBody] LocalPrintLogDto dto)
+    {
+        if (!Enum.TryParse<PosPrintDocumentType>(dto.DocumentType, out var docType))
+            return BadRequest(AppResponse<object>.Fail("Loại chứng từ không hợp lệ"));
+        var format = Enum.TryParse<PosPrintPayloadFormat>(dto.PayloadFormat, out var f)
+            ? f
+            : PosPrintPayloadFormat.EscPosBase64;
+        try
+        {
+            var job = await dispatch.RecordLocalPrintAsync(new LocalPrintRecord(
+                RequiredStoreId,
+                dto.PrinterId,
+                dto.AgentId,
+                docType,
+                format,
+                dto.Copies,
+                dto.ReferenceNo,
+                dto.ReferenceId,
+                CurrentUserId.ToString(),
+                CurrentUserEmail ?? User.Identity?.Name,
+                dto.ClientRequestId,
+                HttpContext.BranchContext() is { StoreUsesBranches: true } bc ? bc.CurrentBranchId : null));
+            return Ok(AppResponse<object>.Success(new
+            {
+                jobId = job.Id,
+                printerId = job.PrinterId,
+                status = job.Status.ToString(),
             }));
         }
         catch (InvalidOperationException ex)
@@ -458,6 +525,20 @@ public partial class PosPrintJobsController(
                 a.StoreId == RequiredStoreId &&
                 a.DeviceId == dto.DeviceId.Trim() &&
                 a.Deleted == null);
+
+        // Cổng / khóa in thẳng: chỉ ghi khi đổi (Agent gửi kèm mỗi nhịp heartbeat).
+        var localPort = dto.LocalPort is > 1024 and < 65536 ? dto.LocalPort : null;
+        var localKey = string.IsNullOrWhiteSpace(dto.LocalKey) ? null : dto.LocalKey.Trim();
+        if (localKey is { Length: > 64 }) localKey = localKey[..64];
+        if (localPort == null) localKey = null;
+        if (agent.LocalPort != localPort || agent.LocalKey != localKey)
+        {
+            await db.PosPrintAgents
+                .Where(a => a.Id == agent.Id)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(a => a.LocalPort, localPort)
+                    .SetProperty(a => a.LocalKey, localKey));
+        }
 
         return Ok(AppResponse<object>.Success(new
         {

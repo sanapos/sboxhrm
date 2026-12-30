@@ -8,7 +8,8 @@ public sealed class PrintHubClient : IAsyncDisposable
     HubConnection? _hub;
     readonly Action<string> _log;
 
-    public event Action? PrintJobNew;
+    /// <summary>Có lệnh in mới; kèm printerId nếu đọc được (null = không rõ → cứ hỏi lệnh).</summary>
+    public event Action<Guid?>? PrintJobNew;
     public event Action<string>? ForceStop; // deviceId
     public event Action? Reconnected;
 
@@ -29,10 +30,22 @@ public sealed class PrintHubClient : IAsyncDisposable
             .WithAutomaticReconnect()
             .Build();
 
-        _hub.On("PrintJobNew", (object? _) =>
+        _hub.On("PrintJobNew", (object? payload) =>
         {
-            _log("SignalR: PrintJobNew");
-            PrintJobNew?.Invoke();
+            // Server gửi PrintJobNew cho cả cửa hàng — đọc printerId để Agent bỏ qua lệnh của máy in khác.
+            Guid? printerId = null;
+            try
+            {
+                if (payload is System.Text.Json.JsonElement el &&
+                    el.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                    (el.TryGetProperty("printerId", out var p) || el.TryGetProperty("PrinterId", out p)) &&
+                    Guid.TryParse(p.ToString(), out var g))
+                {
+                    printerId = g;
+                }
+            }
+            catch { /* không đọc được → coi như không rõ */ }
+            PrintJobNew?.Invoke(printerId);
         });
 
         _hub.On("PrinterAgentHeartbeat", (object? payload) =>

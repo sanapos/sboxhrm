@@ -198,13 +198,21 @@ public sealed class SboxApiClient
         await PutOkAsync("api/pos/printers/routes", payload, ct);
     }
 
+    /// <param name="onlinePrinterIds">
+    /// Máy in đang tới được cổng in trên PC này. null = chưa dò xong → server giữ nguyên trạng thái
+    /// (không ép Online / Offline); có danh sách (kể cả rỗng) → server cập nhật theo đó, khỏi phải
+    /// gọi riêng /health cho từng máy mỗi nhịp.
+    /// </param>
     public async Task<(Guid AgentId, List<Guid> PrinterIds)> RegisterAgentAsync(
         string deviceId,
         string deviceName,
         string? employeeName,
         IEnumerable<Guid> printerIds,
         string appVersion,
-        CancellationToken ct)
+        IEnumerable<Guid>? onlinePrinterIds,
+        CancellationToken ct,
+        int? localPort = null,
+        string? localKey = null)
     {
         var payload = new
         {
@@ -213,6 +221,10 @@ public sealed class SboxApiClient
             employeeName = employeeName ?? "SboxPrintAgent-Win",
             printerIds = printerIds.ToList(),
             appVersion,
+            onlinePrinterIds = onlinePrinterIds?.ToList(),
+            // Cổng in thẳng 127.0.0.1 cho trình duyệt cùng máy (null = không mở được cổng).
+            localPort,
+            localKey = localPort == null ? null : localKey,
         };
         using var doc = await PostDataAsync("api/pos/print-jobs/agents/register", payload, ct);
         var agentId = Guid.Parse(doc.RootElement.GetProperty("agentId").GetString()!);
@@ -289,9 +301,13 @@ public sealed class SboxApiClient
             agents);
     }
 
-    public async Task<ClaimJob?> ClaimAsync(Guid agentId, CancellationToken ct)
+    /// <param name="excludePrinterIds">Máy in đang bận trên chính Agent này — server giao job máy khác.</param>
+    public async Task<ClaimJob?> ClaimAsync(Guid agentId, IReadOnlyCollection<Guid> excludePrinterIds, CancellationToken ct)
     {
-        using var doc = await PostDataAsync($"api/pos/print-jobs/agents/{agentId}/claim", new { }, ct);
+        var path = $"api/pos/print-jobs/agents/{agentId}/claim";
+        if (excludePrinterIds.Count > 0)
+            path += "?excludePrinterIds=" + string.Join(",", excludePrinterIds.Select(x => x.ToString("D")));
+        using var doc = await PostDataAsync(path, new { }, ct);
         return ParseClaim(doc.RootElement);
     }
 
@@ -300,16 +316,20 @@ public sealed class SboxApiClient
         await PostDataAsync($"api/pos/print-jobs/{jobId}/printing?agentId={agentId}", new { }, ct);
     }
 
+    /// <summary>
+    /// Báo in xong. Ném <see cref="ApiException"/> kèm mã HTTP + thông báo máy chủ khi không được — bên gọi
+    /// phân biệt «máy chủ từ chối hẳn» với «lỗi tạm, gửi lại sau».
+    /// </summary>
     public async Task CompleteAsync(Guid jobId, Guid agentId, CancellationToken ct)
     {
         var res = await _http.PostAsJsonAsync(
             $"api/pos/print-jobs/{jobId}/complete?agentId={agentId:D}", new { }, _json, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
+        var code = (int)res.StatusCode;
         if (!res.IsSuccessStatusCode)
         {
             // Mang mã HTTP: hàng chờ «báo in xong» cần phân biệt máy chủ từ chối hẳn (404 lệnh đã ở
             // trạng thái cuối khác) với lỗi tạm (5xx, 401 hết token) để biết bỏ hay gửi lại.
-            var code = (int)res.StatusCode;
             // Thông báo máy chủ (JSON có thể thoát \uXXXX nên phải đọc «message», không dò chuỗi thô).
             string? serverMessage = null;
             try
@@ -324,7 +344,7 @@ public sealed class SboxApiClient
                 isAuth: res.StatusCode == System.Net.HttpStatusCode.Unauthorized, statusCode: code,
                 serverMessage: serverMessage);
         }
-        using var doc = Unpack(body, true);
+        using var doc = Unpack(body, true, code);
         // Xác nhận server đã chuyển Completed — tránh coi là xong khi data null.
         if (doc.RootElement.ValueKind == JsonValueKind.Object &&
             doc.RootElement.TryGetProperty("status", out var st) &&
@@ -332,6 +352,22 @@ public sealed class SboxApiClient
         {
             throw new InvalidOperationException("Server chưa đánh dấu Completed: " + st.GetString());
         }
+    }
+
+    /// <summary>Thông tin bản Agent mới nhất trên server (không cần đăng nhập).</summary>
+    public async Task<AgentRelease?> GetAgentReleaseAsync(CancellationToken ct)
+    {
+        using var doc = await GetDataAsync("api/app/print-agent-release", ct);
+        var r = doc.RootElement;
+        if (r.ValueKind != JsonValueKind.Object) return null;
+        var code = r.TryGetProperty("versionCode", out var vc) ? ReadInt(vc, 0) : 0;
+        if (code <= 0) return null;
+        return new AgentRelease(
+            r.TryGetProperty("versionName", out var vn) ? ReadString(vn) ?? "" : "",
+            code,
+            r.TryGetProperty("downloadUrl", out var du) ? ReadString(du) : null,
+            r.TryGetProperty("releaseNotes", out var rn) ? ReadString(rn) : null,
+            r.TryGetProperty("forceUpdate", out var fu) && ReadBool(fu));
     }
 
     public async Task FailAsync(Guid jobId, Guid agentId, string errorCode, string errorMessage, CancellationToken ct)
@@ -495,8 +531,8 @@ public sealed class SboxApiClient
         var res = await _http.GetAsync(path, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
         if (res.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-            throw new ApiException(Trunc(body, 240).Length > 0 ? Trunc(body, 240) : "HTTP 401 Unauthorized", isAuth: true);
-        return Unpack(body, res.IsSuccessStatusCode);
+            throw new ApiException(Trunc(body, 240).Length > 0 ? Trunc(body, 240) : "HTTP 401 Unauthorized", isAuth: true, statusCode: 401);
+        return Unpack(body, res.IsSuccessStatusCode, (int)res.StatusCode);
     }
 
     async Task<JsonDocument> PostDataAsync(string path, object payload, CancellationToken ct)
@@ -504,8 +540,8 @@ public sealed class SboxApiClient
         var res = await _http.PostAsJsonAsync(path, payload, _json, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
         if (res.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-            throw new ApiException(Trunc(body, 240).Length > 0 ? Trunc(body, 240) : "HTTP 401 Unauthorized", isAuth: true);
-        return Unpack(body, res.IsSuccessStatusCode);
+            throw new ApiException(Trunc(body, 240).Length > 0 ? Trunc(body, 240) : "HTTP 401 Unauthorized", isAuth: true, statusCode: 401);
+        return Unpack(body, res.IsSuccessStatusCode, (int)res.StatusCode);
     }
 
     async Task PutOkAsync(string path, object payload, CancellationToken ct)
@@ -517,9 +553,20 @@ public sealed class SboxApiClient
         Unpack(body, res.IsSuccessStatusCode).Dispose();
     }
 
-    static JsonDocument Unpack(string body, bool httpOk)
+    static JsonDocument Unpack(string body, bool httpOk, int? statusCode = null)
     {
-        using var probe = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+        JsonDocument probe;
+        try
+        {
+            probe = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+        }
+        catch (JsonException)
+        {
+            // nginx 502/504 trả HTML — báo lỗi rõ thay vì «'<' is an invalid start of a value».
+            throw new ApiException(
+                $"HTTP {statusCode?.ToString() ?? "?"}: {Trunc(body, 160)}", statusCode: statusCode);
+        }
+        using var _ = probe;
         var root = probe.RootElement.Clone();
         if (root.TryGetProperty("isSuccess", out var ok))
         {
@@ -530,7 +577,7 @@ public sealed class SboxApiClient
                     msg = Trunc(body, 240);
                 if (string.IsNullOrWhiteSpace(msg))
                     msg = "API trả isSuccess=false (không có message)";
-                throw new ApiException(msg, isAuth: LooksLikeAuth(msg, body));
+                throw new ApiException(msg, isAuth: LooksLikeAuth(msg, body), statusCode: statusCode);
             }
             if (root.TryGetProperty("data", out var data))
                 return JsonDocument.Parse(data.GetRawText());
@@ -544,7 +591,8 @@ public sealed class SboxApiClient
                        snippet.Contains("Unauthorized", StringComparison.OrdinalIgnoreCase);
             throw new ApiException(
                 string.IsNullOrWhiteSpace(snippet) ? "HTTP lỗi (body trống)" : snippet,
-                isAuth: auth);
+                isAuth: auth,
+                statusCode: statusCode);
         }
         return JsonDocument.Parse(root.GetRawText());
     }
@@ -585,9 +633,9 @@ public sealed class SboxApiClient
 public sealed class ApiException : InvalidOperationException
 {
     public bool IsAuth { get; }
-    /// <summary>Mã HTTP nếu biết (hiện chỉ Complete gán).</summary>
+    /// <summary>Mã HTTP nếu biết.</summary>
     public int? StatusCode { get; }
-    /// <summary>Trường «message» máy chủ trả về (nếu đọc được).</summary>
+    /// <summary>Trường «message» máy chủ trả về (hiện chỉ «in xong» gán).</summary>
     public string? ServerMessage { get; }
     public ApiException(string message, bool isAuth = false, int? statusCode = null, string? serverMessage = null)
         : base(message)
@@ -597,6 +645,9 @@ public sealed class ApiException : InvalidOperationException
         ServerMessage = serverMessage;
     }
 }
+
+public sealed record AgentRelease(
+    string VersionName, int VersionCode, string? DownloadUrl, string? ReleaseNotes, bool ForceUpdate);
 
 static class JwtStoreId
 {

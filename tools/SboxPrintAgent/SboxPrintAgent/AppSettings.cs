@@ -6,6 +6,7 @@ namespace SboxPrintAgent;
 public sealed class AppSettings
 {
     public const string DefaultApiBaseUrl = BuildServer.DefaultApiBaseUrl;
+    static readonly object SaveLock = new();
 
     public string ApiBaseUrl { get; set; } = DefaultApiBaseUrl;
     public string StoreCode { get; set; } = "";
@@ -34,12 +35,24 @@ public sealed class AppSettings
     /// <summary>Máy đã gỡ khỏi PC — không tự hiện lại dù USB/LAN vẫn thấy.</summary>
     public List<string> DetachedPrinterIds { get; set; } = new();
     public List<string> SettledJobIds { get; set; } = new();
+    /// <summary>
+    /// Khóa cổng in thẳng 127.0.0.1 (trình duyệt cùng máy phải gửi kèm). Tạo một lần, gửi lên máy chủ
+    /// cùng heartbeat; máy chủ chỉ trả cho tài khoản cùng cửa hàng.
+    /// </summary>
+    public string LocalKey { get; set; } = "";
+    /// <summary>Bản mới người dùng đã bấm «Để sau» — không hỏi lại cho bản này.</summary>
+    public int SkippedUpdateVersionCode { get; set; }
 
-    /// <summary>Thư mục dữ liệu của Agent (chứa settings.json và các tệp trạng thái khác).</summary>
+    /// <summary>
+    /// Thư mục dữ liệu của Agent (chứa settings.json và các tệp trạng thái khác).
+    /// SBOX_AGENT_DATA_DIR (chỉ để thử) đổi chỗ khác, khỏi ghi đè Agent thật trên máy.
+    /// </summary>
     public static string DataDirectory =>
-        System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            BuildServer.DataFolderName);
+        Environment.GetEnvironmentVariable("SBOX_AGENT_DATA_DIR") is { Length: > 0 } dir
+            ? dir
+            : System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                BuildServer.DataFolderName);
 
     static string Path => System.IO.Path.Combine(DataDirectory, "settings.json");
 
@@ -90,22 +103,29 @@ public sealed class AppSettings
     public void RememberLocalPrinter(Guid id)
     {
         var key = id.ToString("D");
-        DetachedPrinterIds.RemoveAll(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
-        if (!LocalPrinterIds.Contains(key, StringComparer.OrdinalIgnoreCase))
-            LocalPrinterIds.Add(key);
-        if (!AssignedPrinterIds.Contains(key, StringComparer.OrdinalIgnoreCase))
-            AssignedPrinterIds.Add(key);
-        Save();
+        // Khóa chung với Save(): lệnh in chạy song song ghi cấu hình đúng lúc này sẽ gặp danh sách đang đổi.
+        lock (SaveLock)
+        {
+            DetachedPrinterIds.RemoveAll(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
+            if (!LocalPrinterIds.Contains(key, StringComparer.OrdinalIgnoreCase))
+                LocalPrinterIds.Add(key);
+            if (!AssignedPrinterIds.Contains(key, StringComparer.OrdinalIgnoreCase))
+                AssignedPrinterIds.Add(key);
+            Save();
+        }
     }
 
     public void ForgetLocalPrinter(Guid id)
     {
         var key = id.ToString("D");
-        LocalPrinterIds.RemoveAll(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
-        AssignedPrinterIds.RemoveAll(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
-        if (!DetachedPrinterIds.Contains(key, StringComparer.OrdinalIgnoreCase))
-            DetachedPrinterIds.Add(key);
-        Save();
+        lock (SaveLock)
+        {
+            LocalPrinterIds.RemoveAll(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
+            AssignedPrinterIds.RemoveAll(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
+            if (!DetachedPrinterIds.Contains(key, StringComparer.OrdinalIgnoreCase))
+                DetachedPrinterIds.Add(key);
+            Save();
+        }
     }
 
     public static AppSettings Load()
@@ -142,10 +162,20 @@ public sealed class AppSettings
         }
     }
 
+    /// <summary>
+    /// Ghi cấu hình. Nhiều luồng in cùng lưu (lệnh đã in) → khóa + ghi tệp tạm rồi thay,
+    /// mất điện giữa chừng không để lại settings.json dở dang.
+    /// </summary>
     public void Save()
     {
-        var dir = System.IO.Path.GetDirectoryName(Path)!;
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        lock (SaveLock)
+        {
+            var dir = System.IO.Path.GetDirectoryName(Path)!;
+            Directory.CreateDirectory(dir);
+            var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+            var tmp = Path + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, Path, overwrite: true);
+        }
     }
 }

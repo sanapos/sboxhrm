@@ -48,6 +48,7 @@ public class PosPrintAgentConfiguration : IEntityTypeConfiguration<PosPrintAgent
         builder.Property(x => x.EmployeeName).HasMaxLength(200);
         builder.Property(x => x.UserId).HasMaxLength(450);
         builder.Property(x => x.AppVersion).HasMaxLength(32);
+        builder.Property(x => x.LocalKey).HasMaxLength(64);
         builder.HasIndex(x => new { x.StoreId, x.DeviceId }).IsUnique();
         builder.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Cascade);
     }

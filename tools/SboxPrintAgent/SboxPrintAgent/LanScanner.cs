@@ -53,37 +53,7 @@ public static class LanScanner
     }
 
     public static async Task SendTestAsync(string host, int port, string title, CancellationToken ct = default)
-        => await SendRawAsync(host, port, EscPosBuilder.TestSlip(title), ct);
-
-    public static async Task SendRawAsync(string host, int port, byte[] data, CancellationToken ct = default)
-    {
-        using var client = new TcpClient();
-        using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        connectCts.CancelAfter(TimeSpan.FromSeconds(5));
-        try
-        {
-            await client.ConnectAsync(host, port, connectCts.Token);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new TimeoutException($"Máy in {host}:{port} không phản hồi trong 5 giây (TCP).");
-        }
-
-        await using var stream = client.GetStream();
-        stream.WriteTimeout = 8000;
-        stream.ReadTimeout = 3000;
-        using var writeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        writeCts.CancelAfter(TimeSpan.FromSeconds(8));
-        try
-        {
-            await stream.WriteAsync(data, writeCts.Token);
-            await stream.FlushAsync(writeCts.Token);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new TimeoutException($"Gửi dữ liệu tới {host}:{port} quá 8 giây.");
-        }
-    }
+        => await LanPrinterSender.SendAsync(host, port, EscPosBuilder.TestSlip(title), ct);
 
     static string? GuessLocalSubnetPrefix()
     {

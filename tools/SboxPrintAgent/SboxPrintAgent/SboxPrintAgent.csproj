@@ -10,7 +10,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SboxPrintAgent</AssemblyName>
     <RootNamespace>SboxPrintAgent</RootNamespace>
-    <Version>1.5.1</Version>
+    <!-- Nguồn duy nhất của số bản: Agent báo lên server "win-<Version>" và so với versionCode
+         trong sbox-print-agent-release.json (1.6.0 → 160). -->
+    <Version>1.6.0</Version>
     <Product>SBOX Print Agent</Product>
     <Description>SBOX — kết nối máy in và nhận lệnh in từ phần mềm bán hàng</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
@@ -18,6 +20,8 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Nén tệp exe một tệp (~165 MB → nhỏ hơn nhiều), đổi lại mở app chậm hơn chút lúc giải nén. -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <!-- Bản cho server POS: dotnet publish -p:SboxServer=pos -->

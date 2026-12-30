@@ -48,7 +48,27 @@ public interface IPosPrintDispatchService
     Task RevertUnprintedKitchenAsync(IReadOnlyCollection<Guid> jobIds, CancellationToken ct = default);
     /// <summary>Máy «nhận mọi món» (phiếu tổng) đang bật, không phải máy tem — máy nội bộ đổi sang bản dùng chung.</summary>
     Task<IReadOnlyList<Guid>> KitchenCopyAllPrinterIdsAsync(Guid storeId, CancellationToken ct = default, Guid? branchId = null);
+    /// <summary>
+    /// Ghi lại một lần trình duyệt đã in thẳng qua Agent Windows cùng máy (không qua hàng đợi): lệnh
+    /// Completed, không payload — để «Hàng đợi in», lịch sử, đếm lần in vẫn đủ. Cùng clientRequestId → lệnh cũ.
+    /// </summary>
+    Task<PosPrintJob> RecordLocalPrintAsync(LocalPrintRecord record, CancellationToken ct = default);
 }
+
+public record LocalPrintRecord(
+    Guid StoreId,
+    Guid PrinterId,
+    Guid? AgentId,
+    PosPrintDocumentType DocumentType,
+    PosPrintPayloadFormat PayloadFormat,
+    int Copies,
+    string? ReferenceNo,
+    Guid? ReferenceId,
+    string? RequestedByUserId,
+    string? RequestedByName,
+    string? ClientRequestId,
+    /// <summary>Chi nhánh người in — ghi vào lệnh để lọc hàng đợi in theo chi nhánh.</summary>
+    Guid? BranchId = null);
 
 /// <summary>Một dòng món (và số lượng) mà phiếu bếp server tự gửi đã đánh dấu «đã báo bếp».</summary>
 /// <param name="Key">Nhóm món (SP + biến thể + topping + ghi chú). Lưu nháp xóa-tạo lại dòng với id mới →
@@ -1799,6 +1819,76 @@ public class PosPrintDispatchService(
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
         });
+    }
+
+    public async Task<PosPrintJob> RecordLocalPrintAsync(LocalPrintRecord record, CancellationToken ct = default)
+    {
+        var printer = await db.PosStorePrinters.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == record.PrinterId && p.StoreId == record.StoreId && p.Deleted == null, ct)
+            ?? throw new InvalidOperationException("Không tìm thấy máy in");
+
+        var clientRequestId = PosIdempotency.Normalize(record.ClientRequestId);
+        if (clientRequestId != null &&
+            await db.PosPrintJobs.AsNoTracking().FirstOrDefaultAsync(j =>
+                j.StoreId == record.StoreId && j.ClientRequestId == clientRequestId && j.Deleted == null, ct) is { } same)
+        {
+            return same;
+        }
+
+        Guid? agentId = null;
+        if (record.AgentId is Guid aid &&
+            await db.PosPrintAgents.AsNoTracking().AnyAsync(a => a.Id == aid && a.StoreId == record.StoreId && a.Deleted == null, ct))
+        {
+            agentId = aid;
+        }
+
+        var now = DateTime.UtcNow;
+        // Rút gọn đúng cách như lệnh qua hàng đợi: «In lại phiếu treo» tìm lần in này theo mã đã rút gọn.
+        var refNo = string.IsNullOrWhiteSpace(record.ReferenceNo) ? null : FitReferenceNo(record.ReferenceNo);
+        var job = new PosPrintJob
+        {
+            Id = Guid.NewGuid(),
+            StoreId = record.StoreId,
+            PrinterId = printer.Id,
+            BranchId = printer.BranchId ?? record.BranchId,
+            AgentId = agentId,
+            DocumentType = record.DocumentType,
+            ReferenceNo = refNo,
+            ReferenceId = record.ReferenceId,
+            PayloadFormat = record.PayloadFormat,
+            // Phiếu đã ra giấy — không lưu nội dung; «In lại» lệnh này sẽ báo in lại từ đơn gốc.
+            Payload = string.Empty,
+            Copies = Math.Clamp(record.Copies, 1, 10),
+            Status = PosPrintJobStatus.Completed,
+            RequestedByUserId = record.RequestedByUserId,
+            RequestedByName = record.RequestedByName,
+            ClaimedAt = now,
+            StartedAt = now,
+            CompletedAt = now,
+            AttemptCount = 1,
+            ExpiresAt = now.Add(JobTtl),
+            IsActive = true,
+            CreatedAt = now,
+            CreatedBy = record.RequestedByUserId,
+            ClientRequestId = clientRequestId,
+        };
+        db.PosPrintJobs.Add(job);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (clientRequestId != null
+            && PosIdempotency.IsUniqueViolation(ex, PosIdempotency.PrintJobIndex))
+        {
+            db.Entry(job).State = EntityState.Detached;
+            return await db.PosPrintJobs.AsNoTracking().FirstAsync(j =>
+                j.StoreId == record.StoreId && j.ClientRequestId == clientRequestId && j.Deleted == null, ct);
+        }
+        db.Entry(job).State = EntityState.Detached;
+
+        try { await BroadcastJobAsync("PrintJobStatusChanged", job, printer, ct); }
+        catch (Exception ex) { logger.LogDebug(ex, "Broadcast local print {JobId}", job.Id); }
+        return job;
     }
 
     async Task BroadcastJobAsync(string eventName, PosPrintJob job, PosStorePrinter printer, CancellationToken ct)

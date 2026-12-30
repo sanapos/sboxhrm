@@ -26,7 +26,26 @@ public static class EscPosRaster
         return true;
     }
 
-    public static byte[] FromText(string text, int paperDots = 576, bool cut = true)
+    /// <summary>Thiết lập cắt giấy của máy in (feedBeforeCut / partialCut trên server).</summary>
+    public readonly record struct CutSettings(int FeedLines, bool Partial)
+    {
+        public static readonly CutSettings Default = new(2, false);
+
+        public static CutSettings From(PrinterItem? p) =>
+            p == null ? Default : new CutSettings(Math.Clamp(p.FeedBeforeCut, 0, 8), p.PartialCut);
+    }
+
+    /// <summary>ESC d n (đẩy giấy) + GS V m (0 = cắt đứt, 1 = cắt chừa mép).</summary>
+    public static void WriteCut(Stream ms, CutSettings cut)
+    {
+        if (cut.FeedLines > 0)
+        {
+            ms.WriteByte(0x1B); ms.WriteByte(0x64); ms.WriteByte((byte)cut.FeedLines);
+        }
+        ms.WriteByte(0x1D); ms.WriteByte(0x56); ms.WriteByte(cut.Partial ? (byte)0x01 : (byte)0x00);
+    }
+
+    public static byte[] FromText(string text, int paperDots = 576, bool cut = true, CutSettings? cutSettings = null)
     {
         paperDots = Math.Clamp(paperDots, 192, 576);
         var lines = (text ?? "")
@@ -92,10 +111,7 @@ public static class EscPosRaster
         ms.WriteByte(0x1B); ms.WriteByte(0x40); // init
         WriteGsV0(ms, bmp);
         if (cut)
-        {
-            ms.WriteByte(0x1B); ms.WriteByte(0x64); ms.WriteByte(0x02);
-            ms.WriteByte(0x1D); ms.WriteByte(0x56); ms.WriteByte(0x00);
-        }
+            WriteCut(ms, cutSettings ?? CutSettings.Default);
         return ms.ToArray();
     }
 
