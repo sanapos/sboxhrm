@@ -19,7 +19,9 @@ import '../utils/branch_filter_helper.dart';
 import '../widgets/hrm_responsive_list_layout.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
+import '../utils/store_role_helper.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/page_top_actions.dart';
 import '../widgets/app_scroll_safe.dart';
@@ -27,6 +29,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
 import 'kpi/kpi_report_view.dart';
+import 'kpi/kpi_staff_request.dart';
 import '../widgets/reports/report_drill_sheet.dart';
 import '../utils/api_datetime.dart';
 import '../utils/vietnamese_font.dart';
@@ -1680,6 +1683,7 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                 final i = e.key;
                 final t = e.value;
                 final pct = ((t['completionRate'] ?? 0) as num).toDouble();
+                final contacts = _contactButtons(t);
                 final medals = ['🥇', '🥈', '🥉'];
                 final rankColors = [
                   const Color(0xFFFFD700),
@@ -1754,39 +1758,31 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
                                       : _red,
                             )),
                       ),
-                      if (!isMobile) ...[
-                        _actionIconBtn(Icons.phone, 'Gọi điện', _green,
-                            () => _showActionConfirm(t, 'call')),
-                        _actionIconBtn(Icons.description, 'Yêu cầu giải trình',
-                            _amber, () => _showActionConfirm(t, 'explain')),
-                        _actionIconBtn(Icons.event, 'Lên lịch họp', _blue,
-                            () => _showActionConfirm(t, 'meeting')),
-                        _actionIconBtn(Icons.assignment, 'Báo cáo', _accent,
-                            () => _showDailyReportDialog(t)),
-                      ],
+                      if (!isMobile) ...contacts,
                     ]),
-                    if (isMobile)
+                    if (isMobile && contacts.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(left: 52, top: 4),
-                        child: Row(children: [
-                          _actionIconBtn(Icons.phone, 'Gọi điện', _green,
-                              () => _showActionConfirm(t, 'call')),
-                          _actionIconBtn(
-                              Icons.description,
-                              'Yêu cầu giải trình',
-                              _amber,
-                              () => _showActionConfirm(t, 'explain')),
-                          _actionIconBtn(Icons.event, 'Lên lịch họp', _blue,
-                              () => _showActionConfirm(t, 'meeting')),
-                          _actionIconBtn(Icons.assignment, 'Báo cáo', _accent,
-                              () => _showDailyReportDialog(t)),
-                        ]),
+                        child: Row(children: contacts),
                       ),
                   ]),
                 );
               }).toList());
             }),
     );
+  }
+
+  /// Bốn nút liên hệ nhân viên trên dòng [t]. Người dưới cấp quản lý không thấy, máy chủ cũng không cho họ gửi.
+  List<Widget> _contactButtons(Map<String, dynamic> t) {
+    if (!StoreRoleHelper.isManagerOrAbove(context.read<AuthProvider>().userRole)) return const [];
+    final staff = KpiStaff(t, _employees, '${_currentPeriod?['name'] ?? ''}');
+    final actions = KpiStaffActions(context, _api, staff);
+    return [
+      _actionIconBtn(Icons.phone, 'Gọi điện', KpiStaffActions.callColor, actions.call),
+      _actionIconBtn(Icons.description, 'Yêu cầu giải trình', KpiStaffActions.explainColor, actions.explain),
+      _actionIconBtn(Icons.event, 'Lên lịch họp', KpiStaffActions.meetingColor, actions.meeting),
+      _actionIconBtn(Icons.assignment, 'Báo cáo', KpiStaffActions.reportColor, actions.report),
+    ];
   }
 
   Widget _actionIconBtn(
@@ -1808,287 +1804,6 @@ class _KpiScreenState extends State<KpiScreen> with TickerProviderStateMixin {
           ),
         ),
       ),
-    );
-  }
-
-  void _showActionConfirm(Map<String, dynamic> target, String actionType) {
-    final name = target['employeeName'] ?? '';
-    String title, content;
-    IconData icon;
-    Color color;
-
-    switch (actionType) {
-      case 'call':
-        title = 'Gọi điện cho $name';
-        content =
-            'Bạn muốn gọi điện cho nhân viên $name để trao đổi về tiến độ KPI?';
-        icon = Icons.phone;
-        color = _green;
-        break;
-      case 'explain':
-        title = 'Yêu cầu giải trình';
-        content =
-            'Gửi yêu cầu giải trình cho $name về tiến độ chỉ tiêu hiện tại?';
-        icon = Icons.description;
-        color = _amber;
-        break;
-      case 'meeting':
-        title = 'Lên lịch họp với $name';
-        content = 'Tạo lịch họp để đánh giá tiến độ KPI với $name?';
-        icon = Icons.event;
-        color = _blue;
-        break;
-      default:
-        return;
-    }
-
-    showDialog(
-      context: context,
-      builder: (ctx) => ScrollableAlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Row(children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(width: 8),
-          Expanded(child: Text(tr(title), style: const TextStyle(fontSize: 16))),
-        ]),
-        content: SizedBox(
-          width:
-              math.min(400, MediaQuery.of(context).size.width - 32).toDouble(),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(tr(content), style: const TextStyle(fontSize: 14)),
-            const SizedBox(height: 16),
-            if (actionType == 'explain') ...[
-              TextField(
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: tr('Nội dung yêu cầu (tùy chọn)'),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  isDense: true,
-                ),
-              ),
-            ],
-            if (actionType == 'meeting') ...[
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.calendar_today, size: 18),
-                title: Text(tr('Ngày: ${DateFormat('dd/MM/yyyy').format(DateTime.now())}')),
-                subtitle: Text(tr('Giờ: ${DateFormat('HH:mm').format(DateTime.now().add(const Duration(hours: 1)))}')),
-              ),
-            ],
-          ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-          FilledButton.icon(
-            onPressed: () {
-              Navigator.pop(ctx);
-              NotificationOverlayManager().showWarning(
-                  title: 'App chưa gửi được cho nhân viên',
-                  message: 'Màn KPI chưa nối với phần thông báo. Gọi hoặc nhắn trực tiếp cho $name.');
-            },
-            icon: Icon(icon, size: 16),
-            label: Text(tr('Xác nhận')),
-            style: FilledButton.styleFrom(backgroundColor: color),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showDailyReportDialog(Map<String, dynamic> target) {
-    final name = target['employeeName'] ?? '';
-    final isMobile = Responsive.isMobile(context);
-    final dialogTitle = 'Báo cáo công việc - $name';
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final content = Column(children: [
-          Row(children: [
-            Text(tr('Tuần này'),
-                style: TextStyle(
-                    fontWeight: FontWeight.bold, fontSize: 13, color: _accent)),
-            const Spacer(),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _showSubmitReportDialog(target);
-              },
-              icon: const Icon(Icons.add, size: 16),
-              label:
-                  Text(tr('Yêu cầu báo cáo'), style: TextStyle(fontSize: 12)),
-              style: OutlinedButton.styleFrom(foregroundColor: _accent),
-            ),
-          ]),
-          const SizedBox(height: 12),
-          const Divider(height: 24),
-          Expanded(
-            child: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.assignment_outlined,
-                    size: 48, color: SboxColors.slate300),
-                const SizedBox(height: 12),
-                Text(tr('Chưa có báo cáo nào'),
-                    style: TextStyle(color: SboxColors.slate500, fontSize: 14)),
-                const SizedBox(height: 8),
-                Text(tr('Nhấn "Yêu cầu báo cáo" để gửi yêu cầu cho nhân viên.'),
-                    style: TextStyle(color: SboxColors.slate400, fontSize: 12)),
-              ]),
-            ),
-          ),
-        ]);
-
-        if (isMobile) {
-          return Dialog.fullscreen(
-            child: Scaffold(
-              appBar: AppBar(
-                title: Text(tr(dialogTitle), style: const TextStyle(fontSize: 16)),
-                leading: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(ctx)),
-              ),
-              body: Padding(padding: const EdgeInsets.all(16), child: content),
-            ),
-          );
-        }
-
-        return ScrollableAlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Row(children: [
-            const Icon(Icons.assignment, color: _accent, size: 22),
-            const SizedBox(width: 8),
-            Expanded(
-                child: Text(tr(dialogTitle), style: const TextStyle(fontSize: 16))),
-          ]),
-          content: SizedBox(
-            width: math
-                .min(600, MediaQuery.of(context).size.width - 32)
-                .toDouble(),
-            height: 450,
-            child: content,
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx), child: Text(tr('Đóng'))),
-          ],
-        );
-      },
-    );
-  }
-
-  void _showSubmitReportDialog(Map<String, dynamic> target) {
-    final name = target['employeeName'] ?? '';
-    final contentCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
-    final isMobile = Responsive.isMobile(context);
-    final dialogTitle = 'Yêu cầu báo cáo - $name';
-
-    void onSubmit(BuildContext ctx) {
-      Navigator.pop(ctx);
-      NotificationOverlayManager().showWarning(
-          title: 'App chưa gửi được cho nhân viên', message: 'Màn KPI chưa nối với phần thông báo. Gọi hoặc nhắn trực tiếp cho $name.');
-    }
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final formBody = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                    color: SboxColors.brand50,
-                    borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.info_outline,
-                          color: SboxColors.brand700, size: 16),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: Text(
-                        tr('Gửi yêu cầu báo cáo công việc hàng ngày cho nhân viên $name. '
-                        'Nhân viên sẽ nhận thông báo và cần nộp báo cáo.'),
-                        style: TextStyle(
-                            color: SboxColors.brand700, fontSize: 11),
-                      )),
-                    ]),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: contentCtrl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: tr('Nội dung yêu cầu *'),
-                  hintText: tr('VD: Báo cáo tiến độ doanh số, khách hàng mới...'),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: noteCtrl,
-                decoration: InputDecoration(
-                  labelText: tr('Ghi chú (tùy chọn)'),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  isDense: true,
-                ),
-              ),
-            ]);
-
-        if (isMobile) {
-          return Dialog.fullscreen(
-            child: Scaffold(
-              appBar: AppBar(
-                title: Text(tr(dialogTitle), style: const TextStyle(fontSize: 16)),
-                leading: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(ctx)),
-                actions: sboxBarActions([
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton(
-                      onPressed: () => onSubmit(ctx),
-                      style: FilledButton.styleFrom(backgroundColor: _accent),
-                      child: Text(tr('Gửi yêu cầu')),
-                    ),
-                  ),
-                ]),
-              ),
-              body: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16), child: formBody),
-            ),
-          );
-        }
-
-        return ScrollableAlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text(tr(dialogTitle), style: const TextStyle(fontSize: 16)),
-          content: SizedBox(
-            width: math
-                .min(500, MediaQuery.of(context).size.width - 32)
-                .toDouble(),
-            child: formBody,
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
-            FilledButton(
-              onPressed: () => onSubmit(ctx),
-              style: FilledButton.styleFrom(backgroundColor: _accent),
-              child: Text(tr('Gửi yêu cầu')),
-            ),
-          ],
-        );
-      },
     );
   }
 

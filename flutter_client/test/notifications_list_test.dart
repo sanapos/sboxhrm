@@ -7,7 +7,11 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zkteco_flutter_client/models/user.dart';
+import 'package:zkteco_flutter_client/providers/auth_provider.dart';
+import 'package:zkteco_flutter_client/providers/permission_provider.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
 import 'package:zkteco_flutter_client/screens/notifications_screen.dart';
 import 'package:zkteco_flutter_client/services/signalr_service.dart';
@@ -66,15 +70,36 @@ Future<void> _settle(WidgetTester t) async {
   }
 }
 
+class _Auth extends AuthProvider {
+  _Auth(this.role);
+  final String role;
+  @override
+  String get userRole => role;
+  @override
+  User? get user => User(id: 'u1', email: 'a@quan.vn', fullName: 'A', role: role, storeId: 's1');
+}
+
+/// Chức danh nào cũng được đánh dấu «Gửi thông báo».
+class _MaySend extends PermissionProvider {
+  @override
+  bool canCreate(String? moduleCode) => moduleCode == 'Notification';
+}
+
 Widget _app(Widget body) =>
     MaterialApp(theme: ThemeProvider().lightTheme, home: Scaffold(body: NotificationOverlay(child: body)));
 
-Future<void> _open(WidgetTester t, _Inbox inbox, Future<void> Function() act) async {
+Future<void> _open(WidgetTester t, _Inbox inbox, Future<void> Function() act, {String? role}) async {
   t.view.physicalSize = const Size(390, 844);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   await http.runWithClient(() async {
-    await t.pumpWidget(_app(const NotificationsScreen()));
+    final app = _app(const NotificationsScreen());
+    await t.pumpWidget(role == null
+        ? app
+        : MultiProvider(providers: [
+            ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(role)),
+            ChangeNotifierProvider<PermissionProvider>(create: (_) => _MaySend()),
+          ], child: app));
     await _settle(t);
     await act();
     expect(t.takeException(), isNull);
@@ -216,6 +241,44 @@ void main() {
         expect(cut, greaterThan(0), reason: 'bài thử phải có tin dài quá ba dòng');
       });
     }
+  });
+
+  // Máy chủ chỉ nhận thông báo từ cấp quản lý trở lên: thu ngân thấy nút thì soạn xong mới bị từ chối.
+  for (final (role, shown) in const [('Admin', true), ('Manager', true), ('DepartmentHead', true), ('Cashier', false), ('Accountant', false), ('Employee', false)]) {
+    testWidgets('nút Gửi thông báo với $role: ${shown ? 'có' : 'không'}', (t) async {
+      await _open(t, _Inbox(1), role: role, () async {
+        expect(find.text('Đơn số 0'), findsOneWidget);
+        expect(find.byIcon(Icons.campaign_rounded), shown ? findsOneWidget : findsNothing);
+      });
+    });
+  }
+
+  testWidgets('tin chỉ để đọc: bấm vào là hiện trọn nội dung, bấm lần nữa thì gọn lại', (t) async {
+    final inbox = _Inbox(1);
+    const long = 'Nguyễn Văn An: Nêu lý do chưa đạt và cách bù trong tuần tới, kèm danh sách khách đã gọi\n'
+        'Bạn cần giải trình kết quả KPI Tháng 12/2026: đạt 64,3% chỉ tiêu.';
+    for (final (id, title, message) in [('dai', 'Yêu cầu giải trình', long), ('ngan', 'Yêu cầu nộp báo cáo', 'Doanh số tuần')]) {
+      inbox.rows.add({
+        ..._Inbox._row(1), 'id': id, 'type': 5, 'categoryCode': 'task', 'title': title, 'message': message, //
+        'relatedEntityType': null, 'relatedEntityId': null,
+      });
+    }
+    int? lines(String text) => t.widget<Text>(find.text(text)).maxLines;
+    await _open(t, inbox, () async {
+      expect((lines(long), find.text('Xem thêm').evaluate().length), (3, 1));
+      await t.tap(find.text('Yêu cầu giải trình'));
+      await _settle(t);
+      expect((lines(long), find.text('Thu gọn').evaluate().length), (null, 1));
+      expect(inbox.unread, 2, reason: 'mở ra là đã đọc');
+
+      await t.tap(find.text('Yêu cầu nộp báo cáo'));
+      await _settle(t);
+      expect(find.text('Thu gọn'), findsOneWidget, reason: 'tin ngắn đã hiện đủ thì không có nút «Thu gọn»');
+
+      await t.tap(find.text('Yêu cầu giải trình'));
+      await _settle(t);
+      expect((lines(long), find.text('Xem thêm').evaluate().length), (3, 1));
+    });
   });
 
   testWidgets('tên người gửi đã có trong nội dung thì không nhắc lại', (t) async {

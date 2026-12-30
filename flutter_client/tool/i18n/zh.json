@@ -1473,6 +1473,7 @@
   "Bạn chưa gửi kiến nghị nào": "您还没有提交任何建议",
   "Bạn chưa gửi phản ánh nào": "您还没有提交过反馈",
   "Bạn chưa được gán vai trò nào cho người khác.": "您还没有给其他人分配任何角色。",
+  "Bạn chưa được gửi thông báo cho nhân viên": "您还没有向员工发送通知的权限",
   "Bạn chưa được đăng vào kênh nào": "您尚未被发布到任何频道",
   "Bạn chắc chắn muốn xóa gói": "确定要删除套餐",
   "Bạn chỉ có quyền xem thiết lập lương.": "您只有查看工资设置的权限。",
@@ -3470,6 +3471,7 @@
   "Chưa dọn được. Thử lại sau ít phút.": "未能清理。请几分钟后重试。",
   "Chưa dời được": "无法移动",
   "Chưa dựng được từ mẫu Word": "无法从 Word 模板生成",
+  "Chưa ghi cần báo cáo gì. Nhập nội dung rồi gửi.": "还没写明要报告什么。请输入内容后再发送。",
   "Chưa ghi nhận": "未记录",
   "Chưa ghi nhận khách chốt": "尚未记录客户确认",
   "Chưa ghi nhận thiết bị đăng nhập.": "暂无登录设备记录。",
@@ -3695,6 +3697,7 @@
   "Chưa tải được danh sách chức danh": "未能加载职位列表",
   "Chưa tải được danh sách máy in": "无法加载打印机列表",
   "Chưa tải được danh sách size / biến thể — thử lại sau": "未能加载规格 / 变体列表 — 请稍后重试",
+  "Chưa tải được hồ sơ của người này. Mở lại màn KPI rồi thử lại. Vẫn vậy thì người này đã nghỉ việc, hoặc bạn không được xem hồ sơ của họ.": "未能加载此员工的档案。请重新打开 KPI 页面再试。如果仍然不行，说明该员工已离职，或您无权查看其档案。",
   "Chưa tải được lịch của hai tháng. Kiểm tra kết nối rồi thử lại.": "两个月的排班未能加载。请检查网络连接后重试。",
   "Chưa tải được lịch của hai tuần. Kiểm tra kết nối rồi thử lại.": "两周的排班未能加载。请检查网络连接后重试。",
   "Chưa tải được menu": "无法加载菜单",
@@ -6618,6 +6621,7 @@
   "Ghi nợ ứng lương": "预支工资借记",
   "Ghi phiếu thu «Phí sửa chữa bảo hành»": "记一张「保修维修费」收款单",
   "Ghi rõ khoản nào chưa đúng (ngày công, tăng ca, phụ cấp…). Người phụ trách bảng lương sẽ nhận thông báo.": "请写明哪一项不对（出勤天数、加班、补贴…）。工资负责人会收到通知。",
+  "Ghi rõ nộp qua đâu và hạn nộp.": "请写明提交方式和期限。",
   "Ghi sổ thu chi quỹ tiền mặt tại Tài chính → Thu chi. Liên kết phiếu ứng lương và phiếu phạt khi thu/chi thực tế.": "在 财务 → 收支 中登记现金资金的收支，实际收/付时关联预支工资单和罚款单。",
   "Ghi thu chi đúng ngày giúp đối soát quỹ và báo cáo chính xác.": "按正确日期登记收支，有助于资金对账和报表准确。",
   "Ghi vào sổ công nợ (lần đầu = «Số dư đầu»). Không đổi tiền đã thu của các đơn / phiếu; ": "记入应收账簿（首次 = 「期初余额」）。不改变各订单 / 单据已收的金额； ",
@@ -6990,6 +6994,8 @@
   "Giờ hiện tại:": "当前时间：",
   "Giờ hiện tại: ": "当前时间： ",
   "Giờ hẹn chưa hợp lệ": "预约时间无效",
+  "Giờ họp": "会议时间",
+  "Giờ họp đã qua. Chọn lại ngày giờ.": "会议时间已过。请重新选择日期和时间。",
   "Giờ hỗ trợ": "服务时间",
   "Giờ in": "打印时间",
   "Giờ khác nhau theo thứ": "按星期设置不同营业时间",
@@ -7407,6 +7413,7 @@
   "Gửi lệnh in thất bại — kiểm tra máy in / giấy": "发送打印指令失败 — 请检查打印机 / 纸张",
   "Gửi lệnh khởi động lại đến": "向以下对象发送重启指令：",
   "Gửi lệnh thất bại": "发送指令失败",
+  "Gửi lời mời": "发送邀请",
   "Gửi máy này để quản lý duyệt": "提交本机等待管理员审批",
   "Gửi mã OTP": "发送 OTP 验证码",
   "Gửi mã xong, trang này tự cập nhật. Bot trả lời «Đã liên kết» là xong.": "发送验证码后，本页面将自动更新。机器人回复「已绑定」即完成。",
@@ -12710,6 +12717,7 @@
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / Sunmi). Giỏ hàng vẫn giữ trên máy.": "本设备没有已连接的内置厨房打印机（LAN / USB / Sunmi）。购物车仍保留在设备上。",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / máy in gắn sẵn). Giỏ hàng vẫn giữ trên máy.": "本设备未连接内部厨房打印机（LAN / USB / 内置打印机）。购物车仍保留在本设备上。",
   "Máy này không dùng được giọng vừa chọn, app giữ giọng cũ.": "此设备无法使用所选语音，应用保留了原来的语音。",
+  "Máy này không gọi điện được": "此设备无法拨打电话",
   "Máy này không hỗ trợ Bluetooth. Dùng cách nối WiFi.": "本机不支持 Bluetooth。请使用 WiFi 方式连接。",
   "Máy này không hỗ trợ USB host — dùng mã vạch cân.": "该设备不支持 USB 主机 — 请使用秤条码。",
   "Máy này không hỗ trợ đăng ký khuôn mặt từ xa. Vui lòng đăng ký trực tiếp trên máy.": "此设备不支持远程登记人脸，请直接在设备上登记。",
@@ -14007,6 +14015,7 @@
   "Ngày hôm sau": "次日",
   "Ngày hẹn giao": "约定送货日期",
   "Ngày hết hạn đã qua.": "已过到期日。",
+  "Ngày họp": "会议日期",
   "Ngày in": "打印日期",
   "Ngày không hợp lệ": "日期无效",
   "Ngày ký HĐ": "合同签订日",
@@ -14930,6 +14939,7 @@
   "Nhớ mẫu này cho hóa đơn này (in lại lần sau dùng luôn)": "为此账单记住该模板（下次重新打印直接使用）",
   "Nhớ đăng nhập": "记住登录",
   "Nhờ AI soạn bài": "让 AI 撰写文章",
+  "Nhờ chủ cửa hàng mở màn Phân quyền, đánh dấu «Gửi thông báo» ở dòng Thông báo cho chức danh của bạn.": "请让店主打开“权限”页面，在您职位的“通知”一行勾选“发送通知”。",
   "Nhờ quản lý cấp quyền cho tài khoản này.": "请联系经理为此账户授权。",
   "Nhờ quản lý gắn tài khoản này với hồ sơ nhân viên để xem doanh số và hoa hồng của bạn.": "请经理将此账号关联到您的员工档案，即可查看您的销售额和提成。",
   "Nhờ quản lý tạo bàn trong Thiết lập SBOX › Sơ đồ bàn / ghế / phòng.": "请让经理在 SBOX 设置 › 桌台 / 座位 / 房间布局图 中创建桌台。",
@@ -14987,6 +14997,7 @@
   "Năm trước": "去年",
   "Năm trước (âm lịch)": "去年（农历）",
   "Năng suất hôm nay": "今日效率",
+  "Nơi họp, nội dung (tùy chọn)": "会议地点、内容（可选）",
   "Nơi lưu ảnh báo cáo": "报表图片保存位置",
   "Nơi đến": "目的地",
   "Nạp kho (mua Tingee)": "库存充值（购买 Tingee）",
@@ -15074,7 +15085,7 @@
   "Nội dung trang": "页面内容",
   "Nội dung tuỳ biến (override, hỗ trợ {var})": "自定义内容（覆盖，支持 {var}）",
   "Nội dung vi phạm": "违规内容",
-  "Nội dung yêu cầu (tùy chọn)": "申请内容（可选）",
+  "Nội dung yêu cầu (tùy chọn)": "要求内容（可选）",
   "Nội dung yêu cầu *": "申请内容 *",
   "Nội dung đã soạn được giữ lại": "已编辑的内容已保留",
   "Nội dung đốc thúc *": "催办内容 *",
@@ -18200,6 +18211,7 @@
   "Thêm sản phẩm topping": "添加小料商品",
   "Thêm sản phẩm vào máy in": "向打印机添加商品",
   "Thêm số seri đó ở Thiết lập SBOX › Máy chấm công như máy thường — chưa thêm thì chấm công chưa vào cửa hàng": "像普通设备一样在 SBOX 设置 › 考勤机 中添加该序列号 — 未添加前，打卡数据不会进入门店",
+  "Thêm số vào hồ sơ ở màn Nhân viên rồi gọi lại.": "请在“员工”页面的档案中添加号码后再拨打。",
   "Thêm số điện thoại và địa chỉ khách hàng": "添加客户电话和地址",
   "Thêm sửa khu vực, bàn ghế trên sơ đồ": "在示意图上添加、编辑区域和桌台",
   "Thêm thao tác": "添加操作",
@@ -21234,6 +21246,7 @@
   "VD: Công tác Hà Nội tuần 28": "例如：河内出差第 28 周",
   "VD: Cảm ơn quý khách! Đổi trả trong 7 ngày kèm hóa đơn.": "例如：感谢惠顾！凭小票 7 天内可退换。",
   "VD: Cửa trước - tầng 1": "例如：前门 - 1 楼",
+  "VD: Doanh số và khách mới trong tuần, nộp qua Zalo trước 17:00 thứ Sáu": "例：本周销售额和新客户，周五 17:00 前通过 Zalo 提交",
   "VD: Giám đốc": "例如：总经理",
   "VD: Gặp khách tại 12 Lê Lợi theo lịch hẹn": "例如：按预约在 12 Lê Lợi 会见客户",
   "VD: HR tổng quan, HR thiết lập...": "例如：HR 概览、HR 设置...",
@@ -21251,8 +21264,10 @@
   "VD: Ngày 25 → Chu kỳ từ 26/tháng trước đến 25/tháng này": "例如：25 日 → 周期为上月 26 日至本月 25 日",
   "VD: Nhập hàng mới, bổ sung...": "例如：新进货、补货...",
   "VD: Nhắc họp đầu tuần": "例如：周初例会提醒",
+  "VD: Nêu lý do chưa đạt và cách bù trong tuần tới": "例：说明未达标的原因和下周的补救办法",
   "VD: Phòng Công nghệ Thông tin": "例如：信息技术部",
   "VD: Phòng Kinh doanh": "例如：销售部",
+  "VD: Phòng họp tầng 2, mang theo danh sách khách": "例：2 楼会议室，请带上客户名单",
   "VD: Phản ánh về bữa trưa hôm nay ít rau...": "例如：反映今天午餐蔬菜偏少...",
   "VD: Phụ cấp ăn trưa": "例如：午餐补贴",
   "VD: Phụ thu dịch vụ, Phí bàn...": "例如：服务附加费、桌位费...",
@@ -22323,7 +22338,7 @@
   "YC ban đầu": "原始申请",
   "Yên Bái": "安沛",
   "Yêu cầu": "申请",
-  "Yêu cầu báo cáo": "报表申请",
+  "Yêu cầu báo cáo": "要求提交报告",
   "Yêu cầu bổ sung": "补充要求",
   "Yêu cầu bổ sung ca": "补充班次要求",
   "Yêu cầu bổ sung giấy tờ": "要求补充证件",
@@ -22342,6 +22357,7 @@
   "Yêu cầu mới": "新申请",
   "Yêu cầu này không còn trong danh sách. Tải lại rồi thử lại.": "该申请已不在列表中。请重新加载后重试。",
   "Yêu cầu này đã được xử lý": "该申请已处理",
+  "Yêu cầu nộp báo cáo": "要求提交报告",
   "Yêu cầu phê duyệt, kết quả phê duyệt": "审批请求、审批结果",
   "Yêu cầu quá lâu không nhận được phản hồi. Kiểm tra mạng và thử lại.": "请求长时间未收到响应。请检查网络后重试。",
   "Yêu cầu sửa chấm công": "考勤修改申请",
@@ -24775,8 +24791,10 @@
   "Đã gửi lệnh.\nVui lòng nhìn thẳng vào camera trên máy chấm công.": "已发送指令。\n请正对考勤机的摄像头。",
   "Đã gửi lệnh.\nVui lòng đặt ngón tay lên máy chấm công.": "已发送指令。\n请将手指放在考勤机上。",
   "Đã gửi lệnh. Đang chờ máy chấm công tải dữ liệu...": "已发送指令，正在等待考勤机下载数据...",
+  "Đã gửi lời mời họp": "已发送会议邀请",
   "Đã gửi mail": "已发送邮件",
   "Đã gửi mẫu in thử": "已发送测试打印样张",
+  "Đã gửi nhưng điện thoại không báo": "已发送，但手机不会提醒",
   "Đã gửi nhắc": "已发送提醒",
   "Đã gửi nhắc nhở": "已发送提醒",
   "Đã gửi nhắc nhở đến": "已发送提醒至",
@@ -24799,9 +24817,11 @@
   "Đã gửi tên. Đang lấy vân tay từ máy nguồn…\nKhông cần bấm lại.": "已发送姓名。正在从源设备获取指纹…\n无需再次点击。",
   "Đã gửi tới Print Agent": "已发送至 Print Agent",
   "Đã gửi yêu cầu": "已发送请求",
+  "Đã gửi yêu cầu báo cáo": "已发送报告要求",
   "Đã gửi yêu cầu báo cáo cho": "已发送报告请求至",
   "Đã gửi yêu cầu chấm công thành công": "已成功发送打卡申请",
   "Đã gửi yêu cầu dọn": "已发送清理请求",
+  "Đã gửi yêu cầu giải trình": "已发送说明要求",
   "Đã gửi yêu cầu giải trình cho": "已发送说明请求至",
   "Đã gửi yêu cầu đến": "已发送请求至",
   "Đã gửi yêu cầu ứng lương": "已发送预支工资申请",
@@ -28853,6 +28873,10 @@
    "确定要删除代理商“{0}”吗？\n\n代理商门户登录账号（如有）也将被删除。"
   ],
   [
+   "Bạn cần giải trình kết quả {0}: đạt {1}% chỉ tiêu.",
+   "请说明{0}的结果：完成目标的 {1}%。"
+  ],
+  [
    "Bạn không có quyền truy cập {0}",
    "您无权访问{0}"
   ],
@@ -28987,6 +29011,10 @@
   [
    "Bấm một dòng để mở {0}",
    "点击一行打开{0}"
+  ],
+  [
+   "Bấm «Yêu cầu báo cáo» để nhắn {0} nộp cho bạn qua Zalo, email hoặc bản giấy.",
+   "点击“要求提交报告”，通知{0}通过 Zalo、邮件或纸质方式交给您。"
   ],
   [
    "Bậc 1: đến {0}",
@@ -29661,6 +29689,10 @@
    "发票号码未填 — {0}"
   ],
   [
+   "Chưa có số điện thoại của {0}",
+   "还没有{0}的电话号码"
+  ],
+  [
    "Chưa có thiết bị nào nhận in cho máy in {0}.",
    "没有设备为打印机 {0} 接收打印。"
   ],
@@ -29687,6 +29719,10 @@
   [
    "Chưa có {0}.\nVào Thiết lập SBOX › Sơ đồ bàn / ghế / phòng để thêm.",
    "暂无{0}。\n请在 SBOX 设置 › 桌台 / 座位 / 房间布局图中添加。"
+  ],
+  [
+   "Chưa có điện thoại nào của {0} nhận thông báo SBOX, nên phải mở app hoặc web mới thấy. Việc gấp thì gọi điện.",
+   "{0}还没有能接收 SBOX 通知的手机，要打开 App 或网页才能看到。急事请打电话。"
   ],
   [
    "Chưa duyệt được. {0}",
@@ -31485,6 +31521,10 @@
    "日均用量约{0} · 本期进货 {1}"
   ],
   [
+   "Dùng điện thoại bấm số {0} để gọi {1}.",
+   "请用手机拨打 {0} 联系{1}。"
+  ],
+  [
    "Dư {0}",
    "盈余 {0}"
   ],
@@ -32003,6 +32043,10 @@
   [
    "Gói dùng thử {0} phù hợp để trải nghiệm SBOX POS trước khi nâng cấp.",
    "{0}试用套餐适合在升级前体验SBOX POS。"
+  ],
+  [
+   "Gói dịch vụ chưa bật đẩy thông báo nên {0} chỉ thấy khi mở app. Việc gấp thì gọi điện.",
+   "服务套餐未开启推送通知，{0}打开 App 才能看到。急事请打电话。"
   ],
   [
    "Gói dịch vụ chỉ đẩy lên điện thoại: {0}. Loại khác vẫn hiện trong app.",
@@ -32769,6 +32813,10 @@
    "姓名：{0}"
   ],
   [
+   "Họp về kết quả {0} lúc {1} {2}.",
+   "关于{0}结果的会议：{2} {1}。"
+  ],
+  [
    "Hỏi số khách khi mở {0}",
    "开{0}时询问客人人数"
   ],
@@ -33321,6 +33369,10 @@
    "无发票号码 — {0}"
   ],
   [
+   "Không có số điện thoại của {0}",
+   "没有{0}的电话号码"
+  ],
+  [
    "Không có thực đơn {0}",
    "没有{0}菜单"
   ],
@@ -33359,6 +33411,10 @@
   [
    "Không gồm {0} ngày nửa công.",
    "不含 {0} 个半天工作日。"
+  ],
+  [
+   "Không gửi được cho {0}",
+   "未能发送给{0}"
   ],
   [
    "Không hiện: {0}",
@@ -35687,6 +35743,10 @@
   [
    "Mới về {0}",
    "新到货 {0}"
+  ],
+  [
+   "Mời họp {0} ngày {1}",
+   "会议邀请：{1} {0}"
   ],
   [
    "Mời {0} (PIN {1}) nhìn vào camera trên máy {2}. Máy không hiện màn đăng ký thì lấy trên máy ở Menu → Người dùng.",
@@ -39813,6 +39873,10 @@
    "{0} 的任务"
   ],
   [
+   "Việc đã giao thì {0} báo cáo tiến độ ở màn Công việc.",
+   "已分配的任务，{0}会在“任务”页面汇报进度。"
+  ],
+  [
    "Voucher vừa được tính lại, khách cần trả {0} đ. Kiểm tra rồi bấm thanh toán lại.",
    "优惠券已重新计算，顾客应付 {0} đ。请核对后再次点击付款。"
   ],
@@ -41569,6 +41633,10 @@
    "该{0}没有已开的会话"
   ],
   [
+   "{0} chưa có tài khoản đăng nhập nên không nhận được thông báo. Tạo tài khoản cho người này rồi gửi lại, hoặc gọi điện.",
+   "{0}还没有登录账号，收不到通知。请为其创建账号后重新发送，或打电话。"
+  ],
+  [
    "{0} chưa in",
    "{0} 未打印"
   ],
@@ -42043,6 +42111,10 @@
   [
    "{0} không giới hạn",
    "{0} 不限"
+  ],
+  [
+   "{0} không nhận được thông báo: tài khoản đang khóa, đã nghỉ việc hoặc thuộc chi nhánh bạn không phụ trách. Gọi điện để báo.",
+   "{0}收不到通知：账号已锁定、已离职，或属于您不负责的分店。请打电话告知。"
   ],
   [
    "{0} không rảnh khung này",
@@ -44073,6 +44145,10 @@
    "{0} 正在为此桌台收款 — 请等收款完成后再试"
   ],
   [
+   "{0} đang tắt loại thông báo này nên chỉ thấy khi mở mục Thông báo. Việc gấp thì gọi điện.",
+   "{0}已关闭此类通知，只有打开“通知”才能看到。急事请打电话。"
+  ],
+  [
    "{0} đang xử lý · {1} đã xong",
    "{0} 处理中 · {1} 已完成"
   ],
@@ -44931,6 +45007,10 @@
   [
    "{0}: đã mở bán lại",
    "{0}：已恢复销售"
+  ],
+  [
+   "{0}: đạt {1}%",
+   "{0}：完成 {1}%"
   ],
   [
    "{0}: đặt IP tĩnh bằng SBOX Print Agent trên máy tính Windows, hoặc giữ IP theo MAC trên router.",
@@ -47215,6 +47295,10 @@
   [
    "Đã đẩy thông báo hết hạn cho {0} hội viên lên máy.",
    "已向设备推送 {0} 位会员的到期通知。"
+  ],
+  [
+   "Đã đẩy thông báo tới điện thoại của {0}.",
+   "已将通知推送到{0}的手机。"
   ],
   [
    "Đã đặt lại mật khẩu cho {0}",

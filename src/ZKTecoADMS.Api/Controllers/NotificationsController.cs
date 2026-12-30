@@ -84,11 +84,33 @@ public class NotificationsController(
         return Ok(result);
     }
 
+    private const string OutsideMyBranches = "Chưa gửi được thông báo: người nhận không thuộc chi nhánh bạn phụ trách.";
+
+    /// <summary>
+    /// Người nhận trong phạm vi của người gửi, cùng luật với <see cref="NotificationCenterController"/>: người bị giới hạn chi
+    /// nhánh chỉ gửi được cho nhân viên các chi nhánh mình được phép (chưa gán = trụ sở). Quản lý có sẵn quyền gửi nên hai
+    /// đường dẫn dưới đây không được rộng hơn màn Gửi thông báo.
+    /// </summary>
+    private async Task<List<Guid>> InMyBranchesAsync(IReadOnlyCollection<Guid> userIds)
+    {
+        if (HttpContext.BranchContext() is not { StoreUsesBranches: true, AllowedBranchIds: { } allowed } ctx) return [.. userIds];
+        var storeId = RequiredStoreId;
+        var ids = userIds.ToList();
+        var branches = allowed.ToList();
+        var hq = ctx.HeadquarterBranchId ?? Guid.Empty;
+        return await db.Employees.AsNoTracking()
+            .Where(e => e.StoreId == storeId && e.ApplicationUserId != null && ids.Contains(e.ApplicationUserId.Value)
+                        && branches.Contains(e.BranchId ?? hq))
+            .Select(e => e.ApplicationUserId!.Value).Distinct().ToListAsync();
+    }
+
     [HttpPost]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
     [RequireModulePermission("Notification", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<NotificationDto>>> CreateNotification([FromBody] CreateNotificationDto request)
     {
+        if (request.TargetUserId is Guid target && (await InMyBranchesAsync([target])).Count == 0)
+            return Ok(AppResponse<NotificationDto>.Fail(OutsideMyBranches));
         var command = new CreateNotificationCommand(
             RequiredStoreId,
             request.TargetUserId,
@@ -109,9 +131,12 @@ public class NotificationsController(
     [RequireModulePermission("Notification", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<List<NotificationDto>>>> BulkCreateNotifications([FromBody] BulkCreateNotificationDto request)
     {
+        var targets = await InMyBranchesAsync(request.TargetUserIds);
+        if (targets.Count == 0 && request.TargetUserIds.Count > 0)
+            return Ok(AppResponse<List<NotificationDto>>.Fail(OutsideMyBranches));
         var command = new BulkCreateNotificationsCommand(
             RequiredStoreId,
-            request.TargetUserIds,
+            targets,
             request.Type,
             request.Title,
             request.Message,

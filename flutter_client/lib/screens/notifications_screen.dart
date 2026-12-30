@@ -14,6 +14,7 @@ import '../widgets/notifications/notification_category_meta.dart';
 import '../utils/app_error_utils.dart';
 import '../utils/notification_navigation.dart';
 import '../utils/admin_navigation.dart';
+import '../utils/store_role_helper.dart';
 import '../services/api_service.dart';
 import '../services/system_notification_service.dart';
 import '../services/signalr_service.dart';
@@ -70,6 +71,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   /// Lọc theo loại (CategoryCode) — lọc phía server, kèm số chưa đọc từng loại.
   String? _category;
   List<({String code, int total, int unread})> _categoryCounts = [];
+
+  /// Tin đang hiện trọn nội dung. Giữ ở đây chứ không ở từng dòng: cuộn đi rồi cuộn lại không tự gấp.
+  final _fullText = <String>{};
 
   final _searchCtl = TextEditingController();
   Timer? _searchDebounce;
@@ -451,7 +455,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (widget.adminPortalMode || widget.agentMode) return false;
     try {
       return Provider.of<PermissionProvider>(context, listen: false).canCreate('Notification') &&
-          Provider.of<AuthProvider>(context, listen: false).userRole != 'Employee';
+          StoreRoleHelper.isManagerOrAbove(Provider.of<AuthProvider>(context, listen: false).userRole);
     } catch (_) {
       return false;
     }
@@ -904,6 +908,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
+  void _toggleFullText(String id) => setState(() => _fullText.remove(id) || _fullText.add(id));
+
   Widget _buildNotificationCard(AppNotification n) {
     final color = _getColor(n);
     final icon = _getIcon(n);
@@ -934,6 +940,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       child: InkWell(
         onTap: () async {
           if (!n.isRead) unawaited(_setRead(n, true));
+          // Tin chỉ để đọc (yêu cầu giải trình, mời họp…) không có màn nào để mở: hiện trọn nội dung.
+          if (!hasNav) _toggleFullText(n.id);
           _navigateToRelated(n);
         },
         child: Container(
@@ -1024,6 +1032,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   text: tr(n.effectiveMessage),
                   style: TextStyle(
                       fontSize: 13, height: 1.4, color: n.isRead ? SboxColors.slate500 : SboxColors.slate700),
+                  expanded: _fullText.contains(n.id),
+                  onToggle: () => _toggleFullText(n.id),
                 ),
                 if (hasNav || showSender)
                   Padding(
@@ -1119,18 +1129,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 // ---------------------------------------------------------------------------
 // Expandable text widget — shows up to 3 lines with "Xem thêm" / "Thu gọn"
 // ---------------------------------------------------------------------------
-class _ExpandableText extends StatefulWidget {
+class _ExpandableText extends StatelessWidget {
   final String text;
   final TextStyle style;
+  final bool expanded;
+  final VoidCallback onToggle;
 
-  const _ExpandableText({required this.text, required this.style});
-
-  @override
-  State<_ExpandableText> createState() => _ExpandableTextState();
-}
-
-class _ExpandableTextState extends State<_ExpandableText> {
-  bool _expanded = false;
+  const _ExpandableText({required this.text, required this.style, required this.expanded, required this.onToggle});
 
   @override
   Widget build(BuildContext context) {
@@ -1138,7 +1143,7 @@ class _ExpandableTextState extends State<_ExpandableText> {
       builder: (context, constraints) {
         // Đo bằng đúng phông và cỡ chữ của máy như lúc vẽ. Thiếu một thứ là chữ bị cắt mà không có nút «Xem thêm».
         final tp = TextPainter(
-          text: TextSpan(text: tr(widget.text), style: DefaultTextStyle.of(context).style.merge(widget.style)),
+          text: TextSpan(text: tr(text), style: DefaultTextStyle.of(context).style.merge(style)),
           maxLines: 3,
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
@@ -1150,19 +1155,19 @@ class _ExpandableTextState extends State<_ExpandableText> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              tr(widget.text),
-              style: widget.style,
-              maxLines: _expanded ? null : 3,
-              overflow: _expanded ? null : TextOverflow.ellipsis,
+              tr(text),
+              style: style,
+              maxLines: expanded ? null : 3,
+              overflow: expanded ? null : TextOverflow.ellipsis,
             ),
-            if (isOverflow || _expanded)
+            if (isOverflow)
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _expanded = !_expanded),
+                onTap: onToggle,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(0, 5, 16, 5),
                   child: Text(
-                    tr(_expanded ? 'Thu gọn' : 'Xem thêm'),
+                    tr(expanded ? 'Thu gọn' : 'Xem thêm'),
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SboxColors.brand500),
                   ),
                 ),

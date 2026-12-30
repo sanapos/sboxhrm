@@ -336,7 +336,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
   static const Map<String, Set<String>> _moduleCapabilities = {
     // ── TỔNG QUAN ──
     'Home': {'canView'},
-    'Notification': {'canView', 'canDelete'},
+    'Notification': {'canView', 'canCreate', 'canDelete'},
     'DashboardAttendanceOverview': {'canView'},
     'DashboardHrInsights': {'canView'},
     'DashboardTodaySchedule': {'canView'},
@@ -610,15 +610,17 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
   };
 
   /// Trả về true nếu module hỗ trợ quyền này
-  static bool _moduleSupports(String? module, String permType) {
+  bool _moduleSupports(String? module, String permType) {
     if (module == null) return true;
+    // Máy chủ chỉ cho từ cấp quản lý gửi thông báo: chức danh khác có đánh dấu cũng không gửi được.
+    if (module == 'Notification' && permType == 'canCreate' && !StoreRoleHelper.isManagerOrAbove(_selectedRoleName)) return false;
     final caps = _moduleCapabilities[module];
     if (caps == null) return true; // module lạ → hiện tất cả
     return caps.contains(permType);
   }
 
   /// Dòng đang có quyền — tính theo «Xem», riêng quyền con không có ô «Xem» thì theo ô của chính nó.
-  static bool _isGranted(dynamic p) {
+  bool _isGranted(dynamic p) {
     final module = p['module'] as String?;
     return _moduleSupports(module, 'canView')
         ? p['canView'] == true
@@ -2472,13 +2474,14 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     }
   }
 
-  /// Nhãn quyền POS: Order / Thanh toán / Trả hàng thay vì Thêm / Duyệt chung.
+  /// Nhãn riêng của một quyền (Order, Thanh toán, Trả hàng, Gửi thông báo) thay cho Thêm / Duyệt chung.
   static String _posActionLabel(Object? module, String action) {
     if ((module == 'PosSellVoidSent' || module == 'PosSellCancelPaid') &&
         action == 'canApprove') {
       return 'Được hủy';
     }
     if (module == 'PosSellPrintBill' && action == 'canApprove') return 'Được in';
+    if (module == 'Notification' && action == 'canCreate') return 'Gửi thông báo';
     if (module == 'PosSell') {
       switch (action) {
         case 'canView':

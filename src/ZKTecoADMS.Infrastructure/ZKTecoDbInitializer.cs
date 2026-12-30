@@ -3947,6 +3947,9 @@ public class ZKTecoDbInitializer(
             // Một lần: cửa hàng đang dùng Print Agent giữ được in từ máy nhân viên khi gói chưa tick «Máy in cloud».
             try { await ZKTecoADMS.Infrastructure.Services.PrintAgentPackageBackfill.RunAsync(context, logger); }
             catch (Exception ex) { logger.LogWarning(ex, "Print Agent package backfill failed — sẽ thử lại lần khởi động sau"); }
+            // Một lần: Quản lý và Giám đốc của cửa hàng đang dùng có sẵn quyền gửi thông báo cho nhân viên.
+            try { await ZKTecoADMS.Infrastructure.Services.NotificationSendBackfill.RunAsync(context, logger); }
+            catch (Exception ex) { logger.LogWarning(ex, "Notification send backfill failed — sẽ thử lại lần khởi động sau"); }
 
             try
             {
