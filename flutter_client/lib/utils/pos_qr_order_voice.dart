@@ -464,6 +464,7 @@ class PosQrOrderVoiceAlert {
     final fresh = _ensurePlan(refresh: true);
     var plan = known ?? await fresh;
     var voices = await machineVoices(plan);
+    final hasPack = !kIsWeb && defaultTargetPlatform == TargetPlatform.android && await PosVoicePack.bundled();
     if (!context.mounted) return;
     StateSetter? redraw;
     if (known != null) {
@@ -508,7 +509,7 @@ class PosQrOrderVoiceAlert {
                   // Nguồn giọng: giấy phép yêu cầu ghi tên.
                   if (plan.route == PosVoiceRoute.pack)
                     Text(posPackVoice(_packId).credit, style: TextStyle(color: Colors.white38, fontSize: 11)),
-                  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                  if (hasPack) ...[
                     const SizedBox(height: 8),
                     PosPackVoicePicker(
                       selected: _packId,

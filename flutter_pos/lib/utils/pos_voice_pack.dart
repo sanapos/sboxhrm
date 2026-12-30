@@ -96,10 +96,12 @@ class PosVoicePack {
   static Future<PosVoicePack?>? _loading;
   static String? _loadingId;
   static bool _debug = false;
+  static bool _debugBundled = false;
 
   @visibleForTesting
   static set debugPack(PosVoicePack? p) {
     _debug = true;
+    _debugBundled = p != null;
     _loading = Future.value(p);
   }
 
@@ -109,6 +111,17 @@ class PosVoicePack {
     _debug = false;
     _loading = null;
     _loadingId = null;
+  }
+
+  /// App này có kèm giọng không. SBOX HRM có màn bếp nhưng không kèm (gói cài nhẹ hơn 35 MB) nên đừng mời chọn giọng.
+  static Future<bool> bundled() async {
+    if (_debug) return _debugBundled;
+    try {
+      return (await AssetManifest.loadFromAssetBundle(rootBundle)).listAssets().contains(asset);
+    } catch (e) {
+      debugPrint('Gói giọng: $e');
+      return false;
+    }
   }
 
   /// Giọng [id] trong app (bỏ trống = giọng đầu tiên); null nếu bản app này không kèm hoặc máy không bung được.

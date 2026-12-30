@@ -152,6 +152,23 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('app không kèm giọng (SBOX HRM): không mời chọn giọng trong app', (tester) async {
+    viInDefault = true;
+    PosVoicePack.debugPack = null;
+    final v = PosQrOrderVoiceAlert.forTest();
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (c) => TextButton(onPressed: () => v.showSettingsSheet(c), child: const Text('mo')),
+      ),
+    ));
+    await tester.tap(find.text('mo'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    expect(find.text('Giọng đọc'), findsOneWidget);
+    expect(find.byType(PosPackVoicePicker), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   group('Chọn giọng có sẵn trong app', () {
     late Directory dir;
     var openOk = true;
