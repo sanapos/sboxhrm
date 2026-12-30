@@ -125,4 +125,16 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
+
+  test('Mỗi lần nhận số mới là một dấu khác, kể cả khi nhiều lần rơi vào cùng một nhịp đồng hồ', () async {
+    final cache = PosSellCatalogCache.instance, marks = <String>{};
+    for (var i = 0; i < 300; i++) {
+      await cache.write('st-luu', items: items);
+      marks.add(cache.mark);
+    }
+    expect(marks.length, 300);
+    final mark = cache.mark;
+    cache.patchMemoryProducts('st-luu', {'p3'}, (p) => make({'id': 'p3', 'name': p.name, 'onHandQty': 8}));
+    expect(cache.mark, mark, reason: 'máy này tự trừ thì dấu giữ nguyên');
+  });
 }

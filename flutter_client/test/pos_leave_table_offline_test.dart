@@ -46,8 +46,13 @@ final _menu = {
 };
 
 /// Máy đã đồng bộ đủ danh mục.
-Future<void> _catalog(String store, List<PosProduct> items) => PosSellCatalogCache.instance
-    .write(store, items: items, complete: true, syncedAt: DateTime.now().toUtc(), fullSyncedAt: DateTime.now());
+/// Giờ máy chủ của mỗi lần hỏi một khác, kể cả khi hai lần rơi vào cùng một nhịp đồng hồ của máy chạy thử.
+int _asked = 0;
+Future<void> _catalog(String store, List<PosProduct> items) => PosSellCatalogCache.instance.write(store,
+    items: items,
+    complete: true,
+    syncedAt: DateTime.now().toUtc().add(Duration(milliseconds: ++_asked)),
+    fullSyncedAt: DateTime.now());
 
 /// Hóa đơn tạm trên máy chủ giả: món (mã → số lượng), máy đang giữ quyền sửa.
 class _Order {

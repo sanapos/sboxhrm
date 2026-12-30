@@ -96,6 +96,7 @@ class PosSellCatalogCache {
   String? _memoryStoreId;
   PosSellCatalogSnapshot? _memory;
   Timer? _diskWriteTimer;
+  DateTime? _lastWriteAt;
 
   /// Giờ máy chủ của lần hỏi phần thay đổi gần nhất cho bản đang ở trong bộ nhớ (lúc lưới món đóng). Nạp bản khác thì bỏ.
   DateTime? patchedAt;
@@ -225,9 +226,16 @@ class PosSellCatalogCache {
     _lastStoreId = storeId;
     _memoryStoreId = storeId;
     patchedAt = null;
+    // Hai lần nhận số mới trong cùng một nhịp đồng hồ vẫn phải ra hai [mark] khác nhau, kẻo phần máy chủ đã trừ bị trừ thêm lần nữa.
+    var now = DateTime.now();
+    final last = _lastWriteAt;
+    if (last != null && !now.isAfter(last) && last.difference(now) < const Duration(seconds: 1)) {
+      now = last.add(const Duration(milliseconds: 1));
+    }
+    _lastWriteAt = now;
     _memory = PosSellCatalogSnapshot(
       items: uniquePosProductsById(items),
-      cachedAt: DateTime.now(),
+      cachedAt: now,
       catalogVersion: catalogVersion ?? _memory?.catalogVersion,
     );
     _scheduleDiskWrite(storeId);
