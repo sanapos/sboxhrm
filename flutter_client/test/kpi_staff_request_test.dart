@@ -40,10 +40,13 @@ class _Launcher extends UrlLauncherPlatform {
 }
 
 class _Perm extends PermissionProvider {
-  _Perm(this.canSend);
+  _Perm(this.canSend, this.seesTasks);
   final bool canSend;
+  final bool seesTasks;
   @override
   bool canCreate(String? moduleCode) => moduleCode == 'Notification' ? canSend : true;
+  @override
+  bool canView(String? moduleCode) => moduleCode == 'Task' ? seesTasks : super.canView(moduleCode);
 }
 
 /// Bình có tài khoản; Cường chưa có số, chưa có tài khoản; Dũng đang khóa tài khoản; Em không còn hồ sơ (đã nghỉ).
@@ -136,6 +139,7 @@ void main() {
     double text = 1,
     String role = 'Manager',
     bool canSend = true,
+    bool seesTasks = true,
   }) =>
       testWidgets(name, (t) async {
         t.view.physicalSize = size;
@@ -147,7 +151,7 @@ void main() {
           await t.pumpWidget(MultiProvider(
             providers: [
               ChangeNotifierProvider<AuthProvider>.value(value: auth),
-              ChangeNotifierProvider<PermissionProvider>(create: (_) => _Perm(canSend)),
+              ChangeNotifierProvider<PermissionProvider>(create: (_) => _Perm(canSend, seesTasks)),
             ],
             child: MaterialApp(
               theme: ThemeProvider().lightTheme,
@@ -422,12 +426,16 @@ void main() {
   });
 
   group('Báo cáo', () {
-    kpiTest('bảng nói app chưa nhận báo cáo; yêu cầu phải có nội dung rồi mới gửi', (t) async {
+    // Nhân viên báo cáo tiến độ việc được giao ở màn Công việc: bảng phải chỉ chỗ đó, không được nói app chưa có chỗ nộp.
+    kpiTest('bảng chỉ chỗ nhân viên báo cáo việc được giao; yêu cầu phải có nội dung rồi mới gửi', (t) async {
       await tapOn(t, _binh, 'Báo cáo');
       expect(inDialog(find.text('Báo cáo công việc - $_binh')), findsOneWidget);
-      expect(inDialog(find.text('App chưa có chỗ nộp báo cáo.')), findsOneWidget);
+      expect(inDialog(find.text('Việc đã giao thì $_binh báo cáo tiến độ ở màn Công việc.')), findsOneWidget);
       expect(find.textContaining('Chưa có báo cáo nào'), findsNothing);
+      expect(inDialog(find.textContaining('chưa có chỗ')), findsNothing);
       await press(t, 'Yêu cầu báo cáo');
+      expect(inDialog(find.text('Ghi rõ nộp qua đâu và hạn nộp.')), findsOneWidget);
+      expect(inDialog(find.textContaining('chưa có chỗ')), findsNothing);
       await press(t, 'Gửi yêu cầu');
       expect(inDialog(find.text('Chưa ghi cần báo cáo gì. Nhập nội dung rồi gửi.')), findsOneWidget);
       expect(sent, isEmpty);
@@ -440,6 +448,12 @@ void main() {
       expectOpensNotificationList(sent.single);
       expect(toast(), startsWith('Đã gửi yêu cầu báo cáo · '));
     });
+
+    kpiTest('người không mở được màn Công việc thì không chỉ tới màn đó', (t) async {
+      await tapOn(t, _binh, 'Báo cáo');
+      expect(inDialog(find.textContaining('màn Công việc')), findsNothing);
+      expect(inDialog(find.text('Bấm «Yêu cầu báo cáo» để nhắn $_binh nộp cho bạn qua Zalo, email hoặc bản giấy.')), findsOneWidget);
+    }, seesTasks: false);
   });
 
   group('Quyền', () {

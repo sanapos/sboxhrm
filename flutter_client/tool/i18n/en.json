@@ -444,8 +444,6 @@
   "App SBOX trên điện thoại nhân viên gửi vị trí 30 giây/lần khi đang mở app, chỉ trong giờ ca đã duyệt (hoặc NV được bật chấm ngoài CT)": "The SBOX app on the employee's phone sends its location every 30 seconds while the app is open, only during approved shift hours (or for employees allowed to punch off-site)",
   "App Windows, máy Android có cổng USB (cáp USB-Serial), hoặc Chrome / Edge trên máy tính.": "Windows app, an Android device with a USB port (USB-Serial cable), or Chrome / Edge on a computer.",
   "App chuyển sang cách nhận diện khác, có thể chậm hơn vài giây. Gặp nhiều lần thì chép phần dưới gửi cho hỗ trợ SBOX:": "The app switched to another recognition method, which may take a few more seconds. If this keeps happening, copy the text below and send it to SBOX support:",
-  "App chưa có chỗ nộp báo cáo nên ghi rõ nộp qua đâu và hạn nộp.": "The app has no place to submit reports yet, so say how to send it and by when.",
-  "App chưa có chỗ nộp báo cáo.": "The app has no place to submit reports yet.",
   "App chưa gửi được cho nhân viên": "The app can't send this to the employee yet",
   "App chưa được dùng camera. Mở Cài đặt của máy, cho phép Camera rồi thử lại.": "The app isn't allowed to use the camera. Open the device's Settings, allow Camera and try again.",
   "App chưa được dùng vị trí": "The app isn't allowed to use location",
@@ -3873,6 +3871,7 @@
   "Ghi nợ · đã thu đủ": "On credit · fully collected",
   "Ghi phiếu thu «Phí sửa chữa bảo hành»": "Record a receipt «Warranty repair fee»",
   "Ghi rõ khoản nào chưa đúng (ngày công, tăng ca, phụ cấp…). Người phụ trách bảng lương sẽ nhận thông báo.": "Specify which items are wrong (work days, overtime, allowances…). The payroll person will be notified.",
+  "Ghi rõ nộp qua đâu và hạn nộp.": "Say how to send it and by when.",
   "Ghi vào sổ công nợ (lần đầu = «Số dư đầu»). Không đổi tiền đã thu của các đơn / phiếu; ": "Posted to the debt ledger (first time = «Opening balance»). Money already collected on orders / vouchers is not changed; ",
   "Ghi vào sổ công nợ (lần đầu = «Số dư đầu»). Không đổi tiền đã thu của các đơn / phiếu; phần nợ này không có tuổi nợ theo đơn.": "Posted to the debt ledger (first time = «Opening balance»). Money already collected on orders / vouchers is not changed; this debt has no per-order aging.",
   "Ghi đè": "Overwrite",
@@ -27760,6 +27759,10 @@
   [
    "Việc của {0}",
    "{0}'s tasks"
+  ],
+  [
+   "Việc đã giao thì {0} báo cáo tiến độ ở màn Công việc.",
+   "For assigned tasks, {0} reports progress in Tasks."
   ],
   [
    "Voucher vừa được tính lại, khách cần trả {0} đ. Kiểm tra rồi bấm thanh toán lại.",

@@ -741,8 +741,6 @@
   "App SBOX trên điện thoại nhân viên gửi vị trí 30 giây/lần khi đang mở app, chỉ trong giờ ca đã duyệt (hoặc NV được bật chấm ngoài CT)": "员工手机上的 SBOX 应用在打开时每 30 秒上报一次位置，仅限已批准的班次时间内（或已开启外勤打卡的员工）",
   "App Windows, máy Android có cổng USB (cáp USB-Serial), hoặc Chrome / Edge trên máy tính.": "Windows 应用、带 USB 口的 Android 设备（USB-Serial 线），或电脑上的 Chrome / Edge。",
   "App chuyển sang cách nhận diện khác, có thể chậm hơn vài giây. Gặp nhiều lần thì chép phần dưới gửi cho hỗ trợ SBOX:": "App 已切换到其他识别方式，可能会慢几秒。若多次出现，请复制下方内容发送给 SBOX 客服：",
-  "App chưa có chỗ nộp báo cáo nên ghi rõ nộp qua đâu và hạn nộp.": "App 里还没有提交报告的地方，请写明提交方式和期限。",
-  "App chưa có chỗ nộp báo cáo.": "App 里还没有提交报告的地方。",
   "App chưa gửi được cho nhân viên": "App 暂时无法发送给员工",
   "App chưa được dùng camera. Mở Cài đặt của máy, cho phép Camera rồi thử lại.": "App 没有摄像头权限。请在设备设置中允许使用摄像头后重试。",
   "App chưa được dùng vị trí": "App 没有位置权限",
@@ -6619,6 +6617,7 @@
   "Ghi nợ ứng lương": "预支工资借记",
   "Ghi phiếu thu «Phí sửa chữa bảo hành»": "记一张「保修维修费」收款单",
   "Ghi rõ khoản nào chưa đúng (ngày công, tăng ca, phụ cấp…). Người phụ trách bảng lương sẽ nhận thông báo.": "请写明哪一项不对（出勤天数、加班、补贴…）。工资负责人会收到通知。",
+  "Ghi rõ nộp qua đâu và hạn nộp.": "请写明提交方式和期限。",
   "Ghi sổ thu chi quỹ tiền mặt tại Tài chính → Thu chi. Liên kết phiếu ứng lương và phiếu phạt khi thu/chi thực tế.": "在 财务 → 收支 中登记现金资金的收支，实际收/付时关联预支工资单和罚款单。",
   "Ghi thu chi đúng ngày giúp đối soát quỹ và báo cáo chính xác.": "按正确日期登记收支，有助于资金对账和报表准确。",
   "Ghi vào sổ công nợ (lần đầu = «Số dư đầu»). Không đổi tiền đã thu của các đơn / phiếu; ": "记入应收账簿（首次 = 「期初余额」）。不改变各订单 / 单据已收的金额； ",
@@ -39858,6 +39857,10 @@
   [
    "Việc của {0}",
    "{0} 的任务"
+  ],
+  [
+   "Việc đã giao thì {0} báo cáo tiến độ ở màn Công việc.",
+   "已分配的任务，{0}会在“任务”页面汇报进度。"
   ],
   [
    "Voucher vừa được tính lại, khách cần trả {0} đ. Kiểm tra rồi bấm thanh toán lại.",

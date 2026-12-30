@@ -111,9 +111,11 @@ class KpiStaffActions {
 
   void meeting() => _compose(_Request.meeting);
 
-  /// Máy chủ chưa có chỗ nhận báo cáo công việc nên bảng này chỉ dẫn tới việc gửi yêu cầu.
+  /// Báo cáo tiến độ của việc được giao nằm ở màn Công việc, màn KPI không nhận báo cáo: bảng này chỉ chỗ đó cho người mở
+  /// được màn Công việc, và dẫn tới việc nhắn nhân viên nộp.
   void report() {
     if (!_maySend()) return;
+    final seesTasks = context.read<PermissionProvider>().canView('Task');
     showDialog<void>(
       context: context,
       builder: (ctx) => _KpiDialog(
@@ -123,9 +125,11 @@ class KpiStaffActions {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.assignment_outlined, size: 48, color: SboxColors.slate300),
           const SizedBox(height: 12),
-          Text(tr('App chưa có chỗ nộp báo cáo.'),
-              textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
+          if (seesTasks) ...[
+            Text(tr('Việc đã giao thì ${staff.name} báo cáo tiến độ ở màn Công việc.'),
+                textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+          ],
           Text(tr('Bấm «Yêu cầu báo cáo» để nhắn ${staff.name} nộp cho bạn qua Zalo, email hoặc bản giấy.'),
               textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: SboxColors.slate600)),
         ]),
@@ -374,7 +378,7 @@ class _RequestDialogState extends State<_RequestDialog> {
         _Request.report => [
             _text(_content, 'Nội dung yêu cầu *', hint: 'VD: Doanh số và khách mới trong tuần, nộp qua Zalo trước 17:00 thứ Sáu'),
             _text(_note, 'Ghi chú (tùy chọn)', max: 300, lines: 1),
-            Text(tr('App chưa có chỗ nộp báo cáo nên ghi rõ nộp qua đâu và hạn nộp.'),
+            Text(tr('Ghi rõ nộp qua đâu và hạn nộp.'),
                 style: const TextStyle(fontSize: 12.5, color: SboxColors.slate600)),
           ],
       };

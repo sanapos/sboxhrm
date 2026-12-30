@@ -741,8 +741,6 @@
   "App SBOX trên điện thoại nhân viên gửi vị trí 30 giây/lần khi đang mở app, chỉ trong giờ ca đã duyệt (hoặc NV được bật chấm ngoài CT)": "従業員のスマートフォンのSBOXアプリは、アプリを開いている間30秒ごとに位置情報を送信します。承認済みのシフト時間内のみ(または現場外打刻が許可された従業員)",
   "App Windows, máy Android có cổng USB (cáp USB-Serial), hoặc Chrome / Edge trên máy tính.": "Windowsアプリ、USBポート付きAndroid端末(USB-Serialケーブル)、またはパソコンのChrome / Edge。",
   "App chuyển sang cách nhận diện khác, có thể chậm hơn vài giây. Gặp nhiều lần thì chép phần dưới gửi cho hỗ trợ SBOX:": "別の認識方法に切り替えました。数秒長くかかることがあります。繰り返す場合は、下の内容をコピーしてSBOXサポートへ送ってください:",
-  "App chưa có chỗ nộp báo cáo nên ghi rõ nộp qua đâu và hạn nộp.": "アプリにはまだ報告を提出する場所がないため、提出方法と期限を書いてください。",
-  "App chưa có chỗ nộp báo cáo.": "アプリにはまだ報告を提出する場所がありません。",
   "App chưa gửi được cho nhân viên": "アプリからはまだ従業員に送信できません",
   "App chưa được dùng camera. Mở Cài đặt của máy, cho phép Camera rồi thử lại.": "アプリにカメラの使用が許可されていません。端末の設定でカメラを許可し、もう一度お試しください。",
   "App chưa được dùng vị trí": "アプリに位置情報の使用が許可されていません",
@@ -6619,6 +6617,7 @@
   "Ghi nợ ứng lương": "給与前払い借方",
   "Ghi phiếu thu «Phí sửa chữa bảo hành»": "「保証修理費」の入金伝票を記録",
   "Ghi rõ khoản nào chưa đúng (ngày công, tăng ca, phụ cấp…). Người phụ trách bảng lương sẽ nhận thông báo.": "どの項目が正しくないか記入してください（出勤日数、残業、手当…）。給与担当者に通知されます。",
+  "Ghi rõ nộp qua đâu và hạn nộp.": "提出方法と期限を書いてください。",
   "Ghi sổ thu chi quỹ tiền mặt tại Tài chính → Thu chi. Liên kết phiếu ứng lương và phiếu phạt khi thu/chi thực tế.": "財務 → 入出金で現金資金の入出金を記帳します。実際の入金／出金時に給与前払い伝票と罰金伝票を紐付けてください。",
   "Ghi thu chi đúng ngày giúp đối soát quỹ và báo cáo chính xác.": "正しい日付で入出金を記録すると、資金の照合とレポートが正確になります。",
   "Ghi vào sổ công nợ (lần đầu = «Số dư đầu»). Không đổi tiền đã thu của các đơn / phiếu; ": "売掛帳に記録 (初回 = 「期首残高」)。注文 / 伝票の回収済み金額は変更されません。 ",
@@ -39858,6 +39857,10 @@
   [
    "Việc của {0}",
    "{0} のタスク"
+  ],
+  [
+   "Việc đã giao thì {0} báo cáo tiến độ ở màn Công việc.",
+   "割り当てたタスクの進捗は、{0}さんが「タスク」画面で報告します。"
   ],
   [
    "Voucher vừa được tính lại, khách cần trả {0} đ. Kiểm tra rồi bấm thanh toán lại.",
