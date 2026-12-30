@@ -280,8 +280,25 @@ footer .brand{color:var(--ink);margin-bottom:12px}
 dialog{border:0;padding:0;background:#000;border-radius:18px;width:min(1100px,94vw);max-width:none;overflow:hidden}
 dialog::backdrop{background:rgba(6,30,30,.84)}
 dialog video{width:100%;aspect-ratio:16/9}
-dialog button{position:absolute;z-index:2;right:12px;top:12px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.94);color:var(--ink);display:grid;place-items:center}
-.dock{display:none}
+dialog>button{position:absolute;z-index:2;right:12px;top:12px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.94);color:var(--ink);display:grid;place-items:center}
+/* ---- Liên hệ nhanh: máy tính là cột nút nổi bên phải, máy tính bảng và điện thoại là thanh dưới. Khối này giống hệt ở hai trang chủ và SeoPages.Style.cs ---- */
+.lh{--k:var(--ink,var(--t));--n:var(--line,var(--b));position:fixed;z-index:40;right:14px;bottom:22px;display:grid;gap:11px}
+.lh>.k{position:relative;display:block;color:var(--k);text-decoration:none;animation:lh-vao .5s var(--ease) both}.lh>.k:nth-child(2){animation-delay:.06s}.lh>.k:nth-child(3){animation-delay:.12s}.lh>.k:nth-child(4){animation-delay:.18s}@keyframes lh-vao{from{opacity:0;transform:translateX(26px)}}
+.lh i{position:relative;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;color:#fff;font:800 14.5px/1 BVP,"Segoe UI",sans-serif;letter-spacing:-.03em;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 22px -12px rgba(10,31,68,.75);transition:transform .25s var(--ease)}.lh i .ic{width:23px;height:23px}.lh .k:hover i{transform:scale(1.09)}.lh .k:active i{transform:scale(.96)}
+.lh .g i{background:linear-gradient(140deg,#17ab63,#0a7f52)}.lh .z i{background:linear-gradient(140deg,#2b86ff,#0062f0)}.lh .n i{background:linear-gradient(140deg,#8a69ee,#5a3fd3)}.lh .e i{background:linear-gradient(140deg,#ec7134,#cf4a12)}
+.lh .g i::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #17ab63;animation:lh-song 2.8s ease-out infinite}@keyframes lh-song{from{opacity:.8}65%,to{opacity:0;transform:scale(1.5)}}
+.lh .k span{position:absolute;right:calc(100% + 10px);top:50%;padding:9px 16px;border-radius:999px;background:#fff;font-weight:600;font-size:15px;line-height:1.35;white-space:nowrap;box-shadow:0 0 0 1px var(--n),0 14px 26px -16px rgba(10,31,68,.6);opacity:0;visibility:hidden;transform:translate(8px,-50%);transition:opacity .2s,transform .25s var(--ease),visibility .2s}.lh em{font-style:normal;font-weight:400}
+.lh .k:hover span,.lh .k:focus-visible span{opacity:1;visibility:visible;transform:translate(0,-50%)}.lh .k:focus-visible{outline-offset:3px;border-radius:50%}
+.lh>.btn{display:none}
+@media(max-width:900px){.lh{inset:auto 0 0;grid-template-columns:repeat(4,1fr) minmax(96px,1.75fr);gap:2px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:#fff;box-shadow:0 -1px 0 var(--n)}
+.lh>.k{display:grid;justify-items:center;gap:4px;animation:none}.lh i{width:34px;height:34px;font-size:10.5px;box-shadow:none}.lh i .ic{width:17px;height:17px}.lh .k span,.lh .k:hover span,.lh .k:focus-visible span{position:static;padding:0;background:none;box-shadow:none;opacity:1;visibility:visible;transform:none;font-size:12.5px;line-height:1.25}.lh em{display:none}.lh .k:focus-visible{border-radius:12px;outline-offset:0}
+.lh>.btn{display:inline-flex;min-height:50px;padding:0 10px;margin-left:6px;font-size:15.5px;border-radius:16px;white-space:nowrap}.lh>.btn:hover{transform:none} }
+@media print{.lh{display:none} }
+.nhan{width:min(460px,calc(100vw - 28px));padding:28px;background:#fff;color:var(--ink);border-radius:28px}.nhan h2{font-size:26px;margin:0 44px 16px 0}.nhan>button{background:var(--nhat)}.nhan .de-so{margin:0}
+.de-so textarea{display:block;width:100%;margin:0 0 10px;padding:14px 20px;border:1.5px solid var(--line);border-radius:22px;font:inherit;font-size:16px;color:var(--ink);resize:vertical}.de-so textarea:focus{outline:0;border-color:var(--ngoc);box-shadow:0 0 0 4px color-mix(in srgb,var(--ngoc) 14%,transparent)}.de-so.xong textarea{display:none}
+/* Màn vừa: chừa chỗ cho cột nút nổi để không đè lên thẻ sát mép phải */
+@media(min-width:901px) and (max-width:1440px){.wrap{padding-right:max(var(--pad),78px)} }
+@media(max-width:900px){body{padding-bottom:78px} }
 
 @media(max-width:1080px){
   .top nav{display:none}.top .login{margin-left:auto}.burger{display:grid}
@@ -320,7 +337,7 @@ dialog button{position:absolute;z-index:2;right:12px;top:12px;width:44px;height:
 }
 @media(max-width:600px){
   .aura i{inset:-12% -70%}
-  body{font-size:16px;padding-bottom:74px}
+  body{font-size:16px}
   .top .wrap{height:62px;gap:14px}.top .btn{display:none}.top.open nav{top:62px}
   h1{font-size:clamp(46px,14.6vw,66px)}
   .words{gap:4px 16px;font-size:clamp(19px,5.6vw,24px)}
@@ -337,10 +354,6 @@ dialog button{position:absolute;z-index:2;right:12px;top:12px;width:44px;height:
   /* Màn phần mềm trên điện thoại: phóng to phần trái cho đọc được, cắt đúng mép cột */
   .canh .phim{aspect-ratio:1.05}.tin{grid-template-columns:minmax(0,1fr)}.tin h3{white-space:nowrap}.tin .btn{grid-column:1;grid-row:auto;order:3;margin-top:14px;justify-self:start}.win img{width:calc(100%/var(--c));max-width:none}.b.lai .win{--c:.4965}
   .soat .ph{width:min(84%,272px)}.ket .giay{padding-inline:16px}.ket b{font-size:19px}.ket p{font-size:16px}.vang s{font-size:14px}.vang figcaption b{font-size:18px}
-  .dock{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px;position:fixed;z-index:60;inset:auto 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(255,255,255,.96);box-shadow:0 -1px 0 var(--line);transform:translateY(110%);transition:transform .35s var(--ease)}
-  .top.past~.dock{transform:none}
-  .dock a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:15px;font-weight:600;border:1.5px solid transparent;background:linear-gradient(#fff,#fff) padding-box,var(--vien) border-box}
-  .dock a:last-child{border:0;background:var(--pha);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.38)}
 }
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}

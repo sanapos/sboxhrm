@@ -164,10 +164,12 @@
     var phone = d.technicalSupportPhone, n = String(phone || '').replace(/\D/g, ''), zalo = String(d.zaloUrl || phone || '').trim(), mail = d.technicalSupportEmail || d.feedbackEmail;
     if (n) {
       $$('a[href^="tel:"]').forEach(function (a) { a.href = 'tel:+84' + n.replace(/^(0|84)/, ''); });
-      $('.call .tel').textContent = n.length === 10 ? n.slice(0, 4) + ' ' + n.slice(4, 7) + ' ' + n.slice(7) : phone;
+      var so = n.length === 10 ? n.slice(0, 4) + ' ' + n.slice(4, 7) + ' ' + n.slice(7) : phone;
+      $('.call .tel').textContent = so; $('.lh .g em').textContent = $('.lh .z em').textContent = ' ' + so;
+      $('.lh .n').href = $('.lh .n').href.replace(/^sms:[^?]*/, 'sms:+84' + n.replace(/^(0|84)/, ''));
     }
     if (zalo) $$('a[href^="https://zalo.me"]').forEach(function (a) { a.href = /^https?:/.test(zalo) ? zalo : 'https://zalo.me/' + zalo.replace(/\D/g, ''); });
-    if (mail) { $('#email').textContent = mail; $('#email').href = 'mailto:' + mail; }
+    if (mail) { $('#email').textContent = mail; $('#email').href = 'mailto:' + mail; $('.lh .e em').textContent = ' ' + mail; $('.lh .e').href = $('.lh .e').href.replace(/^mailto:[^?]*/, 'mailto:' + mail); }
     if (d.companyAddress) $('#dia-chi').textContent = d.companyAddress;
   }
 
@@ -186,18 +188,37 @@
     plans(Array.isArray(pk) ? pk : []); gear(list(d.landingProducts)); contact(d); measure(d);
   });
 
-  /* Để lại số ở mục Liên hệ: gửi về máy chủ, máy chủ báo Zalo cho SBOX. */
-  var lead = $('.de-so');
-  if (lead) lead.addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var box = lead.phone, btn = $('button', lead), msg = $('.tb', lead), n = box.value.replace(/[^\d+]/g, '').replace(/^\+?84(?=\d{9,10}$)/, '0');
-    if (/^[35789]\d{8}$/.test(n)) n = '0' + n;
-    if (!/^0[2-9]\d{8,9}$/.test(n) && !/^\+[1-9]\d{8,14}$/.test(n)) { msg.textContent = 'Số điện thoại cần đủ 10 số, ví dụ 0912 345 678.'; box.focus(); return; }
-    btn.disabled = true; msg.textContent = 'Đang gửi…';
-    var from = ''; try { from = document.referrer ? new URL(document.referrer).host : ''; } catch (e) {}
-    fetch('/api/public/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: n, website: lead.website.value, page: '/', place: 'Mục Liên hệ trang chủ', from: from }) })
-      .then(function (r) { if (!r.ok) throw new Error(r.status === 429 ? 'Bạn gửi hơi nhanh, đợi một phút rồi bấm lại.' : ''); lead.classList.add('xong'); msg.textContent = 'Đã nhận số ' + n + '. SBOX gọi lại trong giờ làm việc.'; })
-      .catch(function (er) { btn.disabled = false; msg.textContent = er.message && !(er instanceof TypeError) ? er.message : 'Gửi chưa được, bạn thử lại hoặc gọi 0973 024 042.'; });
+  /* Để lại số (mục Liên hệ) và nhắn tin (nút nổi): gửi về máy chủ, máy chủ báo Zalo cho SBOX. */
+  $$('.de-so').forEach(function (lead) {
+    lead.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var box = lead.phone, btn = $('button', lead), msg = $('.tb', lead), note = lead.notes ? lead.notes.value.trim() : '', n = box.value.replace(/[^\d+]/g, '').replace(/^\+?84(?=\d{9,10}$)/, '0');
+      if (/^[35789]\d{8}$/.test(n)) n = '0' + n;
+      if (!/^0[2-9]\d{8,9}$/.test(n) && !/^\+[1-9]\d{8,14}$/.test(n)) { msg.textContent = 'Số điện thoại cần đủ 10 số, ví dụ 0912 345 678.'; box.focus(); return; }
+      btn.disabled = true; msg.textContent = 'Đang gửi…';
+      var from = ''; try { from = document.referrer ? new URL(document.referrer).host : ''; } catch (e) {}
+      fetch('/api/public/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: n, notes: note ? 'Khách nhắn: ' + note : '', website: lead.website.value, page: '/', place: lead.getAttribute('data-cho') || 'Mục Liên hệ trang chủ', from: from }) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status === 429 ? 'Bạn gửi hơi nhanh, đợi một phút rồi bấm lại.' : ''); lead.classList.add('xong'); msg.textContent = note ? 'Đã nhận lời nhắn. SBOX liên hệ lại số ' + n + ' trong giờ làm việc.' : 'Đã nhận số ' + n + '. SBOX gọi lại trong giờ làm việc.'; })
+        .catch(function (er) { btn.disabled = false; msg.textContent = er.message && !(er instanceof TypeError) ? er.message : 'Gửi chưa được, bạn thử lại hoặc gọi 0973 024 042.'; });
+    });
+  });
+
+  /* Nút nổi. Điện thoại mở thẳng app gọi, tin nhắn, email. Máy tính thường không có các app đó: bấm Gọi, Email thì chép luôn
+     số, địa chỉ; bấm Nhắn tin thì mở ô viết lời nhắn. Trình duyệt trong Facebook, Zalo hay chặn liên kết sms: nên cũng mở ô này. */
+  var nhan = $('.nhan'), pc = matchMedia('(hover:hover) and (pointer:fine)'), trongApp = /FBA[NV]|Instagram|Zalo|TikTok|musical_ly|; wv\)/i.test(navigator.userAgent);
+  $('.lh .n').addEventListener('click', function (e) {
+    if (!nhan.showModal || !(pc.matches || trongApp)) return;
+    e.preventDefault(); nhan.showModal(); (nhan.querySelector('.xong') ? $('button', nhan) : $('textarea', nhan)).focus();
+  });
+  $('button', nhan).onclick = function () { nhan.close(); };
+  nhan.addEventListener('click', function (e) { if (e.target === nhan) nhan.close(); });
+  $$('.lh .g,.lh .e').forEach(function (a) {
+    a.addEventListener('click', function () {
+      if (!pc.matches || !navigator.clipboard) return;
+      var em = $('em', a), text = em.textContent.trim();
+      if (/^đã chép/.test(text)) return;
+      navigator.clipboard.writeText(text).then(function () { em.textContent = ' đã chép ' + text; setTimeout(function () { em.textContent = ' ' + text; }, 2500); }, function () {});
+    });
   });
 
   /* Liên kết cũ: ?section=pricing (ứng dụng, thư mời) và #contact… của trang chủ trước đây. */

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -44,6 +45,38 @@ public class SeoUpgradeTests
         Assert.DoesNotContain("tự chấm", ld);
     }
 
+    static string? FindWeb()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "flutter_client", "web", "trang-chu-hrm"))) return Path.Combine(d.FullName, "flutter_client", "web");
+        return null;
+    }
+
+    /// <summary>Cụm liên hệ nhanh nằm ở ba nơi (hai trang chủ, khung bài viết): đủ bốn kênh và cùng một kiểu hiển thị.</summary>
+    [Fact]
+    public void Quick_contact_is_the_same_on_home_and_article_pages()
+    {
+        static string Nav(string html) => Assert.Single(Regex.Matches(html, "<nav class=\"lh\".*?</nav>", RegexOptions.Singleline)).Value;
+        static string[] Links(string nav) => Regex.Matches(nav, "class=\"k [a-z]\"[^>]*? href=\"([^\"]+)\"").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).ToArray();
+        static string Rules(string css)
+        {
+            var i = css.IndexOf(".lh{", StringComparison.Ordinal);
+            return css[i..(css.IndexOf("@media print{.lh{display:none}", i, StringComparison.Ordinal))].Replace("\r", "");
+        }
+        var web = FindWeb();
+        foreach (var site in new[] { SeoPages.Hrm, SeoPages.Pos })
+        {
+            var html = SeoPages.ArticlePage(site, Post("bai-moi", "Bài mới"), []);
+            var links = Links(Nav(html));
+            Assert.Equal(["tel:+84973024042", "https://zalo.me/0973024042", $"sms:+84973024042?&body={Uri.EscapeDataString("Tôi cần tư vấn " + site.Brand)}",
+                $"mailto:support@sboxhrm.com?subject={Uri.EscapeDataString("Tôi cần tư vấn " + site.Brand)}"], links);
+            Assert.Contains("data-goi", Nav(html));
+            if (web == null) continue;
+            Assert.Equal(links, Links(Nav(File.ReadAllText(Path.Combine(web, $"home-{site.Code}.html")))));
+            Assert.Equal(Rules(html), Rules(File.ReadAllText(Path.Combine(web, $"trang-chu-{site.Code}", "style.css"))));
+        }
+    }
+
     [Fact]
     public void Every_mapped_article_has_pictures_that_exist_and_a_real_guide_step()
     {
@@ -61,12 +94,6 @@ public class SeoUpgradeTests
             foreach (var p in SeoMedia.Pictures(site))
                 foreach (var src in new[] { p.Src, p.Clip }.OfType<string>())
                     Assert.True(File.Exists(Path.Combine(web, src.TrimStart('/'))), "Thiếu " + src);
-        }
-        static string? FindWeb()
-        {
-            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
-                if (Directory.Exists(Path.Combine(d.FullName, "flutter_client", "web", "trang-chu-hrm"))) return Path.Combine(d.FullName, "flutter_client", "web");
-            return null;
         }
     }
 
