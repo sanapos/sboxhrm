@@ -1,4 +1,6 @@
 using ZKTecoADMS.Application.DTOs.Transactions;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Transactions;
 
@@ -20,7 +22,8 @@ public record CreatePaymentTransactionCommand(
 
 public class CreatePaymentTransactionHandler(
     IRepository<PaymentTransaction> transactionRepository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<CreatePaymentTransactionHandler> logger
 ) : ICommandHandler<CreatePaymentTransactionCommand, AppResponse<PaymentTransactionDto>>
 {
     public async Task<AppResponse<PaymentTransactionDto>> Handle(CreatePaymentTransactionCommand request, CancellationToken cancellationToken)
@@ -70,7 +73,8 @@ public class CreatePaymentTransactionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PaymentTransactionDto>.Error(ex.Message);
+            logger.LogError(ex, "CreatePaymentTransaction failed for {EmployeeId}", request.EmployeeId);
+            return AppResponse<PaymentTransactionDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu xong phiếu thưởng/phạt. Tải lại danh sách, chưa thấy phiếu thì lập lại."));
         }
     }
 }
@@ -82,7 +86,8 @@ public record UpdateTransactionStatusCommand(
     Guid? PerformedById) : ICommand<AppResponse<PaymentTransactionDto>>;
 
 public class UpdateTransactionStatusHandler(
-    IRepository<PaymentTransaction> transactionRepository
+    IRepository<PaymentTransaction> transactionRepository,
+    ILogger<UpdateTransactionStatusHandler> logger
 ) : ICommandHandler<UpdateTransactionStatusCommand, AppResponse<PaymentTransactionDto>>
 {
     public async Task<AppResponse<PaymentTransactionDto>> Handle(UpdateTransactionStatusCommand request, CancellationToken cancellationToken)
@@ -108,7 +113,8 @@ public class UpdateTransactionStatusHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PaymentTransactionDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdateTransactionStatus failed for {Id}", request.Id);
+            return AppResponse<PaymentTransactionDto>.Error(UserErrorText.For(ex, "Máy chủ chưa đổi được trạng thái phiếu thưởng/phạt. Tải lại danh sách rồi thử lại."));
         }
     }
 }
@@ -117,7 +123,8 @@ public class UpdateTransactionStatusHandler(
 public record DeletePaymentTransactionCommand(Guid Id) : ICommand<AppResponse<bool>>;
 
 public class DeletePaymentTransactionHandler(
-    IRepository<PaymentTransaction> transactionRepository
+    IRepository<PaymentTransaction> transactionRepository,
+    ILogger<DeletePaymentTransactionHandler> logger
 ) : ICommandHandler<DeletePaymentTransactionCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeletePaymentTransactionCommand request, CancellationToken cancellationToken)
@@ -136,7 +143,8 @@ public class DeletePaymentTransactionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeletePaymentTransaction failed for {Id}", request.Id);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được phiếu thưởng/phạt. Tải lại danh sách rồi xóa lại nếu vẫn còn."));
         }
     }
 }
@@ -153,7 +161,8 @@ public record UpdatePaymentTransactionCommand(
     int? ForYear) : ICommand<AppResponse<PaymentTransactionDto>>;
 
 public class UpdatePaymentTransactionHandler(
-    IRepository<PaymentTransaction> transactionRepository
+    IRepository<PaymentTransaction> transactionRepository,
+    ILogger<UpdatePaymentTransactionHandler> logger
 ) : ICommandHandler<UpdatePaymentTransactionCommand, AppResponse<PaymentTransactionDto>>
 {
     public async Task<AppResponse<PaymentTransactionDto>> Handle(UpdatePaymentTransactionCommand request, CancellationToken cancellationToken)
@@ -188,7 +197,8 @@ public class UpdatePaymentTransactionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PaymentTransactionDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdatePaymentTransaction failed for {Id}", request.Id);
+            return AppResponse<PaymentTransactionDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được phiếu thưởng/phạt. Thử lại sau ít phút."));
         }
     }
 }

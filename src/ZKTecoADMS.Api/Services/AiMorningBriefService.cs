@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using ZKTecoADMS.Api.Hubs;
 using ZKTecoADMS.Application.Authorization;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Entities;
@@ -381,7 +382,7 @@ public sealed class AiMorningBriefService(
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Morning brief AI failed for store {StoreId} — gửi bản chỉ có số liệu", storeId);
-            return ([], ex is AiApiException { IsQuotaError: true } ? "AI đã hết lượt dùng" : ex.Message);
+            return ([], ex is AiApiException { IsQuotaError: true } ? "AI đã hết lượt dùng" : UserErrorText.For(ex, "chưa viết được gợi ý, thử lại sau ít phút"));
         }
     }
 

@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.AdvanceRequests;
 using ZKTecoADMS.Application.DTOs.Commons;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.AdvanceRequests;
 
@@ -19,7 +21,8 @@ public record GetAdvanceRequestsQuery(
     HashSet<Guid>? AllowedEmployeeIds = null) : IQuery<AppResponse<PagedResult<AdvanceRequestDto>>>;
 
 public class GetAdvanceRequestsHandler(
-    IRepository<AdvanceRequest> advanceRequestRepository
+    IRepository<AdvanceRequest> advanceRequestRepository,
+    ILogger<GetAdvanceRequestsHandler> logger
 ) : IQueryHandler<GetAdvanceRequestsQuery, AppResponse<PagedResult<AdvanceRequestDto>>>
 {
     public async Task<AppResponse<PagedResult<AdvanceRequestDto>>> Handle(GetAdvanceRequestsQuery request, CancellationToken cancellationToken)
@@ -62,7 +65,8 @@ public class GetAdvanceRequestsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<AdvanceRequestDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetAdvanceRequests failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<AdvanceRequestDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách ứng lương. Thử lại sau ít phút."));
         }
     }
 }
@@ -71,7 +75,8 @@ public class GetAdvanceRequestsHandler(
 public record GetAdvanceRequestByIdQuery(Guid StoreId, Guid Id) : IQuery<AppResponse<AdvanceRequestDto>>;
 
 public class GetAdvanceRequestByIdHandler(
-    IRepository<AdvanceRequest> advanceRequestRepository
+    IRepository<AdvanceRequest> advanceRequestRepository,
+    ILogger<GetAdvanceRequestByIdHandler> logger
 ) : IQueryHandler<GetAdvanceRequestByIdQuery, AppResponse<AdvanceRequestDto>>
 {
     public async Task<AppResponse<AdvanceRequestDto>> Handle(GetAdvanceRequestByIdQuery request, CancellationToken cancellationToken)
@@ -93,7 +98,8 @@ public class GetAdvanceRequestByIdHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "GetAdvanceRequestById failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được yêu cầu ứng lương này. Thử lại sau ít phút."));
         }
     }
 }
@@ -107,7 +113,8 @@ public record GetMyAdvanceRequestsQuery(
     AdvanceRequestStatus? Status = null) : IQuery<AppResponse<PagedResult<AdvanceRequestDto>>>;
 
 public class GetMyAdvanceRequestsHandler(
-    IRepository<AdvanceRequest> advanceRequestRepository
+    IRepository<AdvanceRequest> advanceRequestRepository,
+    ILogger<GetMyAdvanceRequestsHandler> logger
 ) : IQueryHandler<GetMyAdvanceRequestsQuery, AppResponse<PagedResult<AdvanceRequestDto>>>
 {
     public async Task<AppResponse<PagedResult<AdvanceRequestDto>>> Handle(GetMyAdvanceRequestsQuery request, CancellationToken cancellationToken)
@@ -140,7 +147,8 @@ public class GetMyAdvanceRequestsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<AdvanceRequestDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetMyAdvanceRequests failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<PagedResult<AdvanceRequestDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách ứng lương. Thử lại sau ít phút."));
         }
     }
 }

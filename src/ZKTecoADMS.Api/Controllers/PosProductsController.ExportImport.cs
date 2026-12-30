@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Controllers.Reports;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Entities;
@@ -1404,7 +1405,8 @@ public partial class PosProductsController
                     byCode.Remove(newEntity.ProductCode);
                     seenInFile.Remove(newEntity.Id);
                 }
-                errors.Add($"{where}: {ex.Message}");
+                if (errors.Count < 20) logger.LogWarning(ex, "POS product import row {Row} failed", row.Line);
+                errors.Add($"{where}: {UserErrorText.For(ex, "chưa nhập được dòng này, xem lại các ô rồi nhập lại")}");
             }
 
             void AddPreview(PosProduct p, string action)
@@ -1488,7 +1490,7 @@ public partial class PosProductsController
         catch (Exception ex)
         {
             logger.LogWarning(ex, "POS import base unit sync failed");
-            unitSyncErrors.Add($"Không đồng bộ được đơn vị cơ bản sau khi nhập: {ex.Message}");
+            unitSyncErrors.Add($"Không đồng bộ được đơn vị cơ bản sau khi nhập: {UserErrorText.For(ex, "máy chủ gặp lỗi, thử nhập lại sau ít phút")}");
         }
 
         var newToppings = touched.Where(p => p.ProductType == PosProductType.Topping && createdCodes.Contains(p.ProductCode)).ToList();
@@ -1501,7 +1503,7 @@ public partial class PosProductsController
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "POS topping group column import failed");
-                sheetWarnings.Add($"Không áp dụng được cột «{PosToppingGroupExcel.Header}»: {ex.Message}");
+                sheetWarnings.Add($"Không áp dụng được cột «{PosToppingGroupExcel.Header}»: {UserErrorText.For(ex, "máy chủ gặp lỗi, thử nhập lại sau ít phút")}");
             }
         }
 
@@ -1517,7 +1519,7 @@ public partial class PosProductsController
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "POS combo sheet import failed after product import");
-                comboErrors.Add($"Không áp dụng được sheet Combo: {ex.Message}");
+                comboErrors.Add($"Không áp dụng được sheet Combo: {UserErrorText.For(ex, "máy chủ gặp lỗi, thử nhập lại sau ít phút")}");
             }
         }
 
@@ -1553,7 +1555,7 @@ public partial class PosProductsController
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "POS other-sizes column import failed");
-                variantErrors.Add($"Không áp dụng được cột «{OtherSizesHeader}»: {ex.Message}");
+                variantErrors.Add($"Không áp dụng được cột «{OtherSizesHeader}»: {UserErrorText.For(ex, "máy chủ gặp lỗi, thử nhập lại sau ít phút")}");
             }
         }
         if (variantRows.Count > 0)
@@ -1568,7 +1570,7 @@ public partial class PosProductsController
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "POS variant sheet import failed");
-                variantErrors.Add($"Không áp dụng được sheet BienThe: {ex.Message}");
+                variantErrors.Add($"Không áp dụng được sheet BienThe: {UserErrorText.For(ex, "máy chủ gặp lỗi, thử nhập lại sau ít phút")}");
             }
         }
 
@@ -1585,7 +1587,7 @@ public partial class PosProductsController
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "POS unit sheet import failed");
-                unitErrors.Add($"Không áp dụng được sheet DonVi: {ex.Message}");
+                unitErrors.Add($"Không áp dụng được sheet DonVi: {UserErrorText.For(ex, "máy chủ gặp lỗi, thử nhập lại sau ít phút")}");
             }
         }
 

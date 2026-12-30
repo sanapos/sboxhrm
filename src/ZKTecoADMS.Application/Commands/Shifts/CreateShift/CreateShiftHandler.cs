@@ -2,10 +2,11 @@ using ZKTecoADMS.Application.DTOs.Shifts;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Shifts.CreateShift;
 
-public class CreateShiftHandler(IRepository<Shift> shiftRepository, ISystemNotificationService notificationService) 
+public class CreateShiftHandler(IRepository<Shift> shiftRepository, ISystemNotificationService notificationService, ILogger<CreateShiftHandler> logger) 
     : ICommandHandler<CreateShiftCommand, AppResponse<ShiftDto>>
 {
     public async Task<AppResponse<ShiftDto>> Handle(CreateShiftCommand request, CancellationToken cancellationToken)
@@ -82,7 +83,8 @@ public class CreateShiftHandler(IRepository<Shift> shiftRepository, ISystemNotif
 
         catch (Exception ex)
         {
-            return AppResponse<ShiftDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateShift failed for {EmployeeUserId}, store {StoreId}", request.EmployeeUserId, request.StoreId);
+            return AppResponse<ShiftDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được ca làm việc. Tải lại danh sách, chưa thấy ca thì thêm lại."));
         }
     }
 }

@@ -9,6 +9,7 @@ using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Repositories;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -73,7 +74,7 @@ public class StoreSetupController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Seed store setup defaults failed");
-            return StatusCode(500, AppResponse<StoreSetupSeedResult>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<StoreSetupSeedResult>.Fail(UserErrorText.For(ex, "Máy chủ chưa tạo xong mẫu thiết lập. Bấm tạo lại, phần đã có được giữ nguyên.")));
         }
     }
 
@@ -157,7 +158,7 @@ public class StoreSetupController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Delete store setup defaults failed");
-            return StatusCode(500, AppResponse<StoreSetupDeleteResult>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<StoreSetupDeleteResult>.Fail(UserErrorText.For(ex, "Máy chủ chưa xóa được mẫu thiết lập. Thử lại sau ít phút.")));
         }
     }
 }

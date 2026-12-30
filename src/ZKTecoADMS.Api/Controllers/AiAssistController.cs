@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Models;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -86,7 +87,7 @@ public class AiAssistController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error in AI assist");
-            return StatusCode(500, AppResponse<AiAssistResponse>.Fail($"Lỗi AI: {ex.Message}"));
+            return StatusCode(500, AppResponse<AiAssistResponse>.Fail(UserErrorText.For(ex, "AI chưa viết xong nội dung này. Thử lại sau ít phút.")));
         }
     }
 

@@ -1,5 +1,7 @@
 using System.Text.Json;
 using ZKTecoADMS.Application.DTOs.ShiftSalaryLevels;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.ShiftSalaryLevels;
 
@@ -19,7 +21,8 @@ public record CreateShiftSalaryLevelCommand(
     string? Description) : ICommand<AppResponse<ShiftSalaryLevelDto>>;
 
 public class CreateShiftSalaryLevelHandler(
-    IRepository<ShiftSalaryLevel> repository
+    IRepository<ShiftSalaryLevel> repository,
+    ILogger<CreateShiftSalaryLevelHandler> logger
 ) : ICommandHandler<CreateShiftSalaryLevelCommand, AppResponse<ShiftSalaryLevelDto>>
 {
     public async Task<AppResponse<ShiftSalaryLevelDto>> Handle(CreateShiftSalaryLevelCommand request, CancellationToken cancellationToken)
@@ -51,7 +54,8 @@ public class CreateShiftSalaryLevelHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<ShiftSalaryLevelDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateShiftSalaryLevel failed for store {StoreId}", request.StoreId);
+            return AppResponse<ShiftSalaryLevelDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được mức lương ca. Thử lại sau ít phút."));
         }
     }
 }
@@ -73,7 +77,8 @@ public record UpdateShiftSalaryLevelCommand(
     bool IsActive) : ICommand<AppResponse<ShiftSalaryLevelDto>>;
 
 public class UpdateShiftSalaryLevelHandler(
-    IRepository<ShiftSalaryLevel> repository
+    IRepository<ShiftSalaryLevel> repository,
+    ILogger<UpdateShiftSalaryLevelHandler> logger
 ) : ICommandHandler<UpdateShiftSalaryLevelCommand, AppResponse<ShiftSalaryLevelDto>>
 {
     public async Task<AppResponse<ShiftSalaryLevelDto>> Handle(UpdateShiftSalaryLevelCommand request, CancellationToken cancellationToken)
@@ -116,7 +121,8 @@ public class UpdateShiftSalaryLevelHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<ShiftSalaryLevelDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdateShiftSalaryLevel failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<ShiftSalaryLevelDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được mức lương ca. Thử lại sau ít phút."));
         }
     }
 }
@@ -125,7 +131,8 @@ public class UpdateShiftSalaryLevelHandler(
 public record DeleteShiftSalaryLevelCommand(Guid StoreId, Guid Id) : ICommand<AppResponse<bool>>;
 
 public class DeleteShiftSalaryLevelHandler(
-    IRepository<ShiftSalaryLevel> repository
+    IRepository<ShiftSalaryLevel> repository,
+    ILogger<DeleteShiftSalaryLevelHandler> logger
 ) : ICommandHandler<DeleteShiftSalaryLevelCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteShiftSalaryLevelCommand request, CancellationToken cancellationToken)
@@ -146,7 +153,8 @@ public class DeleteShiftSalaryLevelHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteShiftSalaryLevel failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được mức lương ca. Thử lại sau ít phút."));
         }
     }
 }

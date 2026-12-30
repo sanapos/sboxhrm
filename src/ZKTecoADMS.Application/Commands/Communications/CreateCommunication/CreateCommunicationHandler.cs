@@ -4,13 +4,15 @@ using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Communications.CreateCommunication;
 
 public class CreateCommunicationHandler(
     IRepository<InternalCommunication> communicationRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<CreateCommunicationHandler> logger
 ) : ICommandHandler<CreateCommunicationCommand, AppResponse<Guid>>
 {
     public async Task<AppResponse<Guid>> Handle(
@@ -101,7 +103,8 @@ public class CreateCommunicationHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<Guid>.Error($"Lỗi khi tạo bài truyền thông: {ex.Message}");
+            logger.LogError(ex, "CreateCommunication failed for store {StoreId}", request.StoreId);
+            return AppResponse<Guid>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được bài viết. Thử lại sau ít phút."));
         }
     }
 

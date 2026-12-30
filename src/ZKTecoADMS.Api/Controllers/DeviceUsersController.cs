@@ -13,13 +13,17 @@ using ZKTecoADMS.Application.DTOs.Employees;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Application.Queries.DeviceUsers.GetDeviceUserDevices;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Policy = PolicyNames.AtLeastManager)]
-public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : AuthenticatedControllerBase
+public class DeviceUsersController(
+    IMediator bus,
+    ZKTecoDbContext dbContext,
+    ILogger<DeviceUsersController> logger) : AuthenticatedControllerBase
 {
     // DeviceUser không có StoreId và handler tải theo id (không qua bộ lọc cửa hàng của Device) → kiểm rõ
     // máy thuộc ĐÚNG cửa hàng đang đăng nhập (StoreId null = máy chưa gán, không ai được ghi).
@@ -188,7 +192,8 @@ public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : A
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<IEnumerable<FingerprintDto>>.Fail($"Lỗi lấy vân tay: {ex.Message}"));
+            logger.LogError(ex, "Load fingerprints failed for device user {Id}", deviceUserId);
+            return Ok(AppResponse<IEnumerable<FingerprintDto>>.Fail(UserErrorText.For(ex, "Máy chủ chưa tải được vân tay của người này. Thử lại sau ít phút.")));
         }
     }
 
@@ -219,7 +224,8 @@ public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : A
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<IEnumerable<FaceDto>>.Fail($"Lỗi lấy khuôn mặt: {ex.Message}"));
+            logger.LogError(ex, "Load faces failed for device user {Id}", deviceUserId);
+            return Ok(AppResponse<IEnumerable<FaceDto>>.Fail(UserErrorText.For(ex, "Máy chủ chưa tải được khuôn mặt của người này. Thử lại sau ít phút.")));
         }
     }
 }

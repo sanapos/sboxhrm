@@ -2,13 +2,16 @@ using ScheduleNotifyText = ZKTecoADMS.Application.Commands.WorkSchedules.Schedul
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.ShiftSwaps.RespondToSwap;
 
 public class RespondToSwapHandler(
     IRepository<ShiftSwapRequest> shiftSwapRepository,
     ISystemNotificationService notificationService,
-    ZKTecoADMS.Application.Interfaces.INotificationTargetResolver targetResolver
+    ZKTecoADMS.Application.Interfaces.INotificationTargetResolver targetResolver,
+    ILogger<RespondToSwapHandler> logger
 ) : ICommandHandler<RespondToSwapCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -115,7 +118,8 @@ public class RespondToSwapHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi phản hồi yêu cầu đổi ca: {ex.Message}");
+            logger.LogError(ex, "RespondToSwap failed for {SwapRequestId}, store {StoreId}", request.SwapRequestId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi được câu trả lời đổi ca. Tải lại danh sách xem trạng thái rồi thử lại."));
         }
     }
 

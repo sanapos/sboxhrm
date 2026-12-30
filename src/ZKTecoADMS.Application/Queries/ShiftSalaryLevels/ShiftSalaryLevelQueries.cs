@@ -1,6 +1,8 @@
 using System.Linq.Expressions;
 using ZKTecoADMS.Application.DTOs.ShiftSalaryLevels;
 using ZKTecoADMS.Application.DTOs.Commons;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.ShiftSalaryLevels;
 
@@ -13,7 +15,8 @@ public record GetShiftSalaryLevelsQuery(
     int PageSize = 100) : IQuery<AppResponse<PagedResult<ShiftSalaryLevelDto>>>;
 
 public class GetShiftSalaryLevelsHandler(
-    IRepository<ShiftSalaryLevel> repository
+    IRepository<ShiftSalaryLevel> repository,
+    ILogger<GetShiftSalaryLevelsHandler> logger
 ) : IQueryHandler<GetShiftSalaryLevelsQuery, AppResponse<PagedResult<ShiftSalaryLevelDto>>>
 {
     public async Task<AppResponse<PagedResult<ShiftSalaryLevelDto>>> Handle(GetShiftSalaryLevelsQuery request, CancellationToken cancellationToken)
@@ -44,7 +47,8 @@ public class GetShiftSalaryLevelsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<ShiftSalaryLevelDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetShiftSalaryLevels failed for store {StoreId}", request.StoreId);
+            return AppResponse<PagedResult<ShiftSalaryLevelDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được mức lương ca. Thử lại sau ít phút."));
         }
     }
 }
@@ -53,7 +57,8 @@ public class GetShiftSalaryLevelsHandler(
 public record GetShiftSalaryLevelByIdQuery(Guid StoreId, Guid Id) : IQuery<AppResponse<ShiftSalaryLevelDto>>;
 
 public class GetShiftSalaryLevelByIdHandler(
-    IRepository<ShiftSalaryLevel> repository
+    IRepository<ShiftSalaryLevel> repository,
+    ILogger<GetShiftSalaryLevelByIdHandler> logger
 ) : IQueryHandler<GetShiftSalaryLevelByIdQuery, AppResponse<ShiftSalaryLevelDto>>
 {
     public async Task<AppResponse<ShiftSalaryLevelDto>> Handle(GetShiftSalaryLevelByIdQuery request, CancellationToken cancellationToken)
@@ -72,7 +77,8 @@ public class GetShiftSalaryLevelByIdHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<ShiftSalaryLevelDto>.Error(ex.Message);
+            logger.LogError(ex, "GetShiftSalaryLevelById failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<ShiftSalaryLevelDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được mức lương ca. Thử lại sau ít phút."));
         }
     }
 }

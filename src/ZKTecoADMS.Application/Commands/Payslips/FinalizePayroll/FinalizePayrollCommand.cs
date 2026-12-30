@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using ZKTecoADMS.Application.DTOs.Payslips;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
@@ -22,7 +23,8 @@ public class FinalizePayrollHandler(
     IRepository<TransactionCategory> categoryRepository,
     IRepository<PayslipAttendanceSnapshot> snapshotRepository,
     ISystemNotificationService notificationService,
-    IPayslipPaymentService paymentService
+    IPayslipPaymentService paymentService,
+    ILogger<FinalizePayrollHandler> logger
 ) : ICommandHandler<FinalizePayrollCommand, AppResponse<FinalizePayrollResultDto>>
 {
     public async Task<AppResponse<FinalizePayrollResultDto>> Handle(
@@ -41,9 +43,10 @@ public class FinalizePayrollHandler(
 
         foreach (var item in req.Items)
         {
+            Employee? employee = null;
             try
             {
-                var employee = await ResolveEmployeeAsync(
+                employee = await ResolveEmployeeAsync(
                     command.StoreId, item, cancellationToken);
                 if (employee == null)
                 {
@@ -160,8 +163,10 @@ public class FinalizePayrollHandler(
             }
             catch (Exception ex)
             {
+                logger.LogError(ex, "Finalize payslip failed for employee {EmployeeId}, store {StoreId}", item.EmployeeId, command.StoreId);
                 result.Skipped++;
-                result.Errors.Add($"Lỗi xử lý NV: {ex.Message}");
+                var who = employee == null ? "Một nhân viên" : $"NV {employee.EmployeeCode}";
+                result.Errors.Add($"{who}: {UserErrorText.For(ex, "máy chủ chưa chốt xong phiếu lương. Mở lại bảng lương xem rồi chốt lại.")}");
             }
         }
 

@@ -8,6 +8,7 @@ using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -110,7 +111,8 @@ public class SystemAiClaudeController(ZKTecoDbContext db, IConfiguration configu
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return Ok(AppResponse<object>.Fail("Không gọi được Claude: " + ex.Message));
+            logger.LogWarning(ex, "Claude test call failed");
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Chưa gọi được Claude. Thử lại sau ít phút, vẫn lỗi thì kiểm tra lại API Key.")));
         }
     }
 }

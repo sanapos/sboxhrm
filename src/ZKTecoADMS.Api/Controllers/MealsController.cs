@@ -37,7 +37,8 @@ public class MealsController(
     IRepository<MealRecord> mealRecordRepository,
     IRepository<MealDebt> mealDebtRepository,
     IRepository<MealDish> mealDishRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<MealsController> logger
 ) : AuthenticatedControllerBase
 {
     // ══════════ MEAL DISHES (Master list) ══════════
@@ -370,7 +371,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<object>.Error(ex.Message));
+            logger.LogError(ex, "Register meal failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<object>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được đăng ký cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -423,7 +425,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<object>.Error(ex.Message));
+            logger.LogError(ex, "Batch register meals failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<object>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu hết các ngày đăng ký cơm. Tải lại xem còn thiếu ngày nào rồi đăng ký lại.")));
         }
     }
 
@@ -463,7 +466,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<List<object>>.Error(ex.Message));
+            logger.LogError(ex, "Load own meal registrations failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<List<object>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được đăng ký cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -519,7 +523,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<object>.Error(ex.Message));
+            logger.LogError(ex, "Load meal registration summary failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<object>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được số suất ăn đã đăng ký. Thử lại sau ít phút.")));
         }
     }
 
@@ -608,7 +613,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<object>.Error(ex.Message));
+            logger.LogError(ex, "Meal QR check-in failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<object>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi được lần chấm cơm này. Quét lại mã, vẫn lỗi thì báo quản lý.")));
         }
     }
 
@@ -674,7 +680,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<List<MealDebtSummaryDto>>.Error(ex.Message));
+            logger.LogError(ex, "Load meal debt summary failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<List<MealDebtSummaryDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được công nợ tiền cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -721,7 +728,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<List<MealDebtDto>>.Error(ex.Message));
+            logger.LogError(ex, "Load meal debt history failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<List<MealDebtDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được công nợ tiền cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -777,7 +785,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<MealDebtDto>.Error(ex.Message));
+            logger.LogError(ex, "Create meal debt failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<MealDebtDto>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi được công nợ tiền cơm. Xem lại lịch sử công nợ trước khi ghi lại, tránh ghi hai lần.")));
         }
     }
 
@@ -842,7 +851,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<object>.Error(ex.Message));
+            logger.LogError(ex, "Batch charge meals failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<object>.Error(UserErrorText.For(ex, "Máy chủ chưa tính xong tiền cơm của tháng này. Bấm tính lại sau ít phút.")));
         }
     }
 
@@ -900,7 +910,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<MealRecordDto>.Error(ex.Message));
+            logger.LogError(ex, "Create meal record failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<MealRecordDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được lượt chấm cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -943,7 +954,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<MealRecordDto>.Error(ex.Message));
+            logger.LogError(ex, "Update meal record {Id} failed", id);
+            return Ok(AppResponse<MealRecordDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được lượt chấm cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -966,7 +978,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<bool>.Error(ex.Message));
+            logger.LogError(ex, "Delete meal record {Id} failed", id);
+            return Ok(AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được lượt chấm cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -1009,7 +1022,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<List<MealRegistrationDto>>.Error(ex.Message));
+            logger.LogError(ex, "Load meal registrations failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<List<MealRegistrationDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được đăng ký cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -1068,7 +1082,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<MealRegistrationDto>.Error(ex.Message));
+            logger.LogError(ex, "Create meal registration failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<MealRegistrationDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được đăng ký cơm. Thử lại sau ít phút.")));
         }
     }
 
@@ -1091,7 +1106,8 @@ public class MealsController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<bool>.Error(ex.Message));
+            logger.LogError(ex, "Delete meal registration {Id} failed", id);
+            return Ok(AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được đăng ký cơm. Thử lại sau ít phút.")));
         }
     }
 }

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.Shipping;
 
@@ -378,7 +379,7 @@ public class SpxShippingClient(IHttpClientFactory httpClientFactory, ILogger<Spx
         catch (Exception ex)
         {
             logger.LogWarning(ex, "SPX quote failed");
-            return new(false, CarrierCode, 0, Message: ex.Message);
+            return new(false, CarrierCode, 0, Message: UserErrorText.For(ex, "Chưa lấy được cước SPX. Thử lại sau ít phút."));
         }
     }
 
@@ -489,7 +490,7 @@ public class SpxShippingClient(IHttpClientFactory httpClientFactory, ILogger<Spx
         catch (Exception ex)
         {
             logger.LogWarning(ex, "SPX create failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa rõ SPX đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn."));
         }
     }
 
@@ -528,7 +529,7 @@ public class SpxShippingClient(IHttpClientFactory httpClientFactory, ILogger<Spx
         catch (Exception ex)
         {
             logger.LogWarning(ex, "SPX cancel failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa hủy được vận đơn SPX. Thử lại sau ít phút."));
         }
     }
 
@@ -645,7 +646,7 @@ public class SpxShippingClient(IHttpClientFactory httpClientFactory, ILogger<Spx
         catch (Exception ex)
         {
             logger.LogWarning(ex, "SPX public tracking failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa tra được hành trình SPX. Thử lại sau ít phút."));
         }
     }
 

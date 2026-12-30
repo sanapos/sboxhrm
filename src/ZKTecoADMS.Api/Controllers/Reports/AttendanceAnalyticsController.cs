@@ -9,6 +9,7 @@ using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers.Reports;
 
@@ -212,7 +213,7 @@ public class AttendanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Compliance report failed");
-            return StatusCode(500, AppResponse<ComplianceReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<ComplianceReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -368,7 +369,7 @@ public class AttendanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Absence report failed");
-            return StatusCode(500, AppResponse<AbsenceReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AbsenceReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -515,7 +516,7 @@ public class AttendanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "No-show report failed");
-            return StatusCode(500, AppResponse<NoShowReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<NoShowReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -662,7 +663,7 @@ public class AttendanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Anomaly report failed");
-            return StatusCode(500, AppResponse<AnomalyReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<AnomalyReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -761,7 +762,7 @@ public class AttendanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Field summary failed");
-            return StatusCode(500, AppResponse<FieldSummaryReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<FieldSummaryReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 
@@ -849,7 +850,7 @@ public class AttendanceAnalyticsController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Mobile usage report failed");
-            return StatusCode(500, AppResponse<MobileUsageReportDto>.Fail(ex.Message));
+            return StatusCode(500, AppResponse<MobileUsageReportDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lập được báo cáo này. Thử lại sau ít phút, hoặc chọn khoảng ngày ngắn hơn.")));
         }
     }
 

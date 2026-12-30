@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.AdvanceRequests;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.AdvanceRequests;
 
@@ -25,7 +26,8 @@ public class CreateAdvanceRequestHandler(
     IRepository<AppSettings> appSettingsRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
-    ZKTecoADMS.Application.Interfaces.INotificationTargetResolver targetResolver
+    ZKTecoADMS.Application.Interfaces.INotificationTargetResolver targetResolver,
+    ILogger<CreateAdvanceRequestHandler> logger
 ) : ICommandHandler<CreateAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
     public async Task<AppResponse<AdvanceRequestDto>> Handle(CreateAdvanceRequestCommand request, CancellationToken cancellationToken)
@@ -189,7 +191,8 @@ public class CreateAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateAdvanceRequest failed for {EmployeeId}, store {StoreId}", request.EmployeeId, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi xong yêu cầu ứng lương. Tải lại danh sách, chưa thấy yêu cầu thì gửi lại."));
         }
     }
 }
@@ -210,7 +213,8 @@ public class ApproveAdvanceRequestHandler(
     IRepository<AdvanceApprovalRecord> approvalRecordRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
-    INotificationTargetResolver targetResolver
+    INotificationTargetResolver targetResolver,
+    ILogger<ApproveAdvanceRequestHandler> logger
 ) : ICommandHandler<ApproveAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
     public async Task<AppResponse<AdvanceRequestDto>> Handle(ApproveAdvanceRequestCommand request, CancellationToken cancellationToken)
@@ -428,7 +432,8 @@ public class ApproveAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "ApproveAdvanceRequest failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi xong lần duyệt này. Tải lại danh sách xem trạng thái rồi duyệt lại nếu cần."));
         }
     }
 }
@@ -439,7 +444,8 @@ public record DeleteAdvanceRequestCommand(Guid StoreId, Guid Id) : ICommand<AppR
 public class DeleteAdvanceRequestHandler(
     IRepository<AdvanceRequest> advanceRequestRepository,
     IRepository<CashTransaction> cashTransactionRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<DeleteAdvanceRequestHandler> logger
 ) : ICommandHandler<DeleteAdvanceRequestCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteAdvanceRequestCommand request, CancellationToken cancellationToken)
@@ -472,7 +478,8 @@ public class DeleteAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteAdvanceRequest failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa xong yêu cầu ứng lương. Tải lại danh sách rồi xóa lại nếu vẫn còn."));
         }
     }
 }
@@ -486,7 +493,8 @@ public record UndoApproveAdvanceRequestCommand(
 public class UndoApproveAdvanceRequestHandler(
     IRepository<AdvanceRequest> advanceRequestRepository,
     IRepository<AdvanceApprovalRecord> approvalRecordRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<UndoApproveAdvanceRequestHandler> logger
 ) : ICommandHandler<UndoApproveAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
     public async Task<AppResponse<AdvanceRequestDto>> Handle(UndoApproveAdvanceRequestCommand request, CancellationToken cancellationToken)
@@ -555,7 +563,8 @@ public class UndoApproveAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "UndoApproveAdvanceRequest failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa hoàn duyệt xong. Tải lại danh sách xem trạng thái rồi thử lại."));
         }
     }
 }
@@ -570,7 +579,8 @@ public record CancelAdvanceRequestCommand(
 public class CancelAdvanceRequestHandler(
     IRepository<AdvanceRequest> advanceRequestRepository,
     IRepository<AdvanceApprovalRecord> approvalRecordRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<CancelAdvanceRequestHandler> logger
 ) : ICommandHandler<CancelAdvanceRequestCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(CancelAdvanceRequestCommand request, CancellationToken cancellationToken)
@@ -608,7 +618,8 @@ public class CancelAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "CancelAdvanceRequest failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa hủy xong yêu cầu ứng lương. Tải lại danh sách rồi hủy lại nếu vẫn còn."));
         }
     }
 }
@@ -625,7 +636,8 @@ public class PayAdvanceRequestHandler(
     IRepository<PaymentTransaction> paymentTransactionRepository,
     IRepository<CashTransaction> cashTransactionRepository,
     IRepository<TransactionCategory> categoryRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<PayAdvanceRequestHandler> logger
 ) : ICommandHandler<PayAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
     private static Domain.Enums.PaymentMethodType ParsePaymentMethod(string? method)
@@ -802,7 +814,8 @@ public class PayAdvanceRequestHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AdvanceRequestDto>.Error(ex.Message);
+            logger.LogError(ex, "PayAdvanceRequest failed for {RequestId}, store {StoreId}", request.RequestId, request.StoreId);
+            return AppResponse<AdvanceRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi xong lần chi ứng lương này. Xem lại sổ thu chi trước khi chi lại, tránh ghi hai lần."));
         }
     }
 }

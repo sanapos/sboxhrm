@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.Notifications;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Notifications;
 
@@ -21,7 +23,8 @@ public record CreateNotificationCommand(
 public class CreateNotificationHandler(
     IRepository<Notification> notificationRepository,
     ISystemNotificationService notificationService,
-    UserManager<ApplicationUser> userManager
+    UserManager<ApplicationUser> userManager,
+    ILogger<CreateNotificationHandler> logger
 ) : ICommandHandler<CreateNotificationCommand, AppResponse<NotificationDto>>
 {
     public async Task<AppResponse<NotificationDto>> Handle(CreateNotificationCommand request, CancellationToken cancellationToken)
@@ -60,7 +63,8 @@ public class CreateNotificationHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<NotificationDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateNotification failed for store {StoreId}", request.StoreId);
+            return AppResponse<NotificationDto>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi được thông báo. Thử lại sau ít phút."));
         }
     }
 }
@@ -78,7 +82,8 @@ public record BulkCreateNotificationsCommand(
 public class BulkCreateNotificationsHandler(
     IRepository<Notification> notificationRepository,
     ISystemNotificationService notificationService,
-    UserManager<ApplicationUser> userManager
+    UserManager<ApplicationUser> userManager,
+    ILogger<BulkCreateNotificationsHandler> logger
 ) : ICommandHandler<BulkCreateNotificationsCommand, AppResponse<List<NotificationDto>>>
 {
     public async Task<AppResponse<List<NotificationDto>>> Handle(BulkCreateNotificationsCommand request, CancellationToken cancellationToken)
@@ -115,7 +120,8 @@ public class BulkCreateNotificationsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<List<NotificationDto>>.Error(ex.Message);
+            logger.LogError(ex, "BulkCreateNotifications failed for store {StoreId}", request.StoreId);
+            return AppResponse<List<NotificationDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi được thông báo. Thử lại sau ít phút."));
         }
     }
 }
@@ -128,7 +134,8 @@ public record MarkNotificationReadCommand(
     bool IsCrossStoreUser) : ICommand<AppResponse<NotificationDto>>;
 
 public class MarkNotificationReadHandler(
-    IRepository<Notification> notificationRepository
+    IRepository<Notification> notificationRepository,
+    ILogger<MarkNotificationReadHandler> logger
 ) : ICommandHandler<MarkNotificationReadCommand, AppResponse<NotificationDto>>
 {
     public async Task<AppResponse<NotificationDto>> Handle(MarkNotificationReadCommand request, CancellationToken cancellationToken)
@@ -155,7 +162,8 @@ public class MarkNotificationReadHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<NotificationDto>.Error(ex.Message);
+            logger.LogError(ex, "MarkNotificationRead failed for {NotificationId}, store {StoreId}", request.NotificationId, request.StoreId);
+            return AppResponse<NotificationDto>.Error(UserErrorText.For(ex, "Máy chủ chưa đánh dấu được thông báo đã đọc. Thử lại sau ít phút."));
         }
     }
 }
@@ -167,7 +175,8 @@ public record MarkAllNotificationsReadCommand(
     bool IsCrossStoreUser) : ICommand<AppResponse<int>>;
 
 public class MarkAllNotificationsReadHandler(
-    IRepository<Notification> notificationRepository
+    IRepository<Notification> notificationRepository,
+    ILogger<MarkAllNotificationsReadHandler> logger
 ) : ICommandHandler<MarkAllNotificationsReadCommand, AppResponse<int>>
 {
     public async Task<AppResponse<int>> Handle(MarkAllNotificationsReadCommand request, CancellationToken cancellationToken)
@@ -195,7 +204,8 @@ public class MarkAllNotificationsReadHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<int>.Error(ex.Message);
+            logger.LogError(ex, "MarkAllNotificationsRead failed for {UserId}, store {StoreId}", request.UserId, request.StoreId);
+            return AppResponse<int>.Error(UserErrorText.For(ex, "Máy chủ chưa đánh dấu được thông báo đã đọc. Thử lại sau ít phút."));
         }
     }
 }
@@ -208,7 +218,8 @@ public record DeleteNotificationCommand(
     bool IsCrossStoreUser) : ICommand<AppResponse<bool>>;
 
 public class DeleteNotificationHandler(
-    IRepository<Notification> notificationRepository
+    IRepository<Notification> notificationRepository,
+    ILogger<DeleteNotificationHandler> logger
 ) : ICommandHandler<DeleteNotificationCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteNotificationCommand request, CancellationToken cancellationToken)
@@ -232,7 +243,8 @@ public class DeleteNotificationHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteNotification failed for {NotificationId}, store {StoreId}", request.NotificationId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được thông báo. Thử lại sau ít phút."));
         }
     }
 }
@@ -245,7 +257,8 @@ public record DeleteAllNotificationsCommand(
     bool? IsRead = null) : ICommand<AppResponse<int>>;
 
 public class DeleteAllNotificationsHandler(
-    IRepository<Notification> notificationRepository
+    IRepository<Notification> notificationRepository,
+    ILogger<DeleteAllNotificationsHandler> logger
 ) : ICommandHandler<DeleteAllNotificationsCommand, AppResponse<int>>
 {
     public async Task<AppResponse<int>> Handle(DeleteAllNotificationsCommand request, CancellationToken cancellationToken)
@@ -271,7 +284,8 @@ public class DeleteAllNotificationsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<int>.Error(ex.Message);
+            logger.LogError(ex, "DeleteAllNotifications failed for {UserId}, store {StoreId}", request.UserId, request.StoreId);
+            return AppResponse<int>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được thông báo. Thử lại sau ít phút."));
         }
     }
 }

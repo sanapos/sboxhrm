@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.EInvoice;
 
@@ -153,7 +154,7 @@ public class EasyInvoiceClient(IHttpClientFactory httpFactory, ILogger<EasyInvoi
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Easy Invoice getInvoicePdf failed");
-            return (false, null, ex.Message);
+            return (false, null, UserErrorText.For(ex, "Chưa tải được hóa đơn từ Easy Invoice. Thử lại sau ít phút."));
         }
     }
 
@@ -184,12 +185,12 @@ public class EasyInvoiceClient(IHttpClientFactory httpFactory, ILogger<EasyInvoi
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Easy Invoice previewInvoice failed");
-            return (false, null, ex.Message);
+            return (false, null, UserErrorText.For(ex, "Chưa xem trước được hóa đơn của Easy Invoice. Thử lại sau ít phút."));
         }
     }
 
     /// <summary>Easy trả file PDF thô hoặc JSON { Data: base64 }.</summary>
-    static async Task<(bool Ok, byte[]? Pdf, string? Error)> ReadPdfResponseAsync(
+    async Task<(bool Ok, byte[]? Pdf, string? Error)> ReadPdfResponseAsync(
         HttpResponseMessage res, CancellationToken ct)
     {
         var bytes = await res.Content.ReadAsByteArrayAsync(ct);
@@ -222,7 +223,8 @@ public class EasyInvoiceClient(IHttpClientFactory httpFactory, ILogger<EasyInvoi
         }
         catch (Exception ex)
         {
-            return (false, null, $"Easy Invoice trả dữ liệu PDF không hợp lệ: {ex.Message}");
+            logger.LogWarning(ex, "Easy Invoice PDF response unreadable, HTTP {Status}", (int)res.StatusCode);
+            return (false, null, UserErrorText.For(ex, "Easy Invoice trả về tệp PDF bị lỗi. Thử lại sau ít phút."));
         }
     }
 
@@ -296,7 +298,7 @@ public class EasyInvoiceClient(IHttpClientFactory httpFactory, ILogger<EasyInvoi
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Easy Invoice getInvoiceByArisingDateRange failed");
-            return (false, ex.Message, 0, []);
+            return (false, UserErrorText.For(ex, "Chưa tải được danh sách hóa đơn từ Easy Invoice. Thử lại sau ít phút."), 0, []);
         }
     }
 
@@ -370,7 +372,7 @@ public class EasyInvoiceClient(IHttpClientFactory httpFactory, ILogger<EasyInvoi
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Easy Invoice POST {Path} failed", path);
-            return new(false, null, null, null, null, null, "EXCEPTION", ex.Message);
+            return new(false, null, null, null, null, null, "EXCEPTION", UserErrorText.For(ex, "SBOX chưa gọi được Easy Invoice. Thử lại sau ít phút."));
         }
     }
 
@@ -406,7 +408,7 @@ public class EasyInvoiceClient(IHttpClientFactory httpFactory, ILogger<EasyInvoi
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Easy Invoice importAndIssueInvoice failed");
-            return new(false, null, null, null, null, null, "EXCEPTION", ex.Message);
+            return new(false, null, null, null, null, null, "EXCEPTION", UserErrorText.For(ex, "SBOX chưa gọi được Easy Invoice. Thử xuất lại từ danh sách đơn sau ít phút."));
         }
     }
 
@@ -473,7 +475,7 @@ public class EasyInvoiceClient(IHttpClientFactory httpFactory, ILogger<EasyInvoi
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Easy Invoice getInvoicesByIkeys failed");
-            return (false, ex.Message, []);
+            return (false, UserErrorText.For(ex, "SBOX chưa gọi được Easy Invoice. Thử lại sau ít phút."), []);
         }
     }
 

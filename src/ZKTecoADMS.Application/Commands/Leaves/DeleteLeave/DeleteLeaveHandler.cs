@@ -1,4 +1,6 @@
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Leaves.DeleteLeave;
 
@@ -7,7 +9,8 @@ public class DeleteLeaveHandler(
     IRepository<Employee> employeeRepository,
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<ShiftTemplate> shiftTemplateRepository,
-    IRepository<ScheduleRegistration> scheduleRegistrationRepository
+    IRepository<ScheduleRegistration> scheduleRegistrationRepository,
+    ILogger<DeleteLeaveHandler> logger
 ) : ICommandHandler<DeleteLeaveCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteLeaveCommand request, CancellationToken cancellationToken)
@@ -172,7 +175,8 @@ public class DeleteLeaveHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteLeave failed for {LeaveId}, store {StoreId}", request.LeaveId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa xong đơn nghỉ. Tải lại danh sách rồi xóa lại nếu vẫn còn."));
         }
     }
 }

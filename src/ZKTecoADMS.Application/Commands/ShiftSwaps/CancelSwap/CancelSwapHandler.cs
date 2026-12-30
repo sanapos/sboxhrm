@@ -1,12 +1,15 @@
 using ScheduleNotifyText = ZKTecoADMS.Application.Commands.WorkSchedules.ScheduleNotifyText;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.ShiftSwaps.CancelSwap;
 
 public class CancelSwapHandler(
     IRepository<ShiftSwapRequest> shiftSwapRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<CancelSwapHandler> logger
 ) : ICommandHandler<CancelSwapCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -63,7 +66,8 @@ public class CancelSwapHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi hủy yêu cầu đổi ca: {ex.Message}");
+            logger.LogError(ex, "CancelSwap failed for {SwapRequestId}, store {StoreId}", request.SwapRequestId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa hủy được yêu cầu đổi ca. Tải lại danh sách rồi hủy lại nếu vẫn còn."));
         }
     }
 }

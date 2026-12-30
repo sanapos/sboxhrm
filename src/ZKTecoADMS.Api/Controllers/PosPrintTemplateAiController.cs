@@ -6,6 +6,7 @@ using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
 
 namespace ZKTecoADMS.Api.Controllers;
@@ -73,8 +74,8 @@ public class PosPrintTemplateAiController(
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException)
         {
-            return Ok(AppResponse<PrintTemplateAiEditResult>.Fail(
-                ex is JsonException ? "AI trả kết quả lỗi — thử lại." : ex.Message));
+            logger.LogWarning(ex, "AI print template edit failed");
+            return Ok(AppResponse<PrintTemplateAiEditResult>.Fail(UserErrorText.For(ex, "AI trả kết quả lỗi — thử lại.")));
         }
         }
     }

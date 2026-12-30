@@ -2927,7 +2927,7 @@ public class SystemAdminController : AuthenticatedControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error permanently deleting store {StoreId}", id);
-            return StatusCode(500, AppResponse<bool>.Fail($"Lỗi khi xóa cửa hàng: {ex.Message}"));
+            return StatusCode(500, AppResponse<bool>.Fail(UserErrorText.For(ex, "Máy chủ chưa xóa được cửa hàng, dữ liệu vẫn còn nguyên. Xem nhật ký máy chủ rồi thử lại.")));
         }
     }
 
@@ -4214,7 +4214,7 @@ public class SystemAdminController : AuthenticatedControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error restoring database");
-            return StatusCode(500, AppResponse<object>.Fail("Restore thất bại: " + ex.Message));
+            return StatusCode(500, AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa khôi phục được dữ liệu. Xem nhật ký máy chủ trước khi chạy lại.")));
         }
     }
     
@@ -4259,7 +4259,7 @@ public class SystemAdminController : AuthenticatedControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error purging all data");
-            return StatusCode(500, AppResponse<object>.Fail("Xóa dữ liệu thất bại: " + ex.Message));
+            return StatusCode(500, AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa xóa hết dữ liệu. Xem nhật ký máy chủ trước khi chạy lại.")));
         }
     }
     
@@ -4287,7 +4287,8 @@ public class SystemAdminController : AuthenticatedControllerBase
             }
             catch (Exception ex)
             {
-                databaseError = ex.Message;
+                _logger.LogError(ex, "Database health check failed");
+                databaseError = UserErrorText.For(ex, "Máy chủ chưa nối được cơ sở dữ liệu. Xem nhật ký máy chủ.");
             }
             
             // Get counts
@@ -4439,7 +4440,7 @@ public class SystemAdminController : AuthenticatedControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting system health");
-            return StatusCode(500, AppResponse<object>.Fail("Error getting system health: " + ex.Message));
+            return StatusCode(500, AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa lấy được tình trạng hệ thống. Thử lại sau ít phút.")));
         }
     }
 

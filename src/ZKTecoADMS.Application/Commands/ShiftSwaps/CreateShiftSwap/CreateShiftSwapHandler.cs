@@ -5,6 +5,7 @@ using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.ShiftSwaps.CreateShiftSwap;
 
@@ -16,7 +17,8 @@ public class CreateShiftSwapHandler(
     IRepository<ShiftStaffingQuota> quotaRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
-    IRepository<Leave> leaveRepository
+    IRepository<Leave> leaveRepository,
+    ILogger<CreateShiftSwapHandler> logger
 ) : ICommandHandler<CreateShiftSwapCommand, AppResponse<ShiftSwapRequestDto>>
 {
     public async Task<AppResponse<ShiftSwapRequestDto>> Handle(
@@ -173,7 +175,8 @@ public class CreateShiftSwapHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<ShiftSwapRequestDto>.Error($"Lỗi khi tạo yêu cầu đổi ca: {ex.Message}");
+            logger.LogError(ex, "CreateShiftSwap failed for {RequesterUserId}, store {StoreId}", request.RequesterUserId, request.StoreId);
+            return AppResponse<ShiftSwapRequestDto>.Error(UserErrorText.For(ex, "Máy chủ chưa gửi xong yêu cầu đổi ca. Tải lại danh sách, chưa thấy yêu cầu thì gửi lại."));
         }
     }
 

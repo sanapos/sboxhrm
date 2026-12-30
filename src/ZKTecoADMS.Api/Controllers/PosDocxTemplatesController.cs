@@ -6,6 +6,7 @@ using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -98,7 +99,8 @@ public class PosDocxTemplatesController(
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or System.Xml.XmlException)
         {
-            return BadRequest(AppResponse<MappingDto>.Fail(ex is InvalidOperationException ? ex.Message : "File Word bị lỗi hoặc có mật khẩu."));
+            logger.LogWarning(ex, "Read docx template failed for store {StoreId}", CurrentStoreId);
+            return BadRequest(AppResponse<MappingDto>.Fail(UserErrorText.For(ex, "File Word bị lỗi hoặc có mật khẩu. Mở bằng Word, lưu lại rồi tải lên lần nữa.")));
         }
         if (paragraphs.Count == 0)
             return BadRequest(AppResponse<MappingDto>.Fail("File Word không có nội dung chữ."));
@@ -146,8 +148,8 @@ public class PosDocxTemplatesController(
                 catch (Exception ex) when (ex is AiApiException or InvalidOperationException or JsonException)
                 {
                     // Vẫn lưu mẫu (chưa gắn trường) để người dùng tự gắn / thử lại AI.
-                    logger.LogWarning("AI docx analysis failed: {Message}", ex.Message);
-                    analysis = new DocxTemplateAnalysis([], [], [ex is JsonException ? "AI trả kết quả không đọc được — gắn trường thủ công hoặc thử lại." : ex.Message]);
+                    logger.LogWarning(ex, "AI docx analysis failed");
+                    analysis = new DocxTemplateAnalysis([], [], [UserErrorText.For(ex, "AI trả kết quả không đọc được — gắn trường thủ công hoặc thử lại.")]);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {

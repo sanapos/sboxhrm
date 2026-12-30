@@ -21,7 +21,8 @@ namespace ZKTecoADMS.Api.Controllers;
 [Authorize]
 public class PosPurchaseReceiptsController(
     ZKTecoDbContext dbContext,
-    ISystemNotificationService notificationService) : AuthenticatedControllerBase
+    ISystemNotificationService notificationService,
+    ILogger<PosPurchaseReceiptsController>? logger = null) : AuthenticatedControllerBase
 {
     public record ReceiptLineInput(
         Guid ProductId, Guid? VariantId, decimal Qty, decimal CostPrice,
@@ -225,10 +226,11 @@ public class PosPurchaseReceiptsController(
             }
             catch (Exception ex) when (!GlobalExceptionMiddleware.IsConcurrencyConflict(ex))
             {
+                logger?.LogError(ex, "Create purchase receipt failed for store {StoreId}", storeId);
                 await tx.RollbackAsync();
                 dbContext.ChangeTracker.Clear();
                 return BadRequest(AppResponse<ReceiptDto>.Fail(
-                    ex.InnerException?.Message ?? ex.Message));
+                    UserErrorText.For(ex, "Máy chủ chưa lưu được phiếu nhập, kho và công nợ chưa đổi. Thử lại sau ít phút.")));
             }
         }
 

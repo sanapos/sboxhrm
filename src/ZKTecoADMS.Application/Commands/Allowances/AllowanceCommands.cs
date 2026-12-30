@@ -2,6 +2,8 @@ using System.Text.Json;
 using ZKTecoADMS.Application.DTOs.Allowances;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Allowances;
 
@@ -82,7 +84,8 @@ public record CreateAllowanceCommand(
 public class CreateAllowanceHandler(
     IRepository<Allowance> allowanceRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<CreateAllowanceHandler> logger
 ) : ICommandHandler<CreateAllowanceCommand, AppResponse<AllowanceDto>>
 {
     public async Task<AppResponse<AllowanceDto>> Handle(CreateAllowanceCommand request, CancellationToken cancellationToken)
@@ -137,7 +140,8 @@ public class CreateAllowanceHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AllowanceDto>.Error(ex.Message);
+            logger.LogError(ex, "CreateAllowance failed for store {StoreId}", request.StoreId);
+            return AppResponse<AllowanceDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được phụ cấp. Thử lại sau ít phút."));
         }
     }
 }
@@ -165,7 +169,8 @@ public record UpdateAllowanceCommand(
 public class UpdateAllowanceHandler(
     IRepository<Allowance> allowanceRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<UpdateAllowanceHandler> logger
 ) : ICommandHandler<UpdateAllowanceCommand, AppResponse<AllowanceDto>>
 {
     public async Task<AppResponse<AllowanceDto>> Handle(UpdateAllowanceCommand request, CancellationToken cancellationToken)
@@ -270,7 +275,8 @@ public class UpdateAllowanceHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AllowanceDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdateAllowance failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<AllowanceDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được phụ cấp. Thử lại sau ít phút."));
         }
     }
 }
@@ -281,7 +287,8 @@ public record DeleteAllowanceCommand(Guid StoreId, Guid Id) : ICommand<AppRespon
 public class DeleteAllowanceHandler(
     IRepository<Allowance> allowanceRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<DeleteAllowanceHandler> logger
 ) : ICommandHandler<DeleteAllowanceCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteAllowanceCommand request, CancellationToken cancellationToken)
@@ -322,7 +329,8 @@ public class DeleteAllowanceHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteAllowance failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được phụ cấp. Thử lại sau ít phút."));
         }
     }
 }

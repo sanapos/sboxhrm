@@ -2,11 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.HrDocuments;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.HrDocuments.GetExpiringDocuments;
 
 public class GetExpiringDocumentsHandler(
-    IRepository<HrDocument> documentRepository
+    IRepository<HrDocument> documentRepository,
+    ILogger<GetExpiringDocumentsHandler> logger
 ) : IQueryHandler<GetExpiringDocumentsQuery, AppResponse<List<ExpiringDocumentDto>>>
 {
     public async Task<AppResponse<List<ExpiringDocumentDto>>> Handle(
@@ -52,8 +55,9 @@ public class GetExpiringDocumentsHandler(
         }
         catch (Exception ex)
         {
+            logger.LogError(ex, "GetExpiringDocuments failed for store {StoreId}", request.StoreId);
             return AppResponse<List<ExpiringDocumentDto>>.Error(
-                $"Lỗi khi lấy danh sách tài liệu sắp hết hạn: {ex.Message}");
+                UserErrorText.For(ex, "Máy chủ chưa tải được danh sách tài liệu. Thử lại sau ít phút."));
         }
     }
 

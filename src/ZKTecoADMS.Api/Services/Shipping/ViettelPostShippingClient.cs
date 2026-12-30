@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.Shipping;
 
@@ -463,7 +464,7 @@ public class ViettelPostShippingClient(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "ViettelPost UpdateOrder failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "SBOX chưa gọi được Viettel Post. Tra lại hành trình xem trạng thái rồi thử lại."));
         }
     }
 
@@ -563,7 +564,7 @@ public class ViettelPostShippingClient(
             }
             catch (Exception ex)
             {
-                lastErr = ex.Message;
+                lastErr = UserErrorText.For(ex, "Chưa tra được hành trình Viettel Post. Thử lại sau ít phút.");
                 logger.LogDebug(ex, "ViettelPost tracking {Path} failed", path);
             }
         }
@@ -737,7 +738,7 @@ public class ViettelPostShippingClient(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "ViettelPost quote failed");
-            return [new(false, CarrierCode, 0, Message: ex.Message)];
+            return [new(false, CarrierCode, 0, Message: UserErrorText.For(ex, "Chưa lấy được cước Viettel Post. Thử lại sau ít phút."))];
         }
     }
 
@@ -859,7 +860,7 @@ public class ViettelPostShippingClient(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "ViettelPost create failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa rõ Viettel Post đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn."));
         }
     }
 }

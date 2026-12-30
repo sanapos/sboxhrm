@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 namespace ZKTecoADMS.Api.Services;
 
 /// <summary>Kiểm tra từng khóa Gemini (nút «Kiểm tra»): hoạt động / hết lượt / sai khóa.</summary>
@@ -107,7 +108,8 @@ public static class GeminiKeyTester
         }
         catch (Exception ex) when (ex is AiApiException or InvalidOperationException or HttpRequestException or TaskCanceledException)
         {
-            return new(index, masked, "error", ex.Message);
+            logger.LogWarning(ex, "Gemini key {Index} test failed", index);
+            return new(index, masked, "error", UserErrorText.For(ex, "Chưa gọi được Gemini bằng khóa này. Thử lại sau ít phút."));
         }
     }
 

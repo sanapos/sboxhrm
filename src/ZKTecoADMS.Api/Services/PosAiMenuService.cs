@@ -2,6 +2,7 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -73,7 +74,7 @@ public sealed record MenuImportResultDto(
 /// chọn món khớp trong catalog mẫu (PosProductSampleCatalog) để gắn ảnh → tạo nhóm hàng, hàng hóa, dịch vụ, combo,
 /// biến thể size, nhóm topping gắn vào món.
 /// </summary>
-public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini)
+public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini, ILogger<PosAiMenuService>? logger = null)
 {
     public const int MaxImages = 8;
     /// <summary>Mỗi ảnh gửi AI một lần gọi; inline Gemini ~20 MB / request sau base64 (+33%).</summary>
@@ -209,6 +210,7 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
             if (outcomes[i].Error is Exception err)
             {
                 failed.Add(i);
+                logger?.LogWarning(err, "AI read menu part {Index} failed", i + 1);
                 scanWarnings.Add($"{parts[i].Label}: chưa đọc được — {PartErrorText(err)}");
             }
             else if (outcomes[i].Warning is string w) scanWarnings.Add(w);
@@ -280,7 +282,7 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
         OperationCanceledException => "AI phản hồi quá lâu (hết thời gian chờ)",
         HttpRequestException => "mất kết nối tới máy chủ AI",
         JsonException => "AI trả kết quả không đọc được",
-        _ => ex.Message,
+        _ => UserErrorText.For(ex, "AI gặp lỗi, thử lại sau ít phút"),
     };
 
     /// <summary>

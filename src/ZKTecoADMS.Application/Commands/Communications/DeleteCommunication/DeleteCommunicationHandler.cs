@@ -1,9 +1,12 @@
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Communications.DeleteCommunication;
 
 public class DeleteCommunicationHandler(
-    IRepository<InternalCommunication> communicationRepository
+    IRepository<InternalCommunication> communicationRepository,
+    ILogger<DeleteCommunicationHandler> logger
 ) : ICommandHandler<DeleteCommunicationCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -30,7 +33,8 @@ public class DeleteCommunicationHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi xóa bài truyền thông: {ex.Message}");
+            logger.LogError(ex, "DeleteCommunication failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được bài viết. Thử lại sau ít phút."));
         }
     }
 }

@@ -3,6 +3,7 @@ using Google.Apis.Drive.v3;
 using Google.Apis.Services;
 using Google.Apis.Upload;
 using Microsoft.Extensions.Logging;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 
 namespace ZKTecoADMS.Infrastructure.Services;
@@ -210,7 +211,8 @@ public class GoogleDriveStorageService : IFileStorageService
         }
         catch (Exception ex)
         {
-            return (false, $"Lỗi kết nối: {ex.Message}");
+            _logger.LogWarning(ex, "Google Drive connection test failed");
+            return (false, UserErrorText.For(ex, "Chưa nối được Google Drive. Kiểm tra quyền chia sẻ thư mục rồi thử lại."));
         }
     }
 

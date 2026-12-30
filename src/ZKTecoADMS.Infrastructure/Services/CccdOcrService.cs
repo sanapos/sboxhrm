@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 
 namespace ZKTecoADMS.Infrastructure.Services;
@@ -152,7 +153,7 @@ public class CccdOcrService : IOcrService
             return new CccdOcrResult
             {
                 IsSuccess = false,
-                ErrorMessage = $"Failed to parse CCCD: {ex.Message}",
+                ErrorMessage = UserErrorText.For(ex, "Chưa đọc được thông tin trên căn cước. Chụp lại rõ hơn hoặc nhập tay."),
                 RawText = ocrText
             };
         }

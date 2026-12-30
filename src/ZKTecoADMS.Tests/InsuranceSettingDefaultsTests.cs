@@ -24,7 +24,8 @@ public class InsuranceSettingDefaultsTests
         .Options);
 
     static GetInsuranceSettingsHandler Handler(ZKTecoDbContext db) => new(
-        new EfRepository<InsuranceSetting>(db, NullLogger<EfRepository<InsuranceSetting>>.Instance, new NoTenant()));
+        new EfRepository<InsuranceSetting>(db, NullLogger<EfRepository<InsuranceSetting>>.Instance, new NoTenant()),
+        NullLogger<GetInsuranceSettingsHandler>.Instance);
 
     [Fact]
     public void Mac_dinh_theo_luong_co_so_tu_01_07_2026()

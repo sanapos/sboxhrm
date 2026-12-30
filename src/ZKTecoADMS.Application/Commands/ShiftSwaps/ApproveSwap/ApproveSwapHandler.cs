@@ -3,6 +3,7 @@ using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.ShiftSwaps.ApproveSwap;
 
@@ -12,7 +13,8 @@ public class ApproveSwapHandler(
     IRepository<Employee> employeeRepository,
     IRepository<ShiftStaffingQuota> quotaRepository,
     ISystemNotificationService notificationService,
-    IRepository<Leave> leaveRepository
+    IRepository<Leave> leaveRepository,
+    ILogger<ApproveSwapHandler> logger
 ) : ICommandHandler<ApproveSwapCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -111,7 +113,8 @@ public class ApproveSwapHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi xử lý yêu cầu đổi ca: {ex.Message}");
+            logger.LogError(ex, "ApproveSwap failed for {SwapRequestId}, store {StoreId}", request.SwapRequestId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi xong lần duyệt này. Tải lại danh sách xem trạng thái rồi duyệt lại nếu cần."));
         }
     }
 

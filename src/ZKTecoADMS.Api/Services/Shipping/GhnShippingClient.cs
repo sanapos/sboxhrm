@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.Shipping;
 
@@ -340,7 +341,7 @@ public class GhnShippingClient(IHttpClientFactory httpClientFactory, ILogger<Ghn
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHN quote failed");
-            return new(false, CarrierCode, 0, Message: ex.Message);
+            return new(false, CarrierCode, 0, Message: UserErrorText.For(ex, "Chưa lấy được cước GHN. Thử lại sau ít phút."));
         }
     }
 
@@ -393,7 +394,7 @@ public class GhnShippingClient(IHttpClientFactory httpClientFactory, ILogger<Ghn
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHN quote options failed");
-            return [new(false, CarrierCode, 0, Message: ex.Message)];
+            return [new(false, CarrierCode, 0, Message: UserErrorText.For(ex, "Chưa lấy được cước GHN. Thử lại sau ít phút."))];
         }
     }
 
@@ -428,7 +429,7 @@ public class GhnShippingClient(IHttpClientFactory httpClientFactory, ILogger<Ghn
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHN cancel failed");
-            return new(false, CarrierCode, ex.Message);
+            return new(false, CarrierCode, UserErrorText.For(ex, "Chưa hủy được vận đơn GHN. Thử lại sau ít phút."));
         }
     }
 
@@ -465,7 +466,7 @@ public class GhnShippingClient(IHttpClientFactory httpClientFactory, ILogger<Ghn
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHN label failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa lấy được nhãn in của GHN. Thử lại sau ít phút."));
         }
     }
 
@@ -505,7 +506,7 @@ public class GhnShippingClient(IHttpClientFactory httpClientFactory, ILogger<Ghn
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHN tracking failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa tra được hành trình GHN. Thử lại sau ít phút."));
         }
     }
 
@@ -620,7 +621,7 @@ public class GhnShippingClient(IHttpClientFactory httpClientFactory, ILogger<Ghn
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHN create failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa rõ GHN đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn."));
         }
     }
 }

@@ -119,7 +119,7 @@ public class SubordinateScopeTests
         await using var db = await SeedAsync();
         var hq = Guid.NewGuid();
         var mediator = DispatchProxy.Create<IMediator, CapturingMediator>();
-        var ctl = As(new EmployeesController(mediator, new DataScopeService(db), db, null!), db, HeadUser, nameof(Roles.Manager));
+        var ctl = As(new EmployeesController(mediator, new DataScopeService(db), db, null!, null!), db, HeadUser, nameof(Roles.Manager));
         var services = new ServiceCollection();
         services.AddSingleton(db);
         services.AddSingleton<IDataScopeService>(new DataScopeService(db));

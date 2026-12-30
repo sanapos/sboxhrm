@@ -215,7 +215,7 @@ public static class AiKnowledgeLearner
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "AI soạn bài tự học lỗi");
-            return new DraftResult(0, 0, gaps.Count, ex.Message);
+            return new DraftResult(0, 0, gaps.Count, UserErrorText.For(ex, "AI chưa soạn được bài. Thử lại sau ít phút."));
         }
 
         var (articles, unanswerable) = ParseDraft(json);

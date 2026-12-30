@@ -1,5 +1,7 @@
 using ZKTecoADMS.Application.DTOs.Settings;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.Settings;
 
@@ -8,7 +10,8 @@ public record GetEmployeeTaxDeductionsQuery(Guid StoreId, Guid UserId) : IQuery<
 
 public class GetEmployeeTaxDeductionsHandler(
     IRepository<EmployeeTaxDeduction> repository,
-    IRepository<Employee> employeeRepository
+    IRepository<Employee> employeeRepository,
+    ILogger<GetEmployeeTaxDeductionsHandler> logger
 ) : IQueryHandler<GetEmployeeTaxDeductionsQuery, AppResponse<List<EmployeeTaxDeductionDto>>>
 {
     public async Task<AppResponse<List<EmployeeTaxDeductionDto>>> Handle(GetEmployeeTaxDeductionsQuery request, CancellationToken cancellationToken)
@@ -54,7 +57,8 @@ public class GetEmployeeTaxDeductionsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<List<EmployeeTaxDeductionDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetEmployeeTaxDeductions failed for {UserId}, store {StoreId}", request.UserId, request.StoreId);
+            return AppResponse<List<EmployeeTaxDeductionDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được giảm trừ gia cảnh. Thử lại sau ít phút."));
         }
     }
 }

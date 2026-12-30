@@ -1,11 +1,14 @@
 using System.Linq.Expressions;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Communications.ToggleReaction;
 
 public class ToggleReactionHandler(
     IRepository<CommunicationReaction> reactionRepository,
-    IRepository<InternalCommunication> communicationRepository
+    IRepository<InternalCommunication> communicationRepository,
+    ILogger<ToggleReactionHandler> logger
 ) : ICommandHandler<ToggleReactionCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -62,7 +65,8 @@ public class ToggleReactionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi cập nhật reaction: {ex.Message}");
+            logger.LogError(ex, "ToggleReaction failed for {CommunicationId}", request.CommunicationId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được cảm xúc của bạn. Thử lại sau ít phút."));
         }
     }
 }

@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -411,7 +412,7 @@ public class UploadController : AuthenticatedControllerBase
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to upload file: {FileName}", file.FileName);
-                errors.Add($"Failed to upload {file.FileName}: {ex.Message}");
+                errors.Add($"{file.FileName}: {UserErrorText.For(ex, "máy chủ chưa lưu được tệp này. Thử lại sau ít phút.")}");
             }
         }
 

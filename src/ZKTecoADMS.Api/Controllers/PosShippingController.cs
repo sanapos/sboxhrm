@@ -8,6 +8,7 @@ using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -17,7 +18,8 @@ namespace ZKTecoADMS.Api.Controllers;
 public class PosShippingController(
     PosShippingService shipping,
     IModulePermissionService permissionService,
-    ZKTecoDbContext db) : AuthenticatedControllerBase
+    ZKTecoDbContext db,
+    ILogger<PosShippingController> logger) : AuthenticatedControllerBase
 {
     bool TryGetStoreId(out Guid storeId)
     {
@@ -133,7 +135,8 @@ public class PosShippingController(
         }
         catch (Exception ex)
         {
-            return BadRequest(AppResponse<ShippingCarrierSettingDto>.Fail(ex.Message));
+            logger.LogError(ex, "Save shipping settings failed for store {StoreId}", storeId);
+            return BadRequest(AppResponse<ShippingCarrierSettingDto>.Fail(UserErrorText.For(ex, "Máy chủ chưa lưu được thiết lập giao hàng. Thử lại sau ít phút.")));
         }
     }
 
@@ -165,7 +168,8 @@ public class PosShippingController(
         }
         catch (Exception ex)
         {
-            return BadRequest(AppResponse<ShippingCompareResult>.Fail(ex.Message));
+            logger.LogError(ex, "Compare shipping quotes failed for store {StoreId}", storeId);
+            return BadRequest(AppResponse<ShippingCompareResult>.Fail(UserErrorText.For(ex, "Máy chủ chưa so được cước các hãng. Thử lại sau ít phút.")));
         }
     }
 

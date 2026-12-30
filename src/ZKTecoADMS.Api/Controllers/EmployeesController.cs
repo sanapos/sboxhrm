@@ -19,6 +19,7 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 using ZKTecoADMS.Infrastructure.Services;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -28,7 +29,8 @@ public class EmployeesController(
     IMediator mediator,
     IDataScopeService dataScopeService,
     ZKTecoDbContext dbContext,
-    IEmployeeDeleteGuard employeeDeleteGuard) : AuthenticatedControllerBase
+    IEmployeeDeleteGuard employeeDeleteGuard,
+    ILogger<EmployeesController> logger) : AuthenticatedControllerBase
 {
     [HttpGet]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
@@ -260,7 +262,8 @@ public class EmployeesController(
         }
         catch (Exception ex)
         {
-            return Ok(AppResponse<Guid>.Error($"Lỗi tạo nhân viên: {ex.Message}"));
+            logger.LogError(ex, "Create employee failed for store {StoreId}", CurrentStoreId);
+            return Ok(AppResponse<Guid>.Error(UserErrorText.For(ex, "Máy chủ chưa thêm xong nhân viên. Tải lại danh sách, chưa thấy người này thì thêm lại.")));
         }
     }
 
@@ -509,7 +512,8 @@ public class EmployeesController(
         }
         catch (Exception ex)
         {
-            return BadRequest(new { isSuccess = false, message = $"Export thất bại: {ex.Message}" });
+            logger.LogError(ex, "Export employees failed for store {StoreId}", CurrentStoreId);
+            return BadRequest(new { isSuccess = false, message = UserErrorText.For(ex, "Máy chủ chưa xuất được Excel. Thử lại sau ít phút.") });
         }
     }
 
@@ -552,7 +556,8 @@ public class EmployeesController(
         }
         catch (Exception ex)
         {
-            return BadRequest(new { isSuccess = false, message = $"Không đọc được file Excel: {ex.Message}" });
+            logger.LogWarning(ex, "Read employee Excel failed for store {StoreId}", CurrentStoreId);
+            return BadRequest(new { isSuccess = false, message = UserErrorText.For(ex, "Chưa đọc được tệp Excel này. Mở tệp bằng Excel, lưu lại dạng .xlsx rồi tải lên lần nữa.") });
         }
 
         if (records.Count == 0)
@@ -624,8 +629,9 @@ public class EmployeesController(
             }
             catch (Exception ex)
             {
+                if (failed < 20) logger.LogWarning(ex, "Employee import row {Row} failed for store {StoreId}", idx, storeId);
                 failed++;
-                errors.Add($"Hàng {idx} ({req.EmployeeCode}): {ex.Message}");
+                errors.Add($"Hàng {idx} ({req.EmployeeCode}): {UserErrorText.For(ex, "máy chủ chưa lưu được người này")}");
             }
         }
 

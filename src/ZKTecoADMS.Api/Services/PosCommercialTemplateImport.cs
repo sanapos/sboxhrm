@@ -2,13 +2,14 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Xml.Linq;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services;
 
 /// <summary>Word (.docx) / PDF → HTML A4 để soạn mẫu báo giá / HĐ / biên bản.</summary>
 public static class PosCommercialTemplateImport
 {
-    public static bool TryImport(string fileName, byte[] bytes, out string html, out string error)
+    public static bool TryImport(string fileName, byte[] bytes, ILogger logger, out string html, out string error)
     {
         html = "";
         error = "";
@@ -30,7 +31,8 @@ public static class PosCommercialTemplateImport
         }
         catch (Exception ex)
         {
-            error = "Không đọc được file: " + ex.Message;
+            logger.LogWarning(ex, "Read commercial template file {Extension} failed", ext);
+            error = UserErrorText.For(ex, "Chưa đọc được tệp này. Mở bằng Word, lưu lại dạng .docx rồi tải lên lần nữa.");
             return false;
         }
     }

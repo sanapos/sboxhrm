@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Infrastructure;
 
@@ -171,7 +172,7 @@ public sealed class ContactZaloNotifier(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Báo liên hệ tư vấn qua Zalo lỗi");
-            return new ZaloBotResult(false, null, ex.Message, null);
+            return new ZaloBotResult(false, null, UserErrorText.For(ex, "Chưa gửi được tin. Thử lại sau ít phút."), null);
         }
     }
 

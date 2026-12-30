@@ -1,4 +1,6 @@
 using ZKTecoADMS.Application.DTOs.Settings;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Settings;
 
@@ -6,7 +8,8 @@ namespace ZKTecoADMS.Application.Commands.Settings;
 public record GetOrCreatePenaltySettingsCommand(Guid StoreId) : ICommand<AppResponse<PenaltySettingDto>>;
 
 public class GetOrCreatePenaltySettingsHandler(
-    IRepository<PenaltySetting> repository
+    IRepository<PenaltySetting> repository,
+    ILogger<GetOrCreatePenaltySettingsHandler> logger
 ) : ICommandHandler<GetOrCreatePenaltySettingsCommand, AppResponse<PenaltySettingDto>>
 {
     public async Task<AppResponse<PenaltySettingDto>> Handle(GetOrCreatePenaltySettingsCommand request, CancellationToken cancellationToken)
@@ -29,7 +32,8 @@ public class GetOrCreatePenaltySettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PenaltySettingDto>.Error(ex.Message);
+            logger.LogError(ex, "GetOrCreatePenaltySettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<PenaltySettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thiết lập phạt. Thử lại sau ít phút."));
         }
     }
 }
@@ -53,7 +57,8 @@ public record UpdatePenaltySettingsCommand(
     string? CollectionMethod = null) : ICommand<AppResponse<PenaltySettingDto>>;
 
 public class UpdatePenaltySettingsHandler(
-    IRepository<PenaltySetting> repository
+    IRepository<PenaltySetting> repository,
+    ILogger<UpdatePenaltySettingsHandler> logger
 ) : ICommandHandler<UpdatePenaltySettingsCommand, AppResponse<PenaltySettingDto>>
 {
     public async Task<AppResponse<PenaltySettingDto>> Handle(UpdatePenaltySettingsCommand request, CancellationToken cancellationToken)
@@ -103,7 +108,8 @@ public class UpdatePenaltySettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PenaltySettingDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdatePenaltySettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<PenaltySettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được thiết lập phạt. Thử lại sau ít phút."));
         }
     }
 }
@@ -112,7 +118,8 @@ public class UpdatePenaltySettingsHandler(
 public record GetOrCreateInsuranceSettingsCommand(Guid StoreId) : ICommand<AppResponse<InsuranceSettingDto>>;
 
 public class GetOrCreateInsuranceSettingsHandler(
-    IRepository<InsuranceSetting> repository
+    IRepository<InsuranceSetting> repository,
+    ILogger<GetOrCreateInsuranceSettingsHandler> logger
 ) : ICommandHandler<GetOrCreateInsuranceSettingsCommand, AppResponse<InsuranceSettingDto>>
 {
     public async Task<AppResponse<InsuranceSettingDto>> Handle(GetOrCreateInsuranceSettingsCommand request, CancellationToken cancellationToken)
@@ -134,7 +141,8 @@ public class GetOrCreateInsuranceSettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<InsuranceSettingDto>.Error(ex.Message);
+            logger.LogError(ex, "GetOrCreateInsuranceSettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<InsuranceSettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thiết lập bảo hiểm. Thử lại sau ít phút."));
         }
     }
 }
@@ -155,7 +163,8 @@ public record UpdateInsuranceSettingsCommand(
     int DefaultRegion) : ICommand<AppResponse<InsuranceSettingDto>>;
 
 public class UpdateInsuranceSettingsHandler(
-    IRepository<InsuranceSetting> repository
+    IRepository<InsuranceSetting> repository,
+    ILogger<UpdateInsuranceSettingsHandler> logger
 ) : ICommandHandler<UpdateInsuranceSettingsCommand, AppResponse<InsuranceSettingDto>>
 {
     public async Task<AppResponse<InsuranceSettingDto>> Handle(UpdateInsuranceSettingsCommand request, CancellationToken cancellationToken)
@@ -195,7 +204,8 @@ public class UpdateInsuranceSettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<InsuranceSettingDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdateInsuranceSettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<InsuranceSettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được thiết lập bảo hiểm. Thử lại sau ít phút."));
         }
     }
 }
@@ -204,7 +214,8 @@ public class UpdateInsuranceSettingsHandler(
 public record GetOrCreateTaxSettingsCommand(Guid StoreId) : ICommand<AppResponse<TaxSettingDto>>;
 
 public class GetOrCreateTaxSettingsHandler(
-    IRepository<TaxSetting> repository
+    IRepository<TaxSetting> repository,
+    ILogger<GetOrCreateTaxSettingsHandler> logger
 ) : ICommandHandler<GetOrCreateTaxSettingsCommand, AppResponse<TaxSettingDto>>
 {
     public async Task<AppResponse<TaxSettingDto>> Handle(GetOrCreateTaxSettingsCommand request, CancellationToken cancellationToken)
@@ -226,7 +237,8 @@ public class GetOrCreateTaxSettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<TaxSettingDto>.Error(ex.Message);
+            logger.LogError(ex, "GetOrCreateTaxSettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<TaxSettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thiết lập thuế. Thử lại sau ít phút."));
         }
     }
 }
@@ -245,7 +257,8 @@ public record UpdateTaxSettingsCommand(
     decimal TaxRate7) : ICommand<AppResponse<TaxSettingDto>>;
 
 public class UpdateTaxSettingsHandler(
-    IRepository<TaxSetting> repository
+    IRepository<TaxSetting> repository,
+    ILogger<UpdateTaxSettingsHandler> logger
 ) : ICommandHandler<UpdateTaxSettingsCommand, AppResponse<TaxSettingDto>>
 {
     public async Task<AppResponse<TaxSettingDto>> Handle(UpdateTaxSettingsCommand request, CancellationToken cancellationToken)
@@ -285,7 +298,8 @@ public class UpdateTaxSettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<TaxSettingDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdateTaxSettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<TaxSettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu được thiết lập thuế. Thử lại sau ít phút."));
         }
     }
 }

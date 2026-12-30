@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.Shipping;
 
@@ -111,7 +112,7 @@ public class GhtkShippingClient(IHttpClientFactory httpClientFactory, ILogger<Gh
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHTK quote failed");
-            return new(false, CarrierCode, 0, Message: ex.Message);
+            return new(false, CarrierCode, 0, Message: UserErrorText.For(ex, "Chưa lấy được cước GHTK. Thử lại sau ít phút."));
         }
     }
 
@@ -257,7 +258,7 @@ public class GhtkShippingClient(IHttpClientFactory httpClientFactory, ILogger<Gh
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHTK create failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa rõ GHTK đã nhận đơn hay chưa. Xem trên trang của hãng trước khi tạo lại, tránh gửi hai vận đơn."));
         }
     }
 
@@ -285,7 +286,7 @@ public class GhtkShippingClient(IHttpClientFactory httpClientFactory, ILogger<Gh
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHTK cancel failed");
-            return new(false, CarrierCode, ex.Message);
+            return new(false, CarrierCode, UserErrorText.For(ex, "Chưa hủy được vận đơn GHTK. Thử lại sau ít phút."));
         }
     }
 
@@ -319,7 +320,7 @@ public class GhtkShippingClient(IHttpClientFactory httpClientFactory, ILogger<Gh
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHTK tracking failed");
-            return new(false, CarrierCode, Message: ex.Message);
+            return new(false, CarrierCode, Message: UserErrorText.For(ex, "Chưa tra được hành trình GHTK. Thử lại sau ít phút."));
         }
     }
 
@@ -341,7 +342,7 @@ public class GhtkShippingClient(IHttpClientFactory httpClientFactory, ILogger<Gh
         catch (Exception ex)
         {
             logger.LogWarning(ex, "GHTK label failed");
-            return (null, ex.Message);
+            return (null, UserErrorText.For(ex, "Chưa lấy được nhãn in của GHTK. Thử lại sau ít phút."));
         }
     }
 

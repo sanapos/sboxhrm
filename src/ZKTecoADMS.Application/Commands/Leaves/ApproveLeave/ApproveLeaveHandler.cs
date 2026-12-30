@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Identity;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Leaves.ApproveLeave;
 
@@ -14,7 +16,8 @@ public class ApproveLeaveHandler(
     INotificationTargetResolver targetResolver,
     IAnnualLeaveBalanceService annualLeaveBalance,
     IRepository<Employee> employeeRepository,
-    ILeavePenaltySync penaltySync
+    ILeavePenaltySync penaltySync,
+    ILogger<ApproveLeaveHandler> logger
     )
     : ICommandHandler<ApproveLeaveCommand, AppResponse<bool>>
 {
@@ -159,7 +162,8 @@ public class ApproveLeaveHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "ApproveLeave failed for {LeaveId}, store {StoreId}", request.LeaveId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa ghi xong lần duyệt này. Tải lại danh sách xem trạng thái rồi duyệt lại nếu cần."));
         }
     }
 

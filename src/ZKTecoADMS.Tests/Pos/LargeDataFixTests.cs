@@ -75,7 +75,7 @@ public class LargeDataFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
         }
 
         await using var read = Fx.NewDb();
-        var handler = new GetWorkSchedulesHandler(Repo<WorkSchedule>(read, store), Repo<Employee>(read, store));
+        var handler = new GetWorkSchedulesHandler(Repo<WorkSchedule>(read, store), Repo<Employee>(read, store), NullLogger<GetWorkSchedulesHandler>.Instance);
         var seen = new List<Guid>();
         for (var page = 1; page <= 3; page++)
         {

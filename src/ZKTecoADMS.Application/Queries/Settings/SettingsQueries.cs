@@ -1,5 +1,6 @@
 using ZKTecoADMS.Application.DTOs.Settings;
 using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.Settings;
 
@@ -7,7 +8,8 @@ namespace ZKTecoADMS.Application.Queries.Settings;
 public record GetPenaltySettingsQuery(Guid StoreId) : IQuery<AppResponse<PenaltySettingDto>>;
 
 public class GetPenaltySettingsHandler(
-    IRepository<PenaltySetting> repository
+    IRepository<PenaltySetting> repository,
+    ILogger<GetPenaltySettingsHandler> logger
 ) : IQueryHandler<GetPenaltySettingsQuery, AppResponse<PenaltySettingDto>>
 {
     public async Task<AppResponse<PenaltySettingDto>> Handle(GetPenaltySettingsQuery request, CancellationToken cancellationToken)
@@ -29,7 +31,8 @@ public class GetPenaltySettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PenaltySettingDto>.Error(ex.Message);
+            logger.LogError(ex, "GetPenaltySettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<PenaltySettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thiết lập phạt. Thử lại sau ít phút."));
         }
     }
 }
@@ -38,7 +41,8 @@ public class GetPenaltySettingsHandler(
 public record GetInsuranceSettingsQuery(Guid StoreId) : IQuery<AppResponse<InsuranceSettingDto>>;
 
 public class GetInsuranceSettingsHandler(
-    IRepository<InsuranceSetting> repository
+    IRepository<InsuranceSetting> repository,
+    ILogger<GetInsuranceSettingsHandler> logger
 ) : IQueryHandler<GetInsuranceSettingsQuery, AppResponse<InsuranceSettingDto>>
 {
     public async Task<AppResponse<InsuranceSettingDto>> Handle(GetInsuranceSettingsQuery request, CancellationToken cancellationToken)
@@ -60,7 +64,8 @@ public class GetInsuranceSettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<InsuranceSettingDto>.Error(ex.Message);
+            logger.LogError(ex, "GetInsuranceSettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<InsuranceSettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thiết lập bảo hiểm. Thử lại sau ít phút."));
         }
     }
 }
@@ -69,7 +74,8 @@ public class GetInsuranceSettingsHandler(
 public record GetTaxSettingsQuery(Guid StoreId) : IQuery<AppResponse<TaxSettingDto>>;
 
 public class GetTaxSettingsHandler(
-    IRepository<TaxSetting> repository
+    IRepository<TaxSetting> repository,
+    ILogger<GetTaxSettingsHandler> logger
 ) : IQueryHandler<GetTaxSettingsQuery, AppResponse<TaxSettingDto>>
 {
     public async Task<AppResponse<TaxSettingDto>> Handle(GetTaxSettingsQuery request, CancellationToken cancellationToken)
@@ -91,7 +97,8 @@ public class GetTaxSettingsHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<TaxSettingDto>.Error(ex.Message);
+            logger.LogError(ex, "GetTaxSettings failed for store {StoreId}", request.StoreId);
+            return AppResponse<TaxSettingDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được thiết lập thuế. Thử lại sau ít phút."));
         }
     }
 }
@@ -105,7 +112,8 @@ public record CalculateTaxQuery(
 
 public class CalculateTaxHandler(
     IRepository<TaxSetting> taxRepository,
-    IRepository<InsuranceSetting> insuranceRepository
+    IRepository<InsuranceSetting> insuranceRepository,
+    ILogger<CalculateTaxHandler> logger
 ) : IQueryHandler<CalculateTaxQuery, AppResponse<TaxCalculationDto>>
 {
     public async Task<AppResponse<TaxCalculationDto>> Handle(CalculateTaxQuery request, CancellationToken cancellationToken)
@@ -165,7 +173,8 @@ public class CalculateTaxHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<TaxCalculationDto>.Error(ex.Message);
+            logger.LogError(ex, "CalculateTax failed for store {StoreId}", request.StoreId);
+            return AppResponse<TaxCalculationDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tính được thuế. Thử lại sau ít phút."));
         }
     }
 }

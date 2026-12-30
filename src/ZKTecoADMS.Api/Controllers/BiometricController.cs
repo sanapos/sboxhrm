@@ -8,6 +8,7 @@ using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -283,7 +284,7 @@ public class BiometricController(
         {
             logger.LogError(ex, "[CopyBiometrics] {Source} → {Target}",
                 request.SourceDeviceId, request.TargetDeviceId);
-            return Ok(AppResponse<object>.Fail($"Copy sinh trắc thất bại: {ex.Message}"));
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa copy xong sinh trắc sang máy đích. Xem máy đích còn thiếu ai rồi copy lại người đó.")));
         }
     }
 

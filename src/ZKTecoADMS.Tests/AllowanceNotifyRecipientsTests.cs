@@ -62,7 +62,7 @@ public class AllowanceNotifyRecipientsTests
         await db.SaveChangesAsync();
 
         var notify = DispatchProxy.Create<ISystemNotificationService, Capture>();
-        var handler = new CreateAllowanceHandler(Repo<Allowance>(db), Repo<Employee>(db), notify);
+        var handler = new CreateAllowanceHandler(Repo<Allowance>(db), Repo<Employee>(db), notify, NullLogger<CreateAllowanceHandler>.Instance);
         CreateAllowanceCommand Cmd(string name, List<string>? emps) => new(
             store, name, null, null, AllowanceType.Fixed, 500_000, "VND", false, false, null, null, emps, null);
 

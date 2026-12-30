@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services;
 
@@ -91,7 +92,7 @@ public sealed class ServerOpsService(IWebHostEnvironment env, ILogger<ServerOpsS
                 catch (Exception ex)
                 {
                     logger.LogWarning(ex, "Không xóa được {Path}", path);
-                    removed.Add(new { path = name, bytes = size, deleted = false, error = ex.Message });
+                    removed.Add(new { path = name, bytes = size, deleted = false, error = UserErrorText.For(ex, "Chưa xóa được. Xem nhật ký máy chủ.") });
                 }
             }
             else
@@ -189,7 +190,8 @@ public sealed class ServerOpsService(IWebHostEnvironment env, ILogger<ServerOpsS
         }
         catch (Exception ex)
         {
-            return (false, ex.Message);
+            logger.LogWarning(ex, "Không xóa được {Path}", path);
+            return (false, UserErrorText.For(ex, "Máy chủ chưa xóa được tệp này. Thử lại sau ít phút."));
         }
     }
 

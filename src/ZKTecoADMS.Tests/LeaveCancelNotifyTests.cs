@@ -67,7 +67,7 @@ public class LeaveCancelNotifyTests
             new UserStore<ApplicationUser, IdentityRole<Guid>, ZKTecoDbContext, Guid>(_s.Db),
             null!, null!, null!, null!, null!, null!, null!, NullLogger<UserManager<ApplicationUser>>.Instance);
         var handler = new CancelLeaveHandler(Repo<Leave>(), Repo<LeaveApprovalRecord>(), notifications, users,
-            new RequestApproverResolver(_s.Db, new DataScopeService(_s.Db)));
+            new RequestApproverResolver(_s.Db, new DataScopeService(_s.Db)), NullLogger<CancelLeaveHandler>.Instance);
 
         var result = await handler.Handle(new CancelLeaveCommand(_s.Id, leave.Id, by, isManager), default);
         Assert.True(result.IsSuccess, result.Message);

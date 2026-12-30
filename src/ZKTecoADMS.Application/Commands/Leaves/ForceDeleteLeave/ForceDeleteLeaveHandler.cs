@@ -1,6 +1,8 @@
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Leaves.ForceDeleteLeave;
 
@@ -8,7 +10,8 @@ public class ForceDeleteLeaveHandler(
     IRepository<Leave> leaveRepository,
     IAnnualLeaveBalanceService annualLeaveBalance,
     ISystemNotificationService notificationService,
-    ILeavePenaltySync penaltySync)
+    ILeavePenaltySync penaltySync,
+    ILogger<ForceDeleteLeaveHandler> logger)
     : ICommandHandler<ForceDeleteLeaveCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(ForceDeleteLeaveCommand request, CancellationToken cancellationToken)
@@ -95,7 +98,8 @@ public class ForceDeleteLeaveHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "ForceDeleteLeave failed for {LeaveId}, store {StoreId}", request.LeaveId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa xong đơn nghỉ. Tải lại danh sách rồi xóa lại nếu vẫn còn."));
         }
     }
 

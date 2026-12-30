@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services.EInvoice;
 
@@ -66,7 +67,7 @@ public class ViettelSInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache 
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Viettel SInvoice login failed");
-            return new(false, null, ex.Message);
+            return new(false, null, UserErrorText.For(ex, "SBOX chưa gọi được Viettel. Thử lại sau ít phút."));
         }
     }
 
@@ -155,7 +156,7 @@ public class ViettelSInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache 
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Viettel invoice POST failed: {Url}", url);
-            return new(false, null, null, null, null, "EXCEPTION", ex.Message);
+            return new(false, null, null, null, null, "EXCEPTION", UserErrorText.For(ex, "SBOX chưa gọi được Viettel. Thử xuất lại từ danh sách đơn sau ít phút."));
         }
     }
 
@@ -226,7 +227,7 @@ public class ViettelSInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache 
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Viettel cancelTransactionInvoice failed");
-            return new(false, "EXCEPTION", ex.Message);
+            return new(false, "EXCEPTION", UserErrorText.For(ex, "SBOX chưa gọi được Viettel. Đồng bộ hóa đơn này xem đã hủy chưa rồi thử lại."));
         }
     }
 
@@ -260,7 +261,7 @@ public class ViettelSInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache 
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Viettel sendHtmlMailProcess failed");
-            return new(false, "EXCEPTION", ex.Message);
+            return new(false, "EXCEPTION", UserErrorText.For(ex, "SBOX chưa gọi được Viettel nên chưa gửi được email. Thử lại sau ít phút."));
         }
     }
 
@@ -306,7 +307,7 @@ public class ViettelSInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache 
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Viettel getInvoiceRepresentationFile failed");
-            return (false, null, null, ex.Message);
+            return (false, null, null, UserErrorText.For(ex, "Chưa tải được hóa đơn từ Viettel. Thử lại sau ít phút."));
         }
     }
 
@@ -341,7 +342,7 @@ public class ViettelSInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache 
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Viettel createInvoiceDraftPreview failed");
-            return (false, null, ex.Message);
+            return (false, null, UserErrorText.For(ex, "Chưa xem trước được hóa đơn của Viettel. Thử lại sau ít phút."));
         }
     }
 
@@ -422,7 +423,7 @@ public class ViettelSInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache 
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Viettel getInvoices failed");
-            return (false, ex.Message, 0, []);
+            return (false, UserErrorText.For(ex, "Chưa tải được danh sách hóa đơn từ Viettel. Thử lại sau ít phút."), 0, []);
         }
     }
 
@@ -480,7 +481,7 @@ public class ViettelSInvoiceClient(IHttpClientFactory httpFactory, IMemoryCache 
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Viettel searchInvoiceByTransactionUuid failed");
-            return new(false, null, null, null, null, "EXCEPTION", ex.Message);
+            return new(false, null, null, null, null, "EXCEPTION", UserErrorText.For(ex, "Chưa tra được hóa đơn này trên Viettel. Thử lại sau ít phút."));
         }
     }
 

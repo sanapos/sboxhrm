@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using ZKTecoADMS.Application.Helpers;
 
 namespace ZKTecoADMS.Api.Services;
 
@@ -39,7 +40,8 @@ public sealed class ContactNotifyBackgroundService(
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
                     // Một tin hỏng không được làm dừng cả hàng đợi.
-                    res = new ZaloBotResult(false, null, ex.Message, null);
+                    logger.LogWarning(ex, "Gửi tin báo liên hệ tư vấn lỗi");
+                    res = new ZaloBotResult(false, null, UserErrorText.For(ex, "Chưa gửi được tin. Thử lại sau ít phút."), null);
                 }
                 if (NextDelay(res, job.Attempt) is { } wait) _ = RetryAsync(job, wait, stoppingToken);
                 else if (res is { Ok: false }) logger.LogWarning("Bỏ tin báo liên hệ tư vấn sau {Count} lần gửi: {Error}", job.Attempt + 1, res.Error);

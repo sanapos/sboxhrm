@@ -3,6 +3,8 @@ using System.Text.Json;
 using ZKTecoADMS.Application.DTOs.Allowances;
 using ZKTecoADMS.Application.DTOs.Commons;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Queries.Allowances;
 
@@ -16,7 +18,8 @@ public record GetAllowancesQuery(
     string? SearchTerm = null) : IQuery<AppResponse<PagedResult<AllowanceDto>>>;
 
 public class GetAllowancesHandler(
-    IRepository<Allowance> allowanceRepository
+    IRepository<Allowance> allowanceRepository,
+    ILogger<GetAllowancesHandler> logger
 ) : IQueryHandler<GetAllowancesQuery, AppResponse<PagedResult<AllowanceDto>>>
 {
     public async Task<AppResponse<PagedResult<AllowanceDto>>> Handle(GetAllowancesQuery request, CancellationToken cancellationToken)
@@ -59,7 +62,8 @@ public class GetAllowancesHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<PagedResult<AllowanceDto>>.Error(ex.Message);
+            logger.LogError(ex, "GetAllowances failed for store {StoreId}", request.StoreId);
+            return AppResponse<PagedResult<AllowanceDto>>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được danh sách phụ cấp. Thử lại sau ít phút."));
         }
     }
 }
@@ -68,7 +72,8 @@ public class GetAllowancesHandler(
 public record GetAllowanceByIdQuery(Guid StoreId, Guid Id) : IQuery<AppResponse<AllowanceDto>>;
 
 public class GetAllowanceByIdHandler(
-    IRepository<Allowance> allowanceRepository
+    IRepository<Allowance> allowanceRepository,
+    ILogger<GetAllowanceByIdHandler> logger
 ) : IQueryHandler<GetAllowanceByIdQuery, AppResponse<AllowanceDto>>
 {
     public async Task<AppResponse<AllowanceDto>> Handle(GetAllowanceByIdQuery request, CancellationToken cancellationToken)
@@ -90,7 +95,8 @@ public class GetAllowanceByIdHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AllowanceDto>.Error(ex.Message);
+            logger.LogError(ex, "GetAllowanceById failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<AllowanceDto>.Error(UserErrorText.For(ex, "Máy chủ chưa tải được phụ cấp này. Thử lại sau ít phút."));
         }
     }
 }

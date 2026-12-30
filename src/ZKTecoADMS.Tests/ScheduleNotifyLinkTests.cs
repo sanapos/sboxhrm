@@ -103,7 +103,7 @@ public class ScheduleNotifyLinkTests
     public async Task Quan_ly_xep_ca_tuan_sau_thi_tin_mo_dung_ngay_do()
     {
         var result = await new CreateWorkScheduleHandler(Repo<WorkSchedule>(), Repo<Employee>(), Repo<ShiftTemplate>(), _notify, null!,
-                Repo<ShiftStaffingQuota>(), Repo<Leave>())
+                Repo<ShiftStaffingQuota>(), Repo<Leave>(), NullLogger<CreateWorkScheduleHandler>.Instance)
             .Handle(new CreateWorkScheduleCommand(_s.Id, _staff.Employee, Shift(), _day, null, null, false, null), default);
 
         Assert.True(result.IsSuccess, result.Message);
@@ -116,13 +116,15 @@ public class ScheduleNotifyLinkTests
     public async Task Dang_ky_lich_tin_nho_duyet_khong_kem_ngay_tin_ket_qua_thi_co(bool approve, string outcome)
     {
         var made = await new CreateScheduleRegistrationHandler(Repo<ScheduleRegistration>(), Repo<ScheduleApprovalRecord>(),
-                Repo<AppSettings>(), Repo<Employee>(), Resolver, _notify, Repo<WorkSchedule>(), Repo<ShiftTemplate>(), Repo<Leave>())
+                Repo<AppSettings>(), Repo<Employee>(), Resolver, _notify, Repo<WorkSchedule>(), Repo<ShiftTemplate>(), Repo<Leave>(),
+                NullLogger<CreateScheduleRegistrationHandler>.Instance)
             .Handle(new CreateScheduleRegistrationCommand(_s.Id, _staff.User, _day, Shift(), false, null), default);
         Assert.True(made.IsSuccess, made.Message);
         Assert.Equal(("Cần duyệt đăng ký lịch", null), Only());
 
         var done = await new ApproveScheduleRegistrationHandler(Repo<ScheduleRegistration>(), Repo<ScheduleApprovalRecord>(),
-                Repo<WorkSchedule>(), Repo<ShiftStaffingQuota>(), Repo<Employee>(), Users, _notify, Resolver, Repo<ShiftTemplate>(), null!, Repo<Leave>())
+                Repo<WorkSchedule>(), Repo<ShiftStaffingQuota>(), Repo<Employee>(), Users, _notify, Resolver, Repo<ShiftTemplate>(), null!, Repo<Leave>(),
+                NullLogger<ApproveScheduleRegistrationHandler>.Instance)
             .Handle(new ApproveScheduleRegistrationCommand(_s.Id, made.Data!.Id, _manager.User, approve, approve ? null : "Đủ người"), default);
         Assert.True(done.IsSuccess, done.Message);
         Assert.Equal(($"Đăng ký lịch {_day:dd/MM} {outcome}", $"/workschedule?date={_day:yyyy-MM-dd}"), Only());
@@ -140,7 +142,7 @@ public class ScheduleNotifyLinkTests
         await _s.Db.SaveChangesAsync();
         _s.Db.ChangeTracker.Clear();
 
-        var result = await new RejectLeaveHandler(Repo<Leave>(), Repo<LeaveApprovalRecord>(), Users, _notify)
+        var result = await new RejectLeaveHandler(Repo<Leave>(), Repo<LeaveApprovalRecord>(), Users, _notify, NullLogger<RejectLeaveHandler>.Instance)
             .Handle(new RejectLeaveCommand(_s.Id, leave.Id, _manager.User, "Đủ người"), default);
 
         Assert.True(result.IsSuccess, result.Message);

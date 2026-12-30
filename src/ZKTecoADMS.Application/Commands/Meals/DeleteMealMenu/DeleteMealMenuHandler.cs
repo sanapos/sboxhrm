@@ -2,13 +2,16 @@ using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Meals.DeleteMealMenu;
 
 public class DeleteMealMenuHandler(
     IRepository<MealMenu> menuRepository,
     IRepository<MealMenuItem> itemRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<DeleteMealMenuHandler> logger
 ) : ICommandHandler<DeleteMealMenuCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteMealMenuCommand request, CancellationToken cancellationToken)
@@ -48,7 +51,8 @@ public class DeleteMealMenuHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            logger.LogError(ex, "DeleteMealMenu failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa xong thực đơn. Tải lại rồi xóa lại nếu vẫn còn."));
         }
     }
 }

@@ -102,6 +102,8 @@ public partial class TasksController
 {
     TaskMediaService Media => ActivatorUtilities.CreateInstance<TaskMediaService>(HttpContext.RequestServices);
 
+    ILogger Logger => HttpContext.RequestServices.GetRequiredService<ILogger<TasksController>>();
+
     static readonly HashSet<string> MediaCategories = ["report", "before", "after", "checklist", "signature", "comment", "file", "form"];
 
     static readonly Dictionary<string, string> AllowedTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -706,7 +708,8 @@ public partial class TasksController
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return Page(false, "Google báo lỗi: " + ex.Message);
+            Logger.LogError(ex, "Connect Google Drive failed for store {StoreId}", st.Value.StoreId);
+            return Page(false, UserErrorText.For(ex, "Chưa nối được Google Drive. Quay lại SBOX bấm «Kết nối Google Drive» lần nữa."));
         }
     }
 

@@ -4,13 +4,16 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
 using Mapster;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.Meals.UpdateMealMenu;
 
 public class UpdateMealMenuHandler(
     IRepository<MealMenu> menuRepository,
     IRepository<MealMenuItem> itemRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ILogger<UpdateMealMenuHandler> logger
 ) : ICommandHandler<UpdateMealMenuCommand, AppResponse<MealMenuDto>>
 {
     public async Task<AppResponse<MealMenuDto>> Handle(UpdateMealMenuCommand request, CancellationToken cancellationToken)
@@ -65,7 +68,8 @@ public class UpdateMealMenuHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<MealMenuDto>.Error(ex.Message);
+            logger.LogError(ex, "UpdateMealMenu failed for {Id}, store {StoreId}", request.Id, request.StoreId);
+            return AppResponse<MealMenuDto>.Error(UserErrorText.For(ex, "Máy chủ chưa lưu xong thực đơn. Tải lại xem đủ món chưa rồi lưu lại."));
         }
     }
 }

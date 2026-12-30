@@ -615,7 +615,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to get sheet names");
-            return Ok(AppResponse<List<string>>.Fail($"Lỗi: {ex.Message}"));
+            return Ok(AppResponse<List<string>>.Fail(UserErrorText.For(ex, "Máy chủ chưa mở được Google Sheet này. Kiểm tra link và quyền chia sẻ rồi thử lại.")));
         }
     }
 
@@ -635,7 +635,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to get sheet headers");
-            return Ok(AppResponse<List<string>>.Fail($"Lỗi: {ex.Message}"));
+            return Ok(AppResponse<List<string>>.Fail(UserErrorText.For(ex, "Máy chủ chưa mở được Google Sheet này. Kiểm tra link và quyền chia sẻ rồi thử lại.")));
         }
     }
 
@@ -769,7 +769,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to sync KPI data from Google Sheet");
-            return Ok(AppResponse<SyncKpiResult>.Fail($"Lỗi đồng bộ: {ex.Message}"));
+            return Ok(AppResponse<SyncKpiResult>.Fail(UserErrorText.For(ex, "Máy chủ chưa lấy được số liệu từ Google Sheet. Kiểm tra quyền chia sẻ và tên sheet rồi thử lại.")));
         }
     }
 
@@ -1035,7 +1035,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to calculate KPI salary");
-            return Ok(AppResponse<List<KpiSalaryDto>>.Fail($"Lỗi tính lương: {ex.Message}"));
+            return Ok(AppResponse<List<KpiSalaryDto>>.Fail(UserErrorText.For(ex, "Máy chủ chưa tính được lương KPI. Thử lại sau ít phút.")));
         }
     }
 
@@ -1167,7 +1167,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to export salary to sheet");
-            return Ok(AppResponse<bool>.Fail($"Lỗi xuất: {ex.Message}"));
+            return Ok(AppResponse<bool>.Fail(UserErrorText.For(ex, "Máy chủ chưa ghi được lên Google Sheet. Kiểm tra quyền sửa của tệp rồi thử lại.")));
         }
     }
 
@@ -1476,7 +1476,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to sync actuals from sheet");
-            return Ok(AppResponse<object>.Fail($"Lỗi đồng bộ: {ex.Message}"));
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa lấy được số liệu từ Google Sheet. Kiểm tra quyền chia sẻ và tên sheet rồi thử lại.")));
         }
     }
 
@@ -1558,15 +1558,8 @@ public partial class KpiController(
         {
             logger.LogError(ex, "TestGSheetConnection failed. ExType={ExType}, Message={Msg}", ex.GetType().Name, ex.Message);
 
-            var msg = ex.Message;
-            var innerMsg = ex.InnerException?.Message ?? "";
-            var fullMsg = $"{msg} {innerMsg}";
-
             var credsMissing = ex is FileNotFoundException;
-            // Only flag notShared for actual 403/permission errors from Google API
-            var notShared = !credsMissing &&
-                (fullMsg.Contains("403") || fullMsg.Contains("forbidden", StringComparison.OrdinalIgnoreCase)
-                || (fullMsg.Contains("permission", StringComparison.OrdinalIgnoreCase) && !fullMsg.Contains("credentials", StringComparison.OrdinalIgnoreCase)));
+            var notShared = !credsMissing && SheetNotShared(ex);
 
             // Read service account email to show in error
             string? saEmail = null;
@@ -1589,14 +1582,22 @@ public partial class KpiController(
                 notShared,
                 credentialsMissing = credsMissing,
                 serviceAccountEmail = saEmail,
-                rawError = fullMsg,
+                rawError = (string?)null, // app hiện «Chi tiết: …» khi có chữ; lỗi gốc nằm ở nhật ký phía trên
                 error = notShared
                     ? $"Google Sheet chưa được chia sẻ cho service account. Vui lòng chia sẻ quyền Viewer cho: {saEmail ?? "(không rõ email)"}"
                     : credsMissing
                         ? "Chưa cấu hình file credentials.json trên server. Vui lòng liên hệ quản trị viên để thiết lập Google Service Account."
-                        : $"Không thể kết nối: {msg}"
+                        : UserErrorText.For(ex, "Máy chủ chưa mở được Google Sheet này. Kiểm tra link và quyền chia sẻ rồi thử lại.")
             }));
         }
+    }
+
+    /// <summary>Google từ chối vì tệp chưa chia sẻ (403 / permission), không phải do thiếu khóa dịch vụ.</summary>
+    static bool SheetNotShared(Exception ex)
+    {
+        var text = $"{ex.Message} {ex.InnerException?.Message}";
+        return text.Contains("403") || text.Contains("forbidden", StringComparison.OrdinalIgnoreCase)
+            || (text.Contains("permission", StringComparison.OrdinalIgnoreCase) && !text.Contains("credentials", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -1666,7 +1667,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to create GSheet template for period {PeriodId}", periodId);
-            return Ok(AppResponse<object>.Fail($"Lỗi tạo template: {ex.Message}"));
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa tạo được sheet mẫu. Kiểm tra link và quyền sửa của tệp Google Sheet rồi thử lại.")));
         }
     }
 
@@ -1935,7 +1936,7 @@ public partial class KpiController(
                 catch (Exception ex)
                 {
                     logger.LogWarning(ex, "Code-based sync failed, falling back to cell-based sync");
-                    errors.Add($"Đọc theo mã NV thất bại: {ex.Message}");
+                    errors.Add(UserErrorText.For(ex, "Chưa đọc được sheet theo mã nhân viên nên SBOX đọc theo vị trí ô."));
                 }
             }
 
@@ -1970,7 +1971,8 @@ public partial class KpiController(
                 catch (Exception ex)
                 {
                     var empName = (target.Employee?.LastName ?? "") + " " + (target.Employee?.FirstName ?? "");
-                    errors.Add($"{empName}: {ex.Message}");
+                    logger.LogWarning(ex, "KPI cell sync failed for employee {EmployeeId}", target.EmployeeId);
+                    errors.Add($"{empName}: {UserErrorText.For(ex, "chưa đọc được ô trong Google Sheet")}");
                 }
             }
 
@@ -1981,7 +1983,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to sync actuals per employee");
-            return Ok(AppResponse<object>.Fail($"Lỗi đồng bộ: {ex.Message}"));
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa lấy được số liệu từ Google Sheet. Kiểm tra quyền chia sẻ và tên sheet rồi thử lại.")));
         }
     }
 
@@ -2145,7 +2147,7 @@ public partial class KpiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to write targets to GSheet for period {PeriodId}", periodId);
-            return Ok(AppResponse<object>.Fail($"Lỗi ghi chỉ tiêu: {ex.Message}"));
+            return Ok(AppResponse<object>.Fail(UserErrorText.For(ex, "Máy chủ chưa ghi xong chỉ tiêu lên Google Sheet. Kiểm tra quyền sửa của tệp rồi ghi lại.")));
         }
     }
 

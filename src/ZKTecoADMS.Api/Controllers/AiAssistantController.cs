@@ -670,7 +670,7 @@ public class AiAssistantController(
         catch (Exception ex)
         {
             logger.LogError(ex, "AI Assistant chat failed");
-            return StatusCode(500, AppResponse<ChatResponse>.Fail("Lỗi trợ lý ảo: " + ex.Message));
+            return StatusCode(500, AppResponse<ChatResponse>.Fail(UserErrorText.For(ex, "Trợ lý AI chưa trả lời được câu này. Thử lại sau ít phút.")));
         }
     }
 

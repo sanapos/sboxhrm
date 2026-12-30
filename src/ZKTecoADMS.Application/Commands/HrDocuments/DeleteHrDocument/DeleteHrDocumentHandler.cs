@@ -1,9 +1,12 @@
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Application.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace ZKTecoADMS.Application.Commands.HrDocuments.DeleteHrDocument;
 
 public class DeleteHrDocumentHandler(
-    IRepository<HrDocument> documentRepository
+    IRepository<HrDocument> documentRepository,
+    ILogger<DeleteHrDocumentHandler> logger
 ) : ICommandHandler<DeleteHrDocumentCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -30,7 +33,8 @@ public class DeleteHrDocumentHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error($"Lỗi khi xóa tài liệu: {ex.Message}");
+            logger.LogError(ex, "DeleteHrDocument failed for {DocumentId}, store {StoreId}", request.DocumentId, request.StoreId);
+            return AppResponse<bool>.Error(UserErrorText.For(ex, "Máy chủ chưa xóa được tài liệu. Thử lại sau ít phút."));
         }
     }
 }
