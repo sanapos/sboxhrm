@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 import '../services/api_service.dart';
 import '../models/meal.dart';
 import '../utils/responsive_helper.dart';
+import '../widgets/api_action.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/hrm_collapsible_overview.dart';
 import '../widgets/hrm_page_chrome.dart';
@@ -1408,12 +1409,10 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                                                           await _apiService
                                                               .deleteMealDish(
                                                                   dish.id);
-                                                      if (res['isSuccess'] ==
-                                                          true) {
-                                                        await _loadMasterDishes();
-                                                        if (ctx.mounted) {
-                                                          setDlgState(() {});
-                                                        }
+                                                      if (!apiDone(res, failed: 'Không xóa được món')) return;
+                                                      await _loadMasterDishes();
+                                                      if (ctx.mounted) {
+                                                        setDlgState(() {});
                                                       }
                                                     },
                                                   ),

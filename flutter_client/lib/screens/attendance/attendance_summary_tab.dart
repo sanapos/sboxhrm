@@ -27,6 +27,8 @@ import '../../utils/attendance_date_range_presets.dart';
 import '../../utils/attendance_leave_lookup.dart';
 import '../../utils/attendance_day_scope.dart';
 import '../../utils/absence_day_actions.dart';
+import '../../utils/new_penalty.dart';
+import '../../widgets/api_action.dart';
 import '../../utils/attendance_record_resolver.dart';
 import '../../utils/attendance_viewport_preserve.dart';
 import '../../utils/leave_salary_shifts.dart';
@@ -6481,6 +6483,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     try {
       final api = ApiService();
       final settingsResult = await api.getPenaltySettings();
+      // Chưa đọc được mức phạt thì nói vậy, đừng báo «chưa được cấu hình».
+      if (!apiDone(settingsResult, failed: 'Không tạo được phiếu phạt')) return false;
       final amount = double.tryParse(
               (settingsResult['data']?['forgotCheckPenalty'] ?? 0)
                   .toString()) ??
@@ -6512,7 +6516,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
           Provider.of<PermissionProvider>(context, listen: false)
               .canApprove('PenaltyTickets');
       if (ticketId != null && canApprovePenalty) {
-        await api.approvePenaltyTicket(ticketId);
+        await approveNewPenalty(api, ticketId);
       }
       return true;
     } catch (e) {

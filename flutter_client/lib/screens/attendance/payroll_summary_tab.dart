@@ -1,6 +1,7 @@
 import '../../utils/app_error_utils.dart';
 import '../../utils/branch_filter_helper.dart';
 import '../payroll_pay/payroll_pay_page.dart';
+import '../../widgets/api_action.dart';
 import '../../widgets/attendance/punch_cells.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -757,29 +758,39 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         res = await _apiService.finalizePayroll(batch.request);
       }
 
-      if (!mounted) return;
       if (res['isSuccess'] == true) {
         final data = res['data'] as Map<String, dynamic>? ?? {};
         final created = (data['created'] as num?)?.toInt() ?? 0;
         final updated = (data['updated'] as num?)?.toInt() ?? 0;
-        final skipCount = (data['skipped'] as num?)?.toInt() ?? 0;
         final serverErrors = (data['errors'] as List?)
                 ?.map((e) => e.toString())
                 .where((e) => e.isNotEmpty)
                 .toList() ??
             [];
-        var msg = 'Chốt lương: $created mới, $updated cập nhật';
-        if (skipCount > 0) msg += ', $skipCount bỏ qua';
+        final done = 'Chốt lương: $created mới, $updated cập nhật';
         final warnings = (data['warnings'] as List?)?.map((e) => '$e').toList() ?? const <String>[];
         final payslipIds = (data['payslipIds'] as List?)?.map((e) => '$e').toList() ?? const <String>[];
-        if (warnings.isNotEmpty) msg += '\n${warnings.take(3).join('\n')}';
-        if (skipped.isNotEmpty) {
-          msg += '\n${skipped.length} NV thiếu hồ sơ/bảng lương (phía app)';
+        final left = [
+          ...serverErrors,
+          if (skipped.isNotEmpty) '${skipped.length} NV chưa có bảng lương — bỏ qua: ${skipped.take(5).join(', ')}',
+        ];
+        if (left.isEmpty && warnings.isEmpty) {
+          appNotification.showSuccess(title: 'Chốt lương', message: done);
+        } else {
+          await showNotAllDone(
+            mounted ? context : null,
+            title: left.isEmpty
+                ? 'Đã chốt lương, tiền đã trả chưa khớp'
+                : 'Mới chốt được lương cho ${created + updated}/${rows.length} nhân viên',
+            done: done,
+            reasons: [...left, ...warnings],
+            next: left.isEmpty
+                ? null
+                : left.any(RegExp('(chưa có|thiếu) bảng lương|bảng lương không tồn tại').hasMatch)
+                    ? 'Vào «Thiết lập lương» gán bảng lương cho người còn thiếu, rồi chốt lại kỳ này.'
+                    : 'Chốt lại kỳ này cho người còn thiếu.',
+          );
         }
-        if (serverErrors.isNotEmpty) {
-          msg += '\n${serverErrors.take(3).join('\n')}';
-        }
-        appNotification.showSuccess(title: 'Chốt lương', message: msg);
         if (payslipIds.isNotEmpty && mounted) {
           final payNow = await showDialog<bool>(
             context: context,

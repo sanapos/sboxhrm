@@ -11,6 +11,7 @@ import '../utils/branch_filter_helper.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/hrm_collapsible_overview.dart';
 import '../widgets/hrm_responsive_list_layout.dart';
+import '../widgets/api_action.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:provider/provider.dart';
 import '../providers/permission_provider.dart';
@@ -628,29 +629,35 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
     if (confirmed != true) return;
 
     setState(() => _isLoading = true);
-    int ok = 0, fail = 0;
+    final left = <String>{};
+    var bad = const <String, dynamic>{};
     for (final id in ids) {
-      try {
-        final r = await _apiService.approvePenaltyTicket(id);
-        if (r['isSuccess'] == true) {
-          ok++;
-        } else {
-          fail++;
-        }
-      } catch (_) {
-        fail++;
-      }
+      // Mất mạng thì phiếu sau cũng hỏng, khỏi bắt chờ từng phiếu.
+      final r = lostConnection(bad) ? bad : await _apiService.approvePenaltyTicket(id);
+      if (r['isSuccess'] == true) continue;
+      left.add(id);
+      bad = r;
     }
-    if (mounted) {
-      _selectedIds.clear();
-      if (fail == 0) {
-        appNotification.showSuccess(
-            title: 'Thành công', message: tr('Đã duyệt $ok phiếu'));
-      } else {
-        appNotification.showWarning(
-            title: 'Hoàn tất', message: tr('Duyệt thành công $ok, lỗi $fail'));
-      }
-      await _loadData(showLoading: false);
+    final ok = ids.length - left.length;
+    // Báo cả khi người bấm đã rời màn.
+    if (left.isEmpty) {
+      appNotification.showSuccess(
+          title: 'Thành công', message: tr('Đã duyệt $ok phiếu'));
+    } else {
+      appNotification.showWarning(
+          title: ok == 0 ? 'Chưa duyệt được phiếu nào' : 'Mới duyệt được $ok/${ids.length} phiếu',
+          message: apiReason(bad));
+    }
+    if (!mounted) return;
+    // Phiếu chưa duyệt được vẫn đánh dấu để bấm duyệt lại.
+    _selectedIds
+      ..clear()
+      ..addAll(left);
+    await _loadData(showLoading: false);
+    // Bị từ chối thường vì người khác vừa xử lý: phiếu không còn chờ duyệt thì thôi đánh dấu.
+    if (mounted && !lostConnection(bad)) {
+      setState(() => _selectedIds
+          .retainWhere((id) => _tickets.any((t) => t['id'].toString() == id && t['status'] == 'Pending')));
     }
   }
 

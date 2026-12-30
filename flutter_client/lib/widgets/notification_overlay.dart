@@ -74,7 +74,7 @@ class NotificationOverlayManager {
       title: fixVietnameseMojibake(title),
       // Nội dung dài (danh sách mặt hàng, món…) không được che màn hình → rút gọn. Lỗi, cảnh báo được dài hơn vì cách xử
       // lý nằm ở cuối câu. Dịch trước rồi mới rút: câu đã bị cắt thì gói dịch không nhận ra nữa.
-      message: PosNotifyFocus.clip(tr(fixVietnameseMojibake(message)), max: serious ? 240 : 140),
+      message: PosNotifyFocus.clip(_joinLines(tr(fixVietnameseMojibake(message))), max: serious ? 240 : 140),
       type: type,
       relatedEntityType: relatedEntityType,
       onTap: onTap,
@@ -95,6 +95,13 @@ class NotificationOverlayManager {
 
     Future.delayed(_stay(item, duration), () => remove(id));
   }
+
+  /// Thông báo viết liền một đoạn nên chỗ xuống dòng phải thành dấu ngăn: «Phiếu đã xử lý · Mở Phiếu phạt để xem.»,
+  /// không thì hai câu dính vào nhau. Dòng trên đã có dấu câu, hay dòng dưới có gạch đầu dòng, thì thôi.
+  static String _joinLines(String s) => s.replaceAllMapped(RegExp(r'(\S)\s*\n\s*(?=(\S))'), (m) {
+        final marked = RegExp(r'[.,:;!?…。，、：；！？]').hasMatch(m[1]!) || RegExp(r'[•\-–*]').hasMatch(m[2]!);
+        return marked ? '${m[1]} ' : '${m[1]} · ';
+      });
 
   /// Một giây để nhận ra thông báo rồi đọc chừng 15 chữ cái mỗi giây; quá 12 giây thì tự mất dù chưa đọc xong.
   static Duration _stay(NotificationOverlayItem item, Duration atLeast) {

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../services/api_service.dart';
 import '../../utils/file_saver.dart' as file_saver;
 import 'contact_zalo_notify_panel.dart';
+import '../../widgets/api_action.dart';
 import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -397,16 +398,14 @@ class ConsultationRequestsTabState extends State<ConsultationRequestsTab> {
   Future<void> _quickUpdateStatus(String id, String status) async {
     final res =
         await _api.adminUpdateConsultationRequest(id, {'status': status});
+    if (!apiDone(res, failed: 'Không đổi được trạng thái') || !mounted) return;
+    await _load();
     if (!mounted) return;
-    if (res['isSuccess'] == true) {
-      await _load();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(tr('Đã cập nhật trạng thái')),
-            backgroundColor: SboxColors.okSwatch),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+          content: Text(tr('Đã cập nhật trạng thái')),
+          backgroundColor: SboxColors.okSwatch),
+    );
   }
 
   Future<void> _delete(Map<String, dynamic> item) async {
@@ -429,15 +428,13 @@ class ConsultationRequestsTabState extends State<ConsultationRequestsTab> {
     );
     if (ok != true) return;
     final res = await _api.adminDeleteConsultationRequest(item['id'] as String);
+    if (!apiDone(res, failed: 'Không xóa được yêu cầu tư vấn') || !mounted) return;
+    await _load();
     if (!mounted) return;
-    if (res['isSuccess'] == true) {
-      await _load();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(tr('Đã xoá lead')), backgroundColor: SboxColors.okSwatch),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+          content: Text(tr('Đã xoá lead')), backgroundColor: SboxColors.okSwatch),
+    );
   }
 
   void _showDetail(Map<String, dynamic> item) {
@@ -555,17 +552,15 @@ class ConsultationRequestsTabState extends State<ConsultationRequestsTab> {
                         : noteCtrl.text.trim(),
                   },
                 );
+                if (!apiDone(res, failed: 'Không lưu được yêu cầu tư vấn') || !mounted) return;
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                await _load();
                 if (!mounted) return;
-                if (res['isSuccess'] == true) {
-                  if (dialogContext.mounted) Navigator.pop(dialogContext);
-                  await _load();
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                        content: Text(tr('Đã lưu xử lý lead')),
-                        backgroundColor: SboxColors.okSwatch),
-                  );
-                }
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                      content: Text(tr('Đã lưu xử lý lead')),
+                      backgroundColor: SboxColors.okSwatch),
+                );
               },
               icon: const Icon(Icons.save),
               label: Text(tr('Lưu')),

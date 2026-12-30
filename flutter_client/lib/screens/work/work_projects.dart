@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_tr.dart';
 import '../../models/task_v2.dart';
 import '../../services/api_service.dart';
+import '../../widgets/api_action.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'work_common.dart';
 import 'work_template_editor.dart';
@@ -603,8 +604,7 @@ class _WorkPacksPageState extends State<WorkPacksPage> with SingleTickerProvider
               onPressed: () async {
                 final ok = await SboxDialogs.confirm(context, title: 'Xóa mẫu «${t.name}»?', confirmLabel: 'Xóa', danger: true);
                 if (!ok) return;
-                await _api.deleteTaskTemplateV2(t.id);
-                _changed = true;
+                if (apiDone(await _api.deleteTaskTemplateV2(t.id), failed: 'Không xóa được mẫu việc')) _changed = true;
                 _load();
               },
             ),

@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/image_source_picker.dart';
 import '../../widgets/ai_assist_sheet.dart';
+import '../../widgets/api_action.dart';
 import '../../widgets/notification_overlay.dart';
 import 'feedback_ui.dart';
 
@@ -40,6 +41,9 @@ class _PendingImage {
   _PendingImage(this.bytes, this.name);
   final Uint8List bytes;
   final String name;
+
+  /// Nơi ảnh nằm trên máy chủ. Có rồi thì bấm gửi lại không phải tải lên lần nữa.
+  String? url;
 }
 
 class _FeedbackComposeState extends State<_FeedbackCompose> {
@@ -84,11 +88,21 @@ class _FeedbackComposeState extends State<_FeedbackCompose> {
     }
     setState(() => _sending = true);
     final urls = <String>[];
-    for (final img in _images) {
-      final name = img.name.contains('.') ? img.name : '${img.name}.jpg';
-      final res = await _api.uploadFeedbackImageBytes(img.bytes, name);
-      final url = (res['data'] as Map?)?['fileUrl']?.toString();
-      if (res['isSuccess'] == true && url != null) urls.add(url);
+    for (final (i, img) in [..._images].indexed) {
+      if (img.url == null) {
+        final name = img.name.contains('.') ? img.name : '${img.name}.jpg';
+        final res = await _api.uploadFeedbackImageBytes(img.bytes, name);
+        if (res['isSuccess'] == true) img.url = (res['data'] as Map?)?['fileUrl']?.toString();
+        if (img.url == null) {
+          // Gửi thiếu ảnh thì người nhận không biết là có ảnh: để người gửi quyết định.
+          NotificationOverlayManager().showError(
+              title: 'Ảnh thứ ${i + 1} chưa tải lên, phiếu chưa gửi',
+              message: '${apiReason(res)}\nGửi lại, hoặc bỏ ảnh này rồi gửi.');
+          if (mounted) setState(() => _sending = false);
+          return;
+        }
+      }
+      urls.add(img.url!);
     }
     final res = await _api.createFeedback({
       'title': title,

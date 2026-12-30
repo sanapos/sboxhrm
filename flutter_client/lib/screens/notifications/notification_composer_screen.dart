@@ -5,6 +5,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../../services/api_service.dart';
 import 'notification_sent_screen.dart';
 import '../../theme/sbox_tokens.dart';
+import '../../widgets/api_action.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/notifications/notification_category_meta.dart';
 
@@ -231,11 +232,9 @@ class _NotificationComposerScreenState extends State<NotificationComposerScreen>
     );
     if (ok != true) return;
     final r = await _api.deleteStoreNotificationTemplate(t['id'].toString());
-    if (!mounted) return;
-    if (r['isSuccess'] == true) {
-      if (_templateId == t['id']?.toString()) _templateId = null;
-      _load();
-    }
+    if (!apiDone(r, failed: 'Không xóa được mẫu thông báo') || !mounted) return;
+    if (_templateId == t['id']?.toString()) _templateId = null;
+    _load();
   }
 
   Map<String, dynamic> _payload({required bool dryRun}) => {

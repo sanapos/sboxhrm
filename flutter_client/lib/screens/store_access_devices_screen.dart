@@ -8,6 +8,8 @@ import 'package:provider/provider.dart';
 import '../l10n/app_tr.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/api_action.dart';
+import '../widgets/notification_overlay.dart';
 import '../widgets/sbox/sbox_ui.dart';
 import '../widgets/kds_device_pairing.dart';
 import '../utils/api_datetime.dart';
@@ -134,12 +136,11 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
       ) ==
       true;
 
-  Future<bool> _releaseOne(_Device d) async {
-    setState(() => _busy.add(d.id));
+  Future<Map<String, dynamic>> _releaseOne(_Device d) async {
+    if (mounted) setState(() => _busy.add(d.id));
     final res = await _api.releaseStoreAccessDevice(d.id);
-    if (!mounted) return false;
-    setState(() => _busy.remove(d.id));
-    return res['isSuccess'] == true;
+    if (mounted) setState(() => _busy.remove(d.id));
+    return res;
   }
 
   Future<void> _release(_Device d) async {
@@ -152,12 +153,9 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
       'Gỡ thiết bị',
     );
     if (!ok) return;
-    if (await _releaseOne(d)) {
-      _toast('Đã gỡ thiết bị — chỗ trống đã được trả lại.');
-      await _load();
-    } else {
-      _toast('Không gỡ được thiết bị. Thử lại.', error: true);
-    }
+    if (!apiDone(await _releaseOne(d), failed: 'Không gỡ được thiết bị') || !mounted) return;
+    _toast('Đã gỡ thiết bị — chỗ trống đã được trả lại.');
+    await _load();
   }
 
   Future<void> _releaseStale() async {
@@ -169,11 +167,22 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
     );
     if (!ok) return;
     var done = 0;
+    var bad = const <String, dynamic>{};
     for (final d in stale) {
-      if (await _releaseOne(d)) done++;
+      final res = await _releaseOne(d);
+      if (res['isSuccess'] == true) {
+        done++;
+      } else {
+        bad = res;
+        if (lostConnection(res)) break;
+      }
+    }
+    if (done < stale.length) {
+      appNotification.showWarning(
+          title: done == 0 ? 'Chưa gỡ được máy nào' : 'Mới gỡ được $done/${stale.length} máy', message: apiReason(bad));
     }
     if (!mounted) return;
-    _toast('Đã gỡ $done/${stale.length} máy.', error: done < stale.length);
+    if (done == stale.length) _toast('Đã gỡ $done/${stale.length} máy.');
     await _load();
   }
 

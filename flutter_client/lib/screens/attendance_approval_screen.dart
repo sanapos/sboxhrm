@@ -18,6 +18,8 @@ import '../widgets/app_button.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/vietnamese_font.dart';
 import '../utils/api_datetime.dart';
+import '../utils/new_penalty.dart';
+import '../widgets/api_action.dart';
 import '../utils/branch_filter_helper.dart';
 import '../widgets/hrm_collapsible_overview.dart';
 import '../widgets/hrm_responsive_list_layout.dart';
@@ -466,6 +468,8 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       }
 
       final settingsResult = await _apiService.getPenaltySettings();
+      // Chưa đọc được mức phạt thì nói vậy, đừng báo «chưa được cấu hình».
+      if (!apiDone(settingsResult, failed: 'Không tạo được phiếu phạt')) return false;
       final amount = double.tryParse(
               (settingsResult['data']?['forgotCheckPenalty'] ?? 0)
                   .toString()) ??
@@ -506,7 +510,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
           Provider.of<PermissionProvider>(context, listen: false)
               .canApprove('PenaltyTickets');
       if (ticketId != null && canApprovePenalty) {
-        await _apiService.approvePenaltyTicket(ticketId);
+        await approveNewPenalty(_apiService, ticketId);
       }
       return true;
     } catch (e) {

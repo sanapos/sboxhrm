@@ -7,6 +7,7 @@ import '../widgets/hrm_collapsible_overview.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/mobile_attendance_record_detail_sheet.dart';
 import '../widgets/punch_photo_preview.dart';
+import '../widgets/api_action.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:provider/provider.dart';
 import '../providers/permission_provider.dart';
@@ -39,6 +40,7 @@ class _MobileAttendanceApprovalScreenState
   final ApiService _apiService = ApiService();
 
   List<MobileAttendanceRecord> _pendingRecords = [];
+  bool _bulkBusy = false;
   List<MobileAttendanceRecord> _approvedRecords = [];
   List<MobileAttendanceRecord> _rejectedRecords = [];
   int _currentPage = 1;
@@ -484,7 +486,7 @@ class _MobileAttendanceApprovalScreenState
               if (canApproveMobileAttendance(
                   Provider.of<PermissionProvider>(context, listen: false)))
                 OutlinedButton.icon(
-                  onPressed: () => _bulkAction(false),
+                  onPressed: _bulkBusy ? null : () => _bulkAction(false),
                   icon: const Icon(Icons.close, size: 18),
                   label: Text(tr('Từ chối tất cả')),
                   style: OutlinedButton.styleFrom(
@@ -498,7 +500,7 @@ class _MobileAttendanceApprovalScreenState
               if (canApproveMobileAttendance(
                   Provider.of<PermissionProvider>(context, listen: false)))
                 FilledButton.icon(
-                  onPressed: () => _bulkAction(true),
+                  onPressed: _bulkBusy ? null : () => _bulkAction(true),
                   icon: const Icon(Icons.check, size: 18),
                   label: Text(tr('Duyệt tất cả')),
                   style: FilledButton.styleFrom(
@@ -953,16 +955,42 @@ class _MobileAttendanceApprovalScreenState
     reasonController.dispose();
   }
 
-  void _bulkAction(bool approve) async {
+  /// Khóa hai nút «tất cả» từ lúc bấm tới khi xong: bấm đôi không mở hai hộp hỏi rồi gửi hai lượt.
+  Future<void> _bulkAction(bool approve) async {
+    if (_bulkBusy) return;
+    setState(() => _bulkBusy = true);
+    try {
+      await _decideAllShown(approve);
+    } finally {
+      if (mounted) setState(() => _bulkBusy = false);
+    }
+  }
+
+  /// «Tất cả» là các yêu cầu đang hiện trong danh sách. Yêu cầu bị bộ lọc ẩn thì người bấm không thấy, không được
+  /// duyệt hay từ chối kèm.
+  Future<void> _decideAllShown(bool approve) async {
+    final records = [..._filteredPendingRecords];
+    final hidden = _pendingRecords.length - records.length;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => ScrollableAlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: Text(tr(approve ? 'Duyệt tất cả' : 'Từ chối tất cả')),
-        content: Text(
-          tr(approve
-              ? 'Bạn có chắc muốn duyệt tất cả ${_pendingRecords.length} yêu cầu?\n\nTất cả sẽ được thêm vào chấm công chi tiết.'
-              : 'Bạn có chắc muốn từ chối tất cả ${_pendingRecords.length} yêu cầu?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr(approve
+                  ? 'Bạn có chắc muốn duyệt tất cả ${records.length} yêu cầu?\n\nTất cả sẽ được thêm vào chấm công chi tiết.'
+                  : 'Bạn có chắc muốn từ chối tất cả ${records.length} yêu cầu?'),
+            ),
+            if (hidden > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(tr('Bộ lọc đang ẩn $hidden yêu cầu khác, các yêu cầu đó vẫn chờ duyệt.')),
+              ),
+          ],
         ),
         actions: [
           TextButton(
@@ -982,34 +1010,42 @@ class _MobileAttendanceApprovalScreenState
     );
 
     if (confirmed == true) {
-      final records = List<MobileAttendanceRecord>.from(_pendingRecords);
       int successCount = 0;
       int failCount = 0;
+      var bad = const <String, dynamic>{};
 
       for (var record in records) {
         try {
-          final result = await _apiService.approveMobileAttendance(
-            recordId: record.id,
-            approved: approve,
-            rejectionReason: approve ? null : 'Từ chối hàng loạt',
-          );
+          // Mất mạng thì yêu cầu sau cũng hỏng, khỏi bắt chờ từng yêu cầu.
+          final result = lostConnection(bad)
+              ? bad
+              : await _apiService.approveMobileAttendance(
+                  recordId: record.id,
+                  approved: approve,
+                  rejectionReason: approve ? null : 'Từ chối hàng loạt',
+                );
           if (result['isSuccess'] == true) {
             successCount++;
+            _pendingRecords.remove(record);
           } else {
             failCount++;
+            bad = result;
           }
         } catch (_) {
           failCount++;
         }
       }
 
-      await _loadData();
-
-      if (!mounted) return;
+      // Báo cả khi người bấm đã rời màn.
       if (failCount > 0) {
         appNotification.showWarning(
-          title: 'Hoàn tất',
-          message: tr('Thành công: $successCount, Thất bại: $failCount'),
+          title: switch ((approve, successCount)) {
+            (true, 0) => 'Chưa duyệt được yêu cầu nào',
+            (false, 0) => 'Chưa từ chối được yêu cầu nào',
+            (true, _) => 'Mới duyệt được $successCount/${records.length} yêu cầu',
+            (false, _) => 'Mới từ chối được $successCount/${records.length} yêu cầu',
+          },
+          message: apiReason(bad),
         );
       } else {
         if (approve) {
@@ -1020,6 +1056,9 @@ class _MobileAttendanceApprovalScreenState
               title: 'Từ chối', message: tr('Đã từ chối $successCount yêu cầu'));
         }
       }
+      // Mất mạng thì tải lại cũng hỏng: danh sách sẽ trống và thẻ lỗi của nó đè mất câu trên. Giữ các yêu cầu còn lại
+      // để bấm lại.
+      if (mounted && !lostConnection(bad)) await _loadData();
     }
   }
 

@@ -28,6 +28,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../utils/attendance_correction_privilege.dart';
+import '../widgets/api_action.dart';
 import '../widgets/app_button.dart';
 import 'attendance/attendance_correction_tab.dart'
     show CorrectionRequestInternal, CorrectionStatus;
@@ -1289,24 +1290,36 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       final importResult =
           await _apiService.importAttendancesFromExcel(records);
 
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
 
-      if (mounted) {
-        if (importResult['success'] == true) {
-          final skipped = importResult['skipped'] ?? 0;
-          appNotification.showSuccess(
-            title: 'Import thành công',
-            message: 'Đã thêm ${importResult['imported']} lần chấm'
-                '${skipped > 0 ? ', bỏ qua $skipped trùng' : ''}'
-                '${(importResult['failed'] ?? 0) > 0 ? ', ${importResult['failed']} lỗi' : ''}',
-          );
-          _loadAttendances();
+      if (importResult['success'] == true) {
+        final imported = (importResult['imported'] as num?)?.toInt() ?? 0;
+        final failed = (importResult['failed'] as num?)?.toInt() ?? 0;
+        final skipped = importResult['skipped'] ?? 0;
+        final done = 'Đã thêm $imported lần chấm${skipped > 0 ? ', bỏ qua $skipped trùng' : ''}';
+        if (mounted) _loadAttendances();
+        if (failed == 0) {
+          appNotification.showSuccess(title: 'Import thành công', message: done);
         } else {
-          appNotification.showError(
-            title: 'Không nhập được tệp Excel',
-            message: importResult['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
+          await showNotAllDone(
+            mounted ? context : null,
+            title: imported == 0
+                ? 'Chưa nhập được lần chấm nào'
+                : 'Mới nhập được $imported/${imported + failed} lần chấm',
+            done: done,
+            // «Hàng N» của máy chủ đếm theo lần chấm, không phải hàng trong tệp: chỉ giữ mã nhân viên.
+            reasons: [
+              for (final e in importResult['errors'] as List? ?? const [])
+                '$e'.replaceFirstMapped(RegExp(r'^Hàng \d+ \((.*?)\)'), (m) => m[1]!),
+            ],
+            next: 'Sửa hoặc bỏ các mã này trong tệp rồi nhập lại. Lần chấm đã nhập không bị trùng.',
           );
         }
+      } else {
+        appNotification.showError(
+          title: 'Không nhập được tệp Excel',
+          message: importResult['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
+        );
       }
     } catch (e) {
       debugPrint('Error importing Excel: $e');

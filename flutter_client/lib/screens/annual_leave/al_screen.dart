@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../services/branch_session.dart';
 import '../../utils/branch_filter_helper.dart';
 import '../../utils/vn_search.dart';
+import '../../widgets/api_action.dart';
 import '../../widgets/settings/settings_page.dart' show settingsMoney, settingsNum;
 import '../../widgets/sbox/sbox_ui.dart';
 import 'al_policy.dart';
@@ -816,10 +817,9 @@ class _AnnualLeaveDetailState extends State<AnnualLeaveDetail> {
                     icon: const Icon(Icons.delete_outline_rounded),
                     onPressed: () async {
                       final res = await widget.api.deleteAnnualLeaveEntry('${e['id']}');
-                      if (res['isSuccess'] == true) {
-                        widget.onChanged?.call();
-                        _load();
-                      }
+                      if (!apiDone(res, failed: 'Không xóa được dòng phép năm này')) return;
+                      widget.onChanged?.call();
+                      _load();
                     },
                   )
                 : null,

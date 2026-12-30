@@ -76,3 +76,41 @@ Giỗ Tổ Hùng Vương
 Ngày Chiến Thắng
 Ngày Quốc Tế Lao Động
 Ngày Quốc Khánh
+
+# Vì sao chưa làm được: app hiện nguyên câu từ chối dưới tiêu đề (BusinessTripCommands, KpiController,
+# ProductionController, AnnualLeaveController, NotificationCenterController, UploadController, AssetsController,
+# FeedbackController, WorkScheduleCommands)
+Không tìm thấy phiếu hạch toán
+Phiếu hạch toán đã được xử lý
+Không thể tự duyệt / chi khoản công tác của chính mình
+Chưa tính lương KPI cho kỳ này — bấm «Tính lương» trước khi duyệt
+Kỳ KPI đã khóa / đã tính lương — chuyển kỳ về «Mở» nếu cần sửa chỉ tiêu hoặc số thực tế
+Không tìm thấy chỉ tiêu cho mã NV '{0}'
+Không tìm thấy NV '{0}'
+Mã sản phẩm «{0}» đã tồn tại
+Không tìm thấy bút toán.
+Nhân viên này không thuộc phạm vi bạn quản lý.
+Không tìm thấy mẫu
+File quá lớn (tối đa {0}MB).
+Người phụ trách không phải nhân viên của cửa hàng
+Phiếu đã đóng — hãy mở lại nếu chưa được giải quyết thoả đáng
+Không tìm thấy lịch này — hãy tải lại bảng xếp ca
+
+# Từng dòng hỏng khi nhập tệp, đồng bộ, đối soát, chốt lương: app liệt kê trong hộp «Mới … được n/m …»
+# (ProductionController, AttendancesController, PosSerialCountsController, PosShippingService, FinalizePayrollCommand,
+# PosStockCountsController)
+Không tìm thấy SP '{0}'
+NV '{0}' tháng {1} đã chốt lương — bỏ qua
+[{0}] Không tìm thấy NV '{1}'
+[{0}] Không tìm thấy SP '{1}'
+[{0}] NV '{1}' đã chốt lương tháng {2} — bỏ qua
+{0}: không tìm thấy nhân viên
+{0}: không có quyền
+{0}: không có trong sổ
+{0}: mã thẻ {1} đã gắn cho máy khác
+{0}: đơn chưa giao thành công — chưa có tiền COD để đối soát
+NV {0}: thiếu bảng lương
+NV {0}: bảng lương không tồn tại
+{0}: đã trả {1}đ, thực lĩnh mới {2}đ — trả thừa {3}đ, lập phiếu thu hoàn trong Thu chi.
+{0}: đã trả {1}đ, thực lĩnh mới {2}đ — tạo phiếu chi bổ sung {3}đ.
+«{0}» có biến thể (size / màu…) — quét / chọn đúng biến thể để kiểm

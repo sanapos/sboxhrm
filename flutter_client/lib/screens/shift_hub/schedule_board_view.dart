@@ -388,14 +388,28 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
     if (off != null) {
       r = await _api.deleteWorkSchedule(off['scheduleId'].toString());
     } else if (shifts.isNotEmpty) {
-      for (final x in shifts.skip(1)) {
-        await _api.deleteWorkSchedule(x['scheduleId'].toString());
-      }
-      r = await _api.updateWorkSchedule(shifts.first['scheduleId'].toString(), {'shiftId': null, 'isDayOff': true});
+      r = await _shiftsToDayOff(shifts);
     } else {
       r = await _api.createWorkSchedule({'employeeUserId': e['id'], 'date': day, 'isDayOff': true});
     }
     await _afterQuick(key, r);
+  }
+
+  /// Bỏ các ca của một ngày, đổi dòng đầu thành ngày nghỉ. Còn ca nào chưa bỏ được thì dừng: xếp nghỉ lúc đó là ngày ấy
+  /// vừa có ca vừa nghỉ.
+  Future<Map<String, dynamic>> _shiftsToDayOff(List<Map<String, dynamic>> shifts) async {
+    final cleared = await _deleteSchedules([for (final x in shifts.skip(1)) x['scheduleId'].toString()]);
+    if (cleared['isSuccess'] != true) return cleared;
+    return _api.updateWorkSchedule(shifts.first['scheduleId'].toString(), {'shiftId': null, 'isDayOff': true});
+  }
+
+  /// Xoá lần lượt, dừng ở dòng đầu tiên máy chủ không nhận và trả về câu của dòng đó.
+  Future<Map<String, dynamic>> _deleteSchedules(List<String> ids) async {
+    for (final id in ids) {
+      final r = await _api.deleteWorkSchedule(id);
+      if (r['isSuccess'] != true) return r;
+    }
+    return const {'isSuccess': true};
   }
 
   /// Thao tác một chạm: không bật thông báo thành công (xếp nhiều ô liên tiếp), chỉ báo lỗi.
@@ -1034,10 +1048,11 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
     setState(() => _busy = false);
     if (r['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(title: 'Xếp ca', message: ok);
-      _changed();
     } else {
       NotificationOverlayManager().showError(title: fail, message: r['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.');
     }
+    // Hỏng cũng tải lại: có thể đã bỏ được một phần ca, hoặc người khác vừa đổi lịch.
+    _changed();
   }
 
   Future<void> _cellSheet(Map<String, dynamic> e, String day, Map<String, dynamic>? c) async {
@@ -1180,10 +1195,8 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
     } else if (action == 'clear') {
       final ids = items.map((x) => x['scheduleId'].toString()).toList();
       if (ids.isEmpty) ids.add(scheduleId!);
-      for (final id in ids.take(ids.length - 1)) {
-        await _api.deleteWorkSchedule(id);
-      }
-      await _run(_api.deleteWorkSchedule(ids.last), 'Đã xoá lịch', fail: 'Không xóa được lịch');
+      await _run(_deleteSchedules(ids), 'Đã xoá lịch',
+          fail: ids.length > 1 ? 'Chưa xoá hết ca ngày này' : 'Không xóa được lịch');
     } else {
       final dayOff = action == 'dayoff';
       final shiftId = dayOff ? null : action.substring(6);
@@ -1191,11 +1204,7 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
       if (shiftItems.isNotEmpty) {
         if (dayOff) {
           // Đặt ngày nghỉ: gỡ các ca còn lại, đổi dòng đầu thành ngày nghỉ.
-          for (final x in shiftItems.skip(1)) {
-            await _api.deleteWorkSchedule(x['scheduleId'].toString());
-          }
-          await _run(_api.updateWorkSchedule(shiftItems.first['scheduleId'].toString(), body), 'Đã xếp ngày nghỉ',
-              fail: 'Không xếp được ngày nghỉ');
+          await _run(_shiftsToDayOff(shiftItems), 'Đã xếp ngày nghỉ', fail: 'Không xếp được ngày nghỉ');
           return;
         }
         final existing = shiftItems.where((x) => x['shiftId'].toString() == shiftId).firstOrNull;

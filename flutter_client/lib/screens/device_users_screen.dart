@@ -4960,14 +4960,18 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                 if (result['isSuccess'] == true) {
                   // Nếu tạo thành công, liên kết với Employee
                   final deviceUserId = result['data']?['id'];
-                  if (deviceUserId != null) {
-                    await _apiService.mapDeviceUserToEmployee(
-                      deviceUserId.toString(),
-                      selectedEmployee!.id,
-                    );
+                  final linked = deviceUserId != null &&
+                      await _apiService.mapDeviceUserToEmployee(
+                        deviceUserId.toString(),
+                        selectedEmployee!.id,
+                      );
+                  if (linked) {
+                    _showSuccess(
+                        'Đã đồng bộ ${selectedEmployee!.fullName} vào máy chấm công');
+                  } else {
+                    _showMissing('Đã thêm vào máy, chưa liên kết được nhân viên',
+                        'Mở ${selectedEmployee!.fullName} trong danh sách rồi liên kết với hồ sơ nhân viên.');
                   }
-                  _showSuccess(
-                      'Đã đồng bộ ${selectedEmployee!.fullName} vào máy chấm công');
                   await _loadDeviceUsers();
                 } else {
                   _showError('Không thêm được nhân viên vào máy', result['message'] ?? 'Kiểm tra kết nối rồi thử lại.');

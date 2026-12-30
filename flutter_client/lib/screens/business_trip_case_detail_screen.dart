@@ -11,6 +11,7 @@ import '../services/api_service.dart';
 import '../utils/app_error_utils.dart';
 import '../utils/business_trip_status.dart';
 import '../utils/navigation_notifier.dart';
+import '../widgets/api_action.dart';
 import '../widgets/auth_cached_image.dart';
 import '../widgets/in_app_image_viewer.dart';
 import '../widgets/loading_widget.dart';
@@ -18,6 +19,7 @@ import '../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import 'system_admin/admin_dialog_submit.dart';
 export '../utils/business_trip_status.dart';
 
 const _theme = PosTheme.kiotBlue;
@@ -166,6 +168,8 @@ class _BusinessTripCaseDetailScreenState
   final List<_DraftExpenseLine> _lines = [];
   bool _loading = true;
   bool _saving = false;
+  // Đang duyệt / chi: khóa cả thẻ duyệt.
+  bool _acting = false;
   String? _loadError;
   String _settlementNote = '';
 
@@ -618,59 +622,158 @@ class _BusinessTripCaseDetailScreenState
     NavigationNotifier.goToCashTransaction(highlightId: cashId);
   }
 
-  Future<void> _approveSettlementWithSurplusCheck() async {
+  /// Duyệt hay chi tiền. Khóa nút từ lúc bấm (kể cả đang chọn hình thức chi) tới khi có kết quả: hai lệnh chi gần nhau
+  /// ra hai phiếu chi. Hỏng cũng tải lại hồ sơ, vì máy chủ từ chối thường do người khác vừa xử lý xong.
+  Future<void> _act({
+    required String failed,
+    required Future<Map<String, dynamic>?> Function() send,
+    required ({String title, String message}) Function(Map<String, dynamic> res) done,
+  }) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    try {
+      final res = await send();
+      if (res == null) return; // bỏ chọn giữa chừng
+      if (apiDone(res, failed: failed)) {
+        final said = done(res);
+        appNotification.showSuccess(title: said.title, message: said.message);
+      }
+      await _reload();
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
+  }
+
+  /// Duyệt nhiều cấp: vừa xong một cấp, phiếu [slip] («advance» / «settlement») còn chờ cấp sau.
+  bool _waitsNextLevel(Map<String, dynamic> res, String slip) {
+    final data = res['data'];
+    final it = data is Map ? data[slip] : null;
+    return it is Map && it['status'] == 0;
+  }
+
+  static const _nextLevel = (title: 'Đã duyệt cấp này', message: 'Phiếu đang chờ cấp tiếp theo duyệt');
+
+  Future<void> _approveAdvance() => _act(
+        failed: 'Không duyệt được phiếu ứng',
+        send: () => _api.approveBusinessTripAdvance(widget.caseId, true),
+        done: (res) => _waitsNextLevel(res, 'advance')
+            ? _nextLevel
+            : (title: 'Đã duyệt phiếu ứng', message: 'Phiếu đang chờ chi tiền'),
+      );
+
+  Future<void> _payAdvance() => _act(
+        failed: 'Chưa chi được tiền ứng',
+        send: () async {
+          final method = await _pickPaymentMethod();
+          if (method == null) return null;
+          return _api.payBusinessTripAdvance(widget.caseId, paymentMethod: method);
+        },
+        done: (_) => (title: 'Đã chi tiền ứng', message: 'Phiếu chi nằm trong Thu chi'),
+      );
+
+  Future<void> _payExtra() => _act(
+        failed: 'Chưa chi bù được',
+        send: () async {
+          final method = await _pickPaymentMethod();
+          if (method == null) return null;
+          return _api.payBusinessTripSettlementExtra(widget.caseId, paymentMethod: method);
+        },
+        done: (_) => (title: 'Đã chi bù', message: 'Phiếu chi nằm trong Thu chi'),
+      );
+
+  /// Hỏi lý do rồi từ chối. Lý do này nhân viên đọc được trong thông báo và trên hồ sơ.
+  /// Máy chủ nhận mới đóng hộp: bị từ chối hay rớt mạng thì chữ đã gõ còn nguyên.
+  Future<void> _rejectDialog({
+    required String title,
+    required String failed,
+    required Future<Map<String, dynamic>> Function(String reason) send,
+  }) async {
+    final ctrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(title)),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 3,
+          decoration: InputDecoration(
+            labelText: tr('Lý do từ chối *'),
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
+          BusyButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () async {
+              final reason = ctrl.text.trim();
+              if (reason.isEmpty) {
+                appNotification.showWarning(title: 'Thiếu lý do', message: 'Nhập lý do từ chối');
+                return;
+              }
+              if (await closeWhenDone(ctx, send(reason), failed: failed)) {
+                appNotification.showSuccess(title: 'Đã từ chối', message: reason);
+              }
+              await _reload();
+            },
+            child: Text(tr('Từ chối')),
+          ),
+        ],
+      ),
+    );
+    AdminDialogSubmit.disposeLater([ctrl]);
+  }
+
+  Future<void> _approveSettlementWithSurplusCheck() {
     final bal = _balance;
     var surplusAsCashRefund = false;
-    if (bal < 0) {
-      final choice = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(tr('Dư ứng công tác')),
-          content: Text(tr('Hạch toán dư ${_currency.format(bal.abs())}.\n'
-            'Chọn cách xử lý:'),
-            style: const TextStyle(height: 1.4),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(tr('Hủy'))),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(ctx, 'refund'),
-              child: Text(tr('Thu tiền mặt')),
+    return _act(
+      failed: 'Không duyệt được hạch toán',
+      send: () async {
+        if (bal < 0) {
+          final choice = await showDialog<String>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(tr('Dư ứng công tác')),
+              content: Text(tr('Hạch toán dư ${_currency.format(bal.abs())}.\n'
+                'Chọn cách xử lý:'),
+                style: const TextStyle(height: 1.4),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(tr('Hủy'))),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(ctx, 'refund'),
+                  child: Text(tr('Thu tiền mặt')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'debt'),
+                  child: Text(tr('Ghi nợ ứng lương')),
+                ),
+              ],
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'debt'),
-              child: Text(tr('Ghi nợ ứng lương')),
+          );
+          if (choice == null) return null;
+          surplusAsCashRefund = choice == 'refund';
+        }
+        return _api.approveBusinessTripSettlement(
+          widget.caseId,
+          true,
+          surplusAsCashRefund: surplusAsCashRefund,
+        );
+      },
+      done: (res) => _waitsNextLevel(res, 'settlement')
+          ? _nextLevel
+          : (
+              title: 'Đã duyệt',
+              message: bal < 0
+                  ? (surplusAsCashRefund
+                      ? 'Đã tạo phiếu thu hoàn dư ứng'
+                      : 'Đã ghi nợ ứng lương (trừ kỳ lương)')
+                  : 'Hạch toán đã duyệt',
             ),
-          ],
-        ),
-      );
-      if (choice == null) return;
-      surplusAsCashRefund = choice == 'refund';
-    }
-
-    final res = await _api.approveBusinessTripSettlement(
-      widget.caseId,
-      true,
-      surplusAsCashRefund: surplusAsCashRefund,
     );
-    if (!mounted) return;
-    if (res['isSuccess'] == true) {
-      appNotification.showSuccess(
-        title: 'Đã duyệt',
-        message: bal < 0
-            ? (surplusAsCashRefund
-                ? 'Đã tạo phiếu thu hoàn dư ứng'
-                : 'Đã ghi nợ ứng lương (trừ kỳ lương)')
-            : 'Hạch toán đã duyệt',
-      );
-      await _reload();
-    } else {
-      appNotification.showError(
-        title: 'Không duyệt được hạch toán',
-        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
-      );
-    }
   }
 
   Future<void> _openAttachment(
@@ -912,55 +1015,17 @@ class _BusinessTripCaseDetailScreenState
     }
   }
 
-  Future<void> _rejectSettlementDialog() async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Từ chối hạch toán')),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 3,
-          decoration: InputDecoration(
-            labelText: tr('Lý do từ chối *'),
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(tr('Hủy'))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Từ chối')),
-          ),
-        ],
-      ),
-    );
-    final reason = ctrl.text.trim();
-    ctrl.dispose();
-    if (ok != true) return;
-    if (reason.isEmpty) {
-      appNotification.showError(title: 'Thiếu lý do', message: tr('Nhập lý do từ chối'));
-      return;
-    }
-    final res = await _api.approveBusinessTripSettlement(
-      widget.caseId,
-      false,
-      rejectionReason: reason,
-    );
-    if (!mounted) return;
-    if (res['isSuccess'] == true) {
-      appNotification.showSuccess(title: 'Đã từ chối', message: reason);
-      await _reload();
-    } else {
-      appNotification.showError(
-        title: 'Không từ chối được hạch toán',
-        message: res['message']?.toString() ?? 'Kiểm tra kết nối rồi thử lại.',
+  Future<void> _rejectSettlementDialog() => _rejectDialog(
+        title: 'Từ chối hạch toán',
+        failed: 'Không từ chối được hạch toán',
+        send: (reason) => _api.approveBusinessTripSettlement(widget.caseId, false, rejectionReason: reason),
       );
-    }
-  }
+
+  Future<void> _rejectAdvanceDialog() => _rejectDialog(
+        title: 'Từ chối phiếu ứng',
+        failed: 'Không từ chối được phiếu ứng',
+        send: (reason) => _api.approveBusinessTripAdvance(widget.caseId, false, rejectionReason: reason),
+      );
 
   Future<void> _addOrEditLine({_DraftExpenseLine? existing, int? index}) async {
     if (_categories.isEmpty) {
@@ -1521,8 +1586,8 @@ class _BusinessTripCaseDetailScreenState
               if (_categories.isEmpty)
                 OutlinedButton.icon(
                   onPressed: () async {
-                    await _api.seedBusinessTripExpenseCategories();
-                    await _bootstrap();
+                    final res = await _api.seedBusinessTripExpenseCategories();
+                    if (apiDone(res, failed: 'Không tạo được danh mục chi phí')) await _bootstrap();
                   },
                   icon: const Icon(Icons.playlist_add),
                   label: Text(tr('Khởi tạo danh mục chi phí mẫu')),
@@ -1792,25 +1857,14 @@ class _BusinessTripCaseDetailScreenState
         Row(children: [
           Expanded(
             child: OutlinedButton(
-              onPressed: () async {
-                await _api.approveBusinessTripAdvance(
-                  widget.caseId,
-                  false,
-                  rejectionReason: 'Từ chối',
-                );
-                await _reload();
-              },
+              onPressed: _acting ? null : _rejectAdvanceDialog,
               child: Text(tr('Từ chối ứng')),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: FilledButton(
-              onPressed: () async {
-                await _api.approveBusinessTripAdvance(
-                    widget.caseId, true);
-                await _reload();
-              },
+              onPressed: _acting ? null : _approveAdvance,
               child: Text(tr('Duyệt ứng')),
             ),
           ),
@@ -1829,13 +1883,7 @@ class _BusinessTripCaseDetailScreenState
           ),
         const SizedBox(height: 8),
         FilledButton(
-          onPressed: () async {
-            final method = await _pickPaymentMethod();
-            if (method == null) return;
-            await _api.payBusinessTripAdvance(widget.caseId,
-                paymentMethod: method);
-            await _reload();
-          },
+          onPressed: _acting ? null : _payAdvance,
           child: Text(tr('Chi ứng ngay')),
         ),
       ],
@@ -1844,21 +1892,21 @@ class _BusinessTripCaseDetailScreenState
         Row(children: [
           Expanded(
             child: OutlinedButton(
-              onPressed: _rejectSettlementDialog,
+              onPressed: _acting ? null : _rejectSettlementDialog,
               child: Text(tr('Từ chối')),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: OutlinedButton(
-              onPressed: () => _requestSettlementSupplement(),
+              onPressed: _acting ? null : () => _requestSettlementSupplement(),
               child: Text(tr('Bổ sung GT')),
             ),
           ),
         ]),
         const SizedBox(height: 8),
         FilledButton(
-          onPressed: _approveSettlementWithSurplusCheck,
+          onPressed: _acting ? null : _approveSettlementWithSurplusCheck,
           child: Text(tr('Duyệt hạch toán')),
         ),
       ],
@@ -1875,13 +1923,7 @@ class _BusinessTripCaseDetailScreenState
           ),
         const SizedBox(height: 8),
         FilledButton(
-          onPressed: () async {
-            final method = await _pickPaymentMethod();
-            if (method == null) return;
-            await _api.payBusinessTripSettlementExtra(widget.caseId,
-                paymentMethod: method);
-            await _reload();
-          },
+          onPressed: _acting ? null : _payExtra,
           child: Text(tr('Chi bù ngay')),
         ),
       ],

@@ -18,6 +18,7 @@ import '../widgets/hrm_page_chrome.dart';
 import '../widgets/safe_layout_widgets.dart';
 import '../utils/device_site_photo_prefs.dart';
 import '../widgets/notification_overlay.dart';
+import '../widgets/api_action.dart';
 import '../widgets/map_location_picker.dart';
 import '../widgets/camera_face_capture.dart';
 import '../widgets/auth_cached_image.dart';
@@ -2796,7 +2797,6 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
   }
 
   Future<void> _retakeFaceRegistration(FaceRegistration registration) async {
-    // First delete old registration
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
@@ -2814,16 +2814,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
     );
     if (confirmed != true || !mounted) return;
 
-    // Delete old registration
-    try {
-      await _apiService.deleteFaceRegistration(registration.id);
-    } catch (e) {
-      debugPrint('Delete face registration error: $e');
-    }
-
-    if (!mounted) return;
-
-    // Start new capture
+    // Chụp xong mới xóa ảnh cũ: xóa trước mà thoát máy ảnh giữa chừng thì nhân viên không còn khuôn mặt nào để chấm công.
     final result = await CameraFaceCapture.show(
       context,
       employeeName: registration.employeeName,
@@ -2855,6 +2846,13 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
     );
 
     try {
+      // Máy chủ cộng ảnh mới vào đăng ký đang có, nên phải xóa được ảnh cũ đã. Đăng ký cũ không còn (404) thì đi tiếp.
+      final deleted = await _apiService.deleteFaceRegistration(registration.id);
+      if (deleted['isSuccess'] != true && deleted['statusCode'] != 404) {
+        SafeNavigator.dismissCaptured(loadingNav);
+        apiDone(deleted, failed: 'Chưa thay được ảnh khuôn mặt');
+        return;
+      }
       final response = await _apiService.registerFace(
         employeeId: registration.odooEmployeeId,
         employeeName: registration.employeeName,
@@ -2862,20 +2860,19 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
       );
 
       SafeNavigator.dismissCaptured(loadingNav);
-      if (!mounted) return;
-
       if (response['isSuccess'] == true) {
         appNotification.showSuccess(
           title: 'Thành công',
           message: tr('Đã chụp lại khuôn mặt cho "${registration.employeeName}"'),
         );
-        _loadData();
       } else {
         appNotification.showError(
           title: 'Không đăng ký được khuôn mặt',
-          message: response['message'] ?? 'Kiểm tra kết nối rồi thử lại.',
+          message: '${apiReason(response)}\nẢnh cũ đã xóa. Đăng ký lại thì nhân viên mới chấm công bằng khuôn mặt được.',
         );
       }
+      // Mất mạng thì tải lại cũng hỏng, thẻ lỗi của nó đè mất câu trên.
+      if (mounted && !lostConnection(response)) _loadData();
     } catch (e) {
       SafeNavigator.dismissCaptured(loadingNav);
       if (mounted) {

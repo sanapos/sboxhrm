@@ -10,6 +10,8 @@ import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/record_news.dart';
 import '../../utils/store_role_helper.dart';
+import '../../widgets/api_action.dart';
+import '../../widgets/notification_overlay.dart';
 import '../../widgets/page_top_actions.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import '../business_trip_expense_screen.dart';
@@ -82,6 +84,7 @@ class _HrFinanceHubScreenState extends State<HrFinanceHubScreen> {
 
   String _inboxFilter = '';
   final Set<String> _selected = {};
+  bool _approving = false;
   String _rewardKind = '';
   String _advanceFilter = '';
   String _peopleSearch = '';
@@ -159,7 +162,8 @@ class _HrFinanceHubScreenState extends State<HrFinanceHubScreen> {
     setState(() {
       _loading = false;
       if (r['summary']?['data'] is Map) _summary = HrFinSummary(Map<String, dynamic>.from(r['summary']!['data'] as Map));
-      if (r['inbox'] != null) {
+      // Tải hỏng thì giữ danh sách đang có: thay bằng danh sách trống là báo nhầm «Không có việc cần xử lý».
+      if (r['inbox']!['isSuccess'] == true) {
         _inbox = HrFinItem.listFrom(r['inbox']!['data']);
         _selected.removeWhere((id) => !_inbox.any((i) => i.id == id));
       }
@@ -515,7 +519,7 @@ class _HrFinanceHubScreenState extends State<HrFinanceHubScreen> {
           ),
           const Spacer(),
           if (_selected.isNotEmpty)
-            SboxButton(label: 'Duyệt ${_selected.length} phiếu', icon: Icons.done_all_rounded, size: SboxButtonSize.sm, onPressed: _bulkApprove),
+            SboxButton(label: 'Duyệt ${_selected.length} phiếu', icon: Icons.done_all_rounded, size: SboxButtonSize.sm, loading: _approving, onPressed: _approving ? null : _bulkApprove),
         ]),
       ],
       const SizedBox(height: SboxSpace.sm),
@@ -544,20 +548,39 @@ class _HrFinanceHubScreenState extends State<HrFinanceHubScreen> {
         message: 'Thưởng/phạt được xử lý theo cài đặt mặc định (trừ/cộng lương hoặc tiền mặt). Phiếu phạt tự động được duyệt trừ lương.',
         confirmLabel: 'Duyệt tất cả');
     if (!ok || !mounted) return;
-    var done = 0;
+    setState(() => _approving = true);
+    final left = <String>{};
+    var bad = const <String, dynamic>{};
     for (final it in items) {
       final Map<String, dynamic> r;
-      if (it.kind == 'ticket') {
+      if (lostConnection(bad)) {
+        r = bad; // Mất mạng thì phiếu sau cũng hỏng, khỏi bắt chờ từng phiếu.
+      } else if (it.kind == 'ticket') {
         r = await _api.approvePenaltyTicket(it.id);
       } else {
         final st = it.settlement ?? (it.kind == 'penalty' ? _settings.penaltyDefaultSettlement : _settings.bonusDefaultSettlement);
         r = await _api.updateTransactionStatus(it.id, 'Completed', disbursementMode: st == 'cash' ? 'Cash' : 'Salary');
       }
-      if (r['isSuccess'] == true) done++;
+      if (r['isSuccess'] != true) {
+        left.add(it.id);
+        bad = r;
+      }
+    }
+    final done = items.length - left.length;
+    if (left.isNotEmpty) {
+      appNotification.showWarning(
+          title: done == 0 ? 'Chưa duyệt được phiếu nào' : 'Mới duyệt được $done/${items.length} phiếu',
+          message: apiReason(bad));
     }
     if (!mounted) return;
-    hrFinToast(context, 'Đã duyệt $done/${items.length} phiếu', error: done < items.length);
-    _selected.clear();
+    if (left.isEmpty) hrFinToast(context, 'Đã duyệt $done/${items.length} phiếu');
+    setState(() {
+      _approving = false;
+      // Phiếu chưa duyệt được vẫn đánh dấu để bấm duyệt lại.
+      _selected
+        ..clear()
+        ..addAll(left);
+    });
     _load();
   }
 

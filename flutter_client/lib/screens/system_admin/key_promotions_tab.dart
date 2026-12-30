@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
+import '../../widgets/api_action.dart';
 import '../../widgets/notification_overlay.dart';
 import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -363,13 +364,10 @@ class KeyPromotionsTabState extends State<KeyPromotionsTab> {
               Navigator.pop(ctx);
               final res =
                   await _apiService.deleteKeyPromotion(promo['id'].toString());
-              if (res['isSuccess'] == true) {
-                loadData();
-                if (mounted) {
-                  NotificationOverlayManager().showSuccess(
-                      title: 'Thành công', message: tr('Đã xóa chương trình'));
-                }
-              }
+              if (!apiDone(res, failed: 'Không xóa được chương trình khuyến mãi') || !mounted) return;
+              loadData();
+              NotificationOverlayManager().showSuccess(
+                  title: 'Thành công', message: tr('Đã xóa chương trình'));
             },
             child: Text(tr('Xóa'), style: TextStyle(color: Colors.red)),
           ),
