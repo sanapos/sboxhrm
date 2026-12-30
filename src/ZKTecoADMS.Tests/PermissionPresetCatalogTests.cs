@@ -99,4 +99,15 @@ public class PermissionPresetCatalogTests
             Assert.True(PermissionPresetCatalog.Build(id)["Payroll"].A, id);
         Assert.False(PermissionPresetCatalog.Build("hrm.depthead").TryGetValue("Payroll", out var f) && f.A);
     }
+
+    [Fact]
+    public void Quan_ly_va_giam_doc_co_san_quyen_gui_thong_bao_vai_tro_khac_chi_doc()
+    {
+        foreach (var preset in PermissionPresetCatalog.List())
+        {
+            var f = PermissionPresetCatalog.Build(preset.Id)["Notification"];
+            Assert.True(f.V, preset.Id);
+            Assert.True(f.C == (preset.RoleName is "Manager" or "Director"), $"{preset.Id}: gửi thông báo = {f.C}");
+        }
+    }
 }

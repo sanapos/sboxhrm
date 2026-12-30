@@ -58,6 +58,11 @@ public static class PermissionPresetCatalog
     static readonly Flags Mg = new(true, true, true, false, true, true);
     /// <summary>Toàn quyền.</summary>
     static readonly Flags F = new(true, true, true, true, true, true);
+    /// <summary>
+    /// Thông báo của Quản lý và Giám đốc: đọc + gửi cho nhân viên. Có sẵn, không phải chờ chủ cửa hàng đánh dấu «Gửi thông
+    /// báo». Vai trò khác chỉ đọc thông báo của mình; Trưởng phòng thì chủ đánh dấu mới gửi được.
+    /// </summary>
+    static readonly Flags Notify = new(true, true, false, false, false, false);
     /// <summary>Quyền con một thao tác (In tạm tính…): Xem + Duyệt = «Được làm».</summary>
     static readonly Flags PrintBill = new(true, false, false, false, false, true);
 
@@ -145,13 +150,13 @@ public static class PermissionPresetCatalog
 
     // ── Mẫu HRM ───────────────────────────────────────────────────────────
     static IReadOnlyDictionary<string, Flags> HrmDirector() => new Builder()
-        .Set(V, Dashboard)
+        .Set(V, Dashboard).Set(Notify, "Notification")
         .Set(F, HrProfile).Set(F, Attendance).Set(VX, HrReports).Set(Appr, "Payroll").Set(F, Finance).Set(F, Operations)
         .Set(F, HrSettings).Set(VE, SystemSettings).Set(VX, Admin)
         .Build();
 
     static IReadOnlyDictionary<string, Flags> HrmManager() => new Builder()
-        .Set(V, Dashboard)
+        .Set(V, Dashboard).Set(Notify, "Notification")
         .Set(Mg, HrProfile).Set(Mg, Attendance).Set(VX, HrReports).Set(Appr, "Payroll").Set(Mg, Finance).Set(Mg, Operations)
         .Set(Op, HrSettings).Set(V, SystemSettings).Set(V, "UserManagement", "ActivityLog")
         .Set(F, "Leave", "WorkSchedule", "Task")
@@ -204,14 +209,14 @@ public static class PermissionPresetCatalog
 
     // ── Mẫu POS ───────────────────────────────────────────────────────────
     static IReadOnlyDictionary<string, Flags> PosDirector() => new Builder()
-        .Set(V, "Home", "Notification", "Dashboard")
+        .Set(V, "Home", "Dashboard").Set(Notify, "Notification")
         .Set(F, PosSell).Set(F, PosStock).Set(VX, PosReports).Set(F, PosSettings)
         .Set(F, "CashTransaction", "BankAccount").Set(VE, SystemSettings).Set(VX, Admin)
         .Set(new Flags(true, false, true, false, true, false), "HkdBooks")
         .Build();
 
     static IReadOnlyDictionary<string, Flags> PosManager() => new Builder()
-        .Set(V, "Home", "Notification", "Dashboard")
+        .Set(V, "Home", "Dashboard").Set(Notify, "Notification")
         .Set(Mg, PosSell).Set(F, "PosSellPriceEdit", "PosSellDiscount", "PosSellCancelPaid", "PosSellVoidSent", "PosSellPrintBill", "PosSaleOrders")
         .Set(VE, "PosDebtAdjust")
         .Set(Mg, PosStock).Set(V, "PosViewCost")
