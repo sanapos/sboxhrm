@@ -197,14 +197,14 @@ Future<bool> showGymSessionReview(BuildContext context,
               if (visitLabel != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(tr(visitLabel), style: const TextStyle(fontSize: 13, color: SboxColors.slate600)),
+                  child: Text(visitLabel, style: const TextStyle(fontSize: 13, color: SboxColors.slate600)),
                 ),
               Text(tr('Kết quả buổi tập'), style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Wrap(spacing: 6, runSpacing: 4, children: [
                 for (var i = 1; i <= 5; i++)
                   ChoiceChip(
-                    label: Text(tr('${'★' * i} ${_ratingLabels[i - 1]}'), style: const TextStyle(fontSize: 12.5)),
+                    label: Text('${'★' * i} ${tr(_ratingLabels[i - 1])}', style: const TextStyle(fontSize: 12.5)),
                     selected: rating == i,
                     onSelected: (_) => setState(() => rating = i),
                   ),
@@ -246,7 +246,7 @@ Future<bool> showGymSessionReview(BuildContext context,
     NotificationOverlayManager().showError(title: 'Chưa lưu', message: res['message']?.toString() ?? '');
     return false;
   }
-  NotificationOverlayManager().showSuccess(title: 'Đã lưu đánh giá buổi tập', message: tr(name));
+  NotificationOverlayManager().showSuccess(title: 'Đã lưu đánh giá buổi tập', message: trName(name));
   return true;
 }
 
@@ -344,7 +344,7 @@ class _TrainerSheetState extends State<_TrainerSheet> {
           for (final s in _staff)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, '${s['employeeId']}'),
-              child: Text(tr('${s['displayName'] ?? ''}'),
+              child: Text(trName('${s['displayName'] ?? ''}'),
                   style: TextStyle(
                       fontWeight: '${s['employeeId']}' == _trainerId ? FontWeight.w700 : FontWeight.w400)),
             ),
@@ -423,7 +423,7 @@ class _TrainerSheetState extends State<_TrainerSheet> {
                 isDense: true,
                 filled: diff,
                 fillColor: SboxColors.warningSoft,
-                helperText: diff ? tr(prev.isEmpty ? 'trước: trống' : 'trước: $prev') : null,
+                helperText: diff ? prev.isEmpty ? tr('trước: trống') : '${tr('trước:')} $prev' : null,
                 helperStyle: const TextStyle(color: SboxColors.warningText, fontWeight: FontWeight.w600),
                 border: const OutlineInputBorder(),
               ),
@@ -439,7 +439,7 @@ class _TrainerSheetState extends State<_TrainerSheet> {
             isDense: true,
             filled: diff,
             fillColor: SboxColors.warningSoft,
-            helperText: diff ? tr(prev.isEmpty ? 'trước: trống' : 'trước: $prev') : null,
+            helperText: diff ? prev.isEmpty ? tr('trước: trống') : '${tr('trước:')} $prev' : null,
             helperMaxLines: 2,
             helperStyle: const TextStyle(color: SboxColors.warningText, fontWeight: FontWeight.w600),
             border: const OutlineInputBorder(),
@@ -550,7 +550,7 @@ class _TrainerSheetState extends State<_TrainerSheet> {
       NotificationOverlayManager().showError(title: 'Chưa lưu', message: res['message']?.toString() ?? '');
       return;
     }
-    NotificationOverlayManager().showSuccess(title: 'Đã lưu đánh giá', message: tr(widget.name));
+    NotificationOverlayManager().showSuccess(title: 'Đã lưu đánh giá', message: trName(widget.name));
     await _load();
   }
 
@@ -800,7 +800,7 @@ class _TrainerSheetState extends State<_TrainerSheet> {
       NotificationOverlayManager().showError(title: 'Chưa lưu', message: res['message']?.toString() ?? '');
       return;
     }
-    NotificationOverlayManager().showSuccess(title: 'Đã lưu phác đồ', message: tr(widget.name));
+    NotificationOverlayManager().showSuccess(title: 'Đã lưu phác đồ', message: trName(widget.name));
     await _load();
   }
 
@@ -929,7 +929,7 @@ class _TrainerSheetState extends State<_TrainerSheet> {
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tr('${p['title']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(trLabel('${p['title']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
                     Text(
                       tr([
                         if (DateTime.tryParse('${p['startDate'] ?? ''}') case final d?) 'từ ${_dmy.format(d.toLocal())}',
@@ -940,7 +940,7 @@ class _TrainerSheetState extends State<_TrainerSheet> {
                     if ('${p['content'] ?? ''}'.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(tr('${p['content']}'), style: const TextStyle(fontSize: 13)),
+                        child: Text(trLabel('${p['content']}'), style: const TextStyle(fontSize: 13)),
                       ),
                   ]),
                 ),
@@ -991,7 +991,7 @@ class _TrainerSheetState extends State<_TrainerSheet> {
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             if (session && rating != null)
-              Text(tr('${'★' * rating}${'☆' * (5 - rating)} ${_ratingLabels[rating.clamp(1, 5) - 1]}'),
+              Text('${'★' * rating}${'☆' * (5 - rating)} ${tr(_ratingLabels[rating.clamp(1, 5) - 1])}',
                   style: const TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.w700)),
             if (metrics.isNotEmpty)
               Padding(
@@ -1071,7 +1071,6 @@ class _GymTrafficSectionState extends State<GymTrafficSection> {
     final open = hours.where((h) => ((h['checkIns'] as num?) ?? 0) > 0 || ((h['peakPresent'] as num?) ?? 0) > 0).toList();
     final maxPeak = hours.fold<num>(1, (a, h) => (h['peakPresent'] as num? ?? 0) > a ? h['peakPresent'] as num : a);
     final busiest = d['busiestHour'];
-    const wd = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
     Widget kpi(String label, Object value, {Color? color}) => Container(
           width: 170,
@@ -1146,7 +1145,7 @@ class _GymTrafficSectionState extends State<GymTrafficSection> {
             for (final w in weekdays)
               Chip(
                 visualDensity: VisualDensity.compact,
-                label: Text(tr('${wd[(w['weekday'] as num).toInt()]}: ${w['avgPerDay']} lượt/ngày'),
+                label: Text(tr('${trWeekday((w['weekday'] as num).toInt() + 1)}: ${w['avgPerDay']} lượt/ngày'),
                     style: const TextStyle(fontSize: 12)),
               ),
           ]),

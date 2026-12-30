@@ -270,9 +270,9 @@ class _TaskAssignmentTabState extends State<TaskAssignmentTab> {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        title: Text(tr(t.title), maxLines: 2, overflow: TextOverflow.ellipsis),
+        title: Text(trLabel(t.title), maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-            tr('${t.taskCode} · ${getTaskStatusLabel(t.status)}${t.assigneeName != null ? ' · ${t.assigneeName}' : ''}')),
+            '${t.taskCode} · ${tr(getTaskStatusLabel(t.status))}${t.assigneeName != null ? ' · ${t.assigneeName}' : ''}'),
         trailing: showActions
             ? Row(
                 mainAxisSize: MainAxisSize.min,
@@ -304,7 +304,7 @@ class _TaskAssignmentTabState extends State<TaskAssignmentTab> {
       margin: const EdgeInsets.only(bottom: 6),
       child: ListTile(
         dense: true,
-        title: Text(tr(a.employeeName ?? '—')),
+        title: Text(trName(a.employeeName ?? '—')),
         subtitle: Text(tr('Tổng ${a.totalTasks} · Đang làm ${a.inProgressTasks} · Quá hạn ${a.overdueTasks}')),
         trailing: Text(tr('$rate%'),
             style: const TextStyle(fontWeight: FontWeight.w600)),

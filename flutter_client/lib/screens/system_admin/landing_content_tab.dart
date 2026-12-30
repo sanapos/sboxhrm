@@ -512,8 +512,8 @@ class _FeaturesSubTabState extends State<_FeaturesSubTab> {
 
 class _FeatureItem {
   _FeatureItem(String title, String desc)
-      : titleCtrl = TextEditingController(text: tr(title)),
-        descCtrl = TextEditingController(text: tr(desc));
+      : titleCtrl = TextEditingController(text: title),
+        descCtrl = TextEditingController(text: desc);
   final TextEditingController titleCtrl;
   final TextEditingController descCtrl;
 }
@@ -534,12 +534,12 @@ class _PricePlan {
       {this.highlight = false,
       this.contactOnly = false,
       List<String>? features})
-      : nameCtrl = TextEditingController(text: tr(name)),
-        priceCtrl = TextEditingController(text: tr(price)),
-        unitCtrl = TextEditingController(text: tr(unit)),
-        descCtrl = TextEditingController(text: tr(desc)),
+      : nameCtrl = TextEditingController(text: name),
+        priceCtrl = TextEditingController(text: price),
+        unitCtrl = TextEditingController(text: unit),
+        descCtrl = TextEditingController(text: desc),
         featureCtrlsList = (features ?? [])
-            .map((f) => TextEditingController(text: tr(f)))
+            .map((f) => TextEditingController(text: f))
             .toList();
 
   final TextEditingController nameCtrl;
@@ -1358,13 +1358,13 @@ class _GuideStepEditor {
     required List<String> imageUrls,
     required String videoUrl,
     required List<String> keywords,
-  })  : titleCtrl = TextEditingController(text: tr(title)),
-        descCtrl = TextEditingController(text: tr(desc)),
-        bulletsCtrl = TextEditingController(text: tr(bullets.join('\n'))),
-        tipCtrl = TextEditingController(text: tr(tip)),
-        imageUrlsCtrl = TextEditingController(text: tr(imageUrls.join('\n'))),
-        videoUrlCtrl = TextEditingController(text: tr(videoUrl)),
-        keywordsCtrl = TextEditingController(text: tr(keywords.join(', ')));
+  })  : titleCtrl = TextEditingController(text: title),
+        descCtrl = TextEditingController(text: desc),
+        bulletsCtrl = TextEditingController(text: bullets.join('\n')),
+        tipCtrl = TextEditingController(text: tip),
+        imageUrlsCtrl = TextEditingController(text: imageUrls.join('\n')),
+        videoUrlCtrl = TextEditingController(text: videoUrl),
+        keywordsCtrl = TextEditingController(text: keywords.join(', '));
 
   factory _GuideStepEditor.fromStep(LandingUsageGuideStep step) {
     return _GuideStepEditor(
@@ -1453,8 +1453,8 @@ class _VideoSubTabState extends State<_VideoSubTab> {
   final _introTitleCtrl = TextEditingController(text: tr('Video giới thiệu'));
   final _introSubtitleCtrl = TextEditingController(
       text: tr('Tổng quan SBOX HRM – chấm công, lương, ca làm, báo cáo'));
-  final _introBadgeCtrl = TextEditingController(text: tr('Xem ngay'));
-  final _introDurationCtrl = TextEditingController(text: tr('3:45'));
+  final _introBadgeCtrl = TextEditingController(text: 'Xem ngay');
+  final _introDurationCtrl = TextEditingController(text: '3:45');
 
   // Video 2: Hướng dẫn
   final _guideUrlCtrl = TextEditingController();
@@ -1462,7 +1462,7 @@ class _VideoSubTabState extends State<_VideoSubTab> {
   final _guideSubtitleCtrl = TextEditingController(
       text: tr('Thiết lập từ A–Z: kết nối máy, thêm nhân viên, cài ca'));
   final _guideBadgeCtrl = TextEditingController(text: tr('Học ngay'));
-  final _guideDurationCtrl = TextEditingController(text: tr('12:00'));
+  final _guideDurationCtrl = TextEditingController(text: '12:00');
 
   @override
   void initState() {
@@ -1741,15 +1741,15 @@ class _ProductItem {
     String imageUrl = '',
     String link = '',
     String brand = '',
-  })  : nameCtrl = TextEditingController(text: tr(name)),
-        subCtrl = TextEditingController(text: tr(sub)),
-        priceCtrl = TextEditingController(text: tr(price)),
-        oldPriceCtrl = TextEditingController(text: tr(oldPrice)),
-        badgeCtrl = TextEditingController(text: tr(badge)),
-        specsCtrl = TextEditingController(text: tr(specs)),
-        imageUrlCtrl = TextEditingController(text: tr(imageUrl)),
-        linkCtrl = TextEditingController(text: tr(link)),
-        brandCtrl = TextEditingController(text: tr(brand));
+  })  : nameCtrl = TextEditingController(text: name),
+        subCtrl = TextEditingController(text: sub),
+        priceCtrl = TextEditingController(text: price),
+        oldPriceCtrl = TextEditingController(text: oldPrice),
+        badgeCtrl = TextEditingController(text: badge),
+        specsCtrl = TextEditingController(text: specs),
+        imageUrlCtrl = TextEditingController(text: imageUrl),
+        linkCtrl = TextEditingController(text: link),
+        brandCtrl = TextEditingController(text: brand);
 
   final TextEditingController nameCtrl;
   final TextEditingController subCtrl;
@@ -2170,12 +2170,12 @@ class _DownloadItem {
     String badge = '',
     String platform = '',
     String url = '',
-  })  : titleCtrl = TextEditingController(text: tr(title)),
-        descCtrl = TextEditingController(text: tr(desc)),
-        versionCtrl = TextEditingController(text: tr(version)),
-        badgeCtrl = TextEditingController(text: tr(badge)),
-        platformCtrl = TextEditingController(text: tr(platform)),
-        urlCtrl = TextEditingController(text: tr(url));
+  })  : titleCtrl = TextEditingController(text: title),
+        descCtrl = TextEditingController(text: desc),
+        versionCtrl = TextEditingController(text: version),
+        badgeCtrl = TextEditingController(text: badge),
+        platformCtrl = TextEditingController(text: platform),
+        urlCtrl = TextEditingController(text: url);
 
   final TextEditingController titleCtrl;
   final TextEditingController descCtrl;
@@ -2477,8 +2477,8 @@ class _DownloadsSubTabState extends State<_DownloadsSubTab> {
 // -------------------------------------------------------
 class _FaqItem {
   _FaqItem(String q, String a)
-      : qCtrl = TextEditingController(text: tr(q)),
-        aCtrl = TextEditingController(text: tr(a));
+      : qCtrl = TextEditingController(text: q),
+        aCtrl = TextEditingController(text: a);
   final TextEditingController qCtrl;
   final TextEditingController aCtrl;
 }
@@ -2935,7 +2935,7 @@ class _SpecsEditorDialogState extends State<_SpecsEditorDialog> {
   void initState() {
     super.initState();
     _plainTextCtrl =
-        TextEditingController(text: tr(_deltaToPlainText(widget.initialDelta)));
+        TextEditingController(text: _deltaToPlainText(widget.initialDelta));
     _focusNode = FocusNode();
     _scrollCtrl = ScrollController();
     _ctrl = _initQuill(widget.initialDelta);

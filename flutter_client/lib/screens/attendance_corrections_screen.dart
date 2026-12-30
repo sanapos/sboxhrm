@@ -559,7 +559,7 @@ class _AttendanceCorrectionsScreenState
                         ),
                         if (request.reason != null &&
                             request.reason!.isNotEmpty)
-                          Text(tr(request.reason!),
+                          Text(trLabel(request.reason!),
                               style: TextStyle(
                                   fontSize: 13, color: SboxColors.slate600)),
                       ],

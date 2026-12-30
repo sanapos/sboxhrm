@@ -321,7 +321,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                     Icons.router,
                     color: isOnline ? SboxColors.okSwatch : SboxColors.slate500,
                   ),
-                  title: Text(tr(device.deviceName)),
+                  title: Text(trLabel(device.deviceName)),
                   subtitle: Text(tr('SN: ${device.serialNumber}')),
                   trailing: Container(
                     padding:
@@ -515,7 +515,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                                 color: online ? SboxColors.okSwatch : SboxColors.slate500),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text(tr('${d.deviceName} (${d.serialNumber})'),
+                              child: Text('${d.deviceName} (${d.serialNumber})',
                                   overflow: TextOverflow.ellipsis),
                             ),
                           ],
@@ -636,10 +636,10 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                                               color: SboxColors.slate600))
                                       : null,
                                 ),
-                                title: Text(tr(emp.fullName),
+                                title: Text(trName(emp.fullName),
                                     style: const TextStyle(fontSize: 14)),
                                 subtitle: Text(
-                                  tr('${emp.employeeCode}${emp.department != null ? ' • ${emp.department}' : ''}'),
+                                  '${emp.employeeCode}${emp.department != null ? ' • ${emp.department}' : ''}',
                                   style: TextStyle(
                                       fontSize: 12, color: SboxColors.slate600),
                                 ),
@@ -1205,7 +1205,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           .where((b) => (b['id']?.toString() ?? '').isNotEmpty)
           .map((b) => DropdownMenuItem<String?>(
                 value: b['id']?.toString(),
-                child: Text(tr(b['name']?.toString() ?? ''),
+                child: Text(trLabel(b['name']?.toString() ?? ''),
                     overflow: TextOverflow.ellipsis),
               ))
           .toList(),
@@ -1229,7 +1229,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           .where((d) => (d['id']?.toString() ?? '').isNotEmpty)
           .map((d) => DropdownMenuItem<String?>(
                 value: d['id']?.toString(),
-                child: Text(tr(d['name']?.toString() ?? ''),
+                child: Text(trLabel(d['name']?.toString() ?? ''),
                     overflow: TextOverflow.ellipsis),
               ))
           .toList(),
@@ -1304,7 +1304,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                       const SizedBox(width: 6),
                       Expanded(
                           child: Text(
-                              tr('${d.deviceName} (${d.serialNumber})'),
+                              '${d.deviceName} (${d.serialNumber})',
                               overflow: TextOverflow.ellipsis)),
                     ],
                   ),
@@ -1332,7 +1332,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                     const SizedBox(width: 6),
                     Expanded(
                         child: Text(
-                            tr('${d.deviceName} (${d.serialNumber})'),
+                            '${d.deviceName} (${d.serialNumber})',
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 13))),
                   ],
@@ -2149,7 +2149,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                                 ? HrmPageChrome.chipMid
                                 : SboxColors.slate300),
                         const SizedBox(width: 2),
-                        Text(tr('${user.faceCount} KM'),
+                        Text(trAs('${user.faceCount} KM', '${user.faceCount} khuôn mặt'),
                             style: TextStyle(
                                 fontSize: 10,
                                 color: user.faceCount > 0
@@ -2190,7 +2190,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                 Icon(Icons.router, size: 15, color: primary),
                 const SizedBox(width: 6),
                 Text(
-                  tr(deviceName),
+                  trLabel(deviceName),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
@@ -2288,14 +2288,14 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           )),
           DataCell(Center(child: Text(tr(user.pin)))),
           DataCell(Center(child: _buildPrivilegeChip(user.privilege))),
-          DataCell(Center(child: Text(tr(user.deviceName ?? '-')))),
-          DataCell(Center(child: Text(tr(user.name)))),
+          DataCell(Center(child: Text(trLabel(user.deviceName ?? '-')))),
+          DataCell(Center(child: Text(trName(user.name)))),
           DataCell(Center(
             child: user.employeeName != null
                 ? Row(mainAxisSize: MainAxisSize.min, children: [
                     const Icon(Icons.link, size: 14, color: SboxColors.okSwatch),
                     const SizedBox(width: 4),
-                    Text(tr(_getFullEmployeeName(user)),
+                    Text(trName(_getFullEmployeeName(user)),
                         style: const TextStyle(color: SboxColors.okSwatch)),
                   ])
                 : Text(tr('-'), style: TextStyle(color: SboxColors.slate500)),
@@ -2813,18 +2813,18 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
           Widget buildHand(bool isLeftHand) {
             final fingers = isLeftHand
                 ? [
-                    (index: 9, name: 'Út', height: 40.0, isThumb: false),
-                    (index: 8, name: 'Áp út', height: 52.0, isThumb: false),
-                    (index: 7, name: 'Giữa', height: 58.0, isThumb: false),
-                    (index: 6, name: 'Trỏ', height: 50.0, isThumb: false),
-                    (index: 5, name: 'Cái', height: 38.0, isThumb: true),
+                    (index: 9, name: trAs('Út', 'Ngón út'), height: 40.0, isThumb: false),
+                    (index: 8, name: trAs('Áp út', 'Ngón áp út'), height: 52.0, isThumb: false),
+                    (index: 7, name: trAs('Giữa', 'Ngón giữa'), height: 58.0, isThumb: false),
+                    (index: 6, name: trAs('Trỏ', 'Ngón trỏ'), height: 50.0, isThumb: false),
+                    (index: 5, name: trAs('Cái', 'Ngón cái'), height: 38.0, isThumb: true),
                   ]
                 : [
-                    (index: 0, name: 'Cái', height: 38.0, isThumb: true),
-                    (index: 1, name: 'Trỏ', height: 50.0, isThumb: false),
-                    (index: 2, name: 'Giữa', height: 58.0, isThumb: false),
-                    (index: 3, name: 'Áp út', height: 52.0, isThumb: false),
-                    (index: 4, name: 'Út', height: 40.0, isThumb: false),
+                    (index: 0, name: trAs('Cái', 'Ngón cái'), height: 38.0, isThumb: true),
+                    (index: 1, name: trAs('Trỏ', 'Ngón trỏ'), height: 50.0, isThumb: false),
+                    (index: 2, name: trAs('Giữa', 'Ngón giữa'), height: 58.0, isThumb: false),
+                    (index: 3, name: trAs('Áp út', 'Ngón áp út'), height: 52.0, isThumb: false),
+                    (index: 4, name: trAs('Út', 'Ngón út'), height: 40.0, isThumb: false),
                   ];
 
             return Container(
@@ -4475,13 +4475,13 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
 
   void _showUserForm(DeviceUser? user) {
     final isEditing = user != null;
-    final pinController = TextEditingController(text: trN(user?.pin));
+    final pinController = TextEditingController(text: user?.pin ?? '');
     final nameController =
-        TextEditingController(text: trN(user?.name)); // Tên trong máy (không dấu)
+        TextEditingController(text: user?.name ?? ''); // Tên trong máy (không dấu)
     final employeeNameController =
         TextEditingController(); // Tên nhân viên (có dấu)
-    final cardController = TextEditingController(text: trN(user?.cardNumber));
-    final passwordController = TextEditingController(text: trN(user?.password));
+    final cardController = TextEditingController(text: user?.cardNumber ?? '');
+    final passwordController = TextEditingController(text: user?.password ?? '');
     String? selectedDeviceId =
         user?.deviceId ?? _selectedDeviceId ?? _devices.first.id;
     int selectedPrivilege = user?.privilege ?? 0;
@@ -4517,7 +4517,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                 items: _devices
                     .map((d) => DropdownMenuItem(
                           value: d.id,
-                          child: Text(tr(d.deviceName)),
+                          child: Text(trLabel(d.deviceName)),
                         ))
                     .toList(),
                 onChanged: isEditing
@@ -4840,7 +4840,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                   items: _devices
                       .map((d) => DropdownMenuItem(
                             value: d.id,
-                            child: Text(tr(d.deviceName)),
+                            child: Text(trLabel(d.deviceName)),
                           ))
                       .toList(),
                   onChanged: (value) =>
@@ -4856,7 +4856,7 @@ class _DeviceUsersScreenState extends State<DeviceUsersScreen> {
                   items: _employees
                       .map((e) => DropdownMenuItem(
                             value: e,
-                            child: Text(tr('${e.fullName} (${e.enrollNumber})')),
+                            child: Text('${e.fullName} (${e.enrollNumber})'),
                           ))
                       .toList(),
                   onChanged: (value) {
@@ -5438,7 +5438,7 @@ class _EmployeeLinkPickerPanelState extends State<_EmployeeLinkPickerPanel> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      tr(emp.fullName),
+                                      trName(emp.fullName),
                                       style: TextStyle(
                                         fontWeight: isSelected
                                             ? FontWeight.w600

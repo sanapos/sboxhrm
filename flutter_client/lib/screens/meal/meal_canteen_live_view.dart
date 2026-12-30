@@ -187,7 +187,7 @@ class _MealCanteenLiveViewState extends State<MealCanteenLiveView> {
           Icon(MealUi.sessionIcon(s['name']?.toString() ?? ''), color: SboxColors.brand600),
           const SizedBox(width: 8),
           Expanded(
-            child: Text('${s['name']}  ·  ${s['startTime']}–${s['endTime']}',
+            child: Text('${trLabel('${s['name']}')}  ·  ${s['startTime']}–${s['endTime']}',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
           if (current) MealUi.phaseChip('open'),
@@ -366,9 +366,9 @@ class _MealCanteenLiveViewState extends State<MealCanteenLiveView> {
               ),
               title: Text(x['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text([
-                x['session'],
-                if ((x['department']?.toString() ?? '').isNotEmpty) x['department'],
-                x['source'],
+                trLabel('${x['session']}'),
+                if ((x['department']?.toString() ?? '').isNotEmpty) trLabel('${x['department']}'),
+                tr('${x['source']}'),
               ].join(' · ')),
               trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end,
                   children: [

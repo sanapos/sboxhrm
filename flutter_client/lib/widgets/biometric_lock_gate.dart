@@ -10,6 +10,7 @@ import '../services/app_lock.dart';
 import '../services/biometric_auth.dart';
 import '../services/biometric_login_service.dart';
 import '../theme/sbox_tokens.dart';
+import '../utils/vietnamese_font.dart';
 
 /// Che toàn bộ app (cả hộp thoại, thông báo nổi) khi [AppLock] đang khóa. Màn bên dưới vẫn giữ nguyên trạng thái:
 /// mở khóa xong quay lại đúng chỗ đang làm.
@@ -154,7 +155,11 @@ class _LockScreenState extends State<_LockScreen> {
     minimumSize: const Size.fromHeight(52),
     backgroundColor: SboxColors.brand600,
     foregroundColor: SboxColors.onPrimary,
-    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+    textStyle: const TextStyle(
+      fontFamily: kVietnameseFontFamily,
+      fontFamilyFallback: kVietnameseFontFallback,
+      fontSize: 16, fontWeight: FontWeight.w700,
+    ),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
   );
 }

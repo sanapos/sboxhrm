@@ -319,7 +319,7 @@ class DatabaseTabState extends State<DatabaseTab> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(tr(f['fileName'] ?? ''),
+                            Text(trLabel(f['fileName'] ?? ''),
                                 style: const TextStyle(
                                     fontFamily: 'monospace',
                                     fontSize: 12,
@@ -549,7 +549,7 @@ class DatabaseTabState extends State<DatabaseTab> {
                     ...widget.stores.take(20).map((s) => ListTile(
                           leading: const Icon(Icons.store,
                               color: Colors.red),
-                          title: Text(tr(s['name'] ?? 'N/A')),
+                          title: Text(trLabel(s['name'] ?? 'N/A')),
                           subtitle: Text(tr(s['code'] ?? ''),
                               style: const TextStyle(fontSize: 12)),
                           onTap: () async {

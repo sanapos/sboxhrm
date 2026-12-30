@@ -34,7 +34,7 @@ class AttendanceFrozenEmployeeNameCell extends StatelessWidget {
           message: name,
           waitDuration: const Duration(milliseconds: 350),
           child: Text(
-            tr(name),
+            trName(name),
             style: const TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w600,

@@ -134,7 +134,7 @@ class _SaUserSecurityDialogState extends State<_SaUserSecurityDialog> {
                     SboxStatusChip(label: d['hasSession'] == true ? 'Có phiên đăng nhập' : 'Không có phiên', tone: SboxTone.neutral),
                   ]),
                   const SizedBox(height: 8),
-                  Text('${d['role'] ?? ''} · ${d['storeName'] ?? ''} (${d['storeCode'] ?? ''}) · đăng nhập gần nhất ${saDate(d['lastLoginAt'])}', style: SboxType.smallStyle()),
+                  Text(tr('${d['role'] ?? ''} · ${d['storeName'] ?? ''} (${d['storeCode'] ?? ''}) · đăng nhập gần nhất ${saDate(d['lastLoginAt'])}'), style: SboxType.smallStyle()),
                   const SizedBox(height: 12),
                   Text(tr('Thiết bị nhận thông báo'), style: SboxType.captionStyle()),
                   if ((d['devices'] as List? ?? []).isEmpty) Text(tr('Không có'), style: SboxType.smallStyle()),
@@ -143,7 +143,7 @@ class _SaUserSecurityDialogState extends State<_SaUserSecurityDialog> {
                   const SizedBox(height: 12),
                   Text(tr('Đăng nhập gần đây'), style: SboxType.captionStyle()),
                   for (final l in (d['logins'] as List? ?? []).whereType<Map>())
-                    Text('• ${saDate(l['timestamp'])} · ${l['action'] == 'LoginFailed' ? 'Sai mật khẩu' : 'Thành công'} · ${l['ipAddress'] ?? ''}',
+                    Text(tr('• ${saDate(l['timestamp'])} · ${l['action'] == 'LoginFailed' ? 'Sai mật khẩu' : 'Thành công'} · ${l['ipAddress'] ?? ''}'),
                         style: SboxType.smallStyle(l['action'] == 'LoginFailed' ? SboxColors.dangerText : SboxColors.text)),
                   const SizedBox(height: 16),
                   Wrap(spacing: 8, runSpacing: 8, children: [

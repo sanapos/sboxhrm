@@ -75,8 +75,8 @@ String _packageText(Map m) {
   final exp = _date(m['expiresAt']);
   final remain = (m['remainingSessions'] as num?)?.toInt();
   final parts = <String>[name];
-  if (m['unlimited'] != true && remain != null) parts.add('còn $remain buổi');
-  if (exp != null) parts.add('HSD ${_dmy.format(exp)}');
+  if (m['unlimited'] != true && remain != null) parts.add(tr('còn $remain buổi'));
+  if (exp != null) parts.add(tr('HSD ${_dmy.format(exp)}'));
   return parts.join(' · ');
 }
 
@@ -400,11 +400,11 @@ class _VisitsTabState extends State<_VisitsTab> with AutomaticKeepAliveClientMix
           children: [
             Text(tr(timeText)),
             Text(
-              tr([
+              [
                 _packageText(v),
-                if (v['sessionDeducted'] == true && v['unlimited'] != true) 'đã trừ 1 buổi',
+                if (v['sessionDeducted'] == true && v['unlimited'] != true) tr('đã trừ 1 buổi'),
                 if ((v['deviceName'] ?? '').toString().isNotEmpty) v['deviceName'],
-              ].join(' · ')),
+              ].join(' · '),
               style: TextStyle(fontSize: 12, color: _packageWarn(v) ? Colors.orange.shade800 : SboxColors.slate700),
             ),
             if (!ok || (v['note'] ?? '').toString().isNotEmpty)
@@ -665,14 +665,14 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
               Icon(Icons.circle, size: 8, color: online ? SboxColors.okSwatch : SboxColors.slate500),
               const SizedBox(width: 4),
               Flexible(
-                child: Text(tr('${m['deviceName']} · PIN ${m['pin']} · '
-                    '${fp > 0 ? '$fp vân tay' : 'chưa vân tay'} · ${face > 0 ? 'có khuôn mặt' : 'chưa khuôn mặt'}'
-                    '${(m['cardNumber'] ?? '').toString().isEmpty ? '' : ' · thẻ ${m['cardNumber']}'}'),
+                child: Text('${m['deviceName']} · '
+                    '${tr('PIN ${m['pin']} · ${fp > 0 ? '$fp vân tay' : 'chưa vân tay'} · ${face > 0 ? 'có khuôn mặt' : 'chưa khuôn mặt'}'
+                        '${(m['cardNumber'] ?? '').toString().isEmpty ? '' : ' · thẻ ${m['cardNumber']}'}')}',
                     style: const TextStyle(fontSize: 12)),
               ),
             ]),
             Text(
-              tr('${_packageText(m)}${last == null ? '' : ' · tập gần nhất ${_dmy.format(last)}'}'),
+              '${_packageText(m)}${last == null ? '' : tr(' · tập gần nhất ${_dmy.format(last)}')}',
               style: TextStyle(fontSize: 12, color: _packageWarn(m) ? Colors.orange.shade800 : SboxColors.slate700),
             ),
           ],

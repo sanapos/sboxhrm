@@ -375,9 +375,9 @@ class _ProductionReportViewState extends State<ProductionReportView> {
         contentPadding: EdgeInsets.zero,
         title: Text('${p['name'] ?? ''}${(p['code'] ?? '').toString().isEmpty ? '' : ' · ${p['code']}'}',
             style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(tr(
-            '${p['groupName'] ?? ''} · ${SboxFmt.number(_n(p['quantity']))} ${p['unit'] ?? 'SP'} · '
-            'giá TB ${SboxFmt.money(_n(p['avgUnitPrice']))} · ${_n(p['employees']).toInt()} NV')),
+        subtitle: Text(
+            '${trLabel('${p['groupName'] ?? ''}')} · ${SboxFmt.number(_n(p['quantity']))} ${trLabel('${p['unit'] ?? 'SP'}')} · '
+            '${tr('giá TB ${SboxFmt.money(_n(p['avgUnitPrice']))} · ${_n(p['employees']).toInt()} NV')}'),
         trailing: Text(SboxFmt.money(_n(p['amount'])),
             style: const TextStyle(fontWeight: FontWeight.w700)),
       );

@@ -972,7 +972,7 @@ class _PosReportsScreenState extends State<PosReportsScreen>
                                 Text('${l['productName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
                                     style: SboxType.bodyStyle().copyWith(fontWeight: SboxType.semibold)),
                                 if ('${l['lotNo'] ?? ''}'.isNotEmpty)
-                                  Text('Lô ${l['lotNo']}', style: SboxType.smallStyle(SboxColors.textMuted)),
+                                  Text(tr('Lô ${l['lotNo']}'), style: SboxType.smallStyle(SboxColors.textMuted)),
                               ]),
                             ),
                             SboxColumn(

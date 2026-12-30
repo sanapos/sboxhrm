@@ -84,7 +84,7 @@ class ServerOpsTabState extends State<ServerOpsTab> {
       await _showCleanupPreview(Map<String, dynamic>.from(res['data'] as Map));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr(_msg(res, apply ? 'Đã gửi yêu cầu dọn' : 'Thất bại')))),
+        SnackBar(content: Text(tr(_msg(res, apply ? tr('Đã gửi yêu cầu dọn') : tr('Thất bại'))))),
       );
     }
     await loadData();
@@ -156,7 +156,7 @@ class ServerOpsTabState extends State<ServerOpsTab> {
     if (!mounted) return;
     setState(() => _busy = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(tr(_msg(res, res['isSuccess'] == true ? 'Đã tải lên' : 'Upload thất bại'))),
+      content: Text(tr(_msg(res, res['isSuccess'] == true ? tr('Đã tải lên') : tr('Upload thất bại')))),
     ));
     await loadData();
   }
@@ -181,7 +181,7 @@ class ServerOpsTabState extends State<ServerOpsTab> {
     if (!mounted) return;
     setState(() => _busy = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(tr(_msg(res, res['isSuccess'] == true ? 'Đã xóa' : 'Không xóa được'))),
+      content: Text(tr(_msg(res, res['isSuccess'] == true ? tr('Đã xóa') : tr('Không xóa được')))),
     ));
     await loadData();
   }

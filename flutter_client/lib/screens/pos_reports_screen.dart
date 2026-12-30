@@ -1262,7 +1262,7 @@ class _PosReportsScreenState extends State<PosReportsScreen>
                               Text(
                                 [
                                   l['productCode'],
-                                  if ('${l['lotNo'] ?? ''}'.isNotEmpty) 'Lô ${l['lotNo']}',
+                                  if ('${l['lotNo'] ?? ''}'.isNotEmpty) tr('Lô ${l['lotNo']}'),
                                 ].where((x) => '${x ?? ''}'.trim().isNotEmpty).join(' · '),
                                 style: SboxType.smallStyle(SboxColors.textMuted),
                               ),
@@ -1275,7 +1275,7 @@ class _PosReportsScreenState extends State<PosReportsScreen>
                             cell: (l) {
                               final d = l['daysUntilExpiry'];
                               final n = d is num ? d.toInt() : null;
-                              return Text(_lotDaysLabel(d),
+                              return Text(tr(_lotDaysLabel(d)),
                                   style: n != null && n < 0 ? SboxType.bodyStyle(SboxColors.dangerText) : SboxType.bodyStyle());
                             },
                           ),

@@ -1018,7 +1018,7 @@ class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
                     child: PosReportRankList(
                       items: byPay,
                       labelOf: (p) =>
-                          '${p['paymentMethod'] ?? p['method'] ?? 'Khác'} · ${ _n(p['count']).toInt()} HĐ',
+                          '${trLabel('${p['paymentMethod'] ?? p['method'] ?? 'Khác'}')} · ${tr('${_n(p['count']).toInt()} HĐ')}',
                       valueOf: (p) => _n(p['total']),
                       moneyFmt: _moneyFmt,
                       onItemTap: (p) => _openAllSales(
@@ -1032,7 +1032,7 @@ class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
                     child: PosReportRankList(
                       items: staff,
                       labelOf: (p) =>
-                          '${p['displayName'] ?? p['soldBy'] ?? '—'} · ${_n(p['orderCount']).toInt()} HĐ',
+                          '${trName('${p['displayName'] ?? p['soldBy'] ?? '—'}')} · ${tr('${_n(p['orderCount']).toInt()} HĐ')}',
                       valueOf: (p) => _n(p['revenue']),
                       moneyFmt: _moneyFmt,
                       onItemTap: (p) => _openAllSales(
@@ -1172,6 +1172,7 @@ class _PosSoldGoodsReportScreenState extends State<PosSoldGoodsReportScreen> {
         SboxKpi(label: 'Mặt hàng có bán', value: SboxFmt.number(items.where((e) => _n(e['qty']) > 0).length), icon: Icons.category_outlined, tone: SboxTone.neutral),
         SboxKpi(
             label: 'Bán chạy nhất',
+            valueIsName: true,
             value: byQty.isEmpty ? '—' : nameOf(byQty.first),
             icon: Icons.local_fire_department_outlined,
             tone: SboxTone.warning,
@@ -1232,7 +1233,7 @@ class _PosSoldGoodsReportScreenState extends State<PosSoldGoodsReportScreen> {
                           '—';
                       final qty = _n(p['qty']);
                       return qty > 0
-                          ? '$name · SL ${NumberFormat('#,##0.##', 'vi_VN').format(qty)}'
+                          ? '$name · ${tr('SL ${NumberFormat('#,##0.##', 'vi_VN').format(qty)}')}'
                           : name;
                     },
                     valueOf: (p) => _n(p['revenue']),
@@ -1376,8 +1377,8 @@ class _PosInputVatReportScreenState extends State<PosInputVatReportScreen> {
                       color: missingNo ? const Color(0xFFB42318) : null),
                 ),
                 Text(
-                  tr('${_fmtDay(e['invoiceDate'])}${e['invoiceDateFromImport'] == true ? ' (ngày nhập)' : ''} · '
-                      '${e['supplierName'] ?? 'Không có NCC'}${tax.isEmpty ? '' : ' · MST $tax'}'),
+                  '${_fmtDay(e['invoiceDate'])}${e['invoiceDateFromImport'] == true ? tr(' (ngày nhập)') : ''} · '
+                      '${e['supplierName'] ?? tr('Không có NCC')}${tax.isEmpty ? '' : tr(' · MST $tax')}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
@@ -1847,6 +1848,7 @@ class _PosPaymentMethodReportScreenState
         SboxKpi(
             label: 'Phương thức chính',
             value: sortedPay.isEmpty ? '—' : '${sortedPay.first['paymentMethod'] ?? 'Khác'}',
+            valueIsName: true,
             icon: Icons.star_outline_rounded,
             tone: SboxTone.success,
             note: sortedPay.isEmpty || total <= 0 ? null : 'Chiếm ${SboxFmt.pct(_n(sortedPay.first['total']) / total * 100)}'),
@@ -1867,7 +1869,7 @@ class _PosPaymentMethodReportScreenState
           child: SboxBarChart(
             valueFormat: (v) => '${SboxFmt.number(v)} GD',
             axisFormat: (v) => SboxFmt.number(v),
-            labels: [for (final e in rows) '${e['paymentMethod'] ?? 'Khác'}'],
+            labels: [for (final e in rows) trLabel('${e['paymentMethod'] ?? 'Khác'}')],
             series: [SboxSeries(name: 'Giao dịch', values: [for (final e in rows) _n(e['count'])], color: SboxColors.violet)],
           ),
         ),
@@ -1936,9 +1938,9 @@ class _PosPaymentMethodReportScreenState
                       PosReportRankList(
                         items: rows,
                         labelOf: (e) {
-                          final name = e['paymentMethod']?.toString() ?? 'Khác';
+                          final name = trLabel(e['paymentMethod']?.toString() ?? 'Khác');
                           final c = _n(e['count']).toInt();
-                          return c > 0 ? '$name · $c giao dịch' : name;
+                          return c > 0 ? '$name · ${tr('$c giao dịch')}' : name;
                         },
                         valueOf: (e) => _n(e['total']),
                         moneyFmt: _moneyFmt,
@@ -2073,7 +2075,7 @@ class _PosDebtCombinedReportScreenState
           title: 'Tuổi nợ',
           subtitle: 'Khách hàng và nhà cung cấp theo số ngày',
           child: SboxBarChart(
-            labels: const ['0–30 ngày', '31–60 ngày', '61–90 ngày', '> 90 ngày', 'Đầu kỳ / ĐC'],
+            labels: [for (final x in const ['0–30 ngày', '31–60 ngày', '61–90 ngày', '> 90 ngày', 'Đầu kỳ / ĐC']) tr(x)],
             series: [
               if (_party != 2) SboxSeries(name: 'Khách nợ', values: aging(_customers, kh), color: SboxColors.danger),
               if (_party != 1) SboxSeries(name: 'Nợ NCC', values: aging(_suppliers, ncc), color: SboxColors.violet),
@@ -2239,10 +2241,9 @@ class _PosDebtCombinedReportScreenState
                         const SizedBox(height: 12),
                         PosReportRankList(
                           items: kh.take(30).toList(),
-                          labelOf: (e) =>
-                              e['name']?.toString() ??
+                          labelOf: (e) => trName(e['name']?.toString() ??
                               e['customerName']?.toString() ??
-                              '—',
+                              '—'),
                           valueOf: (e) => _n(e['currentDebt'] ?? e['debt']),
                           moneyFmt: _moneyFmt,
                           onItemTap: (e) => PosReportOpen.sales(
@@ -2536,6 +2537,7 @@ class _PosExpenseReportScreenState extends State<PosExpenseReportScreen> {
         SboxKpi(
             label: 'Khoản chi lớn nhất',
             value: sortedCats.isEmpty ? '—' : '${sortedCats.first['category'] ?? 'Khác'}',
+            valueIsName: true,
             icon: Icons.pie_chart_outline_rounded,
             tone: SboxTone.warning,
             note: sortedCats.isEmpty ? null : SboxFmt.money(_n(sortedCats.first['total']))),
@@ -2652,7 +2654,7 @@ class _PosExpenseReportScreenState extends State<PosExpenseReportScreen> {
                       const SizedBox(height: 12),
                       PosReportRankList(
                         items: cats,
-                        labelOf: (e) => e['category']?.toString() ?? 'Khác',
+                        labelOf: (e) => trLabel(e['category']?.toString() ?? 'Khác'),
                         valueOf: (e) => _n(e['total']),
                         moneyFmt: _moneyFmt,
                       ),
@@ -2680,7 +2682,7 @@ class _PosExpenseReportScreenState extends State<PosExpenseReportScreen> {
   Widget _txRow(Map<String, dynamic> e) {
     final code = e['transactionCode']?.toString() ??
         e['category']?.toString() ??
-        'Chi';
+        tr('Chi');
     final note = e['description']?.toString() ?? e['category']?.toString() ?? '';
     final amount = _n(e['amount']);
     return PosReportNavRow(
@@ -2881,6 +2883,7 @@ class _PosStaffRevenueReportScreenState
         SboxKpi(
             label: 'Bán tốt nhất',
             value: best == null ? '—' : _who(best),
+            valueIsName: true,
             icon: Icons.emoji_events_outlined,
             tone: SboxTone.success,
             note: best == null ? null : '${SboxFmt.money(_n(best['revenue']))} · ${SboxFmt.pct(_n(best['sharePct']))}',
@@ -2896,7 +2899,7 @@ class _PosStaffRevenueReportScreenState
               final e = staff.take(10).elementAtOrNull(i);
               if (e != null && '${e['staffKey']}' != _staffKey) _select(e);
             },
-            labels: [for (final e in staff.take(10)) _who(e)],
+            labels: [for (final e in staff.take(10)) trName(_who(e))],
             series: [
               SboxSeries(name: 'Kỳ này', values: [for (final e in staff.take(10)) _n(e['revenue'])]),
               if (_prev != null)
@@ -2925,7 +2928,7 @@ class _PosStaffRevenueReportScreenState
               labelOf: (e) {
                 final c = _n(e['orderCount']).toInt();
                 final mark = '${e['staffKey']}' == _staffKey ? '✓ ' : '';
-                return c > 0 ? '$mark${_who(e)} · $c HĐ' : '$mark${_who(e)}';
+                return c > 0 ? '$mark${trName(_who(e))} · ${tr('$c HĐ')}' : '$mark${trName(_who(e))}';
               },
               valueOf: (e) => _n(e['revenue']),
               moneyFmt: _moneyFmt,
@@ -3288,7 +3291,7 @@ class _PosCashbookReportScreenState extends State<PosCashbookReportScreen> {
                 Text(
                   e['transactionCode']?.toString() ??
                       e['category']?.toString() ??
-                      (income ? 'Thu' : 'Chi'),
+                      (income ? tr('Thu') : tr('Chi')),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -3327,7 +3330,7 @@ class _PosCashbookReportScreenState extends State<PosCashbookReportScreen> {
       children: [
         Expanded(
           child: Text(
-            '${income ? 'Thu' : 'Chi'} · ${_methodLabel(m['paymentMethod'])} · ${m['count'] ?? 0} phiếu',
+            tr('${income ? 'Thu' : 'Chi'} · ${_methodLabel(m['paymentMethod'])} · ${m['count'] ?? 0} phiếu'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 13, color: Color(0xFF2B3437)),
@@ -3419,9 +3422,9 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
     final stockGain = math.max(0.0, -_n(_data?['inventoryLoss']));
     final allCosts = _n(_data?['expenses']) + stockLoss + carrier + depreciation;
     final costParts = [
-      if (stockLoss > 0) 'hao hụt kho ${SboxFmt.money(stockLoss)}',
-      if (carrier != 0) 'cước hãng ${SboxFmt.money(carrier)}',
-      if (depreciation != 0) 'khấu hao ${SboxFmt.money(depreciation)}',
+      if (stockLoss > 0) tr('hao hụt kho ${SboxFmt.money(stockLoss)}'),
+      if (carrier != 0) tr('cước hãng ${SboxFmt.money(carrier)}'),
+      if (depreciation != 0) tr('khấu hao ${SboxFmt.money(depreciation)}'),
     ];
     final steps = <(String, double)>[
       ('Doanh thu', _n(_data?['revenue'])),
@@ -3443,7 +3446,7 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
             note: '${_n(_data?['orderCount']).toInt()} hóa đơn'),
         SboxKpi(label: 'Lợi nhuận gộp', value: SboxFmt.money(_n(_data?['grossProfit'])), icon: Icons.trending_up_rounded, tone: SboxTone.success),
         SboxKpi(label: 'Chi phí', value: SboxFmt.money(allCosts), icon: Icons.money_off_csred_outlined, tone: SboxTone.warning,
-            note: costParts.isEmpty ? null : 'Gồm ${costParts.join(', ')}'),
+            note: costParts.isEmpty ? null : '${tr('Gồm')} ${costParts.join(', ')}'),
         // Biên lãi RÒNG (trước đây hiện biên lãi gộp dưới ô lợi nhuận ròng).
         SboxKpi(label: 'Lợi nhuận ròng', value: SboxFmt.money(net), icon: Icons.savings_outlined, tone: net < 0 ? SboxTone.danger : SboxTone.success,
             note: 'Biên lãi ròng ${SboxFmt.pct(_n(_data?['netMarginPct']))}'),
@@ -3453,7 +3456,7 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
           title: 'Từ doanh thu đến lợi nhuận ròng',
           subtitle: _time.displayLabel,
           child: SboxBarChart(
-            labels: [for (final s in steps) s.$1],
+            labels: [for (final s in steps) tr(s.$1)],
             series: [
               SboxSeries(name: 'Số tiền', values: [for (final s in steps) s.$2]),
             ],
@@ -3642,7 +3645,7 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
                             child: Row(children: [
-                              Expanded(child: Text(tr('${c['category']} (${c['count']})'))),
+                              Expanded(child: Text('${trLabel('${c['category']}')} (${c['count']})')),
                               PosReportMoneyLabel(_n(c['amount']), prefix: '-'),
                             ]),
                           ),
@@ -3651,7 +3654,7 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
                             child: Row(children: [
-                              Expanded(child: Text(tr('${c['category']} (${c['count']})'))),
+                              Expanded(child: Text('${trLabel('${c['category']}')} (${c['count']})')),
                               PosReportMoneyLabel(_n(c['amount']), prefix: '+'),
                             ]),
                           ),
@@ -3696,7 +3699,7 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
                                 Expanded(
                                   child: Text(
                                     // Ngày phiếu chi lưu giờ VN — _fmtDt (coi là UTC) làm lệch +7 giờ.
-                                    '${_expenses[i]['transactionCode'] ?? _expenses[i]['category'] ?? 'Chi'} · ${_fmtWallDt(_expenses[i]['transactionDate'])}',
+                                    '${_expenses[i]['transactionCode'] ?? trLabel('${_expenses[i]['category'] ?? 'Chi'}')} · ${_fmtWallDt(_expenses[i]['transactionDate'])}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -3895,7 +3898,7 @@ class _PosVoucherUsageReportScreenState
                         labelOf: (e) {
                           final code = e['voucherCode']?.toString() ?? '—';
                           final uses = _n(e['uses']).toInt();
-                          return uses > 0 ? '$code · $uses lượt' : code;
+                          return uses > 0 ? '$code · ${tr('$uses lượt')}' : code;
                         },
                         valueOf: (e) => _n(e['discount']),
                         moneyFmt: _moneyFmt,

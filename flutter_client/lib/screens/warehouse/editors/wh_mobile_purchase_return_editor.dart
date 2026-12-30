@@ -525,7 +525,7 @@ class _WhMobilePurchaseReturnEditorState extends State<WhMobilePurchaseReturnEdi
                           items: _suppliers
                               .map((s) => DropdownMenuItem(
                                     value: s.id,
-                                    child: Text(tr(s.name)),
+                                    child: Text(trLabel(s.name)),
                                   ))
                               .toList(),
                           onChanged: _readOnly ? null : _onSupplierChanged,

@@ -78,7 +78,7 @@ class _StaffingQuotaSettingsScreenState
       final row = rows[i];
       final min = row['minEmployees'];
       final max = row['maxEmployees'];
-      parts.add('${StaffingQuotaUtils.weekdayLabels[i]}:$min-$max');
+      parts.add('${trWeekday(i + 1)}:$min-$max');
     }
     return parts.join(' · ');
   }
@@ -159,7 +159,7 @@ class _StaffingQuotaSettingsScreenState
                     items: _shifts
                         .map((s) => DropdownMenuItem(
                               value: s['id']?.toString(),
-                              child: Text(tr(s['name']?.toString() ?? '')),
+                              child: Text(trLabel(s['name']?.toString() ?? '')),
                             ))
                         .toList(),
                     onChanged: existing == null
@@ -177,7 +177,7 @@ class _StaffingQuotaSettingsScreenState
                       ),
                       ..._departments.map((d) => DropdownMenuItem<String?>(
                             value: d['name']?.toString(),
-                            child: Text(tr(d['name']?.toString() ?? '')),
+                            child: Text(trLabel(d['name']?.toString() ?? '')),
                           )),
                     ],
                     onChanged: existing == null
@@ -246,7 +246,7 @@ class _StaffingQuotaSettingsScreenState
                                 SizedBox(
                                   width: 36,
                                   child: Text(
-                                    tr(StaffingQuotaUtils.weekdayLabels[i]),
+                                    trWeekday(i + 1),
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700, fontSize: 12),
                                   ),
@@ -490,13 +490,13 @@ class _StaffingQuotaSettingsScreenState
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
         title: Text(
-          tr('${q['shiftName'] ?? 'Ca'}${dept != null && dept.isNotEmpty ? ' · $dept' : ' · Tất cả PB'}'),
+          '${trLabel('${q['shiftName'] ?? 'Ca'}')} · ${dept != null && dept.isNotEmpty ? trLabel(dept) : tr('Tất cả PB')}',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('${tr('Cảnh báo sắp đủ: ≤ ')}${q['warningThreshold'] ?? 2} chỗ'),
+            Text(tr('Cảnh báo sắp đủ: ≤ ${q['warningThreshold'] ?? 2} chỗ'),
               style: const TextStyle(fontSize: 11),
             ),
             const SizedBox(height: 4),

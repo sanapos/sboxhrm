@@ -347,7 +347,7 @@ class PosShippingLabelPrinter {
         if (ok) {
           NotificationOverlayManager().showSuccess(
             title: 'Đã in tem vận đơn',
-            message: tr('${o.orderNo} → ${target.name}'),
+            message: '${o.orderNo} → ${target.name}',
           );
         } else {
           NotificationOverlayManager().showError(

@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/config/sbox_app_variant.dart';
 import 'package:zkteco_flutter_client/l10n/app_localizations.dart';
+import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/l10n/en_ui_map.g.dart';
 import 'package:zkteco_flutter_client/models/pos_sell_industry.dart';
 import 'package:zkteco_flutter_client/models/settings_hub_sidebar_config.dart';
@@ -518,10 +519,14 @@ void main() {
   });
 
   // 360: điện thoại nhỏ · 800: máy tính bảng dọc, C20 · 1366: máy bán hàng, trình duyệt.
-  for (final size in const [Size(360, 740), Size(800, 1280), Size(1366, 768)]) {
-    testWidgets('Không trang nào tràn khung — bề ngang ${size.width.toInt()}', (t) async {
+  // Tiếng Anh dài hơn tiếng Việt: thử thêm ở cỡ hẹp nhất.
+  for (final (size, lang) in const [(Size(360, 740), 'vi'), (Size(360, 740), 'en'), (Size(800, 1280), 'vi'), (Size(1366, 768), 'vi')]) {
+    testWidgets('Không trang nào tràn khung — bề ngang ${size.width.toInt()}${lang == 'vi' ? '' : ', tiếng Anh'}', (t) async {
       settingsHubHrmPage = hrmSettingsHubPage;
       addTearDown(() => settingsHubHrmPage = null);
+      addTearDown(() => trUseLanguage('vi'));
+      SharedPreferences.setMockInitialValues({'languageCode': lang});
+      await t.runAsync(() => trUseLanguage(lang));
       final over = <String>{};
       var page = '';
       await _app(t, size, () async {

@@ -226,7 +226,7 @@ class _EmployeeCareerV2ScreenState extends State<EmployeeCareerV2Screen> {
       const SizedBox(width: 14),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('${e['name'] ?? ''}'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          Text(trLabel('${e['name'] ?? ''}'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
           Text(
             tr([e['code'], e['position'], e['department'], e['branch']]
@@ -428,7 +428,7 @@ class _EmployeeCareerV2ScreenState extends State<EmployeeCareerV2Screen> {
                     if ('${e['note'] ?? ''}'.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(tr('${e['note']}'), style: const TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic)),
+                        child: Text(trLabel('${e['note']}'), style: const TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic)),
                       ),
                     if (atts.isNotEmpty)
                       Padding(

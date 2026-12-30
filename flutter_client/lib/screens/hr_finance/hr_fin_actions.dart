@@ -168,7 +168,7 @@ class HrFinActions {
         title: 'Duyệt ứng lương',
         subtitle: '${it.employeeName} · ${it.subtitle ?? ''}',
         body: (ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(it.title, style: SboxType.bodyStyle()),
+              Text(hrFinTitle(it.title), style: SboxType.bodyStyle()),
               const SizedBox(height: SboxSpace.md),
               TextField(
                 controller: amount,
@@ -246,7 +246,7 @@ class HrFinActions {
         title: isPenalty ? 'Duyệt phiếu phạt' : 'Duyệt phiếu thưởng',
         subtitle: '${it.employeeName} · ${hrFinMoney(it.amount)}',
         body: (ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(tr(it.title), style: SboxType.bodyStrong()),
+              Text(hrFinTitle(it.title), style: SboxType.bodyStrong()),
               if (it.subtitle != null) Text(tr(it.subtitle!), style: SboxType.smallStyle()),
               if (it.evidence.isNotEmpty) ...[const SizedBox(height: SboxSpace.sm), HrFinEvidenceStrip(urls: it.evidence)],
               const SizedBox(height: SboxSpace.lg),
@@ -277,7 +277,7 @@ class HrFinActions {
         title: 'Duyệt phiếu phạt',
         subtitle: '${it.employeeName} · ${it.code ?? ''}',
         body: (ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('${it.title} · ${hrFinDate(it.date)}', style: SboxType.bodyStrong()),
+              Text('${hrFinTitle(it.title)} · ${hrFinDate(it.date)}', style: SboxType.bodyStrong()),
               Text(hrFinMoney(it.amount), style: SboxType.moneyStyle(size: SboxType.title, c: SboxColors.dangerText)),
               if (it.subtitle != null) Text(tr(it.subtitle!), style: SboxType.smallStyle()),
               const SizedBox(height: SboxSpace.md),
@@ -300,9 +300,9 @@ class HrFinActions {
     final response = TextEditingController();
     final res = await hrFinDialog<bool>(context,
         title: 'Xử lý khiếu nại',
-        subtitle: '${it.employeeName} · ${hrFinKindLabel(it.kind)} ${hrFinMoney(it.amount)}',
+        subtitle: '${it.employeeName} · ${tr(hrFinKindLabel(it.kind))} ${hrFinMoney(it.amount)}',
         body: (ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(tr(it.title), style: SboxType.bodyStrong()),
+              Text(hrFinTitle(it.title), style: SboxType.bodyStrong()),
               const SizedBox(height: SboxSpace.sm),
               Container(
                 padding: const EdgeInsets.all(SboxSpace.md),
@@ -405,7 +405,7 @@ class HrFinActions {
               for (final q in (isPenalty
                   ? const ['Vi phạm nội quy', 'Làm hỏng tài sản', 'Thiếu hụt quỹ', 'Không đồng phục']
                   : quick))
-                ActionChip(label: Text(q, style: SboxType.captionStyle()), onPressed: () => setS(() => desc.text = q)),
+                ActionChip(label: Text(tr(q), style: SboxType.captionStyle()), onPressed: () => setS(() => desc.text = q)),
             ]),
             const SizedBox(height: SboxSpace.md),
             TextField(controller: note, decoration: hrFinInput('Ghi chú (không bắt buộc)')),
@@ -541,7 +541,7 @@ class HrFinActions {
               Wrap(spacing: 6, children: [
                 for (final pct in const [25, 50, 100])
                   ActionChip(
-                    label: Text(pct == 100 ? 'Tối đa' : '$pct%', style: SboxType.captionStyle()),
+                    label: Text(pct == 100 ? tr('Tối đa') : '$pct%', style: SboxType.captionStyle()),
                     onPressed: () => setS(() => amount.text = hrFinMoneyText((l!.remaining! * pct / 100 / 10000).floorToDouble() * 10000)),
                   ),
               ]),
@@ -566,10 +566,13 @@ class HrFinActions {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   initialValue: installments,
+                  isExpanded: true,
                   decoration: hrFinInput('Trả góp'),
                   items: [
                     for (var i = 1; i <= (l?.maxInstallments ?? 3); i++)
-                      DropdownMenuItem(value: i, child: Text(tr(i == 1 ? 'Trừ 1 lần' : '$i kỳ'))),
+                      DropdownMenuItem(
+                          value: i,
+                          child: Text(tr(i == 1 ? 'Trừ 1 lần' : '$i kỳ'), maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (x) => setS(() => installments = x ?? 1),
                 ),
@@ -630,7 +633,7 @@ class HrFinActions {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(it.employeeName, style: SboxType.bodyStrong()),
-                    if (it.department != null) Text(it.department!, style: SboxType.captionStyle()),
+                    if (it.department != null) Text(trLabel(it.department!), style: SboxType.captionStyle()),
                   ]),
                 ),
                 SboxStatusChip(label: statusLabel, tone: statusTone, dot: true),
@@ -639,7 +642,7 @@ class HrFinActions {
               Text('${it.isIn ? '+' : '−'}${hrFinMoney(it.amount)}',
                   style: SboxType.moneyStyle(size: SboxType.display, c: it.isIn ? SboxColors.successText : SboxColors.dangerText)),
               const SizedBox(height: SboxSpace.sm),
-              Text(tr(it.title), style: SboxType.bodyStrong()),
+              Text(hrFinTitle(it.title), style: SboxType.bodyStrong()),
               if (it.subtitle != null) Text(tr(it.subtitle!), style: SboxType.smallStyle()),
               const SizedBox(height: SboxSpace.sm),
               Text([
@@ -737,8 +740,8 @@ class _LimitCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                      'Đã dùng ${hrFinMoney(l.used)} / ${hrFinMoney(l.limit)}'
-                      '${l.limitPercent != null && l.monthlySalary != null ? ' (${l.limitPercent!.toStringAsFixed(0)}% lương ~${hrFinMoney(l.monthlySalary)})' : ''}',
+                      tr('Đã dùng ${hrFinMoney(l.used)} / ${hrFinMoney(l.limit)}'
+                      '${l.limitPercent != null && l.monthlySalary != null ? ' (${l.limitPercent!.toStringAsFixed(0)}% lương ~${hrFinMoney(l.monthlySalary)})' : ''}'),
                       style: SboxType.captionStyle()),
                 ]),
     );

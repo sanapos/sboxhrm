@@ -240,7 +240,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
     if (!mounted) return;
     NotificationOverlayManager().showSuccess(
       title: 'Đã đổi IP máy in',
-      message: tr('${p.name}: $now'),
+      message: '${p.name}: $now',
     );
     await _reload();
   }
@@ -475,7 +475,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
       }
       NotificationOverlayManager().showSuccess(
         title: 'In thử OK',
-        message: tr(p.name),
+        message: trLabel(p.name),
       );
     } else {
       setState(() => _linkStatus[p.id] = PosPrinterLinkStatus.lost);
@@ -500,7 +500,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Xóa máy in này?')),
-        content: Text(tr(p.name)),
+        content: Text(trLabel(p.name)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Xóa'))),
@@ -515,7 +515,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
     if (!mounted) return;
     NotificationOverlayManager().showSuccess(
       title: 'Đã xóa',
-      message: tr(p.name),
+      message: trLabel(p.name),
     );
   }
 
@@ -674,7 +674,12 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              tr('Máy này chưa có máy in Báo bếp. Phiếu chế biến của cửa hàng đang gửi tới:\n${_kitchenElsewhere.map((p) => '• ${p.name}${p.isLan && (p.lanHost ?? '').trim().isNotEmpty ? ' (LAN ${p.lanHost!.trim()})' : ''}${p.isOnline ? ' — Agent đang nhận' : ' — chưa có Agent nhận'}').join('\n')}\nMáy in này thuộc thiết bị khác, chỉ in được khi thiết bị đó bật Agent. Muốn in thẳng từ máy này: thêm máy in nhiệt và bật vai trò Báo bếp.'),
+                              [
+                                tr('Máy này chưa có máy in Báo bếp. Phiếu chế biến của cửa hàng đang gửi tới:'),
+                                for (final p in _kitchenElsewhere)
+                                  '• ${p.name}${p.isLan && (p.lanHost ?? '').trim().isNotEmpty ? ' (LAN ${p.lanHost!.trim()})' : ''}${tr(p.isOnline ? ' — Agent đang nhận' : ' — chưa có Agent nhận')}',
+                                tr('Máy in này thuộc thiết bị khác, chỉ in được khi thiết bị đó bật Agent. Muốn in thẳng từ máy này: thêm máy in nhiệt và bật vai trò Báo bếp.'),
+                              ].join('\n'),
                               style: const TextStyle(fontSize: 13, height: 1.35, color: Color(0xFF9A3412)),
                             ),
                           ),
@@ -777,7 +782,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      tr(p.name),
+                                      trLabel(p.name),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w700),
                                     ),
@@ -1244,7 +1249,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
                   children: [
                     for (final d in _btDevices)
                       ListTile(
-                        title: Text(tr(d['name'] ?? 'Máy in')),
+                        title: Text(trLabel(d['name'] ?? 'Máy in')),
                         subtitle: Text(tr(d['address'] ?? '')),
                         onTap: () {
                           setState(() {
@@ -1880,7 +1885,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
                     .map((t) => DropdownMenuItem(
                           value: t.id,
                           child: Text(
-                            tr('${t.name} (${t.sizeLabel})'),
+                            '${trLabel(t.name)} (${tr(t.sizeLabel)})',
                             style: const TextStyle(fontSize: 12),
                           ),
                         ))

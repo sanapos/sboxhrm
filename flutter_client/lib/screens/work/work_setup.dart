@@ -54,7 +54,7 @@ class _WorkIndustryPickerState extends State<WorkIndustryPicker> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: Text(tr(p.name)),
+          title: Text(trLabel(p.name)),
           content: SizedBox(
             width: 460,
             child: SingleChildScrollView(
@@ -66,7 +66,7 @@ class _WorkIndustryPickerState extends State<WorkIndustryPicker> {
                 for (final t in p.templates.take(8))
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Text('• ${tr(t.name)}', style: SboxType.smallStyle()),
+                    child: Text('• ${trLabel(t.name)}', style: SboxType.smallStyle()),
                   ),
                 if (recurring.isNotEmpty) ...[
                   const SizedBox(height: SboxSpace.md),
@@ -135,7 +135,7 @@ class _WorkIndustryPickerState extends State<WorkIndustryPicker> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Expanded(child: Text(tr(p.name), style: big ? SboxType.titleSmStyle() : SboxType.bodyStrong())),
+                    Expanded(child: Text(trLabel(p.name), style: big ? SboxType.titleSmStyle() : SboxType.bodyStrong())),
                     if (widget.current == p.key) const SboxStatusChip(label: 'Đang dùng', tone: SboxTone.success),
                   ]),
                   if (big) ...[
@@ -287,8 +287,8 @@ class _WorkQuickAddBarState extends State<WorkQuickAddBar> {
               if (r != null) setState(() => _person = r.isEmpty ? null : r.first);
             },
           ),
-          for (final (i, l) in [(0, 'Hôm nay'), (1, 'Mai')])
-            ChoiceChip(label: Text(tr(l)), selected: _due == i, onSelected: (_) => setState(() => _due = i)),
+          for (final (i, l) in [(0, tr('Hôm nay')), (1, trAs('Mai', 'Ngày mai'))])
+            ChoiceChip(label: Text(l), selected: _due == i, onSelected: (_) => setState(() => _due = i)),
           ChoiceChip(
             label: Text(_due == 2 && _custom != null ? workDate(_custom, withTime: true) : tr('Chọn ngày')),
             selected: _due == 2,

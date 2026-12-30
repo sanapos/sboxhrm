@@ -381,13 +381,13 @@ class SettingsTabState extends State<SettingsTab> {
 
   void _showEditSettingDialog(Map<String, dynamic> setting) {
     final valueCtrl =
-        TextEditingController(text: tr(setting['value']?.toString() ?? ''));
+        TextEditingController(text: setting['value']?.toString() ?? '');
     final descriptionCtrl =
-        TextEditingController(text: tr(setting['description']?.toString() ?? ''));
+        TextEditingController(text: setting['description']?.toString() ?? '');
     final groupCtrl = TextEditingController(
-        text: tr(setting['group']?.toString() ?? 'General'));
+        text: setting['group']?.toString() ?? 'General');
     final displayOrderCtrl = TextEditingController(
-        text: tr((setting['displayOrder'] ?? 0).toString()));
+        text: (setting['displayOrder'] ?? 0).toString());
     bool isPublic = setting['isPublic'] == true;
     String dataType = setting['dataType']?.toString() ?? 'text';
 
@@ -397,7 +397,7 @@ class SettingsTabState extends State<SettingsTab> {
       // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
       barrierDismissible: false,
       builder: (ctx) => ScrollableAlertDialog(
-        title: Text(tr('${tr('Cập nhật ')}${setting['key']}')),
+        title: Text(tr('Cập nhật ${setting['key']}')),
         content: submit.content(SizedBox(
           width: 460,
           child: StatefulBuilder(

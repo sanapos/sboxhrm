@@ -298,7 +298,7 @@ class _PosStaffCommissionReportScreenState
                       minWidth: 90,
                       text: (e) {
                         final ret = _n(_f(e, 'returnedQty'));
-                        return '${_qty.format(_n(_f(e, 'qty')))}${ret > 0 ? ' (trả ${_qty.format(ret)})' : ''}';
+                        return tr('${_qty.format(_n(_f(e, 'qty')))}${ret > 0 ? ' (trả ${_qty.format(ret)})' : ''}');
                       },
                     ),
                     SboxColumn(label: 'Hoa hồng', numeric: true, minWidth: 110,

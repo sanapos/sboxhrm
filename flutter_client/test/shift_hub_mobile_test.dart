@@ -130,14 +130,14 @@ final _client = MockClient((req) async {
   return http.Response(jsonEncode({'isSuccess': false, 'message': 'not mocked $p'}), 200);
 });
 
-Future<void> _pump(WidgetTester tester, Widget home, Size size, String name, {Future<void> Function(WidgetTester)? after}) async {
+Future<void> _pump(WidgetTester tester, Widget home, Size size, String name, {Future<void> Function(WidgetTester)? after, double text = 1}) async {
   final key = GlobalKey();
   Widget app(Size s) => RepaintBoundary(
         key: key,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: ThemeProvider().lightTheme,
-          home: MediaQuery(data: MediaQueryData(size: s), child: Scaffold(body: home)),
+          home: MediaQuery(data: MediaQueryData(size: s, textScaler: TextScaler.linear(text)), child: Scaffold(body: home)),
         ),
       );
   Future<void> setSize(Size s) async {
@@ -274,6 +274,13 @@ void main() {
       await tester.pumpAndSettle();
     });
     expect(find.textContaining('Chạm ô: xếp'), findsOneWidget); // lưới theo ngày, gợi ý bản điện thoại
+  });
+
+  testWidgets('Bảng xếp ca — điện thoại, xem từng ngày: chữ cao hơn vẫn nằm gọn trong ô tên', (t) async {
+    await _pump(t, const ScheduleBoardView(), _phone, 'shift_board_day_mobile_chu_lon', text: 1.2, after: (tester) async {
+      await tester.tap(find.text('Ngày').first);
+      await tester.pumpAndSettle();
+    });
   });
 
   testWidgets('Bảng xếp ca — máy tính bảng', (t) async {

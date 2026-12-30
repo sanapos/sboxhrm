@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/models/hr_finance.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
 import 'package:zkteco_flutter_client/screens/hr_finance/hr_fin_common.dart';
@@ -280,4 +281,20 @@ void main() {
     await _pump(t, const HrFinanceHubScreen(debugViewer: _manager, initialTab: HrFinTab.settings), const Size(1440, 900), 'hrfin_settings_desktop');
     expect(find.text('Hạn mức ứng lương'), findsOneWidget);
   });
+
+  for (final lang in const ['en', 'ja']) {
+    testWidgets('Ô trả góp trên điện thoại không tràn khung ($lang)', (t) async {
+      addTearDown(() => trUseLanguage('vi'));
+      SharedPreferences.setMockInitialValues({'languageCode': lang});
+      await t.runAsync(() => trUseLanguage(lang));
+      await _pump(t, const HrFinanceHubScreen(debugViewer: _staff), const Size(390, 844), 'hrfin_request_advance_$lang', tall: false,
+          before: () async {
+        await t.tap(find.text(tr('Xin ứng')));
+      });
+      expect(find.text(tr('Trừ 1 lần')).hitTestable(), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await _pump(t, const HrFinanceHubScreen(debugViewer: _manager, initialTab: HrFinTab.settings), const Size(390, 844), 'hrfin_settings_$lang');
+      expect(find.text(tr('Trả góp tối đa')), findsOneWidget);
+    });
+  }
 }

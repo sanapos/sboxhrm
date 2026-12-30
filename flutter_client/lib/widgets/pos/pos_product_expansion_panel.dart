@@ -220,7 +220,7 @@ class _PosProductExpansionPanelState extends State<PosProductExpansionPanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(displayName),
+                  trLabel(displayName),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,

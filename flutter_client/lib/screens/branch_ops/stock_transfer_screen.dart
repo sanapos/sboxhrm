@@ -308,7 +308,7 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
         for (final b in branches)
           PopupMenuItem(
             value: b.id,
-            child: Text(tr('${b.name}${b.isHeadquarter ? ' (trụ sở)' : ''}')),
+            child: Text('${b.name}${b.isHeadquarter ? tr(' (trụ sở)') : ''}'),
           ),
       ],
       child: Container(
@@ -324,7 +324,7 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
           const SizedBox(width: 4),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 120),
-            child: Text(tr(name ?? 'Mọi CN'),
+            child: Text(trLabel(name ?? 'Mọi CN'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontWeight: FontWeight.w600, color: on ? SboxColors.brand600 : SboxColors.slate700)),
@@ -363,12 +363,12 @@ class _StockTransferScreenState extends State<StockTransferScreen> {
             ]),
             const SizedBox(height: 8),
             Row(children: [
-              Flexible(child: Text(tr(t['fromBranchName']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600))),
+              Flexible(child: Text(trLabel(t['fromBranchName']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600))),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 8),
                 child: Icon(Icons.arrow_forward_rounded, size: 18, color: SboxColors.brand500),
               ),
-              Flexible(child: Text(tr(t['toBranchName']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600))),
+              Flexible(child: Text(trLabel(t['toBranchName']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600))),
             ]),
             const SizedBox(height: 4),
             Text(
@@ -659,7 +659,7 @@ class _TransferDetailSheetState extends State<_TransferDetailSheet> {
                 IconButton(tooltip: tr('Đóng'), icon: const Icon(Icons.close), onPressed: widget.onClose),
             ]),
             const SizedBox(height: 6),
-            Text(tr('${_t['fromBranchName']} → ${_t['toBranchName']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text('${_t['fromBranchName']} → ${_t['toBranchName']}', style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             Wrap(spacing: 12, runSpacing: 2, children: [
               for (final e in [
@@ -669,7 +669,7 @@ class _TransferDetailSheetState extends State<_TransferDetailSheet> {
               ])
                 if (e.$2 != null)
                   Text(
-                    tr('${e.$1}: ${_dt.format(parseApiUtcDateTime(e.$2)!)}${e.$3 != null ? ' · ${e.$3}' : ''}'),
+                    '${tr(e.$1)}: ${_dt.format(parseApiUtcDateTime(e.$2)!)}${e.$3 != null ? ' · ${e.$3}' : ''}',
                     style: const TextStyle(fontSize: 11.5, color: SboxColors.slate500),
                   ),
             ]),
@@ -1249,7 +1249,7 @@ class _CreateTransferPageState extends State<_CreateTransferPage> {
               // 1 dòng + «…»: tên dài xuống dòng thì ô chọn chỉ còn chữ đầu («QA» thay vì «QA Retail …»).
               DropdownMenuItem(
                 value: b.id,
-                child: Text(tr('${b.name}${b.isHeadquarter ? ' (trụ sở)' : ''}'),
+                child: Text('${b.name}${b.isHeadquarter ? tr(' (trụ sở)') : ''}',
                     maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
           ],
@@ -1351,7 +1351,7 @@ class _CreateTransferPageState extends State<_CreateTransferPage> {
                               underline: const SizedBox.shrink(),
                               items: [
                                 for (var i = 0; i < l.units.length; i++)
-                                  DropdownMenuItem(value: i, child: Text(tr(l.units[i].name))),
+                                  DropdownMenuItem(value: i, child: Text(trLabel(l.units[i].name))),
                               ],
                               onChanged: (i) => setState(() => l.unitIndex = i ?? 0),
                             ),

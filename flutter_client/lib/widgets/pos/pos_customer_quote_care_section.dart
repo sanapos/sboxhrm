@@ -98,7 +98,7 @@ class _PosCustomerQuoteCareSectionState extends State<PosCustomerQuoteCareSectio
           subtitle: Text([
             '${_money.format((q['total'] as num?) ?? 0)} đ',
             _date(q['createdAt']),
-            if (q['potentialScore'] != null) 'tiềm năng ${q['potentialScore']}/10',
+            if (q['potentialScore'] != null) tr('tiềm năng ${q['potentialScore']}/10'),
           ].where((e) => e.isNotEmpty).join(' · ')),
           trailing: const Icon(Icons.support_agent, size: 18),
           onTap: () => _openCare(q),
@@ -120,8 +120,8 @@ class _PosCustomerQuoteCareSectionState extends State<PosCustomerQuoteCareSectio
               ].where((x) => x.isNotEmpty).join(' · ')),
               subtitle: Text([
                 a.displayContent.trim(),
-                if (a.score != null) 'Điểm ${a.score}/10',
-                if (a.nextFollowUpAt != null) 'Hẹn ${DateFormat('dd/MM HH:mm').format(a.nextFollowUpAt!.toLocal())}',
+                if (a.score != null) tr('Điểm ${a.score}/10'),
+                if (a.nextFollowUpAt != null) tr('Hẹn ${DateFormat('dd/MM HH:mm').format(a.nextFollowUpAt!.toLocal())}'),
                 if (by.isNotEmpty) by,
               ].where((x) => x.isNotEmpty).join('\n')),
             );

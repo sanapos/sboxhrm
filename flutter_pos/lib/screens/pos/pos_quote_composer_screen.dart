@@ -1133,7 +1133,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
           DropdownMenuItem<String?>(
             value: l.id,
             child: Text(
-              l.isDefault ? '${l.name} · mặc định' : l.name,
+              l.isDefault ? tr('${l.name} · mặc định') : l.name,
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -1346,7 +1346,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
                               if (!noteOn &&
                                   (line.lineNote ?? '').trim().isNotEmpty)
                                 Text(
-                                  'Ghi chú: ${line.lineNote}',
+                                  tr('Ghi chú: ${line.lineNote}'),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -1354,7 +1354,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
                                 ),
                               if (!priceOn && line.discountAmount > 0)
                                 Text(
-                                  'CK: -${_money.format(line.discountAmount)}',
+                                  tr('CK: -${_money.format(line.discountAmount)}'),
                                   style: TextStyle(
                                       fontSize: 11,
                                       color: Colors.red.shade700),
@@ -1806,7 +1806,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
                             : c.name,
                       ),
                       subtitle: Text([
-                        if ((c.taxCode ?? '').isNotEmpty) 'MST ${c.taxCode}',
+                        if ((c.taxCode ?? '').isNotEmpty) tr('MST ${c.taxCode}'),
                         c.phone,
                       ].where((e) => (e ?? '').isNotEmpty).join(' · ')),
                       onTap: () => _pickCustomer(c),

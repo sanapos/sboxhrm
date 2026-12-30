@@ -5,6 +5,7 @@ import '../../l10n/app_tr.dart';
 import '../../providers/permission_provider.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/navigation_notifier.dart';
+import '../../utils/vietnamese_font.dart';
 
 /// Thông tin «nhân viên chưa gán ca» máy chủ trả kèm báo cáo trễ / sớm
 /// (`storeHasShifts`, `noShiftEmployeeCount`, `noShiftEmployees`).
@@ -161,6 +162,8 @@ class NoShiftNoticeBanner extends StatelessWidget {
                           minimumSize: const Size(0, 32),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           textStyle: TextStyle(
+                              fontFamily: kVietnameseFontFamily,
+                              fontFamilyFallback: kVietnameseFontFallback,
                               fontSize: fontSize, fontWeight: FontWeight.w600),
                         ),
                         icon: const Icon(Icons.arrow_forward_rounded, size: 16),

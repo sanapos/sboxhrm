@@ -354,8 +354,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
     if (h <= 0) return '—';
     final hh = h.floor();
     final mm = ((h - hh) * 60).round();
-    if (mm <= 0) return '${hh}h';
-    return '${hh}h${mm}p';
+    return trDuration(mm <= 0 ? '${hh}h' : '${hh}h${mm}p');
   }
 
   /// Biểu đồ dashboard: giờ di chuyển theo ngày, đủ cặp / thiếu chấm, thời lượng chuyến, người đi nhiều nhất.
@@ -972,7 +971,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: Text(tr(r.employeeName),
+              title: Text(trName(r.employeeName),
                   style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(tr(
                   '${_dateFmt.format(r.start)} · ${_timeFmt.format(r.start)}${r.arrive != null ? ' → ${_timeFmt.format(r.arrive!)}' : ''} · ${r.statusLabel}')),
@@ -1368,7 +1367,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
               DataColumn(label: Text(tr('Bắt đầu'))),
               DataColumn(label: Text(tr('Đến điểm'))),
               DataColumn(label: Text(tr('Giờ'))),
-              DataColumn(label: Text(tr('TT'))),
+              DataColumn(label: Text(trAs('TT', 'Trạng thái'))),
             ],
             rows: pageRows.asMap().entries.map((e) {
               final i = start + e.key + 1;
@@ -1398,7 +1397,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
                         ? _timeFmt.format(r.arriveRecord!.punchTime)
                         : '—'))),
                 DataCell(Text(_fmtHours(r.hours))),
-                DataCell(Text(r.statusLabel,
+                DataCell(Text(tr(r.statusLabel),
                     style: TextStyle(
                       fontSize: 12,
                       color: r.isComplete
@@ -1427,7 +1426,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
             size: 20,
           ),
         ),
-        title: Text(tr(_teamView ? r.employeeName : _dateFmt.format(r.start)),
+        title: Text(trName(_teamView ? r.employeeName : _dateFmt.format(r.start)),
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
         subtitle: Text(
           tr([
@@ -1464,7 +1463,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
               .map((r) => Card(
                     margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
-                      title: Text(tr(r.employeeName),
+                      title: Text(trName(r.employeeName),
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(tr(
                           'Mã ${r.employeeCode.isEmpty ? '—' : r.employeeCode} · ${r.completeTrips} chuyến · thiếu ${r.incompleteTrips}')),

@@ -400,7 +400,7 @@ class _HrDocumentsScreenState extends State<HrDocumentsScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                      tr(doc['title'] ??
+                      trLabel(doc['title'] ??
                           doc['name'] ??
                           doc['documentName'] ??
                           'Tài liệu'),
@@ -499,13 +499,13 @@ class _HrDocumentsScreenState extends State<HrDocumentsScreen>
   void _showDocumentDialog({Map<String, dynamic>? doc}) {
     final isEdit = doc != null;
     final nameCtrl = TextEditingController(
-        text: tr(doc?['title'] ?? doc?['name'] ?? doc?['documentName'] ?? ''));
+        text: doc?['title'] ?? doc?['name'] ?? doc?['documentName'] ?? '');
     final typeCtrl =
-        TextEditingController(text: tr(doc?['documentType'] ?? doc?['type'] ?? ''));
+        TextEditingController(text: doc?['documentType'] ?? doc?['type'] ?? '');
     final numberCtrl = TextEditingController(
-        text: tr(doc?['documentNumber'] ?? doc?['number'] ?? ''));
+        text: doc?['documentNumber'] ?? doc?['number'] ?? '');
     final noteCtrl =
-        TextEditingController(text: tr(doc?['notes'] ?? doc?['description'] ?? ''));
+        TextEditingController(text: doc?['notes'] ?? doc?['description'] ?? '');
 
     AppResponsiveDialog.show(
       context: context,

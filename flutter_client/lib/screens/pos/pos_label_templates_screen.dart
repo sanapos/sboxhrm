@@ -107,7 +107,7 @@ class _PosLabelTemplatesScreenState extends State<PosLabelTemplatesScreen> {
   Future<void> _setDefault(PosPrintTemplate t) async {
     final res = await _api.setDefaultPosPrintTemplate(t.id);
     if (res['isSuccess'] == true) {
-      NotificationOverlayManager().showSuccess(title: 'Đã chọn mẫu đang dùng', message: tr('$_typeName: ${t.name}'));
+      NotificationOverlayManager().showSuccess(title: 'Đã chọn mẫu đang dùng', message: '${tr(_typeName)}: ${t.name}');
       await _load();
     }
   }
@@ -532,7 +532,7 @@ class _NewLabelDialogState extends State<_NewLabelDialog> {
                         child: _LabelThumb(design: p.build(_w, _h), maxW: 200, maxH: 105),
                       ),
                       const SizedBox(height: 6),
-                      Text(tr(p.name), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(trLabel(p.name), style: const TextStyle(fontWeight: FontWeight.w700)),
                       Text(tr(p.description), style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
                     ]),
                   ),

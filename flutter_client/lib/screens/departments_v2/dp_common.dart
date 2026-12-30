@@ -178,7 +178,7 @@ Future<String?> pickDepartment(
                       contentPadding: EdgeInsets.only(left: 12.0 + (q.isEmpty ? depth * 18 : 0), right: 8),
                       leading: Icon(depth == 0 ? Icons.account_tree_rounded : Icons.subdirectory_arrow_right_rounded,
                           size: 18, color: SboxColors.slate400),
-                      title: Text(tr(d.name)),
+                      title: Text(trLabel(d.name)),
                       trailing: Text('${d.directCount}', style: const TextStyle(color: SboxColors.slate400)),
                       onTap: () => Navigator.pop(ctx, d.id),
                     ),

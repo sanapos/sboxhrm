@@ -87,6 +87,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
     return date.subtract(Duration(days: date.weekday - 1));
   }
 
+  /// Trong tệp Excel, luôn tiếng Việt; trên màn hình dùng [trWeekday].
   static const _dayNames = [
     'Thứ 2',
     'Thứ 3',
@@ -582,7 +583,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                     labelText: tr('Buổi ăn *'), border: OutlineInputBorder()),
                 items: _sessions
                     .map((s) =>
-                        DropdownMenuItem(value: s.id, child: Text(tr(s.name))))
+                        DropdownMenuItem(value: s.id, child: Text(trLabel(s.name))))
                     .toList(),
                 onChanged: (v) => setDlgState(() => selectedSessionId = v),
               ),
@@ -647,7 +648,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                         runSpacing: 4,
                         children: selectedDishes
                             .map((d) => Chip(
-                                  label: Text(tr(d.name),
+                                  label: Text(trLabel(d.name),
                                       style: const TextStyle(fontSize: 11)),
                                   deleteIcon: const Icon(Icons.close, size: 14),
                                   onDeleted: () => setDlgState(
@@ -686,7 +687,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                     ...categories.map((c) {
                       final count = grouped[c]?.length ?? 0;
                       return FilterChip(
-                        label: Text(tr('$c ($count)'),
+                        label: Text('${trLabel(c)} ($count)',
                             style: const TextStyle(fontSize: 11)),
                         selected: filterCategory == c,
                         onSelected: (_) => setDlgState(() =>
@@ -751,7 +752,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                     ...dishes.map((dish) => CheckboxListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          title: Text(tr(dish.name),
+                          title: Text(trLabel(dish.name),
                               style: const TextStyle(fontSize: 14)),
                           value: selectedDishIds.contains(dish.id),
                           onChanged: (v) {
@@ -813,7 +814,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
   // ==================== EDIT/DELETE MENU ====================
 
   void _showEditMenuDialog(MealMenu menu) {
-    final noteCtl = TextEditingController(text: tr(menu.note ?? ''));
+    final noteCtl = TextEditingController(text: menu.note ?? '');
     final Set<String> selectedDishIds = {};
     // Pre-select dishes that match master list by name
     for (final item in menu.items) {
@@ -889,7 +890,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                     const SizedBox(width: 8),
                     Expanded(
                         child: Text(
-                      tr('${menu.mealSessionName ?? ''} - ${DateFormat('dd/MM/yyyy').format(menu.date)}'),
+                      '${trLabel(menu.mealSessionName ?? '')} - ${DateFormat('dd/MM/yyyy').format(menu.date)}',
                       style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           color: SboxColors.brand800),
@@ -940,7 +941,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                         runSpacing: 4,
                         children: selectedDishes
                             .map((d) => Chip(
-                                  label: Text(tr(d.name),
+                                  label: Text(trLabel(d.name),
                                       style: const TextStyle(fontSize: 11)),
                                   deleteIcon: const Icon(Icons.close, size: 14),
                                   onDeleted: () => setDlgState(
@@ -978,7 +979,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                     ...categories.map((c) {
                       final count = grouped[c]?.length ?? 0;
                       return FilterChip(
-                        label: Text(tr('$c ($count)'),
+                        label: Text('${trLabel(c)} ($count)',
                             style: const TextStyle(fontSize: 11)),
                         selected: filterCategory == c,
                         onSelected: (_) => setDlgState(() =>
@@ -1034,7 +1035,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                     ...dishes.map((dish) => CheckboxListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          title: Text(tr(dish.name),
+                          title: Text(trLabel(dish.name),
                               style: const TextStyle(fontSize: 14)),
                           value: selectedDishIds.contains(dish.id),
                           onChanged: (v) {
@@ -1095,7 +1096,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr('Xoá thực đơn')),
-        content: Text(tr('${tr('Bạn có chắc muốn xoá thực đơn ')}${menu.mealSessionName ?? ''} ngày ${DateFormat('dd/MM/yyyy').format(menu.date)}?')),
+        content: Text(tr('Bạn có chắc muốn xoá thực đơn ${menu.mealSessionName ?? ''} ngày ${DateFormat('dd/MM/yyyy').format(menu.date)}?')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -1332,7 +1333,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                         ...categories.map((c) {
                           final count = grouped[c]?.length ?? 0;
                           return FilterChip(
-                            label: Text(tr('$c ($count)'),
+                            label: Text('${trLabel(c)} ($count)',
                                 style: const TextStyle(fontSize: 11)),
                             selected: filterCategory == c,
                             onSelected: (_) => setDlgState(() =>
@@ -1377,7 +1378,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                                   ),
                                 ),
                                 ...catEntry.value.map((dish) => ListTile(
-                                      title: Text(tr(dish.name)),
+                                      title: Text(trLabel(dish.name)),
                                       trailing: (canEditMeal || canDeleteMeal)
                                           ? Row(
                                               mainAxisSize: MainAxisSize.min,
@@ -1611,7 +1612,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
 
   void _showEditDishDialog(
       BuildContext parentCtx, StateSetter parentSetState, MealDish dish) {
-    final nameCtl = TextEditingController(text: tr(dish.name));
+    final nameCtl = TextEditingController(text: dish.name);
     String? selectedCategory = dish.category;
     final categories = _getDistinctCategories();
     // Ensure current category is in the list
@@ -1902,7 +1903,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                         DropdownMenuItem(
                             value: null, child: Text(tr('Tất cả'))),
                         ..._sessions.map((s) => DropdownMenuItem(
-                            value: s.id, child: Text(tr(s.name)))),
+                            value: s.id, child: Text(trLabel(s.name)))),
                       ],
                       onChanged: (v) {
                         setState(() {
@@ -1999,9 +2000,9 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                                   style: const TextStyle(color: Colors.white),
                                 ),
                               ),
-                              title: Text(tr(r.employeeName)),
+                              title: Text(trName(r.employeeName)),
                               subtitle: Text(
-                                tr('${r.mealSessionName ?? ''} | ${DateFormat('HH:mm').format(r.mealTime)}'),
+                                '${trLabel(r.mealSessionName ?? '')} | ${DateFormat('HH:mm').format(r.mealTime)}',
                               ),
                               trailing: canManage
                                   ? PopupMenuButton<String>(
@@ -2024,7 +2025,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                                       ],
                                     )
                                   : Text(
-                                      tr(r.deviceName ?? r.pin ?? ''),
+                                      trLabel(r.deviceName ?? r.pin ?? ''),
                                       style:
                                           const TextStyle(color: SboxColors.slate500),
                                     ),
@@ -2099,7 +2100,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                   ),
                   Expanded(
                     child: Center(
-                      child: Text(tr('${tr('Tuần ')}${DateFormat('dd/MM').format(_menuWeekStart)} - ${DateFormat('dd/MM/yyyy').format(weekEnd)}'),
+                      child: Text(tr('Tuần ${DateFormat('dd/MM').format(_menuWeekStart)} - ${DateFormat('dd/MM/yyyy').format(weekEnd)}'),
                         style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w600),
                       ),
@@ -2193,7 +2194,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                                   child: ListTile(
                                     dense: true,
                                     leading: _buildDayBadge(dayDate, today),
-                                    title: Text(tr(_dayNames[dayIndex]),
+                                    title: Text(trWeekday(dayIndex + 1, long: true),
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w500)),
                                     subtitle: Text(tr('Chưa có thực đơn'),
@@ -2223,7 +2224,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                                   leading: _buildDayBadge(dayDate, today),
                                   title: Row(
                                     children: [
-                                      Text(tr(_dayNames[dayIndex]),
+                                      Text(trWeekday(dayIndex + 1, long: true),
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w600,
                                               fontSize: 16)),
@@ -2309,7 +2310,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      tr(menu.mealSessionName ?? 'Buổi ăn'),
+                      trLabel(menu.mealSessionName ?? 'Buổi ăn'),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           color: HrmPageChrome.chip,
@@ -2337,7 +2338,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
             if (menu.note != null && menu.note!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                child: Text(tr(menu.note!),
+                child: Text(trLabel(menu.note!),
                     style: TextStyle(
                         fontStyle: FontStyle.italic,
                         color: SboxColors.slate600,
@@ -2361,7 +2362,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                            child: Text(tr(item.dishName),
+                            child: Text(trLabel(item.dishName),
                                 style: const TextStyle(fontSize: 14))),
                         if (item.category != null && item.category!.isNotEmpty)
                           Container(
@@ -2372,7 +2373,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                                   .withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: Text(tr(item.category!),
+                            child: Text(trLabel(item.category!),
                                 style: const TextStyle(
                                     fontSize: 11,
                                     color: HrmPageChrome.chipMid,
@@ -2565,7 +2566,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(tr(d.employeeName),
+                                          Text(trName(d.employeeName),
                                               style: const TextStyle(
                                                   fontWeight: FontWeight.bold,
                                                   fontSize: 14)),
@@ -2723,9 +2724,9 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                       : SboxColors.danger),
             ),
             subtitle: Text(
-              tr('${DateFormat('dd/MM/yyyy').format(d.date)}${d.note != null && d.note!.isNotEmpty ? ' - ${d.note}' : ''}'),
+              '${DateFormat('dd/MM/yyyy').format(d.date)}${d.note != null && d.note!.isNotEmpty ? ' - ${d.note}' : ''}',
             ),
-            trailing: Text(tr(d.recordedByName ?? ''),
+            trailing: Text(trName(d.recordedByName ?? ''),
                 style: const TextStyle(fontSize: 11, color: SboxColors.slate500)),
           );
         },
@@ -2851,7 +2852,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                       labelText: tr('Buổi ăn *'), border: OutlineInputBorder()),
                   items: _sessions
                       .map((s) =>
-                          DropdownMenuItem(value: s.id, child: Text(tr(s.name))))
+                          DropdownMenuItem(value: s.id, child: Text(trLabel(s.name))))
                       .toList(),
                   onChanged: (v) => setDlgState(() => selectedSessionId = v),
                 ),
@@ -2933,7 +2934,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
                     labelText: tr('Buổi ăn'), border: OutlineInputBorder()),
                 items: _sessions
                     .map((s) =>
-                        DropdownMenuItem(value: s.id, child: Text(tr(s.name))))
+                        DropdownMenuItem(value: s.id, child: Text(trLabel(s.name))))
                     .toList(),
                 onChanged: (v) => setDlgState(() => selectedSessionId = v),
               ),
@@ -3033,7 +3034,7 @@ class _MealTrackingScreenState extends State<MealTrackingScreen>
         itemBuilder: (_, i) {
           final s = _sessions[i];
           return ListTile(
-            title: Text(tr(s.name)),
+            title: Text(trLabel(s.name)),
             subtitle: Text(
                 tr('${s.startTime ?? ''} - ${s.endTime ?? ''}${s.pricePerMeal > 0 ? ' | ${_formatCurrency(s.pricePerMeal)}/suất' : ''}')),
             trailing: Provider.of<PermissionProvider>(context, listen: false)

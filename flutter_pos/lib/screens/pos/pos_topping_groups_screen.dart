@@ -57,7 +57,7 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
   }
 
   Future<void> _editGroup([PosProductToppingGroup? existing]) async {
-    final nameCtrl = TextEditingController(text: tr(existing?.name ?? ''));
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
     var items = List<PosProductToppingOption>.from(existing?.items ?? const []);
 
     final saved = await showDialog<bool>(
@@ -94,7 +94,7 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
                           dense: true,
-                          title: Text(tr(t.toppingProductName)),
+                          title: Text(trLabel(t.toppingProductName)),
                           subtitle: Text(tr('+${_money.format(t.extraPrice)} đ · bấm để sửa giá')),
                           // Giá phụ thu riêng trong nhóm (vd trân châu 5k ở trà sữa, 7k ở sữa chua).
                           onTap: () async {
@@ -309,7 +309,7 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
                               itemBuilder: (_, i) {
                                 final p = results[i];
                                 return ListTile(
-                                  title: Text(tr(p.name)),
+                                  title: Text(trLabel(p.name)),
                                   subtitle: Text(
                                     tr('${p.productCode} · ${_money.format(p.basePrice)} đ'
                                     '${p.isTopping ? ' · topping' : ''}'),
@@ -400,7 +400,7 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
                       children: [
                         for (final (cid, name) in categories)
                           FilterChip(
-                            label: Text(tr(name)),
+                            label: Text(trLabel(name)),
                             selected: catAll(cid),
                             onSelected: (on) => setD(() {
                               for (final p in products.where((p) => p.categoryId == cid)) {
@@ -436,8 +436,8 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
                                 contentPadding: EdgeInsets.zero,
                                 controlAffinity: ListTileControlAffinity.leading,
                                 value: selected.contains(p.id),
-                                title: Text(tr(p.name)),
-                                subtitle: Text(tr(p.categoryName ?? '')),
+                                title: Text(trLabel(p.name)),
+                                subtitle: Text(trLabel(p.categoryName ?? '')),
                                 onChanged: (v) => setD(() => v == true ? selected.add(p.id) : selected.remove(p.id)),
                               );
                             },
@@ -577,7 +577,7 @@ class _PosToppingGroupsScreenState extends State<PosToppingGroupsScreen> {
                           borderRadius: BorderRadius.circular(10),
                           child: ListTile(
                             title: Text(
-                              tr(g.name),
+                              trLabel(g.name),
                               style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
                             subtitle: Column(

@@ -193,7 +193,7 @@ class _PosBankAccountFormDialogState extends State<_PosBankAccountFormDialog> {
                           ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(tr(b.shortName),
+                          child: Text(trLabel(b.shortName),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 14)),

@@ -1741,7 +1741,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(_employeeName),
+                  trName(_employeeName),
                   style: const TextStyle(
                       color: SboxColors.slate900,
                       fontSize: 16,
@@ -2337,7 +2337,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
         ),
         if (openOut != null) ...[
           const SizedBox(height: 8),
-          Text(tr('${tr('Đang tăng ca trưa từ ')}${openOut.hour.toString().padLeft(2, '0')}:${openOut.minute.toString().padLeft(2, '0')} — bấm Vào lại khi xong'),
+          Text(tr('Đang tăng ca trưa từ ${openOut.hour.toString().padLeft(2, '0')}:${openOut.minute.toString().padLeft(2, '0')} — bấm Vào lại khi xong'),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 10,
@@ -2407,7 +2407,7 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
         ),
         if (openStart != null) ...[
           const SizedBox(height: 8),
-          Text(tr('${tr('Đang di chuyển từ ')}${openStart.hour.toString().padLeft(2, '0')}:${openStart.minute.toString().padLeft(2, '0')} — bấm Đến điểm làm khi tới công trình'),
+          Text(tr('Đang di chuyển từ ${openStart.hour.toString().padLeft(2, '0')}:${openStart.minute.toString().padLeft(2, '0')} — bấm Đến điểm làm khi tới công trình'),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 10,

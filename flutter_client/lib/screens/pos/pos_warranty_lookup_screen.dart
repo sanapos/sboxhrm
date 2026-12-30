@@ -143,7 +143,7 @@ class _WarrantyActions {
             width: 460,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(tr('${_s(reg, 'productName')} · ${_serialLabel(_s(reg, 'serialNumber'))}'),
+                Text('${_s(reg, 'productName')} · ${tr(_serialLabel(_s(reg, 'serialNumber')))}',
                     style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
                 Text(
@@ -363,7 +363,7 @@ class _WarrantyActions {
           content: SizedBox(
             width: 420,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(tr('${claim['productName'] ?? ''} · ${_serialLabel('${claim['serialNumber'] ?? ''}')}'),
+              Text('${claim['productName'] ?? ''} · ${tr(_serialLabel('${claim['serialNumber'] ?? ''}'))}',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text(tr('Kết quả: ${claim['resolution'] ?? ''}')),
@@ -785,7 +785,7 @@ class _ClaimCard extends StatelessWidget {
           style: TextStyle(fontSize: 11, color: overdue ? SboxColors.danger : PosTheme.textSecondary),
         ),
         if ('${claim['description'] ?? ''}'.isNotEmpty)
-          Text(tr('${type == 'Note' ? 'Ghi chú' : 'Lỗi'}: ${claim['description']}'), style: const TextStyle(fontSize: 13)),
+          Text('${tr(type == 'Note' ? 'Ghi chú' : 'Lỗi')}: ${claim['description']}', style: const TextStyle(fontSize: 13)),
         if ('${claim['deviceCondition'] ?? ''}'.isNotEmpty)
           Text(tr('Tình trạng: ${claim['deviceCondition']}'), style: const TextStyle(fontSize: 12)),
         if ('${claim['accessories'] ?? ''}'.isNotEmpty)
@@ -1422,7 +1422,7 @@ class _ReportTabState extends State<_ReportTab> with AutomaticKeepAliveClientMix
               _tile('Lượt bảo hành', '${d['totalClaims'] ?? 0}', hint: '${d['repairs'] ?? 0} sửa · ${d['replaces'] ?? 0} đổi máy'),
               _tile('Từ chối', '${d['rejected'] ?? 0}'),
               _tile('Hết BH (tính phí)', '${d['outOfWarranty'] ?? 0}'),
-              _tile('Xử lý trung bình', '${d['avgDays'] ?? 0} ngày'),
+              _tile('Xử lý trung bình', tr('${d['avgDays'] ?? 0} ngày')),
               _tile('Phí sửa đã thu', '${_money.format(_n(d['feeCollected']))} đ', color: SboxColors.success,
                   hint: _n(d['feeUnpaid']) > 0 ? 'Chưa thu ${_money.format(_n(d['feeUnpaid']))} đ' : null),
             ]),
@@ -1473,7 +1473,7 @@ class _ReportTabState extends State<_ReportTab> with AutomaticKeepAliveClientMix
                   for (final p in products)
                     ListTile(
                       dense: true,
-                      title: Text(tr('${p['productName'] ?? ''}')),
+                      title: Text(trLabel('${p['productName'] ?? ''}')),
                       subtitle: Text(tr('${p['claims']} lượt · ${p['replaces']} đổi máy · đã bán ${p['sold']}')),
                       trailing: Text(
                         '${p['ratePercent']}%',

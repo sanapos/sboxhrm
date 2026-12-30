@@ -11,6 +11,7 @@ import '../services/api_service.dart';
 import '../utils/pos_doc_status.dart';
 import '../utils/pos_mutation_result.dart';
 import '../utils/pos_stock_count_print.dart';
+import '../utils/vietnamese_font.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/notification_overlay.dart';
 import '../utils/pos_kiot_time_range.dart';
@@ -1033,7 +1034,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
                 rows: c.lines.map((l) {
                   return DataRow(cells: [
                     DataCell(Text(tr(l.productCode), style: const TextStyle(fontSize: 12))),
-                    DataCell(Text(tr(l.productName), style: const TextStyle(fontSize: 12))),
+                    DataCell(Text(trLabel(l.productName), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr(l.systemHidden ? '—' : _fmtQty(l.systemQty)), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(
                         tr(l.countedQty != null ? _fmtQty(l.countedQty!) : '—'),
@@ -1059,7 +1060,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
                 Text(tr('Tổng giá trị thực tế: ${_moneyFmt.format(c.totalActualValue)} đ'),
                     style: const TextStyle(fontSize: 12)),
                 if (!c.systemHidden)
-                  Text(tr('${tr('Tổng chênh lệch: ')}${c.totalDiffQty >= 0 ? '+' : ''}${_fmtQty(c.totalDiffQty)} (${_moneyFmt.format(c.totalDiffValue)} đ)'),
+                  Text(tr('Tổng chênh lệch: ${c.totalDiffQty >= 0 ? '+' : ''}${_fmtQty(c.totalDiffQty)} (${_moneyFmt.format(c.totalDiffValue)} đ)'),
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               ],
             ),
@@ -1130,7 +1131,11 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
 
   Widget _meta(String label, String value) => RichText(
         text: TextSpan(
-          style: const TextStyle(fontSize: 12, color: SboxColors.text),
+          style: const TextStyle(
+            fontFamily: kVietnameseFontFamily,
+            fontFamilyFallback: kVietnameseFontFallback,
+            fontSize: 12, color: SboxColors.text,
+          ),
           children: [
             TextSpan(
                 text: tr('$label: '),

@@ -297,7 +297,7 @@ class _PosPickSaleOrderShellState extends State<_PosPickSaleOrderShell> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(tr('${tr('Khách: ')}${o.customerName ?? 'Khách lẻ'}'),
+                  Text(tr('Khách: ${o.customerName ?? 'Khách lẻ'}'),
                     style: const TextStyle(fontSize: 13),
                   ),
                   if ((o.soldBy ?? o.createdBy)?.isNotEmpty == true)
@@ -365,7 +365,7 @@ class _PosPickSaleOrderShellState extends State<_PosPickSaleOrderShell> {
                 minWidth: 100,
                 text: (o) => o.createdAt != null ? shortFmt.format(o.createdAt!.toLocal()) : '—'),
             SboxColumn(label: 'Nhân viên', minWidth: 120, hideOnMobile: true, text: (o) => o.soldBy ?? o.createdBy ?? '—'),
-            SboxColumn(label: 'Khách hàng', flex: 2, minWidth: 140, text: (o) => o.customerName ?? 'Khách lẻ'),
+            SboxColumn(label: 'Khách hàng', flex: 2, minWidth: 140, text: (o) => o.customerName ?? tr('Khách lẻ')),
             SboxColumn(label: 'Tổng cộng', numeric: true, minWidth: 100, text: (o) => _moneyFmt.format(o.total)),
           ],
         ),

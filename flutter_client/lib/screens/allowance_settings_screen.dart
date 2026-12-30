@@ -262,7 +262,7 @@ class _AllowanceSettingsScreenState extends State<AllowanceSettingsScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Flexible(
-                child: Text(tr(a.name),
+                child: Text(trLabel(a.name),
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: a.active ? SboxColors.slate900 : SboxColors.slate400)),
               ),
               if ((a.code ?? '').isNotEmpty) ...[
@@ -439,7 +439,7 @@ class _AllowanceEditorState extends State<_AllowanceEditor> {
           controller: _rulePct,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: tr('Làm tối thiểu'), suffixText: '% ca', isDense: true, border: const OutlineInputBorder()),
+          decoration: InputDecoration(labelText: tr('Làm tối thiểu'), suffixText: tr('% ca'), isDense: true, border: const OutlineInputBorder()),
         ),
       ],
       if (_ruleMode == 2) ...[
@@ -527,7 +527,7 @@ class _AllowanceEditorState extends State<_AllowanceEditor> {
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final s in widget.shifts)
                   FilterChip(
-                    label: Text(tr('${s['name']}')),
+                    label: Text(trLabel('${s['name']}')),
                     selected: _shiftIds.contains('${s['id']}'),
                     onSelected: (v) => setState(() => v ? _shiftIds.add('${s['id']}') : _shiftIds.remove('${s['id']}')),
                   ),

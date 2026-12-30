@@ -507,7 +507,7 @@ class _WorkHubScreenState extends State<WorkHubScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             // Không chọn nhóm việc: thanh trên đã ghi «Công việc» — bỏ dòng lặp, chỉ còn bộ chọn phạm vi.
             if (p != null) ...[
-              Text(tr(p.name), style: SboxType.titleStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trLabel(p.name), style: SboxType.titleStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
             ],
             // Phạm vi xem (Tất cả / Của tôi / Việc lẻ / nhóm việc) — chạm để đổi; thay hàng chip cuộn ngang.
@@ -672,7 +672,7 @@ class _WorkHubScreenState extends State<WorkHubScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                     decoration: BoxDecoration(color: sel ? Colors.white24 : SboxColors.dangerSoft, borderRadius: SboxRadius.pillAll),
-                    child: Text('$late trễ', style: SboxType.captionStyle(sel ? Colors.white : SboxColors.dangerText).copyWith(fontSize: 11)),
+                    child: Text(tr('$late trễ'), style: SboxType.captionStyle(sel ? Colors.white : SboxColors.dangerText).copyWith(fontSize: 11)),
                   ),
                 ],
               ]),

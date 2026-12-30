@@ -261,7 +261,7 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
               sortValue: (r) => _n(r['onHandQty'])),
           SboxColumn(label: 'Bán trong kỳ', numeric: true, minWidth: 100, text: (r) => _qty(r['qtySold']),
               sortValue: (r) => _n(r['qtySold'])),
-          SboxColumn(label: 'Đủ bán', numeric: true, minWidth: 100, text: (r) => _cover(r['coverDays']),
+          SboxColumn(label: 'Đủ bán', numeric: true, minWidth: 100, text: (r) => tr(_cover(r['coverDays'])),
               sortValue: (r) => r['coverDays'] == null ? double.infinity : _n(r['coverDays'])),
           SboxColumn(label: 'Giá trị tồn', numeric: true, minWidth: 120, text: (r) => SboxFmt.money(_n(r['stockValue'])),
               sortValue: (r) => _n(r['stockValue'])),

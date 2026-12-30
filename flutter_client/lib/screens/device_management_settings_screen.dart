@@ -518,9 +518,9 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
   }
 
   Future<void> _showRenameDialog(Map<String, dynamic> device) async {
-    final nameCtrl = TextEditingController(text: tr(device['deviceName'] ?? ''));
-    final locationCtrl = TextEditingController(text: tr(device['location'] ?? ''));
-    final descCtrl = TextEditingController(text: tr(device['description'] ?? ''));
+    final nameCtrl = TextEditingController(text: device['deviceName'] ?? '');
+    final locationCtrl = TextEditingController(text: device['location'] ?? '');
+    final descCtrl = TextEditingController(text: device['description'] ?? '');
 
     final isMobileDialog = Responsive.isMobile(context);
 
@@ -1010,7 +1010,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
       builder: (ctx) => ScrollableAlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: Text(tr('Xóa thiết bị')),
-        content: Text(tr('${tr('Bạn có chắc muốn xóa "')}${device['deviceName']}"?\nHành động này không thể hoàn tác.')),
+        content: Text(tr('Bạn có chắc muốn xóa "${device['deviceName']}"?\nHành động này không thể hoàn tác.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
           FilledButton(
@@ -1399,7 +1399,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(deviceName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trLabel(deviceName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(
                 tr([serialNumber, ipAddress].join(' · ')),
@@ -1478,7 +1478,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tr(deviceName), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: SboxColors.slate900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(trLabel(deviceName), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: SboxColors.slate900), maxLines: 1, overflow: TextOverflow.ellipsis),
                           const SizedBox(height: 2),
                           Text(tr('SN: $serialNumber'), style: const TextStyle(fontSize: 11, color: SboxColors.slate400)),
                         ],
@@ -2120,7 +2120,7 @@ class _DeviceDetailDialogState extends State<_DeviceDetailDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr(device['deviceName'] ?? ''),
+                      Text(trLabel(device['deviceName'] ?? ''),
                           style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
@@ -2305,7 +2305,7 @@ class _DeviceDetailDialogState extends State<_DeviceDetailDialog> {
       return Dialog.fullscreen(
         child: Scaffold(
           appBar: AppBar(
-            title: Text(tr(device['deviceName'] ?? 'Chi tiết thiết bị')),
+            title: Text(trLabel(device['deviceName'] ?? 'Chi tiết thiết bị')),
             leading: IconButton(
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.pop(context)),

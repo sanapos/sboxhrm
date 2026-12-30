@@ -421,7 +421,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
           for (final b in branches)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, b.isHeadquarter ? '' : b.id),
-              child: Text(b.isHeadquarter ? '${b.name} (trụ sở)' : b.name),
+              child: Text(b.isHeadquarter ? tr('${b.name} (trụ sở)') : b.name),
             ),
         ],
       ),
@@ -560,8 +560,8 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
                             style: TextStyle(color: Colors.red.shade700, fontSize: 13)),
                       for (var i = 0; i < (sched[k] ?? const []).length; i++)
                         InputChip(
-                          label: Text('${sched[k]![i][0]}–${sched[k]![i][1]}'
-                              '${sched[k]![i][1].compareTo(sched[k]![i][0]) < 0 ? ' (qua đêm)' : ''}'),
+                          label: Text(tr('${sched[k]![i][0]}–${sched[k]![i][1]}'
+                              '${sched[k]![i][1].compareTo(sched[k]![i][0]) < 0 ? ' (qua đêm)' : ''}')),
                           onDeleted: _busy
                               ? null
                               : () {
@@ -1133,7 +1133,7 @@ class _PosQrTableOrderScreenState extends State<PosQrTableOrderScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                 children: [
                   if (_error != null) ...[
-                    Text(_error!, style: TextStyle(color: Colors.red.shade700)),
+                    Text(tr(_error!), style: TextStyle(color: Colors.red.shade700)),
                     const SizedBox(height: 12),
                   ],
                   if (!_enabled) _buildDisabled() else _buildEnabled(),

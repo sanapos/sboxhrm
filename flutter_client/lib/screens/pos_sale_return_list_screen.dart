@@ -243,7 +243,7 @@ class _PosSaleReturnListScreenState extends State<PosSaleReturnListScreen> {
                 // Mã HĐ 14 ký tự (HD271020260002) — 130px bị cắt «HD2710202600…».
                 SboxColumn(label: 'Hóa đơn', minWidth: 170, text: (r) => r.orderNo),
                 SboxColumn(label: 'Thời gian', minWidth: 140, text: (r) => r.createdAt != null ? _dateFmt.format(r.createdAt!) : '—'),
-                SboxColumn(label: 'Khách hàng', flex: 2, minWidth: 160, text: (r) => r.customerName ?? 'Khách lẻ'),
+                SboxColumn(label: 'Khách hàng', flex: 2, minWidth: 160, text: (r) => r.customerName ?? tr('Khách lẻ')),
                 SboxColumn(label: 'Hoàn qua', minWidth: 120, hideOnMobile: true, text: (r) => r.refundPaymentMethod ?? '—'),
                 SboxColumn(
                   label: 'Tiền hoàn',

@@ -260,8 +260,8 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
     final comm = data is Map ? num.tryParse('${data['commissionAmount'] ?? ''}') : null;
     NotificationOverlayManager().showSuccess(
       title: 'Đã trừ 1 buổi',
-      message: tr('${b.packageName} · ${_day.format(_usedAt)}'
-          '${comm != null && comm > 0 ? ' · hoa hồng NV ${comm.round()} đ' : ''}'),
+      message: '${b.packageName} · ${_day.format(_usedAt)}'
+          '${comm != null && comm > 0 ? tr(' · hoa hồng NV ${comm.round()} đ') : ''}',
     );
     await _load();
   }
@@ -298,7 +298,7 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
                 children: [
                   Expanded(
                     child: Text(
-                      tr(widget.customerName),
+                      trName(widget.customerName),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -409,7 +409,7 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
                 if (!widget.requireStaff)
                   DropdownMenuItem(value: null, child: Text(tr('Không chọn'))),
                 for (final s in sellers)
-                  DropdownMenuItem(value: s.id, child: Text(tr(s.name))),
+                  DropdownMenuItem(value: s.id, child: Text(trName(s.name))),
               ],
               onChanged: (v) => setState(() => _employeeId = v),
             )
@@ -463,7 +463,7 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
       child: ExpansionTile(
         initiallyExpanded: b.canRedeem,
         tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-        title: Text(tr(b.packageName),
+        title: Text(trLabel(b.packageName),
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
         subtitle: Text(
           tr('${b.remainLabel}'
@@ -557,7 +557,7 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
                     if (o.saleDate != null) _dayTime.format(o.saleDate!.toLocal()),
                     o.status,
                     if (o.paidAmount < o.total)
-                      'nợ ${_money.format(o.total - o.paidAmount)}',
+                      tr('nợ ${_money.format(o.total - o.paidAmount)}'),
                   ].join(' · '),
                   style: TextStyle(fontSize: 12, color: SboxColors.slate600),
                 ),

@@ -3,16 +3,6 @@ import 'package:flutter/material.dart';
 import '../theme/sbox_tokens.dart';
 /// Định mức nhân sự theo ca / phòng ban / thứ trong tuần.
 class StaffingQuotaUtils {
-  static const weekdayLabels = [
-    'T2',
-    'T3',
-    'T4',
-    'T5',
-    'T6',
-    'T7',
-    'CN',
-  ];
-
   static List<Map<String, dynamic>> parseDailyQuotas(dynamic raw) {
     if (raw is! List) return [];
     return raw

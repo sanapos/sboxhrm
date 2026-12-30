@@ -108,6 +108,17 @@ void main() {
     });
   }
 
+  for (final width in const [360.0, 390.0]) {
+    testWidgets('Điện thoại ${width.round()}: các nút trên đầu trang không che tên trang, không tràn', (t) async {
+      final sent = await _saveCashier(t, Size(width, 4200), full, () async {
+        final title = find.descendant(of: find.byType(AppBar), matching: find.text('Phân quyền'));
+        expect(t.getSize(title).width, greaterThan(60));
+        expect(find.byTooltip('Mẫu phân quyền'), findsOneWidget);
+      });
+      expect(sent.keys, contains('PosSell'));
+    });
+  }
+
   testWidgets('Dong may chu khong gui ve thi khong ghi de', (t) async {
     // Máy chủ bản cũ lọc mất quyền con: trước đây app tự thêm dòng trống rồi lưu cả nó, thu ngân mất quyền in tạm tính.
     final sent = await _saveCashier(t, const Size(1500, 2600), full.take(2).toList());

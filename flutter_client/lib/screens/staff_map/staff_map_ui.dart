@@ -50,7 +50,7 @@ class StaffMapUi {
   static String duration(num? minutes) {
     final m = (minutes ?? 0).round();
     if (m < 60) return '$m phút';
-    return '${m ~/ 60}g ${(m % 60).toString().padLeft(2, '0')}p';
+    return trDuration('${m ~/ 60}g ${(m % 60).toString().padLeft(2, '0')}p');
   }
 
   static String initials(String name) {

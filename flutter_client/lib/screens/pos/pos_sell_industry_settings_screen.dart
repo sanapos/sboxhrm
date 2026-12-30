@@ -9,6 +9,7 @@ import '../../theme/sbox_tokens.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/settings/settings_page.dart';
+import '../../utils/pos_resource_words.dart';
 import 'sell_setup/sell_setup_base.dart';
 
 /// Thiết lập SBOX › Cửa hàng › Ngành hàng: chỉ chọn ngành. Các công tắc từng nằm chung ở đây (tạm tính, bàn, ca thu
@@ -74,12 +75,14 @@ class _PosSellIndustrySettingsScreenState extends State<PosSellIndustrySettingsS
       final open = await openResourceSessions();
       if (!mounted) return;
       if (open > 0) {
-        final text = SellSetupMixin.openSessionsText(prev.sellProfile, open);
+        final noun = prev.sellProfile.resourceNoun;
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: Text(tr('Còn $text đang mở')),
-            content: Text(tr('Còn $text đang mở. Thanh toán hoặc đóng trước khi đổi sang «${v.label}».')),
+            title: Text(noun.isEmpty ? tr('Còn $open phiên đang mở') : posResourceText('Còn $open bàn đang mở', noun)),
+            content: Text(noun.isEmpty
+                ? tr('Còn $open phiên đang mở. Thanh toán hoặc đóng trước khi đổi sang «${v.label}».')
+                : posResourceText('Còn $open bàn đang mở. Thanh toán hoặc đóng trước khi đổi sang «${v.label}».', noun)),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đã hiểu'))),
             ],

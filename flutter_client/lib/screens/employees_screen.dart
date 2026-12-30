@@ -799,7 +799,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     final codeController = TextEditingController();
     final nameController = TextEditingController();
     final descController = TextEditingController();
-    final sortOrderController = TextEditingController(text: tr('0'));
+    final sortOrderController = TextEditingController(text: '0');
 
     String? selectedParentId;
     String? selectedManagerId;
@@ -868,7 +868,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                       ),
                       ..._departmentList.map((d) => DropdownMenuItem(
                             value: d.id,
-                            child: Text(tr(d.name)),
+                            child: Text(trLabel(d.name)),
                           )),
                     ],
                     onChanged: (v) =>
@@ -897,14 +897,14 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                           child: Row(
                             children: [
                               Expanded(
-                                child: Text(tr(fullName),
+                                child: Text(trName(fullName),
                                     style: const TextStyle(fontSize: 14),
                                     overflow: TextOverflow.ellipsis),
                               ),
                               if ((emp.position ?? '').isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(left: 6),
-                                  child: Text(tr(emp.position!),
+                                  child: Text(trLabel(emp.position!),
                                       style: TextStyle(
                                           fontSize: 11,
                                           color: SboxColors.slate500)),
@@ -1245,7 +1245,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   }
 
   Future<void> _pickSearchFilter() async {
-    final ctrl = TextEditingController(text: tr(_searchQuery));
+    final ctrl = TextEditingController(text: _searchQuery);
     final result = await showAppSheet<String?>(
       context: context,
       isScrollControlled: true,
@@ -1833,7 +1833,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                                     ),
                                   )),
                                   DataCell(Text(
-                                    tr(employee.fullName),
+                                    trName(employee.fullName),
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 13,
@@ -1948,7 +1948,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                     size: 14, color: Theme.of(context).primaryColor),
                 const SizedBox(width: 6),
                 Text(
-                  tr(name),
+                  trLabel(name),
                   style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -2036,7 +2036,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr(employee.fullName),
+                    trName(employee.fullName),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -2132,7 +2132,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(employee.fullName),
+                  Text(trName(employee.fullName),
                       style: const TextStyle(
                           fontSize: 14, fontWeight: FontWeight.w600),
                       overflow: TextOverflow.ellipsis),
@@ -2176,7 +2176,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                             size: 11, color: SboxColors.slate400),
                         const SizedBox(width: 3),
                         Flexible(
-                            child: Text(tr(employee.position!),
+                            child: Text(trLabel(employee.position!),
                                 style: const TextStyle(
                                     color: SboxColors.slate500, fontSize: 11),
                                 overflow: TextOverflow.ellipsis)),
@@ -2344,34 +2344,34 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     }
 
     final employeeCodeController =
-        TextEditingController(text: tr(employee?.employeeCode ?? ''));
+        TextEditingController(text: employee?.employeeCode ?? '');
     final fullNameController =
-        TextEditingController(text: tr(employee?.fullName ?? ''));
-    final phoneController = TextEditingController(text: tr(employee?.phone ?? ''));
-    final emailController = TextEditingController(text: tr(employee?.email ?? ''));
+        TextEditingController(text: employee?.fullName ?? '');
+    final phoneController = TextEditingController(text: employee?.phone ?? '');
+    final emailController = TextEditingController(text: employee?.email ?? '');
     final companyEmailController =
-        TextEditingController(text: tr(employee?.companyEmail ?? ''));
+        TextEditingController(text: employee?.companyEmail ?? '');
     final permanentAddressController =
-        TextEditingController(text: tr(employee?.permanentAddress ?? ''));
+        TextEditingController(text: employee?.permanentAddress ?? '');
     final temporaryAddressController =
-        TextEditingController(text: tr(employee?.temporaryAddress ?? ''));
+        TextEditingController(text: employee?.temporaryAddress ?? '');
     final emergencyContactController =
-        TextEditingController(text: tr(employee?.emergencyContact ?? ''));
+        TextEditingController(text: employee?.emergencyContact ?? '');
     final emergencyContactNameController =
-        TextEditingController(text: tr(employee?.emergencyContactName ?? ''));
+        TextEditingController(text: employee?.emergencyContactName ?? '');
     final departmentController =
-        TextEditingController(text: tr(employee?.department ?? ''));
+        TextEditingController(text: employee?.department ?? '');
     final positionController =
-        TextEditingController(text: tr(employee?.position ?? ''));
+        TextEditingController(text: employee?.position ?? '');
     final bankAccountNameController = TextEditingController(
-        text: tr(employee?.bankAccountName ??
+        text: employee?.bankAccountName ??
             (isEditing && employee.fullName.isNotEmpty
                 ? _removeVietnameseAccents(employee.fullName).toUpperCase()
-                : '')));
+                : ''));
     final bankAccountNumberController =
-        TextEditingController(text: tr(employee?.bankAccountNumber ?? ''));
+        TextEditingController(text: employee?.bankAccountNumber ?? '');
     final nationalIdController =
-        TextEditingController(text: tr(employee?.nationalId ?? ''));
+        TextEditingController(text: employee?.nationalId ?? '');
     String? selectedHometown = employee?.hometown;
     // Tăng khi quét QR căn cước điền tỉnh → dựng lại ô Quê quán (Autocomplete chỉ nhận giá trị ban đầu).
     var hometownRevision = 0;
@@ -2602,7 +2602,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                       prefixIcon: Icon(Icons.wc),
                     ),
                     items: _genders
-                        .map((g) => DropdownMenuItem(value: g, child: Text(tr(g))))
+                        .map((g) => DropdownMenuItem(value: g, child: Text(trGender(g))))
                         .toList(),
                     onChanged: (value) =>
                         setDialogState(() => selectedGender = value),
@@ -2665,7 +2665,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                           ),
                           items: _genders
                               .map((g) =>
-                                  DropdownMenuItem(value: g, child: Text(tr(g))))
+                                  DropdownMenuItem(value: g, child: Text(trGender(g))))
                               .toList(),
                           onChanged: (value) =>
                               setDialogState(() => selectedGender = value),
@@ -2737,7 +2737,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 // Quê quán — Autocomplete 34 tỉnh thành
                 Autocomplete<String>(
                   key: ValueKey('hometown_$hometownRevision'),
-                  initialValue: TextEditingValue(text: tr(selectedHometown ?? '')),
+                  initialValue: TextEditingValue(text: selectedHometown ?? ''),
                   optionsBuilder: (TextEditingValue textEditingValue) {
                     if (textEditingValue.text.isEmpty) {
                       return _vietnamProvinces;
@@ -3104,7 +3104,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 if (positionController.text.isNotEmpty) ...[
                   Autocomplete<Employee>(
                     initialValue:
-                        TextEditingValue(text: tr(selectedManagerName ?? '')),
+                        TextEditingValue(text: selectedManagerName ?? ''),
                     optionsBuilder: (TextEditingValue textEditingValue) {
                       final managers = _employees.where((e) =>
                           e.id != employee?.id &&
@@ -3161,7 +3161,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                           child: Text(tr('Không thuộc chi nhánh nào'))),
                       ..._branches.map((b) => DropdownMenuItem<String?>(
                             value: b['id']?.toString(),
-                            child: Text(tr(b['name']?.toString() ?? ''),
+                            child: Text(trLabel(b['name']?.toString() ?? ''),
                                 overflow: TextOverflow.ellipsis),
                           )),
                     ],
@@ -3332,7 +3332,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 // Thông tin ngân hàng
                 _buildSectionHeader('Thông tin ngân hàng'),
                 Autocomplete<String>(
-                  initialValue: TextEditingValue(text: tr(selectedBank ?? '')),
+                  initialValue: TextEditingValue(text: selectedBank ?? ''),
                   optionsBuilder: (TextEditingValue textEditingValue) {
                     if (textEditingValue.text.isEmpty) {
                       return _vietnamBanks;
@@ -3423,7 +3423,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                             _removeVietnameseAccents(value).toUpperCase();
                         if (value != uppercaseValue) {
                           bankAccountNameController.value = TextEditingValue(
-                            text: tr(uppercaseValue),
+                            text: uppercaseValue,
                             selection: TextSelection.collapsed(
                                 offset: uppercaseValue.length),
                           );
@@ -3478,7 +3478,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                               if (value != uppercaseValue) {
                                 bankAccountNameController.value =
                                     TextEditingValue(
-                                  text: tr(uppercaseValue),
+                                  text: uppercaseValue,
                                   selection: TextSelection.collapsed(
                                       offset: uppercaseValue.length),
                                 );
@@ -4086,11 +4086,11 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr(employee.fullName),
+              Text(trName(employee.fullName),
                   style: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.bold)),
               Text(
-                tr(employee.position ?? 'Nhân viên'),
+                trLabel(employee.position ?? 'Nhân viên'),
                 style: TextStyle(
                     fontSize: 14,
                     color: SboxColors.slate600,
@@ -4112,7 +4112,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
               Icons.wc,
               'Giới tính',
               employee.genderDisplay.isNotEmpty
-                  ? employee.genderDisplay
+                  ? trGender(employee.genderDisplay)
                   : 'Chưa cập nhật'),
           _buildDetailItem(
             Icons.cake,
@@ -4364,7 +4364,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 icon: const Icon(Icons.close),
                 onPressed: closeDetails,
               ),
-              title: Text(tr(employee.fullName), overflow: TextOverflow.ellipsis),
+              title: Text(trName(employee.fullName), overflow: TextOverflow.ellipsis),
             ),
             body: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),

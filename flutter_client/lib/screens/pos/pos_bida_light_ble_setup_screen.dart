@@ -361,7 +361,7 @@ class _PosBidaLightBleSetupScreenState extends State<PosBidaLightBleSetupScreen>
     for (final r in _resources) {
       if (r.code == code) return r.name == r.code ? r.code : '${r.name} (${r.code})';
     }
-    return '$code (không có trên sơ đồ)';
+    return tr('$code (không có trên sơ đồ)');
   }
 
   // ── Giao diện ─────────────────────────────────────────────────────────

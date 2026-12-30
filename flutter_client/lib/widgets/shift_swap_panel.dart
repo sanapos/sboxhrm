@@ -192,7 +192,7 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
                 children: [
                   Expanded(
                     child: Text(
-                      tr('${swap['requesterName'] ?? '—'} ↔ ${swap['targetName'] ?? '—'}'),
+                      '${swap['requesterName'] ?? '—'} ↔ ${swap['targetName'] ?? '—'}',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 14),
                     ),
@@ -214,8 +214,8 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
               ),
               const SizedBox(height: 6),
               Text(
-                tr('${swap['requesterShiftName'] ?? ''} ${formatSwapDate(swap['requesterDate'])}'
-                '  →  ${swap['targetShiftName'] ?? ''} ${formatSwapDate(swap['targetDate'])}'),
+                '${trLabel('${swap['requesterShiftName'] ?? ''}')} ${formatSwapDate(swap['requesterDate'])}'
+                '  →  ${trLabel('${swap['targetShiftName'] ?? ''}')} ${formatSwapDate(swap['targetDate'])}',
                 style: const TextStyle(fontSize: 12, color: SboxColors.slate500),
               ),
               const SizedBox(height: 4),
@@ -375,7 +375,7 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
                     items: _shifts
                         .map((s) => DropdownMenuItem(
                               value: s.id,
-                              child: Text(tr(s.name), overflow: TextOverflow.ellipsis),
+                              child: Text(trLabel(s.name), overflow: TextOverflow.ellipsis),
                             ))
                         .toList(),
                     onChanged: (v) => setDlg(() {
@@ -413,7 +413,7 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
                         .map((c) => DropdownMenuItem(
                               value: c['userId']?.toString(),
                               child: Text(
-                                tr('${c['fullName']} (${c['employeeCode']})'),
+                                '${c['fullName']} (${c['employeeCode']})',
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ))
@@ -432,7 +432,7 @@ class ShiftSwapPanelState extends State<ShiftSwapPanel>
                     items: _shifts
                         .map((s) => DropdownMenuItem(
                               value: s.id,
-                              child: Text(tr(s.name), overflow: TextOverflow.ellipsis),
+                              child: Text(trLabel(s.name), overflow: TextOverflow.ellipsis),
                             ))
                         .toList(),
                     onChanged: (v) => setDlg(() => targetShiftId = v),

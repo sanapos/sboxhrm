@@ -477,7 +477,7 @@ class _BusinessTripExpenseScreenState extends State<BusinessTripExpenseScreen> {
                           size: 16,
                           color: _theme,
                         ),
-                        label: Text(tr(c['name']?.toString() ?? ''),
+                        label: Text(trLabel(c['name']?.toString() ?? ''),
                             style: const TextStyle(fontSize: 12)),
                         onSelected: (_) {
                           setState(() => _categoryId = id);
@@ -592,7 +592,7 @@ class _BusinessTripExpenseScreenState extends State<BusinessTripExpenseScreen> {
                                     child: Text(tr(_avatarCode(c['caseCode']))),
                                   ),
                                   title: Text(
-                                    tr(c['title']?.toString() ?? '—'),
+                                    trLabel(c['title']?.toString() ?? '—'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w600,
                                       decoration: isCancelled

@@ -1,3 +1,4 @@
+import '../l10n/app_tr.dart';
 import 'lunar_converter.dart';
 
 /// Giờ cắt ngày kinh doanh qua đêm của cửa hàng (Thiết lập SBOX › «Ca thu ngân & ngày bán»), 0 = nửa đêm.
@@ -17,7 +18,7 @@ DateTime posBusinessToday([DateTime? at]) {
 String posBusinessDayLabel(DateTime day, [DateTime? now]) {
   String two(int v) => v.toString().padLeft(2, '0');
   final isToday = DateTime(day.year, day.month, day.day) == posBusinessToday(now);
-  final prefix = isToday ? 'HÔM NAY ' : '';
+  final prefix = isToday ? '${tr('HÔM NAY')} ' : '';
   final h = posBusinessDayStartHour.clamp(0, 23);
   final full = '${two(day.day)}/${two(day.month)}/${day.year}';
   if (h == 0) return '$prefix$full';

@@ -489,7 +489,7 @@ class _LeaveScreenState extends State<LeaveScreen>
         ),
         HrmTopBarAction(
           icon: Icons.add_rounded,
-          label: _l10n.createRequest,
+          label: trAs('Tạo đơn', 'Tạo đơn nghỉ'),
           primary: true,
           showLabel: true,
           onPressed: () => _showLeaveFormDialog(),
@@ -997,7 +997,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                               '${emp['lastName'] ?? ''} ${emp['firstName'] ?? ''}'
                                   .trim();
                           return ListTile(
-                            title: Text(tr(name)),
+                            title: Text(trName(name)),
                             subtitle: Text(
                                 tr(emp['employeeCode']?.toString() ?? ''),
                                 style: const TextStyle(fontSize: 12)),
@@ -1205,8 +1205,8 @@ class _LeaveScreenState extends State<LeaveScreen>
             ),
           )
         : _buildFilterChip(
-            title: 'Số đơn',
-            value: '$orderCount đơn',
+            title: trAs('Số đơn', 'Số đơn nghỉ'),
+            value: trAs('$orderCount đơn', '$orderCount đơn nghỉ'),
             icon: Icons.analytics_outlined,
             accentColor: theme.primaryColor,
             onTap: null,
@@ -1518,7 +1518,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                                   child: ConstrainedBox(
                                     constraints:
                                         const BoxConstraints(maxWidth: 130),
-                                    child: Text(tr(empName),
+                                    child: Text(trName(empName),
                                         overflow: TextOverflow.ellipsis),
                                   ),
                                 )),
@@ -1569,7 +1569,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                                     constraints:
                                         const BoxConstraints(maxWidth: 120),
                                     child: Text(
-                                        tr(replacementName.isNotEmpty
+                                        trName(replacementName.isNotEmpty
                                             ? replacementName
                                             : '-'),
                                         overflow: TextOverflow.ellipsis,
@@ -2286,12 +2286,12 @@ class _LeaveScreenState extends State<LeaveScreen>
         _detailTableRow(
             'Từ ngày',
             startDate != null
-                ? DateFormat('EEEE, dd/MM/yyyy', 'vi').format(startDate)
+                ? trDate('EEEE, dd/MM/yyyy', startDate)
                 : 'N/A'),
         _detailTableRow(
             'Đến ngày',
             endDate != null
-                ? DateFormat('EEEE, dd/MM/yyyy', 'vi').format(endDate)
+                ? trDate('EEEE, dd/MM/yyyy', endDate)
                 : 'N/A'),
         _detailTableRow(
             'Số ngày', '$duration ngày${isHalfShift ? ' (Nửa ca)' : ''}'),
@@ -2428,7 +2428,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                   if (note.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text(tr('"$note"'),
+                      child: Text('"$note"',
                           style: TextStyle(
                               fontSize: 12,
                               fontStyle: FontStyle.italic,
@@ -2536,7 +2536,7 @@ class _LeaveScreenState extends State<LeaveScreen>
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold)),
                             const SizedBox(height: 2),
-                            Text(tr(leave['employeeName'] ?? 'N/A'),
+                            Text(trName(leave['employeeName'] ?? 'N/A'),
                                 style: const TextStyle(
                                     color: Colors.white70, fontSize: 13)),
                           ],
@@ -2705,7 +2705,7 @@ class _LeaveScreenState extends State<LeaveScreen>
     final confirm = await _showConfirmDialog(
       title: 'Hủy đơn nghỉ phép',
       content: 'Bạn có chắc chắn muốn hủy đơn nghỉ phép này?',
-      confirmText: 'Hủy đơn',
+      confirmText: trAs('Hủy đơn', 'Hủy đơn nghỉ phép'),
       confirmVariant: AppButtonVariant.danger,
       icon: Icons.cancel_rounded,
     );

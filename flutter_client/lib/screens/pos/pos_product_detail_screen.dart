@@ -273,7 +273,7 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr(p.name),
+                    trLabel(p.name),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -504,7 +504,7 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
                 ),
               ),
               Text(
-                tr('× ${PosQtyRules.format(c.qty, allowDecimal: true)}${c.componentUnitName.isNotEmpty ? ' ${c.componentUnitName}' : ''}'),
+                '× ${PosQtyRules.format(c.qty, allowDecimal: true)}${c.componentUnitName.isNotEmpty ? ' ${c.componentUnitName}' : ''}',
                 style: const TextStyle(
                   fontSize: 13,
                   color: PosTheme.textSecondary,
@@ -536,7 +536,7 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(v.name),
+                    Text(trLabel(v.name),
                         style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w500)),
                     if (v.skuCode.isNotEmpty)

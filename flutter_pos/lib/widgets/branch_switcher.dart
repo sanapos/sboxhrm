@@ -81,7 +81,7 @@ class BranchSwitcher extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(tr(b.name),
+                    child: Text(trLabel(b.name),
                         style: TextStyle(
                             fontWeight: b.id == s.currentId ? FontWeight.w700 : FontWeight.w500,
                             color: b.isActive ? SboxColors.slate900 : SboxColors.slate400)),
@@ -151,7 +151,7 @@ class BranchViewStrip extends StatelessWidget {
           return ListTile(
             leading: Icon(sel ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
                 color: sel ? SboxColors.brand600 : SboxColors.slate400),
-            title: Text(tr(name), style: TextStyle(fontWeight: sel ? FontWeight.w700 : FontWeight.w500)),
+            title: Text(trLabel(name), style: TextStyle(fontWeight: sel ? FontWeight.w700 : FontWeight.w500)),
             trailing: hq
                 ? Text(tr('Trụ sở'),
                     style: const TextStyle(fontSize: 11, color: SboxColors.brand700, fontWeight: FontWeight.w700))

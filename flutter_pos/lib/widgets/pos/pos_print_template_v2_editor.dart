@@ -11,6 +11,7 @@ import '../../utils/pos_print_template_v2_codec.dart';
 import '../../utils/pos_print_template_v2_presets.dart';
 import '../../utils/pos_store_logo.dart';
 import '../../utils/responsive_helper.dart';
+import '../../utils/vietnamese_font.dart';
 import '../../widgets/pos/pos_print_template_preview.dart';
 import 'pos_print_exact_preview.dart';
 import 'pos_print_template_tools.dart';
@@ -312,7 +313,11 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
             labelColor: PosTheme.edgeBlue,
             unselectedLabelColor: PosTheme.textSecondary,
             indicatorColor: PosTheme.edgeBlue,
-            labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            labelStyle: const TextStyle(
+                fontFamily: kVietnameseFontFamily,
+                fontFamilyFallback: kVietnameseFontFallback,
+                fontWeight: FontWeight.w600,
+                fontSize: 13),
             tabs: [
               Tab(text: tr('Khối')),
               Tab(text: tr('Chỉnh sửa')),
@@ -2097,7 +2102,7 @@ class _BlockPropertiesPanelState extends State<_BlockPropertiesPanel> {
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final p in kPosPrintFontPresets)
               ChoiceChip(
-                label: Text(tr('${p.$1} ${p.$2.toInt()}'), style: const TextStyle(fontSize: 12)),
+                label: Text('${tr(p.$1)} ${p.$2.toInt()}', style: const TextStyle(fontSize: 12)),
                 selected: block.style.fontSize == p.$2,
                 onSelected: readOnly
                     ? null

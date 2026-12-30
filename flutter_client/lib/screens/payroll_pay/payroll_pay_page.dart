@@ -245,7 +245,7 @@ class _PayrollPayPageState extends State<PayrollPayPage> {
             ListTile(
               leading: Icon(x == suggested ? Icons.star_rounded : Icons.description_outlined,
                   color: x == suggested ? SboxColors.warning : SboxColors.brand600),
-              title: Text(tr('${x['name']}')),
+              title: Text(trLabel('${x['name']}')),
               subtitle: '${x['note'] ?? ''}'.isEmpty ? null : Text(tr('${x['note']}'), maxLines: 2, overflow: TextOverflow.ellipsis),
               onTap: () => Navigator.pop(ctx, '${x['key']}'),
             ),
@@ -668,7 +668,7 @@ class _PayrollTransferStepperState extends State<PayrollTransferStepper> {
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(l.employeeName, style: SboxType.titleStyle()),
-                Text('${l.employeeCode} · lương T${l.month}/${l.year}', style: SboxType.smallStyle()),
+                Text(tr('${l.employeeCode} · lương T${l.month}/${l.year}'), style: SboxType.smallStyle()),
                 const SizedBox(height: 12),
                 if (bank > 0 && l.ready) ...[
                   Center(

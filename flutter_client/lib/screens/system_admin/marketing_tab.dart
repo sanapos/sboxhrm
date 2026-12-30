@@ -163,7 +163,7 @@ class MarketingTabState extends State<MarketingTab>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(t['title']?.toString() ?? ''),
+                    Text(trLabel(t['title']?.toString() ?? ''),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 16)),
                     const SizedBox(height: 2),
@@ -192,11 +192,11 @@ class MarketingTabState extends State<MarketingTab>
               ),
             ]),
             const SizedBox(height: 8),
-            Text(tr(t['body']?.toString() ?? ''),
+            Text(trLabel(t['body']?.toString() ?? ''),
                 maxLines: 3, overflow: TextOverflow.ellipsis),
             if ((t['variables'] as List?)?.isNotEmpty == true) ...[
               const SizedBox(height: 6),
-              Text(tr('${tr('Biến: ')}${(t['variables'] as List).join(", ")}'),
+              Text(tr('Biến: ${(t['variables'] as List).join(", ")}'),
                   style:
                       TextStyle(fontSize: 11, color: SboxColors.slate600)),
             ],
@@ -242,16 +242,16 @@ class MarketingTabState extends State<MarketingTab>
   }
 
   Future<void> _openCreateTemplate({Map<String, dynamic>? initial}) async {
-    final code = TextEditingController(text: tr(initial?['code']?.toString() ?? ''));
+    final code = TextEditingController(text: initial?['code']?.toString() ?? '');
     final title =
-        TextEditingController(text: tr(initial?['title']?.toString() ?? ''));
+        TextEditingController(text: initial?['title']?.toString() ?? '');
     final body =
-        TextEditingController(text: tr(initial?['body']?.toString() ?? ''));
+        TextEditingController(text: initial?['body']?.toString() ?? '');
     final vars = TextEditingController(
-        text: tr(((initial?['variables'] as List?) ?? const [])
-            .join(', ')));
+        text: ((initial?['variables'] as List?) ?? const [])
+            .join(', '));
     final locale = TextEditingController(
-        text: tr(initial?['locale']?.toString() ?? 'vi-VN'));
+        text: initial?['locale']?.toString() ?? 'vi-VN');
     int channels = AdminHelpers.parseEnumInt(
             initial?['channels'], AdminHelpers.notificationChannelMap) |
         (initial == null ? (chInApp | chBanner) : 0);
@@ -394,7 +394,7 @@ class MarketingTabState extends State<MarketingTab>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(c['name']?.toString() ?? ''),
+                    Text(trLabel(c['name']?.toString() ?? ''),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 16)),
                     const SizedBox(height: 2),
@@ -430,14 +430,14 @@ class MarketingTabState extends State<MarketingTab>
             ]),
             if ((c['description'] as String?)?.isNotEmpty == true) ...[
               const SizedBox(height: 8),
-              Text(tr(c['description']!.toString()),
+              Text(trLabel(c['description']!.toString()),
                   maxLines: 2, overflow: TextOverflow.ellipsis),
             ],
             const SizedBox(height: 8),
             Row(children: [
               Icon(Icons.people, size: 14, color: SboxColors.slate600),
               const SizedBox(width: 4),
-              Text(tr('${tr('Người nhận: ')}${c['recipientCount'] ?? 0}'
+              Text(tr('Người nhận: ${c['recipientCount'] ?? 0}'
                   ' • Đã gửi: ${c['deliveredCount'] ?? 0}'),
                   style:
                       TextStyle(fontSize: 12, color: SboxColors.slate700)),
@@ -525,7 +525,7 @@ class MarketingTabState extends State<MarketingTab>
                     ...templates.map((t) => DropdownMenuItem<String?>(
                           value: t['id'] as String,
                           child: Text(
-                              tr('${t['code']} — ${t['title']}'),
+                              '${t['code']} — ${t['title']}',
                               overflow: TextOverflow.ellipsis),
                         )),
                   ],

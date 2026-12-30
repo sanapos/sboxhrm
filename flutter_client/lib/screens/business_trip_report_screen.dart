@@ -1074,7 +1074,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          tr(name),
+                          trLabel(name),
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,

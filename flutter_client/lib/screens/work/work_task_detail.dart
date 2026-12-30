@@ -539,7 +539,7 @@ class _WorkTaskDetailPageState extends State<WorkTaskDetailPage> {
                     Text('${i + 1}.',
                         style: SboxType.captionStyle(i == idx ? Colors.white : SboxColors.textMuted).copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(width: 4),
-                  Text(tr(_stages[i].name),
+                  Text(trLabel(_stages[i].name),
                       style: SboxType.captionStyle(i == idx ? Colors.white : (i < idx ? _stages[i].colorValue : SboxColors.textSecondary))
                           .copyWith(fontWeight: FontWeight.w600)),
                 ]),
@@ -565,7 +565,7 @@ class _WorkTaskDetailPageState extends State<WorkTaskDetailPage> {
         row(Icons.people_outline, 'Người làm', t.peopleNames.isEmpty ? tr('Chưa giao') : t.peopleNames.join(', ')),
         row(Icons.event_outlined, 'Hạn chót', '${workDate(t.dueDate, withTime: true)}  ·  ${tr(workDueLabel(t).text)}'),
         if (t.startDate != null) row(Icons.play_circle_outline, 'Bắt đầu', workDate(t.startDate, withTime: true)),
-        if (t.estimatedHours != null) row(Icons.timer_outlined, 'Ước tính', '${SboxFmt.number(t.estimatedHours)} giờ'),
+        if (t.estimatedHours != null) row(Icons.timer_outlined, 'Ước tính', tr('${SboxFmt.number(t.estimatedHours)} giờ')),
         if ((t.location ?? '').isNotEmpty) row(Icons.place_outlined, 'Địa điểm', t.location!),
         if ((t.assignedByName ?? '').isNotEmpty) row(Icons.person_pin_outlined, 'Giao bởi', t.assignedByName!),
       ]),
@@ -762,7 +762,7 @@ class _WorkTaskDetailPageState extends State<WorkTaskDetailPage> {
                       child: Text(
                         [
                           h.userName,
-                          h.description ?? _historyText(h),
+                          tr(h.description ?? _historyText(h)),
                         ].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
                         style: SboxType.smallStyle(),
                       ),

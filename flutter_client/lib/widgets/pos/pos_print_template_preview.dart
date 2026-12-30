@@ -602,7 +602,7 @@ class _PreviewSaleRow extends StatelessWidget {
       color: Colors.black,
     );
     if (row.nameOnly) {
-      return _itemBox(row.cell, scale, style, Text(tr(row.name), style: style));
+      return _itemBox(row.cell, scale, style, Text(trLabel(row.name), style: style));
     }
     if (row.showQty && !row.showPrice && !row.showTotal) {
       return _itemBox(
@@ -612,7 +612,7 @@ class _PreviewSaleRow extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(flex: 3, child: Text(tr(row.name), style: style)),
+            Expanded(flex: 3, child: Text(trLabel(row.name), style: style)),
             const SizedBox(width: 6),
             Expanded(
               flex: 1,
@@ -629,7 +629,7 @@ class _PreviewSaleRow extends StatelessWidget {
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 6, child: Text(tr(row.name), style: style)),
+          Expanded(flex: 6, child: Text(trLabel(row.name), style: style)),
           if (row.showQty)
             SizedBox(
               width: 36,

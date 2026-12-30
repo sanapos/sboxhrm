@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/models/user.dart';
 import 'package:zkteco_flutter_client/providers/auth_provider.dart';
 import 'package:zkteco_flutter_client/providers/permission_provider.dart';
@@ -88,8 +89,9 @@ void main() {
     }
   }
 
-  Future<void> show(WidgetTester t, Widget child, Future<void> Function() body, {Size size = const Size(390, 700), String role = 'Employee'}) async {
-    SharedPreferences.setMockInitialValues({});
+  Future<void> show(WidgetTester t, Widget child, Future<void> Function() body, {Size size = const Size(390, 700), String role = 'Employee', String lang = 'vi'}) async {
+    SharedPreferences.setMockInitialValues({'languageCode': lang});
+    await t.runAsync(() => trUseLanguage(lang));
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -214,5 +216,15 @@ void main() {
     await show(t, ScheduleBoardView(focusDate: _day), () async {
       expect(asked, ['board ${ShiftUi.key(_nextWeek)}']);
     });
+  });
+
+  testWidgets('Tiếng Anh: «This week» dài hơn «Tuần này» vẫn nằm trong thanh chọn tuần', (t) async {
+    addTearDown(() => trUseLanguage('vi'));
+    for (final w in const [360.0, 390.0]) {
+      await show(t, MyScheduleView(focusDate: _day), size: Size(w, 700), lang: 'en', () async {
+        expect(find.text('This week').hitTestable(), findsOneWidget);
+        expect(t.takeException(), isNull, reason: 'rộng $w');
+      });
+    }
   });
 }

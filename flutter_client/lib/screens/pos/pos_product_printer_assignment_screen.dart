@@ -267,7 +267,7 @@ Future<bool> copyProductAssignmentsFromLocal({
                 p.isDeviceLocal ? Icons.phone_android : Icons.print_outlined,
                 color: p.isDeviceLocal ? PosTheme.kiotBlue : SboxColors.slate500,
               ),
-              title: Text(tr(p.name)),
+              title: Text(trLabel(p.name)),
               subtitle: Text(
                 tr(
                   '${p.isDeviceLocal ? 'Trên máy này' : 'Máy in cloud'}'
@@ -290,7 +290,7 @@ Future<bool> copyProductAssignmentsFromLocal({
   if (ids.isEmpty) {
     NotificationOverlayManager().showWarning(
       title: 'Máy nguồn chưa gán món',
-      message: tr(picked.name),
+      message: trLabel(picked.name),
     );
     return false;
   }
@@ -350,7 +350,7 @@ Future<bool> copyProductAssignmentsFromLocal({
   await PosProductPrinterService.instance.invalidate();
   NotificationOverlayManager().showSuccess(
     title: 'Đã gán ${ids.length} món',
-    message: tr('«${picked.name}» → «$targetPrinterName»'),
+    message: '«${picked.name}» → «$targetPrinterName»',
   );
   return true;
 }
@@ -542,7 +542,7 @@ class _PosProductPrinterAssignmentScreenState
     if (res['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(
         title: 'Đã xóa máy in',
-        message: tr(p.name),
+        message: trLabel(p.name),
       );
       await _load();
     } else {
@@ -793,7 +793,7 @@ class _PosProductPrinterAssignmentScreenState
                                   ),
                                 ),
                                 title: Text(
-                                  tr(p.name),
+                                  trLabel(p.name),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w600),
                                 ),
@@ -1072,7 +1072,7 @@ class _PosPrinterManageProductsScreenState
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Bỏ khỏi máy in?')),
-        content: Text(tr('${p.name}\n(${p.productCode})')),
+        content: Text('${p.name}\n(${p.productCode})'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -1098,7 +1098,7 @@ class _PosPrinterManageProductsScreenState
         );
         NotificationOverlayManager().showSuccess(
           title: 'Đã bỏ gán',
-          message: tr(p.name),
+          message: trLabel(p.name),
         );
         await _loadAssigned();
         return;
@@ -1112,7 +1112,7 @@ class _PosPrinterManageProductsScreenState
         await PosProductPrinterService.instance.invalidate();
         NotificationOverlayManager().showSuccess(
           title: 'Đã bỏ gán',
-          message: tr(p.name),
+          message: trLabel(p.name),
         );
         await _loadAssigned();
       } else {
@@ -1135,7 +1135,7 @@ class _PosPrinterManageProductsScreenState
     return Scaffold(
       backgroundColor: PosTheme.background,
       appBar: AppBar(
-        title: Text(tr(widget.printerName), overflow: TextOverflow.ellipsis),
+        title: Text(trLabel(widget.printerName), overflow: TextOverflow.ellipsis),
         backgroundColor: SboxColors.isBoss ? SboxColors.bar : purpose.accent,
         foregroundColor: SboxColors.isBoss ? SboxColors.onBar : Colors.white,
         leading: IconButton(
@@ -1372,7 +1372,7 @@ class _PosPrinterManageProductsScreenState
                           }
                           final p = _assigned[idx];
                           return ListTile(
-                            title: Text(tr(p.name)),
+                            title: Text(trLabel(p.name)),
                             subtitle: Text(tr(p.productCode)),
                             trailing: canEdit
                                 ? IconButton(
@@ -2329,7 +2329,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
                                       ? null
                                       : (v) => _toggleProduct(p, v == true),
                                   title: Text(
-                                    tr(p.name),
+                                    trLabel(p.name),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -2461,9 +2461,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
                                   .take(5)
                                   .map(
                                     (p) => Text(
-                                      tr(
-                                        '• ${p.name} → «${_lanePrinterName(p)}»',
-                                      ),
+                                      '• ${p.name} → «${trLabel(_lanePrinterName(p))}»',
                                       style: const TextStyle(fontSize: 13),
                                     ),
                                   ),

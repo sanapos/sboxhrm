@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import '../l10n/app_tr.dart';
+
 /// Loại chương trình — khớp PosPromotionsController.Types (server).
 class PosPromotionTypes {
   static const timeDiscount = 'time_discount';
@@ -162,8 +164,7 @@ class PosPromotion {
       parts.add('${hm(timeFromMinutes!)}–${hm(timeToMinutes!)}');
     }
     if (daysOfWeekMask != 0 && daysOfWeekMask != 0x7F) {
-      const names = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-      parts.add([for (var i = 0; i < 7; i++) if (daysOfWeekMask & (1 << i) != 0) names[i]].join(','));
+      parts.add([for (var i = 0; i < 7; i++) if (daysOfWeekMask & (1 << i) != 0) trWeekday(i + 1)].join(','));
     }
     if (membersOnly) parts.add('khách thành viên');
     return parts.isEmpty ? 'Cả ngày' : parts.join(' · ');

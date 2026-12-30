@@ -73,10 +73,10 @@ class _PosSellMobilePrintSettingsScreenState
   bool _isSunmi = false;
 
   final _lanHostCtrl = TextEditingController();
-  final _lanPortCtrl = TextEditingController(text: tr('9100'));
+  final _lanPortCtrl = TextEditingController(text: '9100');
   final _usbNameCtrl = TextEditingController();
   final _labelLanHostCtrl = TextEditingController();
-  final _labelLanPortCtrl = TextEditingController(text: tr('9100'));
+  final _labelLanPortCtrl = TextEditingController(text: '9100');
 
   @override
   void initState() {

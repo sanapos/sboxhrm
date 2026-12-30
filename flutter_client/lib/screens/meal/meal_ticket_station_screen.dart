@@ -320,7 +320,7 @@ class _MealTicketStationScreenState extends State<MealTicketStationScreen> {
                 const SizedBox(height: 4),
                 Text(
                   [
-                    t.sessionName,
+                    trLabel(t.sessionName),
                     DateFormat('HH:mm').format(t.mealTime),
                     if ((t.department ?? '').isNotEmpty) t.department!,
                   ].join('  ·  '),
@@ -399,7 +399,7 @@ class _MealTicketStationScreenState extends State<MealTicketStationScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        '${t.sessionName} · ${DateFormat('HH:mm').format(t.mealTime)} · ${t.source}'
+                        '${trLabel(t.sessionName)} · ${DateFormat('HH:mm').format(t.mealTime)} · ${tr(t.source)}'
                         '${t.printed ? '' : ' · ${tr('chưa in')}'}',
                         style: const TextStyle(color: SboxColors.slate400, fontSize: 12),
                       ),

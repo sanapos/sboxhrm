@@ -1241,7 +1241,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(tr(location.name),
+                        Text(trLabel(location.name),
                             style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
@@ -1332,7 +1332,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
   void _showAddLocationDialog() {
     final nameController = TextEditingController();
     final addressController = TextEditingController();
-    final radiusController = TextEditingController(text: tr('100'));
+    final radiusController = TextEditingController(text: '100');
     final wifiBssidController = TextEditingController();
     final isMobile = Responsive.isMobile(context);
     double? selectedLat;
@@ -2196,7 +2196,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr('Xác nhận xóa')),
-        content: Text(tr('${tr('Xóa thiết bị "')}${device.deviceName}" của ${device.employeeName ?? 'nhân viên'}?')),
+        content: Text(tr('Xóa thiết bị "${device.deviceName}" của ${device.employeeName ?? 'nhân viên'}?')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
           FilledButton(
@@ -2228,10 +2228,10 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
   // ==================== API HELPER METHODS ====================
 
   void _showEditLocationDialog(WorkLocation location) {
-    final nameController = TextEditingController(text: tr(location.name));
-    final addressController = TextEditingController(text: tr(location.address));
-    final radiusController = TextEditingController(text: tr(location.radius.toString()));
-    final wifiBssidController = TextEditingController(text: tr(location.wifiBssid ?? ''));
+    final nameController = TextEditingController(text: location.name);
+    final addressController = TextEditingController(text: location.address);
+    final radiusController = TextEditingController(text: location.radius.toString());
+    final wifiBssidController = TextEditingController(text: location.wifiBssid ?? '');
     final isMobile = Responsive.isCompactViewport(context);
     double editLat = location.latitude;
     double editLng = location.longitude;
@@ -2605,7 +2605,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr(registration.employeeName), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                Text(trName(registration.employeeName), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 if (registration.employeeCode != null)
                   Text(tr(registration.employeeCode!), style: const TextStyle(fontSize: 12, color: SboxColors.isBoss ? SboxColors.onBar : Colors.white70)),
               ],
@@ -3078,19 +3078,19 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(req['employeeName'] ?? ''),
+                  trName(req['employeeName'] ?? ''),
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: SboxColors.slate900),
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tr('${req['oldDeviceName'] ?? '?'} → ${req['newDeviceName'] ?? '?'}'),
+                  '${req['oldDeviceName'] ?? '?'} → ${req['newDeviceName'] ?? '?'}',
                   style: const TextStyle(fontSize: 12, color: SboxColors.slate500),
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (req['reason'] != null && (req['reason'] as String).isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(tr('${tr('Lý do: ')}${req['reason']}'),
+                  Text(tr('Lý do: ${req['reason']}'),
                     style: const TextStyle(fontSize: 11, color: SboxColors.slate400, fontStyle: FontStyle.italic),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -3301,7 +3301,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
               children: [
                 Text(tr(_deviceEmployeeLabel(current)), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 Text(
-                  tr('${current.deviceName} · ${current.deviceModel}'),
+                  '${current.deviceName} · ${current.deviceModel}',
                   style: const TextStyle(fontSize: 12, color: SboxColors.isBoss ? SboxColors.onBar : Colors.white70),
                   overflow: TextOverflow.ellipsis,
                 ),

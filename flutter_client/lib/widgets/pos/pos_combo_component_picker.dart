@@ -173,7 +173,7 @@ class _PosComboComponentPickerState extends State<PosComboComponentPicker> {
                             return ListTile(
                               dense: true,
                               title: Text(
-                                tr(p.name),
+                                trLabel(p.name),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),

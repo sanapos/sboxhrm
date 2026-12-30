@@ -54,9 +54,9 @@ class AttendanceDayStrip extends StatelessWidget {
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        for (final w in const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'])
+        for (var weekday = 1; weekday <= 7; weekday++)
           Expanded(
-            child: Text(w,
+            child: Text(trWeekday(weekday),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: SboxColors.slate400)),
           ),

@@ -8,6 +8,7 @@ import '../../../utils/api_datetime.dart';
 import '../../../utils/pos_payment_label.dart';
 import '../../../utils/media_query_safe_padding.dart';
 import '../../../utils/pos_kiot_time_range.dart';
+import '../../../utils/vietnamese_font.dart';
 import '../pos_list_filters.dart';
 import '../pos_mobile_widgets.dart';
 import '../pos_theme.dart';
@@ -37,11 +38,11 @@ String posReportMoney(num value) {
   final abs = v.abs();
   if (abs >= 1000000000) {
     final n = abs / 1000000000;
-    return '$sign${_oneDec(n)} tỷ';
+    return tr('$sign${_oneDec(n)} tỷ');
   }
   if (abs >= 1000000) {
     final n = abs / 1000000;
-    return '$sign${_oneDec(n)} tr';
+    return tr('$sign${_oneDec(n)} tr');
   }
   return '$sign${_dotFmt.format(abs.round())}';
 }
@@ -292,6 +293,8 @@ class PosReportMobileScaffold extends StatelessWidget {
             Expanded(
               child: DefaultTextStyle(
                 style: const TextStyle(
+                  fontFamily: kVietnameseFontFamily,
+                  fontFamilyFallback: kVietnameseFontFallback,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: _ink,
@@ -416,7 +419,7 @@ class PosReportChipBar extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 child: Text(
-                  tr(labels[i]),
+                  trLabel(labels[i]),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight:
@@ -445,6 +448,7 @@ class PosReportRankList extends StatelessWidget {
   });
 
   final List<Map<String, dynamic>> items;
+  /// Hiện nguyên văn: nơi gọi dịch phần chữ của app, giữ tên món / tên người.
   final String Function(Map<String, dynamic>) labelOf;
   final double Function(Map<String, dynamic>) valueOf;
   final NumberFormat? moneyFmt;
@@ -661,7 +665,7 @@ class PosReportBarChart extends StatelessWidget {
                 reservedSize: 48,
                 interval: axis.step,
                 getTitlesWidget: (v, _) => Text(
-                  posReportAxis(v),
+                  tr(posReportAxis(v)),
                   textAlign: TextAlign.right,
                   style: const TextStyle(fontSize: 10, color: _hint, height: 1),
                 ),
@@ -756,7 +760,7 @@ class PosReportMultiLineChart extends StatelessWidget {
                 reservedSize: 48,
                 interval: axis.step,
                 getTitlesWidget: (v, _) => Text(
-                  posReportAxis(v),
+                  tr(posReportAxis(v)),
                   textAlign: TextAlign.right,
                   style: const TextStyle(fontSize: 10, color: _hint, height: 1),
                 ),
@@ -1122,7 +1126,7 @@ class PosReportInvoiceList extends StatelessWidget {
                 PosReportMoneyLabel(totalAmt, format: moneyFmt, maxWidth: 110, full: true),
                 if (paid > 0 && paid != totalAmt)
                   Text(
-                    'thu ${posReportMoneyOf(paid, moneyFmt)}',
+                    tr('thu ${posReportMoneyOf(paid, moneyFmt)}'),
                     style: const TextStyle(fontSize: 11, color: _muted),
                   ),
               ],

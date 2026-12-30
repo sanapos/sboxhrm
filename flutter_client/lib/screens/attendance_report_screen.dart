@@ -14,6 +14,7 @@ import '../utils/report_access_utils.dart';
 import '../utils/report_screen_helpers.dart';
 import '../utils/salary_profile_load_utils.dart';
 import '../utils/shift_records_calculator.dart';
+import '../utils/vietnamese_font.dart';
 import '../utils/work_schedule_load_utils.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/page_top_actions.dart';
@@ -1069,7 +1070,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
     final rows = <ReportBreakdownRow>[
       for (final c in cells)
         ReportBreakdownRow(
-          label: DateFormat('EEEE dd/MM/yyyy', 'vi').format(c.day),
+          label: trDate('EEEE dd/MM/yyyy', c.day),
           value: late ? ((c.cell['lateMinutes'] as num?) ?? 0) : 1,
           valueText: late ? '${c.cell['lateMinutes']} phút' : 'Vắng',
           caption: (c.cell['shiftNames'] as List?)?.join(', '),
@@ -1896,7 +1897,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         maxChildSize: 0.95,
         builder: (_, ctrl) => Column(children: [
           ListTile(
-            title: Text(tr(name), style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text(trName(name), style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(tr('Chi tiết từng ngày công trong kỳ')),
           ),
           const Divider(height: 1),
@@ -1909,7 +1910,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                     separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (_, i) => ListTile(
                       dense: true,
-                      leading: Text(DateFormat('dd/MM\nEEE', 'vi_VN').format(lines[i].$1),
+                      leading: Text(trDate('dd/MM\nEEE', lines[i].$1),
                           textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
                       title: Text(tr(lines[i].$2), style: const TextStyle(fontSize: 13)),
                     ),
@@ -2018,7 +2019,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       onTap: () => showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(tr('${who ?? ''}${day == null ? '' : ' · ${DateFormat('dd/MM/yyyy').format(day)}'}')),
+          title: Text('${who ?? ''}${day == null ? '' : ' · ${DateFormat('dd/MM/yyyy').format(day)}'}'),
           content: SingleChildScrollView(child: Text(tip, style: const TextStyle(height: 1.5))),
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đóng')))],
         ),
@@ -2035,6 +2036,8 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       preferBelow: false,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       textStyle: const TextStyle(
+        fontFamily: kVietnameseFontFamily,
+        fontFamilyFallback: kVietnameseFontFallback,
         color: Colors.white,
         fontSize: 12,
         height: 1.35,

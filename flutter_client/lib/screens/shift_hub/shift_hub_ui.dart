@@ -20,8 +20,9 @@ class ShiftUi {
 
   static Color shiftColor(int index) => _palette[index % _palette.length];
 
+  /// Trong tệp Excel, luôn tiếng Việt; trên màn hình dùng [trWeekday].
   static const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-  static const weekdaysLong = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+  static const _weekdaysLong = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
 
   static DateTime monday(DateTime d) => DateTime(d.year, d.month, d.day).subtract(Duration(days: d.weekday - 1));
   static String key(DateTime d) =>
@@ -29,6 +30,10 @@ class ShiftUi {
   static DateTime? parse(dynamic v) => v == null ? null : DateTime.tryParse(v.toString());
   static String dm(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
   static String dmy(DateTime d) => '${dm(d)}/${d.year}';
+
+  /// «Thứ Hai, 12/05/2026», đã dịch.
+  static String dayLong(DateTime d, {bool year = true}) =>
+      '${tr(_weekdaysLong[d.weekday - 1])}, ${year ? dmy(d) : dm(d)}';
   static String weekLabel(DateTime mon) {
     final sun = mon.add(const Duration(days: 6));
     return '${dm(mon)} – ${dmy(sun)}';
@@ -168,7 +173,13 @@ class ShiftUi {
       IconButton.outlined(onPressed: onNext, icon: const Icon(Icons.chevron_right_rounded), visualDensity: VisualDensity.compact),
       if (!isThisWeek) ...[
         const SizedBox(width: 4),
-        TextButton(onPressed: onToday, child: Text(tr('Tuần này'))),
+        // «This week» dài hơn «Tuần này»: máy hẹp thì co chữ.
+        Flexible(
+          child: TextButton(
+            onPressed: onToday,
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Tuần này'), maxLines: 1)),
+          ),
+        ),
       ],
     ]);
   }

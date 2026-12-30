@@ -204,7 +204,7 @@ class _BossStaffTodayScreenState extends State<BossStaffTodayScreen> {
                             for (final c in chips)
                               if (c.$3 > 0)
                                 ChoiceChip(
-                                  label: Text(tr('${c.$2} ${c.$3}')),
+                                  label: Text('${tr(c.$2)} ${c.$3}'),
                                   selected: _only == c.$1,
                                   showCheckmark: false,
                                   selectedColor: c.$4 ? SboxColors.danger : SboxColors.brand700,

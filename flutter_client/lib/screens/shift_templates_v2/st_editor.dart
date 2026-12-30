@@ -219,7 +219,7 @@ class _ShiftTemplateEditorPageState extends State<ShiftTemplateEditorPage> {
                   child: Row(children: [
                     Expanded(
                       child: Text(
-                        err == null ? '${StTime.hm(_s.start)}–${StTime.hm(_s.end)} · ${StTime.duration(_s.workMinutes)} làm' : tr(err),
+                        err == null ? tr('${StTime.hm(_s.start)}–${StTime.hm(_s.end)} · ${StTime.duration(_s.workMinutes)} làm') : tr(err),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -343,7 +343,7 @@ class _ShiftTemplateEditorPageState extends State<ShiftTemplateEditorPage> {
           for (final p in ShiftPreset.all) Padding(padding: const EdgeInsets.only(right: 8), child:
             ActionChip(
               avatar: Icon(p.type.icon, size: 16, color: p.type.tone.fg),
-              label: Text('${tr(p.name)}  ${StTime.hm(p.start)}–${StTime.hm(p.end)}'),
+              label: Text('${p.shown}  ${StTime.hm(p.start)}–${StTime.hm(p.end)}'),
               onPressed: () => _set(() {
                 _sync();
                 p.applyTo(s);
@@ -368,7 +368,7 @@ class _ShiftTemplateEditorPageState extends State<ShiftTemplateEditorPage> {
         for (final k in ShiftKind.values)
           ChoiceChip(
             avatar: Icon(k.icon, size: 16, color: s.type == k ? k.tone.fg : SboxColors.slate400),
-            label: Text(tr(k.label)),
+            label: Text(k.shown),
             selected: s.type == k,
             showCheckmark: false,
             selectedColor: k.tone.bg,
@@ -569,10 +569,10 @@ class _ShiftTemplateEditorPageState extends State<ShiftTemplateEditorPage> {
         Icon(s.type.icon, color: s.type.tone.fg, size: 18),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(tr(_name.text.trim().isEmpty ? 'Ca mới' : _name.text.trim()),
+          child: Text(_name.text.trim().isEmpty ? tr('Ca mới') : trLabel(_name.text.trim()),
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
         ),
-        SboxStatusChip(label: s.type.label, tone: s.type.tone),
+        SboxStatusChip(label: s.type.shown, tone: s.type.tone),
       ]),
       const SizedBox(height: 8),
       Wrap(spacing: 16, runSpacing: 4, children: [
@@ -599,7 +599,7 @@ class _ShiftTemplateEditorPageState extends State<ShiftTemplateEditorPage> {
   Widget _kv(String k, String v) => Text.rich(
         TextSpan(style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500), children: [
           TextSpan(text: '${tr(k)}: '),
-          TextSpan(text: v, style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate900)),
+          TextSpan(text: tr(v), style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate900)),
         ]),
       );
 

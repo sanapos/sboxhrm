@@ -222,7 +222,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                         child: Text(
 
-                          tr(order.note!.trim()),
+                          trLabel(order.note!.trim()),
 
                           style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
 
@@ -283,7 +283,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
                 // VAT / phụ thu / phí giao nằm ngoài «Tổng cộng» (tiền hàng) — trước đây không hiện nên đơn có phụ thu
                 // đọc thành «Tổng cộng 80.000 · Đã thanh toán 88.000» mà không biết 8.000 ở đâu ra.
                 if (order.vatAmount > 0.5) _sumRow('VAT', money.format(order.vatAmount)),
-                if (order.surchargeAmount > 0.5) _sumRow(PosSellStoreSettings.billSurchargeName, money.format(order.surchargeAmount)),
+                if (order.surchargeAmount > 0.5) _sumRow(trLabel(PosSellStoreSettings.billSurchargeName), money.format(order.surchargeAmount), labelShown: true),
                 if (order.deliveryFee > 0.5) _sumRow('Phí giao hàng', money.format(order.deliveryFee)),
                 if (order.vatAmount > 0.5 || order.surchargeAmount > 0.5 || order.deliveryFee > 0.5)
                   _sumRow(
@@ -648,7 +648,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(line.productName),
+                  trLabel(line.productName),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -656,7 +656,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   tr(line.timedQtyLabel != null
-                      ? '${line.timedQtyLabel} × ${money.format(line.unitPrice)}/giờ'
+                      ? '${trDuration(line.timedQtyLabel!)} × ${money.format(line.unitPrice)}/giờ'
                       : '${qtyFmt.format(line.qty)}${unit.isEmpty ? '' : ' $unit'} × ${money.format(line.unitPrice)}'),
                   style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
                 ),
@@ -664,7 +664,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
                   Text(tr(line.timedNote(money.format)),
                       style: const TextStyle(fontSize: 11, color: PosTheme.textSecondary)),
                 if (line.lineNote != null && line.lineNote!.trim().isNotEmpty)
-                  Text(tr('↳ ${line.lineNote!.trim()}'),
+                  Text('↳ ${line.lineNote!.trim()}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 11, color: _blue)),
@@ -672,7 +672,8 @@ class PosSaleOrderReceiptView extends StatelessWidget {
                   Text(tr('CK: -${money.format(line.discountAmount)}'),
                       style: TextStyle(fontSize: 11, color: Colors.red.shade700)),
                 if (line.returnedQty > 0)
-                  Text(tr('Đã trả ${qtyFmt.format(line.returnedQty)}${unit.isEmpty ? '' : ' $unit'}'),
+                  Text(trAs('Đã trả ${qtyFmt.format(line.returnedQty)}${unit.isEmpty ? '' : ' $unit'}',
+                      'Đã trả lại ${qtyFmt.format(line.returnedQty)}${unit.isEmpty ? '' : ' $unit'}'),
                       style: const TextStyle(fontSize: 11, color: SboxColors.warningText)),
                 if (line.serialNumbers.isNotEmpty)
                   Text(tr('Seri: ${line.serialNumbers.join(', ')}'),
@@ -761,7 +762,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                   Text(
 
-                    tr(line.productName),
+                    trLabel(line.productName),
 
                     maxLines: 1,
 
@@ -789,7 +790,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                     Text(
 
-                      tr('↳ ${line.lineNote!.trim()}'),
+                      '↳ ${line.lineNote!.trim()}',
 
                       maxLines: 1,
 
@@ -811,7 +812,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                   if (line.returnedQty > 0)
                     Text(
-                      tr('Đã trả ${qtyFmt.format(line.returnedQty)}'),
+                      trAs('Đã trả ${qtyFmt.format(line.returnedQty)}', 'Đã trả lại ${qtyFmt.format(line.returnedQty)}'),
                       style: const TextStyle(fontSize: 10, color: SboxColors.warningText),
                     ),
 
@@ -841,7 +842,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
               child: Text(
 
-                tr(line.timedQtyLabel ?? qtyFmt.format(line.qty)),
+                trDuration(line.timedQtyLabel ?? qtyFmt.format(line.qty)),
 
                 textAlign: TextAlign.center,
 
@@ -915,6 +916,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
 
 
+  /// [labelShown]: nhãn đã dịch sẵn, hoặc là tên cửa hàng đặt.
   Widget _sumRow(
 
     String label,
@@ -926,6 +928,8 @@ class PosSaleOrderReceiptView extends StatelessWidget {
     bool accent = false,
 
     bool negative = false,
+
+    bool labelShown = false,
 
   }) {
 
@@ -941,7 +945,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
             child: Text(
 
-              tr(label),
+              labelShown ? label : tr(label),
 
               style: TextStyle(
 

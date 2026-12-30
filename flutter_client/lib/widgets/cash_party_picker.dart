@@ -482,7 +482,7 @@ class _CashPartyPickerState extends State<CashPartyPicker> {
                   .map((c) => ListTile(
                         dense: true,
                         leading: const Icon(Icons.person_outline, size: 20),
-                        title: Text(tr(c.name),
+                        title: Text(trName(c.name),
                             style: const TextStyle(fontSize: 13)),
                         subtitle: Text(
                           tr([
@@ -507,7 +507,7 @@ class _CashPartyPickerState extends State<CashPartyPicker> {
                   .map((e) => ListTile(
                         dense: true,
                         leading: const Icon(Icons.badge_outlined, size: 20),
-                        title: Text(tr(e.fullName),
+                        title: Text(trName(e.fullName),
                             style: const TextStyle(fontSize: 13)),
                         subtitle: Text(
                           tr([

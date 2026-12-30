@@ -83,7 +83,7 @@ class _DebtAdjustDialogState extends State<_DebtAdjustDialog> {
     setState(() => _saving = false);
     if (res['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(
-          title: 'Đã điều chỉnh công nợ', message: tr('${widget.partyName}: ${_money.format(v)} đ'));
+          title: 'Đã điều chỉnh công nợ', message: '${widget.partyName}: ${_money.format(v)} đ');
       Navigator.pop(context, true);
     } else {
       setState(() => _error = res['message']?.toString() ?? 'Không lưu được');

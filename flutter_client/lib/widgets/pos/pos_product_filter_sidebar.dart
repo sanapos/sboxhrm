@@ -210,7 +210,7 @@ class PosProductFilterSidebar extends StatelessWidget {
         DropdownMenuItem<String?>(value: null, child: Text(tr('Tất cả'))),
         ...items.map((c) => DropdownMenuItem<String?>(
               value: c.id,
-              child: Text(tr(c.name), overflow: TextOverflow.ellipsis),
+              child: Text(trLabel(c.name), overflow: TextOverflow.ellipsis),
             )),
       ],
       onChanged: onChanged,

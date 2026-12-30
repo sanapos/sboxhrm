@@ -917,7 +917,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
           DropdownMenuItem(value: null, child: Text(tr('Tất cả'))),
           ..._categories.map((c) => DropdownMenuItem(
                 value: c['id']?.toString(),
-                child: Text(tr(c['name']?.toString() ?? '-'),
+                child: Text(trLabel(c['name']?.toString() ?? '-'),
                     overflow: TextOverflow.ellipsis),
               )),
         ],
@@ -978,7 +978,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
           ..._inventories.map((inv) => DropdownMenuItem(
                 value: inv['id']?.toString(),
                 child: Text(
-                  tr('${inv['inventoryCode'] ?? ''} - ${inv['name'] ?? ''}'),
+                  '${inv['inventoryCode'] ?? ''} - ${inv['name'] ?? ''}',
                   overflow: TextOverflow.ellipsis,
                 ),
               )),
@@ -1315,7 +1315,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
       ],
       showChips: _invVarianceSummary.isNotEmpty,
       rows: _inventoryVariance,
-      headers: ['Đợt KK', 'Mã TS', 'Tên', 'Kỳ vọng', 'Thực tế', 'Chênh', 'TT', 'Vấn đề'],
+      headers: ['Đợt KK', 'Mã TS', 'Tên', 'Kỳ vọng', 'Thực tế', 'Chênh', trAs('TT', 'Tình trạng'), 'Vấn đề'],
       rowBuilder: (r) => [
         r['inventoryCode']?.toString() ?? '',
         r['assetCode']?.toString() ?? '',

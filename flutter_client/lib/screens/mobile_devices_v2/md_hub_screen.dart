@@ -332,7 +332,7 @@ class _MdInboxViewState extends State<MdInboxView> {
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('${e['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            Text(trName('${e['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
             _empSubtitle(e),
           ]),
         ),
@@ -693,7 +693,7 @@ class _MdDevicesViewState extends State<MdDevicesView> {
           Expanded(
             flex: 3,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('${e['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              Text(trName('${e['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w800)),
               Text(
                 tr('${d['deviceName'] ?? ''} · dùng ${_ago(DateTime.tryParse('${d['lastUsedAt']}')).isEmpty ? 'chưa có' : _ago(DateTime.tryParse('${d['lastUsedAt']}'))}'),
                 maxLines: 1,
@@ -868,7 +868,7 @@ class _MdUnregisteredViewState extends State<MdUnregisteredView> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tr('${e['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(trName('${e['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
                     _empSubtitle(e),
                   ]),
                 ),

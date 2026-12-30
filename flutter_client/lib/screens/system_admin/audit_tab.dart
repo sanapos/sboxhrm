@@ -756,10 +756,10 @@ class AuditTabState extends State<AuditTab> {
             border: const TableBorder(horizontalInside: BorderSide(color: SboxColors.slate100)),
             children: [
               TableRow(children: [
-                for (final h in ['Trường', 'Trước', 'Sau'])
+                for (final h in [tr('Trường'), trAs('Trước', 'Trước khi sửa'), trAs('Sau', 'Sau khi sửa')])
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-                    child: Text(tr(h), style: const TextStyle(fontSize: 12, color: SboxColors.slate500, fontWeight: FontWeight.w700)),
+                    child: Text(h, style: const TextStyle(fontSize: 12, color: SboxColors.slate500, fontWeight: FontWeight.w700)),
                   ),
               ]),
               for (final f in fields)

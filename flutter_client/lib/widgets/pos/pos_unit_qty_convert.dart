@@ -67,12 +67,12 @@ Future<double?> showPosUnitQtyConvertDialog(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(tr(productName), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(trLabel(productName), style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 12),
                 for (final u in units)
                   row('${u.unitName} (= ${_fmt(u.conversionRate)} $baseUnit)', ctrls[u.id]!),
-                row('$baseUnit lẻ', baseCtrl),
-                Text(tr('= ${_fmt(t)} $baseUnit'),
+                row('$baseUnit ${tr('lẻ')}', baseCtrl),
+                Text('= ${_fmt(t)} $baseUnit',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Theme.of(ctx).colorScheme.primary)),
               ],
             ),

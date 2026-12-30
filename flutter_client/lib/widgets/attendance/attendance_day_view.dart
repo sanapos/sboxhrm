@@ -118,7 +118,6 @@ List<Widget> attendanceDayViewSlivers({
   required ValueChanged<String> onChip,
   required ScrollController dayStripController,
 }) {
-  const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   final counts = {for (final c in _dayChips) c.$1: entries.where((e) => attendanceDayEntryMatches(e, c.$1)).length};
@@ -159,7 +158,7 @@ List<Widget> attendanceDayViewSlivers({
               border: Border.all(color: sel ? HrmPageChrome.primaryNavy : SboxColors.slate200),
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(d == today ? tr('Nay') : weekdays[d.weekday - 1],
+              Text(d == today ? tr('Nay') : trWeekday(d.weekday),
                   style: TextStyle(fontSize: 10, color: sel ? Colors.white70 : SboxColors.slate500)),
               Text('${d.day}/${d.month}',
                   style: TextStyle(

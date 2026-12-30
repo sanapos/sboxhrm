@@ -614,11 +614,11 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
             value: _period,
             isExpanded: true,
             isDense: true,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               isDense: true,
-              labelText: 'Thời gian',
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              labelText: tr('Thời gian'),
+              border: const OutlineInputBorder(),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             ),
             items: [
               DropdownMenuItem(value: 'all', child: Text(tr('Tất cả'))),
@@ -644,12 +644,12 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
               value: _status,
               isExpanded: true,
               isDense: true,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 isDense: true,
-                labelText: 'Trạng thái',
-                border: OutlineInputBorder(),
+                labelText: tr('Trạng thái'),
+                border: const OutlineInputBorder(),
                 contentPadding:
-                    EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               ),
               items: [
                 DropdownMenuItem(value: null, child: Text(tr('Tất cả'))),
@@ -764,7 +764,7 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
 
   Widget _quoteList(bool canCreate, bool canEdit, bool canDelete) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return Center(child: Text(_error!));
+    if (_error != null) return Center(child: Text(tr(_error!)));
     if (_items.isEmpty) {
       return Center(
         child: Column(
@@ -797,7 +797,7 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
 
   Widget _stageList(List<PosQuote> rows, bool canEdit, {required String empty}) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return Center(child: Text(_error!));
+    if (_error != null) return Center(child: Text(tr(_error!)));
     if (rows.isEmpty) {
       return Center(child: Text(tr(empty)));
     }
@@ -894,7 +894,7 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
           q,
           q.customerName?.isNotEmpty == true
               ? q.customerName!
-              : 'Chưa chọn khách',
+              : tr('Chưa chọn khách'),
         ),
         subtitle: Text.rich(
           TextSpan(
@@ -912,7 +912,7 @@ class _PosQuoteListScreenState extends State<PosQuoteListScreen> {
                   if (q.status == 'Accepted')
                     PosQuote.stageLabel(q.commercialStage),
                   if (until != null)
-                    'Hạn ${DateFormat('dd/MM/yyyy').format(until.toLocal())}',
+                    tr('Hạn ${DateFormat('dd/MM/yyyy').format(until.toLocal())}'),
                   '${_money.format(q.total)} đ',
                   if ((q.customerAddress ?? '').trim().isNotEmpty)
                     q.customerAddress!.trim(),

@@ -204,7 +204,7 @@ class _PosSerialCaptureDialogState extends State<_PosSerialCaptureDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            tr('${line.productName} × ${line.qty}'),
+            '${line.productName} × ${line.qty}',
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
           ),
           if ((_stock[line.productId] ?? const []).isNotEmpty) ...[

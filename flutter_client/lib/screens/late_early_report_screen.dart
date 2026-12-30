@@ -667,7 +667,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('${e.employeeName} · ${_dateFmt.format(e.date)}'),
+            Text('${e.employeeName} · ${_dateFmt.format(e.date)}',
                 style: vietnameseTextStyle(
                     const TextStyle(fontWeight: FontWeight.w600))),
             const SizedBox(height: 8),
@@ -1907,7 +1907,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                           overflow: TextOverflow.ellipsis),
                     )),
                   if (_teamView) DataCell(Text(r.employeeCode)),
-                  DataCell(Text(r.shiftName.isEmpty ? '—' : r.shiftName)),
+                  DataCell(Text(r.shiftName.isEmpty ? '—' : trLabel(r.shiftName))),
                   DataCell(Text(
                       r.checkIn != null ? _timeFmt.format(r.checkIn!) : '—')),
                   DataCell(Text(
@@ -2114,7 +2114,6 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
     const bucketColors = [SboxColors.warning, Color(0xFFF97316), SboxColors.danger, Color(0xFF991B1B)];
     final buckets = List<double>.filled(4, 0);
     // Thứ trong tuần (T2..CN) và theo ca.
-    const weekdayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final lateByWd = List<double>.filled(7, 0);
     final earlyByWd = List<double>.filled(7, 0);
     final byShift = <String, double>{};
@@ -2202,12 +2201,12 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
           onTapIndex: (i) {
             if (i < 0 || i > 6) return;
             _showChartEntries(
-              weekdayLabels[i] == 'CN' ? 'Chủ nhật' : 'Thứ ${i + 2}',
+              const ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'][i],
               rows.where((e) =>
                   e.date.weekday - 1 == i && (e.lateMinutes >= _minMinutes || e.earlyMinutes >= _minMinutes)),
             );
           },
-          labels: weekdayLabels,
+          labels: [for (var wd = 1; wd <= 7; wd++) trWeekday(wd)],
           series: [
             SboxSeries(name: 'Đi trễ', values: lateByWd, color: SboxColors.warning),
             SboxSeries(name: 'Về sớm', values: earlyByWd, color: SboxColors.violet),

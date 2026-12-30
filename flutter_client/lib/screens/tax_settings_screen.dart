@@ -349,12 +349,12 @@ class _TaxSettingsScreenState extends State<TaxSettingsScreen> {
         ),
         const SizedBox(height: 4),
         if (list.isEmpty)
-          const Padding(padding: EdgeInsets.all(16), child: Text('Chưa có nhân viên.', style: TextStyle(color: SboxColors.slate500))),
+          Padding(padding: const EdgeInsets.all(16), child: Text(tr('Chưa có nhân viên.'), style: TextStyle(color: SboxColors.slate500))),
         for (final d in list.take(60))
           ListTile(
             contentPadding: EdgeInsets.zero,
             onTap: edit ? () => _editDependents(d) : null,
-            title: Text(tr('${d['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text(trName('${d['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(tr('${d['employeeCode'] ?? ''}'
                 '${d['taxMethod'] == 'flat10' ? ' · khấu trừ 10%' : d['taxMethod'] == 'nonresident20' ? ' · không cư trú 20%' : ''}'
                 '${_docs(d).isNotEmpty || '${d['dependentRegistrationFormUrl'] ?? ''}'.isNotEmpty ? ' · có hồ sơ đính kèm' : ''}')),
@@ -469,7 +469,7 @@ class _DependentsDialogState extends State<_DependentsDialog> {
     final other = PosVndThousandsFormatter.parse(_other.text);
     final total = widget.tax.personal + widget.tax.dependent * _count + other;
     return AlertDialog(
-      title: Text(tr('${e['employeeName'] ?? ''} · ${e['employeeCode'] ?? ''}')),
+      title: Text('${e['employeeName'] ?? ''} · ${e['employeeCode'] ?? ''}'),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -548,7 +548,7 @@ class _DependentsDialogState extends State<_DependentsDialog> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.attach_file, size: 18),
-                title: Text('${_docs[i]['fileName'] ?? 'Tài liệu'}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                title: Text('${_docs[i]['fileName'] ?? tr('Tài liệu')}', maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(onPressed: () => _open('${_docs[i]['url'] ?? ''}'), icon: const Icon(Icons.open_in_new, size: 18)),
                   IconButton(onPressed: () => setState(() => _docs = [..._docs]..removeAt(i)), icon: const Icon(Icons.close, size: 18)),

@@ -165,7 +165,7 @@ Future<bool> copyDay(BuildContext context, ScheduleCopier cp, BoardData week, St
   final days = week.days;
   var src = days.contains(initialDay) ? initialDay : days.first;
   final targets = <String>{};
-  String lbl(String d) => '${ShiftUi.weekdays[BoardData.date(d).weekday - 1]} ${ShiftUi.dm(BoardData.date(d))}';
+  String lbl(String d) => '${trWeekday(BoardData.date(d).weekday)} ${ShiftUi.dm(BoardData.date(d))}';
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(

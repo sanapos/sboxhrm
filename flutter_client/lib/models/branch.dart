@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../l10n/app_tr.dart';
+
 /// Giờ mở cửa riêng của một thứ (1 = Thứ Hai … 7 = Chủ nhật). Ngày không có trong danh sách dùng giờ chung của chi nhánh.
 class BranchDayHours {
   final int day;
@@ -8,8 +10,6 @@ class BranchDayHours {
   final bool closed;
 
   const BranchDayHours(this.day, {this.open, this.close, this.closed = false});
-
-  static const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
   static List<BranchDayHours> parse(String? json) {
     if (json == null || json.trim().isEmpty) return [];
@@ -38,8 +38,8 @@ class BranchDayHours {
 
   /// «T7 07:00–23:00 · CN nghỉ».
   static String summary(List<BranchDayHours> days) => days
-      .map((d) => '${dayLabels[(d.day - 1).clamp(0, 6)]} '
-          '${d.closed ? 'nghỉ' : '${d.open}–${d.close}'}')
+      .map((d) => '${trWeekday(d.day.clamp(1, 7))} '
+          '${d.closed ? tr('nghỉ') : '${d.open}–${d.close}'}')
       .join(' · ');
 }
 

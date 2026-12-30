@@ -409,7 +409,7 @@ class _CommReportsPageState extends State<CommReportsPage> {
             ),
           ),
           const SizedBox(width: 8),
-          if (at != null) Text(commTimeAgo(at), style: SboxType.captionStyle()),
+          if (at != null) Text(tr(commTimeAgo(at)), style: SboxType.captionStyle()),
         ]),
         const SizedBox(height: 10),
         Text(tr('Của ${row['targetUserName'] ?? '—'}'), style: SboxType.bodyStrong()),
@@ -428,7 +428,7 @@ class _CommReportsPageState extends State<CommReportsPage> {
         if (status != 0)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(tr('${status == 1 ? 'Đã gỡ nội dung' : 'Đã bỏ qua'} · ${row['resolvedBy'] ?? ''}'),
+            child: Text('${tr(status == 1 ? 'Đã gỡ nội dung' : 'Đã bỏ qua')} · ${row['resolvedBy'] ?? ''}',
                 style: SboxType.captionStyle(status == 1 ? SboxColors.danger : SboxColors.slate500)),
           ),
         if (status == 0) ...[

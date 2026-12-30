@@ -228,7 +228,7 @@ class _PosProductExcelImportPageState extends State<PosProductExcelImportPage> {
     final warnings = _strings('warnings');
     final rows = ((_data['rows'] as List?) ?? const []).whereType<Map>().toList();
     final applied = _n('created') + _n('updated');
-    final byType = ((_data['byType'] as List?) ?? const []).whereType<Map>().map((e) => '${tr('${e['name']}')} ${e['count']}').join(' · ');
+    final byType = ((_data['byType'] as List?) ?? const []).whereType<Map>().map((e) => '${trLabel('${e['name']}')} ${e['count']}').join(' · ');
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 760;
       final pad = EdgeInsets.symmetric(horizontal: wide ? 20 : 12);

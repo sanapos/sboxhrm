@@ -133,14 +133,14 @@ class _AaDetailPaneState extends State<AaDetailPane> {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(it.employeeName, style: SboxType.titleStyle()),
-          Text([it.employeeCode, it.department].whereType<String>().where((e) => e.isNotEmpty).join(' · '), style: SboxType.captionStyle()),
+          Text([it.employeeCode, if (it.department != null) trLabel(it.department!)].whereType<String>().where((e) => e.isNotEmpty).join(' · '), style: SboxType.captionStyle()),
         ]),
       ),
       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
         SboxStatusChip(label: label, tone: tone, icon: icon),
         if (it.isMobile && it.riskScore > 0) ...[
           const SizedBox(height: 4),
-          Text('Điểm rủi ro ${it.riskScore}/100', style: SboxType.captionStyle()),
+          Text(tr('Điểm rủi ro ${it.riskScore}/100'), style: SboxType.captionStyle()),
         ],
       ]),
     ]);
@@ -176,7 +176,7 @@ class _AaDetailPaneState extends State<AaDetailPane> {
         child: Row(children: [
           Icon(it.isMobile ? Icons.fingerprint : Icons.edit_calendar_outlined, color: SboxColors.brand600),
           const SizedBox(width: SboxSpace.sm),
-          Expanded(child: Text(it.title, style: SboxType.titleSmStyle())),
+          Expanded(child: Text(tr(it.title), style: SboxType.titleSmStyle())),
           Text(aaDate(it.time), style: SboxType.smallStyle()),
         ]),
       ),
@@ -290,7 +290,7 @@ class _AaDetailPaneState extends State<AaDetailPane> {
                 child: Row(children: [
                   const Icon(Icons.warning_amber_rounded, size: 16, color: SboxColors.warning),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(f, style: SboxType.smallStyle(SboxColors.warningText))),
+                  Expanded(child: Text(tr(f), style: SboxType.smallStyle(SboxColors.warningText))),
                 ]),
               ),
           ]),
@@ -356,8 +356,8 @@ class _AaDetailPaneState extends State<AaDetailPane> {
                     Container(width: 8, height: 8, decoration: BoxDecoration(color: r.tone.fg, shape: BoxShape.circle)),
                     const SizedBox(width: SboxSpace.sm),
                     SizedBox(width: 48, child: Text(aaTime(r.t), style: SboxType.bodyStrong())),
-                    Expanded(child: Text(r.label, style: SboxType.smallStyle(SboxColors.text))),
-                    Flexible(child: Text(r.sub, style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    Expanded(child: Text(tr(r.label), style: SboxType.smallStyle(SboxColors.text))),
+                    Flexible(child: Text(tr(r.sub), style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ]),
                 ),
             ]),
@@ -406,7 +406,7 @@ class _AaDetailPaneState extends State<AaDetailPane> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: SboxSpace.md),
       Row(children: [
-        Expanded(child: _BeforeAfter(title: 'Trước', value: action == 0 ? 'Không có' : '${r['oldTime'] ?? '—'} ${oldD == null ? '' : aaDate(oldD)}', tone: SboxTone.neutral)),
+        Expanded(child: _BeforeAfter(title: trAs('Trước', 'Trước khi sửa'), value: action == 0 ? 'Không có' : '${r['oldTime'] ?? '—'} ${oldD == null ? '' : aaDate(oldD)}', tone: SboxTone.neutral)),
         const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Icon(Icons.arrow_forward_rounded, color: SboxColors.slate400)),
         Expanded(
           child: _BeforeAfter(
@@ -504,7 +504,7 @@ class _BeforeAfter extends StatelessWidget {
       decoration: BoxDecoration(color: tone.bg, borderRadius: SboxRadius.mdAll),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(tr(title), style: SboxType.captionStyle(tone.fg)),
-        Text(value, style: SboxType.titleSmStyle(tone.fg)),
+        Text(tr(value), style: SboxType.titleSmStyle(tone.fg)),
       ]),
     );
   }

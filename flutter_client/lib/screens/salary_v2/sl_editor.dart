@@ -183,7 +183,7 @@ class _SalaryEditorState extends State<SalaryEditor> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(_e.name, style: SboxType.titleSmStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text([_e.code, if (_e.department != null) _e.department!].where((x) => x.isNotEmpty).join(' · '),
+                Text([_e.code, if (_e.department != null) trLabel(_e.department!)].where((x) => x.isNotEmpty).join(' · '),
                     style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
             ),
@@ -552,7 +552,7 @@ class _SalaryEditorState extends State<SalaryEditor> {
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final s in names)
             FilterChip(
-              label: Text(s),
+              label: Text(trLabel(s)),
               selected: _d.shifts.contains(s),
               onSelected: widget.canEdit ? (v) => setState(() => v ? _d.shifts.add(s) : _d.shifts.remove(s)) : null,
             ),
@@ -629,7 +629,7 @@ class _SalaryEditorState extends State<SalaryEditor> {
             const Icon(Icons.check_circle_outline_rounded, size: 18, color: SboxColors.success),
             const SizedBox(width: 8),
             Expanded(child: Text('${a['name'] ?? ''}', style: SboxType.bodyStyle())),
-            Text('${money((a['amount'] as num?) ?? 0)}$unit', style: SboxType.bodyStrong()),
+            Text(tr('${money((a['amount'] as num?) ?? 0)}$unit'), style: SboxType.bodyStrong()),
           ]),
         );
     return SettingsSection(

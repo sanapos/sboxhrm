@@ -338,7 +338,7 @@ class _ShippingCompareSheetState extends State<_ShippingCompareSheet> {
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                    child: Text(_error!,
+                    child: Text(tr(_error!),
                         style: TextStyle(
                             color: Colors.red.shade700, fontSize: 12)),
                   ),
@@ -440,7 +440,7 @@ class _ShippingCompareSheetState extends State<_ShippingCompareSheet> {
                     size: 18,
                   ),
                   label: Text(
-                    tr(_packageExpanded ? 'Thu' : 'Mở'),
+                    _packageExpanded ? trAs('Thu', 'Thu gọn') : tr('Mở'),
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
@@ -456,7 +456,7 @@ class _ShippingCompareSheetState extends State<_ShippingCompareSheet> {
                   const SizedBox(width: 6),
                   Expanded(child: _numField(_widthCtrl, 'Rộng')),
                   const SizedBox(width: 6),
-                  Expanded(child: _numField(_heightCtrl, 'Cao')),
+                  Expanded(child: _numField(_heightCtrl, trAs('Cao', 'Bề cao'))),
                 ],
               ),
               const SizedBox(height: 8),
@@ -633,7 +633,7 @@ class _ShippingCompareSheetState extends State<_ShippingCompareSheet> {
                         if ((q.serviceName ?? '').isNotEmpty || q.etaMinutes != null)
                           Text(
                             [
-                              if ((q.serviceName ?? '').isNotEmpty) q.serviceName!,
+                              if ((q.serviceName ?? '').isNotEmpty) trLabel(q.serviceName!),
                               if (q.etaMinutes != null) tr('Giao dự kiến ${_etaLabel(q.etaMinutes!)}'),
                             ].join(' · '),
                             style: TextStyle(fontSize: 11, color: SboxColors.slate700),

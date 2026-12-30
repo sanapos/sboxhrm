@@ -196,7 +196,7 @@ class _SheetState extends State<_Sheet> {
                         for (final e in items)
                           DropdownMenuItem<String>(
                             value: e.id,
-                            child: Text(tr(e.name), overflow: TextOverflow.ellipsis),
+                            child: Text(trName(e.name), overflow: TextOverflow.ellipsis),
                           ),
                       ],
                       onChanged: (v) {
@@ -254,7 +254,7 @@ class _SheetState extends State<_Sheet> {
                           ...items.map(
                             (e) => DropdownMenuItem<String>(
                               value: e.id,
-                              child: Text(tr(e.name), overflow: TextOverflow.ellipsis),
+                              child: Text(trName(e.name), overflow: TextOverflow.ellipsis),
                             ),
                           ),
                         ],

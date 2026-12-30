@@ -146,10 +146,10 @@ class _MyScheduleViewState extends State<MyScheduleView> {
   String _regLabel(Map<String, dynamic> r) => r['isDayOff'] == true
       ? 'Đăng ký nghỉ'
       : r['replaceShiftId'] != null && r['shiftId'] == null
-          ? 'Xin bỏ ${_tpl(r['replaceShiftId'])?['name'] ?? 'ca'}'
+          ? 'Xin bỏ ${_tpl(r['replaceShiftId'])?['name'] ?? trAs('ca', 'Ca làm')}'
           : r['replaceShiftId'] != null
-              ? 'Đổi ${_tpl(r['replaceShiftId'])?['name'] ?? 'ca'} → ${_tpl(r['shiftId'])?['name'] ?? 'ca'}'
-              : 'Đăng ký ${_tpl(r['shiftId'])?['name'] ?? 'ca'}';
+              ? 'Đổi ${_tpl(r['replaceShiftId'])?['name'] ?? trAs('ca', 'Ca làm')} → ${_tpl(r['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')}'
+              : 'Đăng ký ${_tpl(r['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')}';
 
   @override
   Widget build(BuildContext context) {
@@ -310,7 +310,7 @@ class _MyScheduleViewState extends State<MyScheduleView> {
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('${ShiftUi.weekdaysLong[DateTime.now().weekday - 1]}, ${ShiftUi.dmy(DateTime.now())}'),
+            Text(ShiftUi.dayLong(DateTime.now()),
                 style: const TextStyle(color: Colors.white70, fontSize: 13)),
             const SizedBox(height: 4),
             Text(tr(title), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
@@ -425,7 +425,7 @@ class _MyScheduleViewState extends State<MyScheduleView> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Column(children: [
-                  Text(ShiftUi.weekdays[date.weekday - 1],
+                  Text(trWeekday(date.weekday),
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: today ? Colors.white70 : SboxColors.slate500)),
                   Text('${date.day}',
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: today ? Colors.white : SboxColors.slate900)),
@@ -493,14 +493,14 @@ class _MyScheduleViewState extends State<MyScheduleView> {
 
   /// Xin bỏ ca [shiftId] ngày [date] (không thay ca khác) — quản lý duyệt thì ca được gỡ khỏi lịch.
   Future<bool> _askDrop(DateTime date, String shiftId) async {
-    final name = _tpl(shiftId)?['name'] ?? 'ca';
+    final name = _tpl(shiftId)?['name'] ?? trAs('ca', 'Ca làm');
     final note = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Xin bỏ $name?')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${ShiftUi.weekdaysLong[date.weekday - 1]}, ${ShiftUi.dmy(date)}'),
+          Text(ShiftUi.dayLong(date)),
           const SizedBox(height: 6),
           Text(tr('Quản lý duyệt thì $name được gỡ khỏi lịch, các ca khác giữ nguyên. Nghỉ có lương thì dùng «Xin nghỉ phép».')),
           const SizedBox(height: 12),
@@ -537,10 +537,10 @@ class _MyScheduleViewState extends State<MyScheduleView> {
       ('leave', Icons.beach_access_rounded, 'Xin nghỉ phép', false),
       if (hasShift) ('swap', Icons.swap_horiz_rounded, 'Đổi ca với đồng nghiệp', false),
       for (var i = 0; i < extraShifts.length; i++)
-        ('swap:$i', Icons.swap_horiz_rounded, 'Đổi ${_tpl(extraShifts[i]['shiftId'])?['name'] ?? 'ca'} với đồng nghiệp', false),
+        ('swap:$i', Icons.swap_horiz_rounded, 'Đổi ${_tpl(extraShifts[i]['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')} với đồng nghiệp', false),
       // Bỏ hẳn một ca (không thay bằng ca khác): gửi phiếu chờ quản lý duyệt.
       for (final x in [if (hasShift) s!, ...extraShifts])
-        ('drop:${x['shiftId']}', Icons.remove_circle_outline_rounded, 'Xin bỏ ${_tpl(x['shiftId'])?['name'] ?? 'ca'}', true),
+        ('drop:${x['shiftId']}', Icons.remove_circle_outline_rounded, 'Xin bỏ ${_tpl(x['shiftId'])?['name'] ?? trAs('ca', 'Ca làm')}', true),
       // Mỗi phiếu chờ duyệt một dòng huỷ riêng — ngày có hai phiếu thì trước đây chỉ huỷ được phiếu mới nhất.
       for (final r in pendingRegs)
         ('cancelReg:${r['id']}', Icons.undo_rounded,
@@ -573,7 +573,7 @@ class _MyScheduleViewState extends State<MyScheduleView> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Row(children: [
                     Expanded(
-                      child: Text(tr('${ShiftUi.weekdaysLong[date.weekday - 1]}, ${ShiftUi.dmy(date)}'),
+                      child: Text(ShiftUi.dayLong(date),
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: SboxColors.slate900)),
                     ),
                   ]),

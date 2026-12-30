@@ -260,8 +260,7 @@ class _TravelDaySlipsBodyState extends State<_TravelDaySlipsBody> {
     if (h <= 0) return '—';
     final hh = h.floor();
     final mm = ((h - hh) * 60).round();
-    if (mm <= 0) return '${hh}h';
-    return '${hh}h${mm}p';
+    return trDuration(mm <= 0 ? '${hh}h' : '${hh}h${mm}p');
   }
 
   String _slipTimeLabel(_TravelSlip s) {

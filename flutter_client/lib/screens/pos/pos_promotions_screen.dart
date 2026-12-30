@@ -193,8 +193,7 @@ class _PosPromotionsScreenState extends State<PosPromotionsScreen> {
                                     ]),
                                     const SizedBox(height: 2),
                                     Text(
-                                      tr('${PosPromotionTypes.label(p.type)} · ${p.scheduleLabel}'
-                                          '${_dateRange(p)}${_branchLabel(p)}'),
+                                      '${tr('${PosPromotionTypes.label(p.type)} · ${p.scheduleLabel}${_dateRange(p)}')}${_branchLabel(p)}',
                                       style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
                                     ),
                                   ],
@@ -238,7 +237,7 @@ class _PosPromotionsScreenState extends State<PosPromotionsScreen> {
   String _branchLabel(PosPromotion p) {
     if (p.branchIds.isEmpty) return '';
     final s = BranchSession.instance;
-    return ' · Chi nhánh: ${p.branchIds.map(s.nameOf).join(', ')}';
+    return ' · ${tr('Chi nhánh')}: ${p.branchIds.map(s.nameOf).join(', ')}';
   }
 
   String _dateRange(PosPromotion p) {
@@ -744,7 +743,6 @@ class _PosPromotionEditorPageState extends State<PosPromotionEditorPage> {
   }
 
   Widget _scheduleSection() {
-    const dayNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     Future<void> pickDate(bool from) async {
       final now = DateTime.now();
       final d = await showDatePicker(
@@ -805,7 +803,7 @@ class _PosPromotionEditorPageState extends State<PosPromotionEditorPage> {
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (var i = 0; i < 7; i++)
           FilterChip(
-            label: Text(dayNames[i]),
+            label: Text(trWeekday(i + 1)),
             selected: _days & (1 << i) != 0,
             onSelected: (v) => setState(() => _days = v ? _days | (1 << i) : _days & ~(1 << i)),
           ),

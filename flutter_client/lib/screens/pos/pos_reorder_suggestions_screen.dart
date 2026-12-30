@@ -162,7 +162,7 @@ class _PosReorderSuggestionsScreenState extends State<PosReorderSuggestionsScree
                         for (final g in _groups.values) ...[
                           Padding(
                             padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-                            child: Text(tr(g.first.supplierName),
+                            child: Text(trLabel(g.first.supplierName),
                                 style: const TextStyle(fontWeight: FontWeight.w700, color: PosTheme.kiotBlue)),
                           ),
                           for (final r in g) _rowTile(r),

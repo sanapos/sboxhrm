@@ -120,15 +120,15 @@ class _AttendanceApprovalHubScreenState extends State<AttendanceApprovalHubScree
     final r = await _api.mobileApproveTrusted();
     if (!mounted) return;
     setState(() => _bulkBusy = false);
-    _toastBulk(r, 'Đã duyệt');
+    _toastBulk(r);
     _load();
   }
 
-  void _toastBulk(Map<String, dynamic> r, String verb) {
+  void _toastBulk(Map<String, dynamic> r) {
     final d = r['data'];
     if (r['isSuccess'] == true && d is Map) {
       final errs = (d['errors'] as List? ?? []);
-      aaToast(context, '$verb ${d['success']} bản${errs.isNotEmpty ? ' · ${errs.length} lỗi: ${errs.first}' : ''}', error: errs.isNotEmpty);
+      aaToast(context, 'Đã duyệt ${d['success']} bản${errs.isNotEmpty ? ' · ${errs.length} lỗi: ${errs.first}' : ''}', error: errs.isNotEmpty);
     } else {
       aaToast(context, '${r['message'] ?? 'Không thực hiện được'}', error: true);
     }
@@ -355,7 +355,7 @@ class _AttendanceApprovalHubScreenState extends State<AttendanceApprovalHubScree
             padding: const EdgeInsets.symmetric(horizontal: SboxSpace.md, vertical: SboxSpace.sm),
             decoration: BoxDecoration(color: SboxColors.brand50, borderRadius: SboxRadius.mdAll, border: Border.all(color: SboxColors.brand100)),
             child: Row(children: [
-              Expanded(child: Text('Đã chọn ${_selected.length}', style: SboxType.bodyStrong(SboxColors.brand800))),
+              Expanded(child: Text(tr('Đã chọn ${_selected.length}'), style: SboxType.bodyStrong(SboxColors.brand800))),
               SboxButton.danger(label: 'Từ chối', size: SboxButtonSize.sm, onPressed: _bulkBusy ? null : () => _bulk(false)),
               const SizedBox(width: SboxSpace.sm),
               SboxButton(label: 'Duyệt', size: SboxButtonSize.sm, loading: _bulkBusy, onPressed: _bulkBusy ? null : () => _bulk(true)),
@@ -392,7 +392,7 @@ class _AttendanceApprovalHubScreenState extends State<AttendanceApprovalHubScree
                       ),
                       Text(tr('Chọn tất cả'), style: SboxType.smallStyle()),
                       const Spacer(),
-                      Text('${_items.length} yêu cầu', style: SboxType.captionStyle()),
+                      Text(tr('${_items.length} yêu cầu'), style: SboxType.captionStyle()),
                     ]),
                   ),
                   const Divider(height: 1),
@@ -664,7 +664,7 @@ class _AaSettingsViewState extends State<_AaSettingsView> {
 
   InputDecoration _dec(String label, String suffix, String helper) => InputDecoration(
         labelText: tr(label),
-        suffixText: suffix,
+        suffixText: tr(suffix),
         helperText: tr(helper),
         helperMaxLines: 2,
         isDense: true,

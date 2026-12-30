@@ -556,7 +556,7 @@ class StoresTabState extends State<StoresTab> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trLabel(name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(tr([if (phone.isNotEmpty) phone, AdminHelpers.licenseTypeLabel(licenseType)].join(' \u00b7 ')),
                 style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -620,7 +620,7 @@ class StoresTabState extends State<StoresTab> {
           child:
               const Icon(Icons.store, color: AdminHelpers.primary, size: 20),
         ),
-        title: Text(tr(name),
+        title: Text(trLabel(name),
             style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle:
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1025,7 +1025,7 @@ class StoresTabState extends State<StoresTab> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr('${tr('Cửa hàng: ')}${store['name'] ?? ''}'),
+                Text(tr('Cửa hàng: ${store['name'] ?? ''}'),
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(
@@ -1042,7 +1042,7 @@ class StoresTabState extends State<StoresTab> {
                     ..._agents.map((a) => DropdownMenuItem<String?>(
                           value: a['id']?.toString(),
                           child: Text(
-                            tr('${a['name'] ?? a['code'] ?? 'Đại lý'} (${a['code'] ?? ''})'),
+                            '${trLabel('${a['name'] ?? a['code'] ?? 'Đại lý'}')} (${a['code'] ?? ''})',
                             overflow: TextOverflow.ellipsis,
                           ),
                         )),
@@ -1105,11 +1105,11 @@ class StoresTabState extends State<StoresTab> {
     // Không dịch tên thật: giao diện tiếng Anh từng có thể lưu tên đã dịch đè tên cửa hàng.
     final nameCtrl = TextEditingController(text: currentName);
     final descCtrl =
-        TextEditingController(text: tr(store['description']?.toString() ?? ''));
+        TextEditingController(text: store['description']?.toString() ?? '');
     final addressCtrl =
-        TextEditingController(text: tr(store['address']?.toString() ?? ''));
+        TextEditingController(text: store['address']?.toString() ?? '');
     final phoneCtrl =
-        TextEditingController(text: tr(store['phone']?.toString() ?? ''));
+        TextEditingController(text: store['phone']?.toString() ?? '');
     var selectedProvince =
         vnMatchProvinceName(store['province']?.toString()) ??
             store['province']?.toString();
@@ -1236,7 +1236,7 @@ class StoresTabState extends State<StoresTab> {
       const Icon(Icons.store, color: AdminHelpers.primary, size: 22),
       const SizedBox(width: 8),
       Expanded(
-          child: Text(tr(d['name'] ?? 'Chi tiết'),
+          child: Text(trLabel(d['name'] ?? 'Chi tiết'),
               style: const TextStyle(fontSize: 18))),
     ]);
 
@@ -1346,7 +1346,7 @@ class StoresTabState extends State<StoresTab> {
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.pop(ctx),
                 ),
-                title: Text(tr(d['name'] ?? 'Chi tiết'), overflow: TextOverflow.ellipsis),
+                title: Text(trLabel(d['name'] ?? 'Chi tiết'), overflow: TextOverflow.ellipsis),
               ),
               body: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
@@ -1859,7 +1859,7 @@ class StoresTabState extends State<StoresTab> {
       return;
     }
 
-    final daysCtrl = TextEditingController(text: tr('30'));
+    final daysCtrl = TextEditingController(text: '30');
     var selectedPreset = 30;
     if (widget.agentMode && agentRenewalBalance > 0) {
       final affordable = kStoreExtendDayPresets
@@ -2079,7 +2079,7 @@ class StoresTabState extends State<StoresTab> {
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 if (store['servicePackageName'] != null) ...
                   [const SizedBox(height: 4),
-                  Text(tr('${tr('Gói hiện tại: ')}${store['servicePackageName']}'),
+                  Text(tr('Gói hiện tại: ${store['servicePackageName']}'),
                       style: const TextStyle(color: SboxColors.slate500, fontSize: 13))],
                 const SizedBox(height: 12),
                 Wrap(
@@ -2144,7 +2144,7 @@ class StoresTabState extends State<StoresTab> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(tr(pname), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(trLabel(pname), style: const TextStyle(fontWeight: FontWeight.w600)),
                           Text(
                             tr('$tag · Users: $maxU | Máy CC: $maxD | ${dur ?? '?'} ngày'),
                             style: const TextStyle(fontSize: 11, color: SboxColors.slate500),
@@ -2478,20 +2478,20 @@ class StoresTabState extends State<StoresTab> {
                         children: [
                           Text(tr('Kết quả dự kiến:'), style: TextStyle(fontWeight: FontWeight.bold, color: AdminHelpers.success)),
                           const SizedBox(height: 6),
-                          Text(tr('${tr('• Số key hợp lệ: ')}${previewData!['keyCount']}')),
-                          Text(tr('${tr('• Tổng ngày từ key: ')}${previewData!['totalDays']} ngày')),
+                          Text(tr('• Số key hợp lệ: ${previewData!['keyCount']}')),
+                          Text(tr('• Tổng ngày từ key: ${previewData!['totalDays']} ngày')),
                           if ((previewData!['bonusDays'] as int? ?? 0) > 0) ...[
-                            Text(tr('${tr('• 🎁 Ngày tặng thêm: ')}${previewData!['bonusDays']} ngày'),
+                            Text(tr('• 🎁 Ngày tặng thêm: ${previewData!['bonusDays']} ngày'),
                                 style: const TextStyle(color: SboxColors.okSwatch, fontWeight: FontWeight.bold)),
                             if (previewData!['promotionName'] != null)
                               Text(tr('  (CT: ${previewData!['promotionName']})'),
                                   style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic)),
                           ],
                           const Divider(),
-                          Text(tr('${tr('Tổng cộng: ')}${previewData!['grandTotalDays']} ngày'),
+                          Text(tr('Tổng cộng: ${previewData!['grandTotalDays']} ngày'),
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                           if (previewData!['newExpiryDate'] != null)
-                            Text(tr('${tr('Hạn mới: ')}${_fmtDate(previewData!['newExpiryDate'])}'),
+                            Text(tr('Hạn mới: ${_fmtDate(previewData!['newExpiryDate'])}'),
                                 style: const TextStyle(fontSize: 13)),
                         ],
                       ),
@@ -2697,7 +2697,7 @@ class _StoreUsersDialogState extends State<_StoreUsersDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      Text(tr(fullName.isNotEmpty ? fullName : email),
+                      Text(trName(fullName.isNotEmpty ? fullName : email),
                           style: const TextStyle(
                               fontWeight: FontWeight.w600, fontSize: 14)),
                       const SizedBox(width: 6),

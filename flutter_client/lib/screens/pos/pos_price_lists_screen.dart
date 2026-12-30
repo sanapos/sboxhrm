@@ -252,7 +252,7 @@ class _PosPriceListsScreenState extends State<PosPriceListsScreen> {
   }
 
   Future<Map<String, dynamic>?> _showPriceListEditor({PosPriceList? existing}) async {
-    final nameCtrl = TextEditingController(text: tr(existing?.name ?? ''));
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
     var isDefault = existing?.isDefault ?? false;
     DateTime? validFrom = existing?.validFrom;
     DateTime? validTo = existing?.validTo;
@@ -477,7 +477,7 @@ class _PosPriceListsScreenState extends State<PosPriceListsScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          tr(pl.name),
+                                          trLabel(pl.name),
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w600,
                                             fontSize: 16,

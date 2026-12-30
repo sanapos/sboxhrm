@@ -245,7 +245,7 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
             stacked: true,
             valueFormat: (v) => '${SboxFmt.number(v)} đơn',
             axisFormat: (v) => SboxFmt.number(v),
-            labels: [for (final c in byCarrier) name(c)],
+            labels: [for (final c in byCarrier) trLabel(name(c))],
             series: [
               SboxSeries(name: 'Đã giao', values: [for (final c in byCarrier) n(c['delivered'])], color: SboxColors.success),
               SboxSeries(name: 'Đang giao / chờ', values: [
@@ -290,7 +290,7 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(tr(label), style: const TextStyle(fontSize: 12, color: SboxColors.textMuted)),
             const SizedBox(height: 2),
-            Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color ?? SboxColors.text)),
+            Text(tr(value), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color ?? SboxColors.text)),
           ]),
         );
     final profit = _n(t['shipProfit']);
@@ -388,7 +388,7 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
           child: ListTile(
             dense: true,
             leading: leading?.call(r),
-            title: Text(tr('${r['orderNo']} · ${r['customerName'] ?? 'Khách'} · ${r['carrierName']}')),
+            title: Text('${r['orderNo']} · ${r['customerName'] ?? tr('Khách')} · ${trLabel('${r['carrierName']}')}'),
             subtitle: Text('${r['trackingCode'] ?? ''}  ${detail(r)}'),
             trailing: action?.call(r),
             onTap: () => unawaited(PosReportOpen.sale(context, '${r['orderId']}')),

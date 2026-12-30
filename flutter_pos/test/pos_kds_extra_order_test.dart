@@ -10,7 +10,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sbox_pos/l10n/app_locale.dart';
 import 'package:sbox_pos/l10n/app_localizations.dart';
+import 'package:sbox_pos/l10n/app_tr.dart';
 import 'package:sbox_pos/models/user.dart';
 import 'package:sbox_pos/providers/auth_provider.dart';
 import 'package:sbox_pos/providers/permission_provider.dart';
@@ -273,5 +275,28 @@ void main() {
       ]);
       expect((k.cooked, k.out), (1, 1));
     });
+  });
+
+  testWidgets('thanh đầu màn bếp co vừa bề ngang ở tiếng Việt và tiếng Anh', (t) async {
+    await t.runAsync(() async {
+      final font = FontLoader('BeVietnamPro');
+      for (final f in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+        font.addFont(Future.value(ByteData.view(File('assets/fonts/BeVietnamPro-$f.ttf').readAsBytesSync().buffer)));
+      }
+      await font.load();
+    });
+    addTearDown(() => AppLocale.setLanguageCode('vi'));
+    for (final lang in const ['vi', 'en']) {
+      await _board(t, _Kitchen(), expoStep: true, act: () async {
+        AppLocale.setLanguageCode(lang);
+        // Hẹp nhất trước: mỗi hàng chỉ báo tràn khung một lần.
+        for (final w in const [760.0, 834.0, 960.0, 1024.0, 1100.0, 1280.0]) {
+          t.view.physicalSize = Size(w, 800);
+          await _settle(t, 2);
+          expect(t.takeException(), isNull, reason: '$lang · rộng $w');
+          expect(find.text(tr('Ra món')).hitTestable(), findsWidgets, reason: '$lang · rộng $w');
+        }
+      });
+    }
   });
 }

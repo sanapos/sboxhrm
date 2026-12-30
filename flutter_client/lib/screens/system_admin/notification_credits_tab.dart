@@ -473,7 +473,7 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
               return ListTile(
                 dense: true,
                 title: Text(
-                  '${delta > 0 ? '+' : ''}$delta · còn $bal · ${row['source'] ?? ''}',
+                  tr('${delta > 0 ? '+' : ''}$delta · còn $bal · ${row['source'] ?? ''}'),
                   style: const TextStyle(fontSize: 13),
                 ),
                 subtitle: store.isNotEmpty ? Text(store) : null,

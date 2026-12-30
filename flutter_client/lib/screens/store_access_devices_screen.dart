@@ -143,7 +143,7 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
   }
 
   Future<void> _release(_Device d) async {
-    final label = d.name == null || d.name!.isEmpty ? d.platformLabel : '${d.name} (${d.platformLabel})';
+    final label = d.name == null || d.name!.isEmpty ? d.platformLabel : '${d.name} (${tr(d.platformLabel)})';
     final ok = await _confirm(
       d.isThis ? 'Gỡ máy đang dùng?' : 'Gỡ $label?',
       d.isThis
@@ -361,9 +361,9 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
             const SizedBox(height: 2),
             Text(
               [
-                (d.user == null || d.user!.isEmpty) ? 'Chưa rõ tài khoản' : d.user!,
+                (d.user == null || d.user!.isEmpty) ? tr('Chưa rõ tài khoản') : d.user!,
                 agoText(d.lastSeen),
-                if (d.key.isNotEmpty) 'Mã ${d.key}',
+                if (d.key.isNotEmpty) tr('Mã ${d.key}'),
               ].join(' · '),
               style: SboxType.captionStyle(),
             ),

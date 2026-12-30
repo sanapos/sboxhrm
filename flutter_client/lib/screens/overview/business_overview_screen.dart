@@ -1232,7 +1232,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
       actions: [
         // Điện thoại kéo xuống để làm mới; máy tính cần nút.
         if (!SboxBreakpoints.isMobile(context))
-          SboxIconButton(icon: Icons.refresh_rounded, tooltip: 'Tải lại số liệu', onPressed: _loading ? null : _load),
+          SboxIconButton(icon: Icons.refresh_rounded, tooltip: tr('Tải lại số liệu'), onPressed: _loading ? null : _load),
       ],
     );
     final filters = _mode == OverviewMode.hrm

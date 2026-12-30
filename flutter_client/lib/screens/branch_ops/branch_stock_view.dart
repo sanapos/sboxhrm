@@ -93,7 +93,7 @@ class _BranchStockViewState extends State<BranchStockView> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
                     Expanded(
-                      child: Text(tr('${b['name']}${b['isHeadquarter'] == true ? ' (trụ sở)' : ''}'),
+                      child: Text('${b['name']}${b['isHeadquarter'] == true ? tr(' (trụ sở)') : ''}',
                           style: TextStyle(
                               fontWeight: b['id'].toString() == _branchId ? FontWeight.w800 : FontWeight.w600)),
                     ),
@@ -154,7 +154,7 @@ class _BranchStockViewState extends State<BranchStockView> {
                       child: ChoiceChip(
                         visualDensity: VisualDensity.compact,
                         avatar: const Icon(Icons.storefront_rounded, size: 16),
-                        label: Text(tr(b.name)),
+                        label: Text(trLabel(b.name)),
                         selected: _branchId == b.id,
                         onSelected: (_) {
                           setState(() => _branchId = b.id);

@@ -362,10 +362,10 @@ class _BusinessTripCaseDetailScreenState
   Future<void> _editCaseHeader() async {
     final c = _case;
     if (c == null) return;
-    final titleCtrl = TextEditingController(text: tr(c['title']?.toString() ?? ''));
+    final titleCtrl = TextEditingController(text: c['title']?.toString() ?? '');
     final destCtrl =
-        TextEditingController(text: tr(c['destination']?.toString() ?? ''));
-    final noteCtrl = TextEditingController(text: tr(c['note']?.toString() ?? ''));
+        TextEditingController(text: c['destination']?.toString() ?? '');
+    final noteCtrl = TextEditingController(text: c['note']?.toString() ?? '');
     DateTime? from = DateTime.tryParse(c['tripFromDate']?.toString() ?? '');
     DateTime? to = DateTime.tryParse(c['tripToDate']?.toString() ?? '');
 
@@ -516,7 +516,7 @@ class _BusinessTripCaseDetailScreenState
   Future<void> _advanceDialog() async {
     final amountCtrl = TextEditingController();
     final reasonCtrl =
-        TextEditingController(text: tr(_case?['title']?.toString() ?? ''));
+        TextEditingController(text: _case?['title']?.toString() ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -625,7 +625,7 @@ class _BusinessTripCaseDetailScreenState
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('Dư ứng công tác')),
-          content: Text(tr('${tr('Hạch toán dư ')}${_currency.format(bal.abs())}.\n'
+          content: Text(tr('Hạch toán dư ${_currency.format(bal.abs())}.\n'
             'Chọn cách xử lý:'),
             style: const TextStyle(height: 1.4),
           ),
@@ -797,7 +797,7 @@ class _BusinessTripCaseDetailScreenState
                                 ),
                               )
                             : const Icon(Icons.attach_file),
-                        title: Text(tr(name),
+                        title: Text(trLabel(name),
                             maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: Text(
                             tr(isImg ? 'Chạm để xem trong app' : 'Chạm để mở tệp')),
@@ -978,9 +978,9 @@ class _BusinessTripCaseDetailScreenState
 
     final amountCtrl =
         TextEditingController(text: line.amount > 0 ? PosVndThousandsFormatter.format(line.amount) : '');
-    final descCtrl = TextEditingController(text: tr(line.description));
-    final noteCtrl = TextEditingController(text: tr(line.note));
-    final invoiceCtrl = TextEditingController(text: tr(line.invoiceNumber ?? ''));
+    final descCtrl = TextEditingController(text: line.description);
+    final noteCtrl = TextEditingController(text: line.note);
+    final invoiceCtrl = TextEditingController(text: line.invoiceNumber ?? '');
     var categoryId = line.categoryId;
     var categoryName = line.categoryName;
     var docType = line.docType;
@@ -1072,7 +1072,7 @@ class _BusinessTripCaseDetailScreenState
                         final name = c['name']?.toString() ?? '';
                         final selected = id == categoryId;
                         return ChoiceChip(
-                          label: Text(tr(name)),
+                          label: Text(trLabel(name)),
                           selected: selected,
                           selectedColor: _theme.withValues(alpha: 0.2),
                           onSelected: (_) => setSheet(() {
@@ -1403,7 +1403,7 @@ class _BusinessTripCaseDetailScreenState
               children: [
                 Expanded(
                   child: Text(
-                    tr(c['title']?.toString() ?? ''),
+                    trLabel(c['title']?.toString() ?? ''),
                     style: const TextStyle(
                         fontSize: 18, fontWeight: FontWeight.w700),
                   ),
@@ -1428,12 +1428,12 @@ class _BusinessTripCaseDetailScreenState
             const SizedBox(height: 8),
             Text(tr('NV: ${c['employeeName'] ?? '—'}')),
             if ((c['destination']?.toString().isNotEmpty ?? false))
-              Text(tr('${tr('Điểm đến: ')}${c['destination']}')),
+              Text(tr('Điểm đến: ${c['destination']}')),
             if (c['tripFromDate'] != null || c['tripToDate'] != null)
-              Text(tr('${tr('Thời gian: ')}${_fmtDate(c['tripFromDate'])} → ${_fmtDate(c['tripToDate'])}'),
+              Text(tr('Thời gian: ${_fmtDate(c['tripFromDate'])} → ${_fmtDate(c['tripToDate'])}'),
               ),
             if ((c['note']?.toString().isNotEmpty ?? false))
-              Text(tr('${tr('Ghi chú: ')}${c['note']}')),
+              Text(tr('Ghi chú: ${c['note']}')),
           ],
         ),
       ),
@@ -1453,10 +1453,11 @@ class _BusinessTripCaseDetailScreenState
               children: [
                 const Icon(Icons.payments_outlined, color: _theme),
                 const SizedBox(width: 8),
-                Text(tr('Ứng công tác'),
-                    style:
-                        TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                const Spacer(),
+                Expanded(
+                  child: Text(tr('Ứng công tác'),
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                ),
                 if (_status == 0 && _canCreate)
                   FilledButton.tonal(
                     onPressed: _advanceDialog,
@@ -1472,8 +1473,8 @@ class _BusinessTripCaseDetailScreenState
                     : tr('Đã ứng: ${_currency.format(_advanceAmount)}'),
                 style: const TextStyle(fontSize: 16)),
             if (advance != null) ...[
-              Text(tr('${tr('Trạng thái: ')}${advanceStatusLabel(advance['status'])}')),
-              Text(tr('${tr('Đã chi: ')}${advance['isPaid'] == true ? 'Có' : 'Chưa'}')),
+              Text(tr('Trạng thái: ${advanceStatusLabel(advance['status'])}')),
+              Text(tr('Đã chi: ${advance['isPaid'] == true ? 'Có' : 'Chưa'}')),
             ] else if (_status == 0)
               Text(tr('Chưa có phiếu ứng. Có thể tạo ứng trước, hoặc bỏ qua và hạch toán trực tiếp.'),
                 style: TextStyle(color: SboxColors.slate700, height: 1.35),
@@ -1577,7 +1578,7 @@ class _BusinessTripCaseDetailScreenState
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  tr(cat['name']?.toString() ?? ''),
+                                  trLabel(cat['name']?.toString() ?? ''),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -1695,7 +1696,7 @@ class _BusinessTripCaseDetailScreenState
             ),
             if (settlement != null) ...[
               const SizedBox(height: 8),
-              Text(tr('${tr('Trạng thái HT: ')}${advanceStatusLabel(settlement['status'])}'),
+              Text(tr('Trạng thái HT: ${advanceStatusLabel(settlement['status'])}'),
                 style: TextStyle(color: SboxColors.slate700),
               ),
               if ((settlement['rejectionReason']?.toString() ?? '')
@@ -1727,7 +1728,7 @@ class _BusinessTripCaseDetailScreenState
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        tr(settlement['rejectionReason'].toString()),
+                        trLabel(settlement['rejectionReason'].toString()),
                         style: const TextStyle(
                             height: 1.35, color: Color(0xFF9A3412)),
                       ),

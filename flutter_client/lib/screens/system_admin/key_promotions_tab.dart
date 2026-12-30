@@ -153,7 +153,7 @@ class KeyPromotionsTabState extends State<KeyPromotionsTab> {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(name),
+              Text(trLabel(name),
                   style: const TextStyle(
                       fontWeight: FontWeight.w600, fontSize: 14),
                   maxLines: 1,
@@ -229,11 +229,11 @@ class KeyPromotionsTabState extends State<KeyPromotionsTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr(promo['name'] ?? ''),
+                      Text(trLabel(promo['name'] ?? ''),
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 16)),
                       const SizedBox(height: 2),
-                      Text(tr('${tr('Gói: ')}${promo['servicePackageName'] ?? 'N/A'}'),
+                      Text(tr('Gói: ${promo['servicePackageName'] ?? 'N/A'}'),
                           style: TextStyle(
                               color: SboxColors.slate600, fontSize: 13)),
                     ],
@@ -354,7 +354,7 @@ class KeyPromotionsTabState extends State<KeyPromotionsTab> {
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr('Xác nhận xóa')),
         content: Text(tr(
-            '${tr('Bạn có chắc muốn xóa chương trình "')}${promo['name']}"?')),
+            'Bạn có chắc muốn xóa chương trình "${promo['name']}"?')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
@@ -380,15 +380,15 @@ class KeyPromotionsTabState extends State<KeyPromotionsTab> {
 
   void _showCreateEditDialog(Map<String, dynamic>? promo) {
     final isEdit = promo != null;
-    final nameCtrl = TextEditingController(text: tr(promo?['name'] ?? ''));
+    final nameCtrl = TextEditingController(text: promo?['name'] ?? '');
     final bonus1Ctrl =
-        TextEditingController(text: tr((promo?['bonus1Key'] ?? 0).toString()));
+        TextEditingController(text: (promo?['bonus1Key'] ?? 0).toString());
     final bonus2Ctrl =
-        TextEditingController(text: tr((promo?['bonus2Keys'] ?? 0).toString()));
+        TextEditingController(text: (promo?['bonus2Keys'] ?? 0).toString());
     final bonus3Ctrl =
-        TextEditingController(text: tr((promo?['bonus3Keys'] ?? 0).toString()));
+        TextEditingController(text: (promo?['bonus3Keys'] ?? 0).toString());
     final bonus4Ctrl =
-        TextEditingController(text: tr((promo?['bonus4Keys'] ?? 0).toString()));
+        TextEditingController(text: (promo?['bonus4Keys'] ?? 0).toString());
 
     String? selectedPackageId = promo?['servicePackageId']?.toString();
     DateTime startDate =
@@ -425,7 +425,7 @@ class KeyPromotionsTabState extends State<KeyPromotionsTab> {
                     items: _packages
                         .map((p) => DropdownMenuItem<String>(
                               value: p['id']?.toString(),
-                              child: Text(tr(p['name'] ?? '')),
+                              child: Text(trLabel(p['name'] ?? '')),
                             ))
                         .toList(),
                     onChanged: (v) => setDlg(() => selectedPackageId = v),

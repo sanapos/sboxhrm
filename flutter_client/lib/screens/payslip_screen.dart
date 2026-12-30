@@ -341,7 +341,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
 
   String _periodLabel(String key) {
     final parts = key.split('-');
-    return parts.length == 2 ? 'T${parts[1]}/${parts[0]}' : key;
+    return parts.length == 2 ? trAs('T${parts[1]}/${parts[0]}', 'Tháng ${parts[1]}/${parts[0]}') : key;
   }
 
   String _moneyShort(num v) => '${NumberFormat('#,##0', 'vi_VN').format(v)} đ';
@@ -784,7 +784,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
     } else {
       parts.add('Tất cả năm');
     }
-    if (_filterMonth != null) parts.add('T$_filterMonth');
+    if (_filterMonth != null) parts.add(trMonth(_filterMonth!));
     if (_filterEmployeeUserId != null) {
       final hit = _payslips.where((p) => p['employeeUserId']?.toString() == _filterEmployeeUserId);
       final name = hit.isEmpty ? '' : (hit.first['employeeName']?.toString() ?? '');
@@ -952,7 +952,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
     final month = p['month'];
     final year = p['year'];
     final monthDisplay = month != null && year != null
-        ? 'T${month.toString().padLeft(2, '0')}/$year'
+        ? trAs('T${month.toString().padLeft(2, '0')}/$year', 'Tháng $month/$year')
         : '';
     final empName = p['employeeName']?.toString() ?? '';
     final dept = p['department']?.toString() ?? '';
@@ -1011,7 +1011,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              tr(empName.isNotEmpty ? empName : 'Nhân viên'),
+                              trName(empName.isNotEmpty ? empName : 'Nhân viên'),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
@@ -1163,7 +1163,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                     const SizedBox(height: 12),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(tr('${tr('Phiếu chi: ')}${p['cashTransactionCode']}'),
+                      child: Text(tr('Phiếu chi: ${p['cashTransactionCode']}'),
                         style:
                             TextStyle(fontSize: 12, color: SboxColors.slate600),
                       ),
@@ -1174,7 +1174,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        tr(p['notes'].toString()),
+                        trLabel(p['notes'].toString()),
                         style:
                             TextStyle(fontSize: 12, color: SboxColors.slate600),
                       ),
@@ -1546,7 +1546,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                         color: HrmPageChrome.primaryNavy),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(tr('${tr('Chấm công kỳ lương ')}${payslip['month']}/${payslip['year']}'),
+                      child: Text(tr('Chấm công kỳ lương ${payslip['month']}/${payslip['year']}'),
                         style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.bold),
                       ),
@@ -1639,7 +1639,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
         if (data['attendanceLogs'] is List &&
             (data['attendanceLogs'] as List).isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text(tr('${tr('Log chấm công gốc (')}${(data['attendanceLogs'] as List).length})'),
+          Text(tr('Log chấm công gốc (${(data['attendanceLogs'] as List).length})'),
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
           ),
           const SizedBox(height: 8),
@@ -1663,7 +1663,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                 style: const TextStyle(fontSize: 13),
               ),
               subtitle: Text(
-                tr('${log['stateLabel'] ?? ''} • ${log['deviceName'] ?? ''}'),
+                '${tr('${log['stateLabel'] ?? ''}')} • ${log['deviceName'] ?? ''}',
                 style: const TextStyle(fontSize: 11),
               ),
             );

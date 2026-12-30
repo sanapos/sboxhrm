@@ -291,7 +291,7 @@ class _A4PageMarksPainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
       final tp = TextPainter(
         text: TextSpan(
-          text: 'Trang $i / $pages',
+          text: tr('Trang $i / $pages'),
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
@@ -306,7 +306,7 @@ class _A4PageMarksPainter extends CustomPainter {
     if (pages > 1) {
       final tp = TextPainter(
         text: TextSpan(
-          text: 'Trang $pages / $pages',
+          text: tr('Trang $pages / $pages'),
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,

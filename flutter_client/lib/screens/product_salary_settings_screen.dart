@@ -326,7 +326,7 @@ class _ProductSalarySettingsScreenState
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(tr(item['name'] ?? ''),
+                  child: Text(trLabel(item['name'] ?? ''),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 16,
@@ -364,7 +364,7 @@ class _ProductSalarySettingsScreenState
                 child: Text(
                     [
                       if ((item['unit'] as String? ?? '').isNotEmpty) '${tr('Đơn vị: ')}${item['unit']}',
-                      if (groupName.isNotEmpty) '${tr('Nhóm: ')}${tr(groupName)}',
+                      if (groupName.isNotEmpty) '${tr('Nhóm: ')}${trLabel(groupName)}',
                     ].join(' · '),
                     style: const TextStyle(
                         fontSize: 12, color: SboxColors.slate500)),
@@ -436,7 +436,7 @@ class _ProductSalarySettingsScreenState
                         children: [
                           Padding(
                               padding: const EdgeInsets.all(10),
-                              child: Text(tr('${tr('Bậc ')}${tier['tierLevel'] ?? entry.key + 1}'),
+                              child: Text(tr('Bậc ${tier['tierLevel'] ?? entry.key + 1}'),
                                   style: const TextStyle(fontSize: 13))),
                           Padding(
                               padding: const EdgeInsets.all(10),
@@ -536,8 +536,8 @@ class _ProductSalarySettingsScreenState
   }
 
   void _showEditGroupDialog(Map<String, dynamic> group) {
-    final nameCtl = TextEditingController(text: tr(group['name'] ?? ''));
-    final descCtl = TextEditingController(text: tr(group['description'] ?? ''));
+    final nameCtl = TextEditingController(text: group['name'] ?? '');
+    final descCtl = TextEditingController(text: group['description'] ?? '');
     showDialog(
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
@@ -569,7 +569,7 @@ class _ProductSalarySettingsScreenState
                 context: context,
                 builder: (c) => ScrollableAlertDialog(
                   title: Text(tr('Xác nhận xóa')),
-                  content: Text(tr('${tr('Xóa nhóm "')}${group['name']}"? Các sản phẩm trong nhóm cũng sẽ bị xóa.')),
+                  content: Text(tr('Xóa nhóm "${group['name']}"? Các sản phẩm trong nhóm cũng sẽ bị xóa.')),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(c, false),
@@ -633,10 +633,10 @@ class _ProductSalarySettingsScreenState
   void _showItemDialog(Map<String, dynamic>? item) {
     final isMobile = Responsive.isMobile(context);
     final isEdit = item != null;
-    final codeCtl = TextEditingController(text: tr(item?['code'] ?? ''));
-    final nameCtl = TextEditingController(text: tr(item?['name'] ?? ''));
-    final unitCtl = TextEditingController(text: tr(item?['unit'] ?? ''));
-    final descCtl = TextEditingController(text: tr(item?['description'] ?? ''));
+    final codeCtl = TextEditingController(text: item?['code'] ?? '');
+    final nameCtl = TextEditingController(text: item?['name'] ?? '');
+    final unitCtl = TextEditingController(text: item?['unit'] ?? '');
+    final descCtl = TextEditingController(text: item?['description'] ?? '');
     String? selectedGroupId =
         item?['productGroupId']?.toString() ?? _selectedGroupId;
 
@@ -656,10 +656,10 @@ class _ProductSalarySettingsScreenState
     final maxCtls = <TextEditingController>[];
     final priceCtls = <TextEditingController>[];
     for (var t in tiers) {
-      minCtls.add(TextEditingController(text: tr('${t['minQuantity'] ?? 0}')));
-      maxCtls.add(TextEditingController(text: tr(t['maxQuantity']?.toString() ?? '')));
+      minCtls.add(TextEditingController(text: '${t['minQuantity'] ?? 0}'));
+      maxCtls.add(TextEditingController(text: t['maxQuantity']?.toString() ?? ''));
       final p = t['unitPrice'];
-      priceCtls.add(TextEditingController(text: tr(p is double ? '${p.toInt()}' : '${p ?? 0}')));
+      priceCtls.add(TextEditingController(text: p is double ? '${p.toInt()}' : '${p ?? 0}'));
     }
 
     Future<void> onSave() async {
@@ -719,7 +719,7 @@ class _ProductSalarySettingsScreenState
             items: _groups
                 .map((g) => DropdownMenuItem(
                     value: g['id']?.toString(),
-                    child: Text(tr(g['name'] ?? ''))))
+                    child: Text(trLabel(g['name'] ?? ''))))
                 .toList(),
             onChanged: (v) =>
                 setDlgState(() => selectedGroupId = v),
@@ -816,9 +816,9 @@ class _ProductSalarySettingsScreenState
                       'unitPrice': 0.0,
                       'tierLevel': tiers.length + 1,
                     });
-                    minCtls.add(TextEditingController(text: tr('0')));
+                    minCtls.add(TextEditingController(text: '0'));
                     maxCtls.add(TextEditingController(text: ''));
-                    priceCtls.add(TextEditingController(text: tr('0')));
+                    priceCtls.add(TextEditingController(text: '0'));
                   });
                 },
                 icon: const Icon(Icons.add, size: 16),
@@ -1052,7 +1052,7 @@ class _ProductSalarySettingsScreenState
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr('Xác nhận xóa')),
-        content: Text(tr('${tr('Xóa sản phẩm "')}${item['name']}"?')),
+        content: Text(tr('Xóa sản phẩm "${item['name']}"?')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),

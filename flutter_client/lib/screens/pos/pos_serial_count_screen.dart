@@ -362,7 +362,7 @@ class _PosSerialCountScreenState extends State<PosSerialCountScreen> {
                 onTap: () => _open(s['id'].toString()),
                 leading: Icon(s['source'] == 'RFID' ? Icons.sensors_rounded : Icons.qr_code_2_rounded,
                     color: SboxColors.brand600),
-                title: Text(tr('${s['countNo']} · ${s['name']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                title: Text('${s['countNo']} · ${s['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text(tr(
                     '${_status(s['status'])} · ${_dt(s['startedAt'])}'
                     '${s['status'] == 'Completed' ? ' · thiếu ${_n(s['missingQty'])}/${_n(s['expectedQty'])}' : ''}')),
@@ -503,7 +503,7 @@ class _PosSerialCountScreenState extends State<PosSerialCountScreen> {
               child: Row(children: [
                 Expanded(
                   child: Text(
-                    tr('${r['code']}${r['productName'] != null ? ' · ${r['productName']}' : ''}'),
+                    '${r['code']}${r['productName'] != null ? ' · ${r['productName']}' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

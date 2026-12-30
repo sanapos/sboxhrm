@@ -183,7 +183,7 @@ class _BulkAccountsState extends State<_BulkAccounts> {
     final items = [for (final x in (r['items'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
     final ok = items.where((x) => x['success'] == true).toList();
     final copy = [
-      'Mật khẩu chung: ${_pass.text}',
+      '${tr('Mật khẩu chung')}: ${_pass.text}',
       for (final x in ok) '${x['employeeName']}: ${x['userName'] ?? x['email'] ?? ''}',
     ].join('\n');
     return ListView(padding: const EdgeInsets.all(20), shrinkWrap: true, children: [
@@ -210,7 +210,7 @@ class _BulkAccountsState extends State<_BulkAccounts> {
             color: x['success'] == true ? SboxColors.success : (x['skipped'] == true ? SboxColors.warning : SboxColors.danger),
           ),
           title: Text('${x['employeeName'] ?? ''}'),
-          subtitle: Text(x['success'] == true ? 'Tên đăng nhập: ${x['userName'] ?? ''}' : '${x['message'] ?? ''}'),
+          subtitle: Text(x['success'] == true ? tr('Tên đăng nhập: ${x['userName'] ?? ''}') : '${x['message'] ?? ''}'),
         ),
     ]);
   }

@@ -902,7 +902,6 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
     final dateFormat = DateFormat('dd/MM');
     final days =
         List.generate(7, (i) => _selectedWeekStart.add(Duration(days: i)));
-    final dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final now = DateTime.now();
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final myUserId = authProvider.user?.id;
@@ -976,7 +975,8 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                       color: SboxColors.brand50,
                       borderRadius: BorderRadius.circular(10)),
                   child: Text(
-                    tr('T$weekNumber (${dateFormat.format(_selectedWeekStart)}-${dateFormat.format(weekEnd)})'),
+                    trAs('T$weekNumber (${dateFormat.format(_selectedWeekStart)}-${dateFormat.format(weekEnd)})',
+                        'Tuần $weekNumber (${dateFormat.format(_selectedWeekStart)}-${dateFormat.format(weekEnd)})'),
                     style: const TextStyle(
                         color: SboxColors.slate900,
                         fontWeight: FontWeight.w600,
@@ -1060,7 +1060,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                   ),
                                   child: Column(
                                     children: [
-                                      Text(tr(dayLabels[di]),
+                                      Text(trWeekday(di + 1),
                                           style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w700,
@@ -1118,7 +1118,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                               color: SboxColors.slate200))),
                                   child: Column(
                                     children: [
-                                      Text(tr(shift.name),
+                                      Text(trLabel(shift.name),
                                           style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w700,
@@ -1254,7 +1254,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
             Icon(icon, size: 10, color: color),
             const SizedBox(width: 2),
           ],
-          Text(tr(name),
+          Text(trLabel(name),
               style: TextStyle(
                   fontSize: 9, fontWeight: FontWeight.w700, color: color),
               maxLines: 1,
@@ -1406,7 +1406,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                   color: HrmPageChrome.chipDark, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                  child: Text(tr('${shift.name} - ${day.day}/${day.month}'),
+                  child: Text('${trLabel(shift.name)} - ${day.day}/${day.month}',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 16))),
               Container(
@@ -1457,7 +1457,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
               const Icon(Icons.cancel, color: SboxColors.danger, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                  child: Text(tr('${shift.name} - ${day.day}/${day.month}'),
+                  child: Text('${trLabel(shift.name)} - ${day.day}/${day.month}',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 16))),
               Container(
@@ -1528,7 +1528,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                   size: 20),
               const SizedBox(width: 8),
               Expanded(
-                  child: Text(tr('${shift.name} - ${day.day}/${day.month}'),
+                  child: Text('${trLabel(shift.name)} - ${day.day}/${day.month}',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 16))),
               Container(
@@ -1694,7 +1694,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                 fontSize: 11, color: SboxColors.slate500)),
                         const SizedBox(height: 4),
                         Text(
-                            tr('${shift.name} (${_formatTime(shift.startTime)}-${_formatTime(shift.endTime)})'),
+                            '${trLabel(shift.name)} (${_formatTime(shift.startTime)}-${_formatTime(shift.endTime)})',
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 13)),
                         Text(tr('Ngày ${day.day}/${day.month}/${day.year}'),
@@ -1721,7 +1721,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                       .map((c) => DropdownMenuItem(
                             value: c['userId']?.toString(),
                             child: Text(
-                                tr('${c['fullName'] ?? ''} (${c['employeeCode'] ?? ''})'),
+                                '${c['fullName'] ?? ''} (${c['employeeCode'] ?? ''})',
                                 overflow: TextOverflow.ellipsis),
                           ))
                       .toList(),
@@ -1744,7 +1744,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                       .map((s) => DropdownMenuItem(
                             value: s.id,
                             child: Text(
-                                tr('${s.name} (${_formatTime(s.startTime)}-${_formatTime(s.endTime)})')),
+                                '${trLabel(s.name)} (${_formatTime(s.startTime)}-${_formatTime(s.endTime)})'),
                           ))
                       .toList(),
                   onChanged: (v) => setDialogState(() => targetShiftId = v ?? shift.id),
@@ -1862,7 +1862,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                 fontSize: 11, color: SboxColors.slate500)),
                         const SizedBox(height: 4),
                         Text(
-                            tr('${shift.name} (${_formatTime(shift.startTime)}-${_formatTime(shift.endTime)})'),
+                            '${trLabel(shift.name)} (${_formatTime(shift.startTime)}-${_formatTime(shift.endTime)})',
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 13)),
                         Text(tr('Ngày ${day.day}/${day.month}/${day.year}'),
@@ -2019,7 +2019,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      tr('${DateFormat('E dd/MM', 'vi').format(reg.date)} - ${shift?.name ?? (reg.isDayOff ? 'Nghỉ' : 'Ca')}'),
+                      '${trDate('E dd/MM', reg.date)} - ${trLabel(shift?.name ?? (reg.isDayOff ? 'Nghỉ' : 'Ca'))}',
                       style: const TextStyle(
                           fontSize: 12, color: SboxColors.slate900),
                     ),
@@ -2166,9 +2166,10 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              tr(isMobile
-                  ? 'T$weekNumber (${dateFormat.format(_selectedWeekStart)}-${dateFormat.format(weekEnd)})'
-                  : 'Tuần $weekNumber (${dateFormat.format(_selectedWeekStart)} - ${dateFormat.format(weekEnd)})'),
+              isMobile
+                  ? trAs('T$weekNumber (${dateFormat.format(_selectedWeekStart)}-${dateFormat.format(weekEnd)})',
+                      'Tuần $weekNumber (${dateFormat.format(_selectedWeekStart)}-${dateFormat.format(weekEnd)})')
+                  : tr('Tuần $weekNumber (${dateFormat.format(_selectedWeekStart)} - ${dateFormat.format(weekEnd)})'),
               style: const TextStyle(
                   color: SboxColors.slate900,
                   fontWeight: FontWeight.w600,
@@ -2208,7 +2209,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                       overflow: TextOverflow.ellipsis)),
               ..._branches.map((b) => DropdownMenuItem<String?>(
                     value: b['id']?.toString(),
-                    child: Text(tr(b['name']?.toString() ?? ''),
+                    child: Text(trLabel(b['name']?.toString() ?? ''),
                         overflow: TextOverflow.ellipsis),
                   )),
             ],
@@ -2248,7 +2249,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
             value: null, child: Text(tr(_l10n.allDepartments))),
         ..._departments.map((d) => DropdownMenuItem<String>(
               value: d['name']?.toString() ?? '',
-              child: Text(tr(d['name']?.toString() ?? ''),
+              child: Text(trLabel(d['name']?.toString() ?? ''),
                   overflow: TextOverflow.ellipsis),
             )),
       ],
@@ -2284,7 +2285,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
         DropdownMenuItem<String>(value: null, child: Text(tr(_l10n.allEmployees))),
         ..._filteredEmployees.map((e) => DropdownMenuItem<String>(
               value: _effectiveUserId(e),
-              child: Text(tr(e.fullName), overflow: TextOverflow.ellipsis),
+              child: Text(trName(e.fullName), overflow: TextOverflow.ellipsis),
             )),
       ],
       onChanged: (value) {
@@ -2583,8 +2584,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                 size: 16, color: SboxColors.slate500),
                             const SizedBox(width: 8),
                             Text(
-                                tr(DateFormat('dd/MM/yyyy (EEEE)', 'vi')
-                                    .format(sourceDate)),
+                                trDate('dd/MM/yyyy (EEEE)', sourceDate),
                                 style:
                                     const TextStyle(color: SboxColors.slate900)),
                           ],
@@ -2625,7 +2625,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                             .map((d) => Chip(
                                   backgroundColor: SboxColors.brand50,
                                   label: Text(
-                                      tr(DateFormat('dd/MM (EEE)', 'vi').format(d)),
+                                      trDate('dd/MM (EEE)', d),
                                       style: const TextStyle(
                                           fontSize: 11,
                                           color: SboxColors.slate900)),
@@ -2700,7 +2700,6 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
     final lastDay = DateTime(calendarMonth.year, calendarMonth.month + 1, 0);
     final startWeekday = firstDay.weekday; // 1=Monday
     final daysInMonth = lastDay.day;
-    final dayNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final today = DateTime.now();
 
     List<Widget> weekRows = [];
@@ -2807,18 +2806,19 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
           const SizedBox(height: 4),
           // Day names header
           Row(
-            children: dayNames
-                .map((d) => Expanded(
-                      child: Center(
-                          child: Text(tr(d),
-                              style: TextStyle(
-                                  color: d == 'CN'
-                                      ? SboxColors.danger
-                                      : SboxColors.slate500,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600))),
-                    ))
-                .toList(),
+            children: [
+              for (var weekday = 1; weekday <= 7; weekday++)
+                Expanded(
+                  child: Center(
+                      child: Text(trWeekday(weekday),
+                          style: TextStyle(
+                              color: weekday == DateTime.sunday
+                                  ? SboxColors.danger
+                                  : SboxColors.slate500,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600))),
+                ),
+            ],
           ),
           const SizedBox(height: 4),
           ...weekRows,
@@ -2886,7 +2886,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                 return CheckboxListTile(
                   value: isChecked,
                   onChanged: (v) => onToggleEmployee(effId, v ?? false),
-                  title: Text(tr(employee.fullName),
+                  title: Text(trName(employee.fullName),
                       style: const TextStyle(fontSize: 13)),
                   dense: true,
                   visualDensity: VisualDensity.compact,
@@ -3084,7 +3084,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                             const Icon(Icons.date_range,
                                 size: 16, color: HrmPageChrome.primaryNavy),
                             const SizedBox(width: 8),
-                            Text(tr('${tr('Tuần ')}${_getWeekNumber(sourceWeekStart)}: ${DateFormat('dd/MM').format(sourceWeekStart)} - ${DateFormat('dd/MM/yyyy').format(sourceWeekEnd)}'),
+                            Text(tr('Tuần ${_getWeekNumber(sourceWeekStart)}: ${DateFormat('dd/MM').format(sourceWeekStart)} - ${DateFormat('dd/MM/yyyy').format(sourceWeekEnd)}'),
                               style: const TextStyle(
                                   color: SboxColors.slate900,
                                   fontWeight: FontWeight.w500),
@@ -3127,7 +3127,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                             const Icon(Icons.calendar_today,
                                 size: 16, color: SboxColors.slate500),
                             const SizedBox(width: 8),
-                            Text(tr('${tr('Tuần ')}${_getWeekNumber(targetWeekStart)}: ${DateFormat('dd/MM').format(targetWeekStart)} - ${DateFormat('dd/MM/yyyy').format(targetWeekStart.add(const Duration(days: 6)))}'),
+                            Text(tr('Tuần ${_getWeekNumber(targetWeekStart)}: ${DateFormat('dd/MM').format(targetWeekStart)} - ${DateFormat('dd/MM/yyyy').format(targetWeekStart.add(const Duration(days: 6)))}'),
                               style: const TextStyle(color: SboxColors.slate900),
                             ),
                           ],
@@ -3195,7 +3195,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                   targetWeekStart.add(Duration(days: 7 * i));
                               return Chip(
                                 backgroundColor: SboxColors.brand50,
-                                label: Text(tr('${tr('Tuần ')}${_getWeekNumber(wStart)}: ${DateFormat('dd/MM').format(wStart)}'),
+                                label: Text(tr('Tuần ${_getWeekNumber(wStart)}: ${DateFormat('dd/MM').format(wStart)}'),
                                     style: const TextStyle(
                                         fontSize: 10,
                                         color: HrmPageChrome.primaryNavy)),
@@ -3888,14 +3888,13 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
   Widget _buildPendingGrid() {
     final days =
         List.generate(7, (i) => _selectedWeekStart.add(Duration(days: i)));
-    final dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final now = DateTime.now();
     final canEdit = Provider.of<PermissionProvider>(context, listen: false)
         .canEdit('WorkSchedule');
     final focused = _pendingFocusedDay;
 
     if (focused != null) {
-      return _buildPendingDayDetail(days[focused], dayLabels[focused], canEdit);
+      return _buildPendingDayDetail(days[focused], trWeekday(focused + 1), canEdit);
     }
 
     final emps = _filteredEmployees;
@@ -3966,7 +3965,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         ),
                         child: Column(
                           children: [
-                            Text(tr(dayLabels[di]),
+                            Text(trWeekday(di + 1),
                                 style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -4019,7 +4018,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tr(emp.fullName),
+                          Text(trName(emp.fullName),
                               style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
@@ -4127,7 +4126,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
   }
 
   Widget _buildPendingDayDetail(DateTime day, String dayLabel, bool canEdit) {
-    final dateStr = DateFormat('EEEE dd/MM/yyyy', 'vi').format(day);
+    final dateStr = trDate('EEEE dd/MM/yyyy', day);
     final emps = _filteredEmployees;
     // Group data per employee for this day
     return Container(
@@ -4244,7 +4243,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(tr(emp.fullName),
+                            Text(trName(emp.fullName),
                                 style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
@@ -4298,12 +4297,11 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
   Widget _buildApprovedGrid() {
     final days =
         List.generate(7, (i) => _selectedWeekStart.add(Duration(days: i)));
-    final dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final now = DateTime.now();
     final focused = _approvedFocusedDay;
 
     if (focused != null) {
-      return _buildApprovedDayDetail(days[focused], dayLabels[focused]);
+      return _buildApprovedDayDetail(days[focused], trWeekday(focused + 1));
     }
 
     final emps = _filteredEmployees;
@@ -4381,7 +4379,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         ),
                         child: Column(
                           children: [
-                            Text(tr(dayLabels[di]),
+                            Text(trWeekday(di + 1),
                                 style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -4434,14 +4432,14 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tr(emp.fullName),
+                          Text(trName(emp.fullName),
                               style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   color: SboxColors.slate900),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis),
-                          Text(tr(emp.department ?? emp.employeeCode),
+                          Text(trLabel(emp.department ?? emp.employeeCode),
                               style: const TextStyle(
                                   fontSize: 9, color: SboxColors.slate500)),
                         ],
@@ -4523,11 +4521,11 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr(emp.fullName),
+              Text(trName(emp.fullName),
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, fontSize: 16)),
               const SizedBox(height: 4),
-              Text(tr(DateFormat('EEEE dd/MM/yyyy', 'vi').format(day)),
+              Text(trDate('EEEE dd/MM/yyyy', day),
                   style: const TextStyle(
                       fontSize: 13, color: SboxColors.slate500)),
               const SizedBox(height: 12),
@@ -4624,7 +4622,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
   }
 
   Widget _buildApprovedDayDetail(DateTime day, String dayLabel) {
-    final dateStr = DateFormat('EEEE dd/MM/yyyy', 'vi').format(day);
+    final dateStr = trDate('EEEE dd/MM/yyyy', day);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -4740,7 +4738,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                 color: _colorForShift(shift)
                                     .withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(6)),
-                            child: Text(tr(shift.name),
+                            child: Text(trLabel(shift.name),
                                 style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
@@ -4810,7 +4808,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
               children: [
                 Icon(Icons.account_tree_outlined, size: 15, color: primary),
                 const SizedBox(width: 6),
-                Text(tr(branchName),
+                Text(trLabel(branchName),
                     style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -5140,7 +5138,6 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
   Widget _buildShiftCentricTable() {
     final days =
         List.generate(7, (i) => _selectedWeekStart.add(Duration(days: i)));
-    final dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final now = DateTime.now();
     final canEdit = Provider.of<PermissionProvider>(context, listen: false)
         .canEdit('WorkSchedule');
@@ -5148,7 +5145,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
 
     // If a day is focused, show single-day detail view
     if (focused != null) {
-      return _buildSingleDayDetail(days[focused], dayLabels[focused], canEdit);
+      return _buildSingleDayDetail(days[focused], trWeekday(focused + 1), canEdit);
     }
 
     // Normal 7-day grid
@@ -5213,7 +5210,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         ),
                         child: Column(
                           children: [
-                            Text(tr(dayLabels[di]),
+                            Text(trWeekday(di + 1),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -5269,7 +5266,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                               right: BorderSide(color: SboxColors.slate200))),
                       child: Column(
                         children: [
-                          Text(tr(shift.name),
+                          Text(trLabel(shift.name),
                               style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -5306,7 +5303,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
 
   /// Single-day detail view: shows employee names per shift for one day
   Widget _buildSingleDayDetail(DateTime day, String dayLabel, bool canEdit) {
-    final dateStr = DateFormat('EEEE dd/MM/yyyy', 'vi').format(day);
+    final dateStr = trDate('EEEE dd/MM/yyyy', day);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
@@ -5398,7 +5395,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                 color: _colorForShift(shift)
                                     .withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(6)),
-                            child: Text(tr(shift.name),
+                            child: Text(trLabel(shift.name),
                                 style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
@@ -5519,7 +5516,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
         children: [
           Icon(icon, size: 12, color: color),
           const SizedBox(width: 4),
-          Text(tr(name),
+          Text(trName(name),
               style: TextStyle(
                   fontSize: 11, color: color, fontWeight: FontWeight.w600)),
         ],
@@ -5670,13 +5667,13 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr(shift.name),
+          Text(trLabel(shift.name),
               style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                   color: SboxColors.slate900)),
           Text(
-              tr('${DateFormat('EEEE dd/MM/yyyy', 'vi').format(day)} • ${_formatTime(shift.startTime)}-${_formatTime(shift.endTime)}'),
+              '${trDate('EEEE dd/MM/yyyy', day)} • ${_formatTime(shift.startTime)}-${_formatTime(shift.endTime)}',
               style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
         ]),
         content: SizedBox(
@@ -5729,7 +5726,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         ic = Icons.hourglass_empty;
                         label = 'Chờ duyệt';
                     }
-                    return _detailEmpRow('${emp.fullName} ($label)', c, ic);
+                    return _detailEmpRow('${emp.fullName} (${tr(label)})', c, ic);
                   }),
                   const SizedBox(height: 8),
                 ],
@@ -5773,7 +5770,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
           Icon(icon, size: 14, color: color),
           const SizedBox(width: 6),
           Expanded(
-              child: Text(tr(name),
+              child: Text(trName(name),
                   style: TextStyle(
                       fontSize: 12,
                       color: color,
@@ -5848,7 +5845,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
               ]),
               const SizedBox(height: 4),
               Text(
-                  tr('${DateFormat('EEEE dd/MM/yyyy', 'vi').format(day)}  •  ${_formatTime(shift.startTime)} - ${_formatTime(shift.endTime)}'),
+                  '${trDate('EEEE dd/MM/yyyy', day)}  •  ${_formatTime(shift.startTime)} - ${_formatTime(shift.endTime)}',
                   style:
                       const TextStyle(fontSize: 13, color: SboxColors.slate500)),
             ]),
@@ -5944,7 +5941,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                                           ? HrmPageChrome.chipLight
                                           : SboxColors.slate400,
                                     ),
-                              title: Text(tr(emp.fullName),
+                              title: Text(trName(emp.fullName),
                                   style: TextStyle(
                                     color: isAssigned
                                         ? SboxColors.slate500
@@ -6013,7 +6010,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         }
                       },
                 icon: const Icon(Icons.check, size: 18),
-                label: Text(tr('${tr('Thêm ')}${selectedIds.isEmpty ? '' : '(${selectedIds.length})'}')),
+                label: Text(tr('Thêm ${selectedIds.isEmpty ? '' : '(${selectedIds.length})'}')),
                 style: FilledButton.styleFrom(
                   backgroundColor: HrmPageChrome.chipLight,
                   disabledBackgroundColor: SboxColors.slate300,
@@ -6119,7 +6116,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               ...shiftNames.map((name) => Text(
-                    tr(name),
+                    trLabel(name),
                     style: const TextStyle(
                         color: Color(0xFF856404),
                         fontWeight: FontWeight.bold,
@@ -6221,7 +6218,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                 )
               : null;
           shiftWidgets.add(Text(
-            tr(shift?.name ?? 'Ca làm'),
+            trLabel(shift?.name ?? 'Ca làm'),
             style: const TextStyle(
                 color: Colors.white, fontWeight: FontWeight.bold, fontSize: 10),
             textAlign: TextAlign.center,
@@ -6417,7 +6414,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('${tr('Ngày: ')}${DateFormat('EEEE, dd/MM/yyyy', 'vi').format(day)}'),
+              Text(tr('Ngày: ${trDate('EEEE, dd/MM/yyyy', day)}'),
                 style: const TextStyle(color: SboxColors.slate500),
               ),
               const SizedBox(height: 16),
@@ -6459,7 +6456,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                     style: TextStyle(color: SboxColors.slate900)),
                 const SizedBox(height: 8),
                 ..._shifts.map((shift) => CheckboxListTile(
-                      title: Text(tr(shift.name),
+                      title: Text(trLabel(shift.name),
                           style: const TextStyle(color: SboxColors.slate900)),
                       subtitle: Text(
                         tr('${_formatTime(shift.startTime)} - ${_formatTime(shift.endTime)}'),
@@ -6619,7 +6616,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                   });
                 },
                 label: Text(
-                  tr('${employee.firstName} - ${DateFormat('dd/MM').format(reg['date'])} - ${reg['isDayOff'] == true ? (reg['note'] ?? 'Nghỉ phép') : shift?.name ?? ''}'),
+                  '${employee.firstName} - ${DateFormat('dd/MM').format(reg['date'])} - ${trLabel('${reg['isDayOff'] == true ? (reg['note'] ?? 'Nghỉ phép') : shift?.name ?? ''}')}',
                   style: TextStyle(
                       color: _colorForShift(shift), fontSize: 12, fontWeight: FontWeight.w600),
                 ),
@@ -6826,7 +6823,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tr('${employee.fullName} - ${DateFormat('dd/MM/yyyy (EEEE)', 'vi').format(reg.date)}'),
+                          '${trName(employee.fullName)} - ${trDate('dd/MM/yyyy (EEEE)', reg.date)}',
                           style: const TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 13,
@@ -7245,7 +7242,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                             borderRadius: BorderRadius.circular(4)),
                       ),
                       const SizedBox(width: 8),
-                      Text(tr(shift.name),
+                      Text(trLabel(shift.name),
                           style: const TextStyle(
                               color: SboxColors.slate900,
                               fontWeight: FontWeight.w600,
@@ -8035,7 +8032,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(tr(employee.fullName.toUpperCase()),
+                Text(trName(employee.fullName.toUpperCase()),
                     style: const TextStyle(
                         color: SboxColors.slate900,
                         fontWeight: FontWeight.w600,
@@ -8274,7 +8271,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tr(employee.fullName.toUpperCase()),
+                              Text(trName(employee.fullName.toUpperCase()),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
@@ -8359,7 +8356,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
               decoration: BoxDecoration(
                   color: HrmPageChrome.primaryNavy.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(4)),
-              child: Text(tr(empName),
+              child: Text(trName(empName),
                   style: const TextStyle(
                       fontSize: 10,
                       color: HrmPageChrome.primaryNavy,
@@ -8379,7 +8376,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                   color: const Color(0xFFFFC107).withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(4),
                   border: Border.all(color: const Color(0xFFFFC107), width: 1)),
-              child: Text(tr(empName),
+              child: Text(trName(empName),
                   style: const TextStyle(
                       fontSize: 10,
                       color: Color(0xFF856404),
@@ -8443,7 +8440,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tr(shift.name),
+                              Text(trLabel(shift.name),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
@@ -8532,12 +8529,12 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(tr(employee.fullName.toUpperCase()),
+              Text(trName(employee.fullName.toUpperCase()),
                   style: const TextStyle(
                       color: SboxColors.slate900,
                       fontWeight: FontWeight.w600,
                       fontSize: 13)),
-              Text(tr(employee.department ?? employee.employeeCode),
+              Text(trLabel(employee.department ?? employee.employeeCode),
                   style:
                       const TextStyle(color: SboxColors.slate500, fontSize: 11)),
             ],
@@ -8791,12 +8788,12 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tr(employee.fullName.toUpperCase()),
+                              Text(trName(employee.fullName.toUpperCase()),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
                                       color: SboxColors.slate900)),
-                              Text(tr(employee.department ?? employee.employeeCode),
+                              Text(trLabel(employee.department ?? employee.employeeCode),
                                   style: const TextStyle(
                                       fontSize: 11, color: SboxColors.slate500)),
                             ]),
@@ -8913,7 +8910,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr('${tr('Gửi thông báo đến nhân viên chưa đăng ký lịch làm việc cho tuần ')}${DateFormat('dd/MM').format(fromDate)} - ${DateFormat('dd/MM/yyyy').format(toDate)}.'),
+                Text(tr('Gửi thông báo đến nhân viên chưa đăng ký lịch làm việc cho tuần ${DateFormat('dd/MM').format(fromDate)} - ${DateFormat('dd/MM/yyyy').format(toDate)}.'),
                     style: const TextStyle(
                         fontSize: 13, color: SboxColors.slate500)),
                 const SizedBox(height: 16),
@@ -8935,7 +8932,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         value: null, child: Text(tr('Tất cả phòng ban'))),
                     ..._departments.map((d) => DropdownMenuItem<String?>(
                           value: d['name']?.toString(),
-                          child: Text(tr(d['name']?.toString() ?? '')),
+                          child: Text(trLabel(d['name']?.toString() ?? '')),
                         )),
                   ],
                   onChanged: (v) => setDialogState(() => selectedDept = v),
@@ -9041,7 +9038,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                         .map((s) => DropdownMenuItem<Shift>(
                               value: s,
                               child: Text(
-                                  tr('${s.name} (${_formatTime(s.startTime)}-${_formatTime(s.endTime)})'),
+                                  '${trLabel(s.name)} (${_formatTime(s.startTime)}-${_formatTime(s.endTime)})',
                                   style: const TextStyle(fontSize: 13)),
                             ))
                         .toList(),
@@ -9077,8 +9074,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                             size: 16, color: SboxColors.slate500),
                         const SizedBox(width: 8),
                         Text(
-                            tr(DateFormat('EEEE dd/MM/yyyy', 'vi')
-                                .format(selectedDate)),
+                            trDate('EEEE dd/MM/yyyy', selectedDate),
                             style: const TextStyle(fontSize: 13)),
                       ]),
                     ),
@@ -9102,7 +9098,7 @@ class _WorkScheduleScreenState extends State<WorkScheduleScreen>
                           value: null, child: Text(tr('Tất cả phòng ban'))),
                       ..._departments.map((d) => DropdownMenuItem<String?>(
                             value: d['name']?.toString(),
-                            child: Text(tr(d['name']?.toString() ?? '')),
+                            child: Text(trLabel(d['name']?.toString() ?? '')),
                           )),
                     ],
                     onChanged: (v) => setDialogState(() => selectedDept = v),

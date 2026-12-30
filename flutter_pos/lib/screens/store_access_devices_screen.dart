@@ -265,8 +265,8 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
                     ],
                   ),
                   subtitle: Text(
-                    tr('${user == null || user.isEmpty ? '—' : user}'
-                        ' · ${_seenText(row['lastSeenAt'] ?? row['LastSeenAt'])}'),
+                    '${user == null || user.isEmpty ? '—' : user}'
+                        ' · ${tr(_seenText(row['lastSeenAt'] ?? row['LastSeenAt']))}',
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: !canEdit

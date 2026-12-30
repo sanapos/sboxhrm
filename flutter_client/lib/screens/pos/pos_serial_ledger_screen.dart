@@ -36,7 +36,7 @@ class _PosSerialLedgerScreenState extends State<PosSerialLedgerScreen> {
     '': ('Tất cả', SboxColors.slate600),
     'InStock': ('Trong kho', SboxColors.success),
     'Sold': ('Đã bán', SboxColors.brand600),
-    'Removed': ('Đã xuất', SboxColors.slate500),
+    'Removed': ('Đã xuất kho', SboxColors.slate500),
     'Missing': ('Thiếu', SboxColors.danger),
   };
 
@@ -151,7 +151,7 @@ class _PosSerialLedgerScreenState extends State<PosSerialLedgerScreen> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             children: [
               Text(tr('${d['serialNumber']}'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-              Text(tr('${product?['name'] ?? ''}'), style: const TextStyle(color: SboxColors.slate600)),
+              Text(trLabel('${product?['name'] ?? ''}'), style: const TextStyle(color: SboxColors.slate600)),
               const SizedBox(height: 6),
               Wrap(spacing: 8, children: [
                 _pill(_label(d['status']?.toString()), _color(d['status']?.toString())),
@@ -276,7 +276,7 @@ class _PosSerialLedgerScreenState extends State<PosSerialLedgerScreen> {
                                   onTap: () => _detail(x),
                                   title: Text(tr('${x['serialNumber']}'),
                                       style: const TextStyle(fontWeight: FontWeight.w800)),
-                                  subtitle: Text(tr('${x['productName'] ?? ''}${sub.isEmpty ? '' : '\n$sub'}'),
+                                  subtitle: Text('${x['productName'] ?? ''}${sub.isEmpty ? '' : '\n${tr(sub)}'}',
                                       maxLines: 3, overflow: TextOverflow.ellipsis),
                                   isThreeLine: sub.isNotEmpty,
                                   trailing: _pill(_label(st), _color(st)),

@@ -630,7 +630,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
                     items: presets
                         .map((p) => DropdownMenuItem(
                               value: p.paperSize,
-                              child: Text(tr(p.name)),
+                              child: Text(trLabel(p.name)),
                             ))
                         .toList(),
                     onChanged: (v) {
@@ -1200,7 +1200,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
                           p.name.trim().toLowerCase())
                       .length;
                   final title = sameName > 1
-                      ? '${p.name} ($source)'
+                      ? '${p.name} (${tr(source)})'
                       : p.name;
                   return ListTile(
                     leading: Icon(

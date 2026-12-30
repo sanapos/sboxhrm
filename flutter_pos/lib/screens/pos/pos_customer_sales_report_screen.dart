@@ -128,7 +128,7 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
           subtitle: 'Theo doanh thu',
           child: SboxDonutChart(slices: [
             SboxSlice('Khách cũ', oldRevAll),
-            SboxSlice('Khách mới ($newCountAll)', newRevAll, color: SboxColors.success),
+            SboxSlice(tr('Khách mới ($newCountAll)'), newRevAll, color: SboxColors.success),
             if (walkInRev > 0) SboxSlice('Khách lẻ', walkInRev, color: SboxColors.slate400),
           ]),
         ),
@@ -272,7 +272,7 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
         Row(
           children: [
             Expanded(
-              child: Text(tr(r['name']?.toString() ?? '—'),
+              child: Text(trLabel(r['name']?.toString() ?? '—'),
                   style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
             if (isNew)

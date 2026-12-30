@@ -135,7 +135,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
   }
 
   String _jobTitle(Map<String, dynamic> i) =>
-      '${docLabel('${i['documentType']}')} ${refLabel(i['referenceNo'])}'.trim();
+      '${tr(docLabel('${i['documentType']}'))} ${refLabel(i['referenceNo'])}'.trim();
 
   int get _problemCount => _items.where((i) => (i['problem'] ?? '') != '' && i['problem'] != 'cancelled').length;
   int get _waitingCount => _items.where((i) => const {'Queued', 'Claimed', 'Printing'}.contains(i['status'])).length;
@@ -204,7 +204,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
     if (res['isSuccess'] == true) {
       NotificationOverlayManager().showSuccess(
         title: printerId == null ? 'Đã gửi in lại' : 'Đã chuyển máy in',
-        message: tr(_jobTitle(i)),
+        message: _jobTitle(i),
       );
       await _load(silent: true);
     } else {
@@ -248,7 +248,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
               ListTile(
                 enabled: p['id'].toString() != current,
                 leading: _healthDot(p),
-                title: Text(tr('${p['name']}')),
+                title: Text(trLabel('${p['name']}')),
                 subtitle: Text(tr(_printerOffline(p)
                     ? '${_printerSubtitle(p)} · đang mất kết nối'
                     : _printerSubtitle(p))),
@@ -454,7 +454,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Hủy lệnh in?')),
-        content: Text(tr('${_jobTitle(i)} — máy in sẽ không in phiếu này nữa.')),
+        content: Text('${_jobTitle(i)} — ${tr('máy in sẽ không in phiếu này nữa.')}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Không'))),
           FilledButton(
@@ -541,7 +541,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
                   _healthDot(p),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(tr('${p['name']}'),
+                    child: Text(trLabel('${p['name']}'),
                         maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
@@ -605,7 +605,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr(_jobTitle(i)),
+                      Text(_jobTitle(i),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700)),

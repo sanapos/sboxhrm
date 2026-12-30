@@ -685,10 +685,10 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
     }
 
     final amountCtrl = TextEditingController(
-        text: tr(isEditing ? (ticket['amount'] ?? 0).toString() : ''));
-    final descCtrl = TextEditingController(text: tr(ticket?['description'] ?? ''));
+        text: isEditing ? (ticket['amount'] ?? 0).toString() : '');
+    final descCtrl = TextEditingController(text: ticket?['description'] ?? '');
     final minutesCtrl = TextEditingController(
-        text: tr(isEditing ? (ticket['minutesLateOrEarly'] ?? '').toString() : ''));
+        text: isEditing ? (ticket['minutesLateOrEarly'] ?? '').toString() : '');
     String selectedType =
         isEditing ? (ticket['type'] ?? 'Violation') : 'Violation';
     String? selectedEmployeeId =
@@ -811,7 +811,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                       final code = emp['employeeCode'] ?? '';
                       return DropdownMenuItem(
                           value: emp['id'].toString(),
-                          child: Text(tr('$code - $name'),
+                          child: Text('$code - $name',
                               overflow: TextOverflow.ellipsis));
                     }).toList(),
                     onChanged: (v) =>
@@ -1136,7 +1136,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                     color: SboxColors.isBoss ? SboxColors.iconOnBox : _getStatusColor(status), size: 28),
               ),
               const SizedBox(height: 12),
-              Text(tr(ticket['employeeName'] ?? 'N/A'),
+              Text(trName(ticket['employeeName'] ?? 'N/A'),
                   style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -1513,7 +1513,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tr(ticket['employeeName'] ?? 'N/A'),
+                          Text(trName(ticket['employeeName'] ?? 'N/A'),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 14,
@@ -1842,7 +1842,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                                 style: TextStyle(fontSize: 13))),
                         ..._branches.map((b) => DropdownMenuItem<String?>(
                             value: b['id']?.toString(),
-                            child: Text(tr(b['name']?.toString() ?? ''),
+                            child: Text(trLabel(b['name']?.toString() ?? ''),
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 13)))),
                       ],
@@ -2013,7 +2013,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tr(ticket['employeeName'] ?? 'N/A'),
+                          Text(trName(ticket['employeeName'] ?? 'N/A'),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 14,
@@ -2137,7 +2137,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(tr(ticket['employeeName'] ?? 'N/A'),
+                            Text(trName(ticket['employeeName'] ?? 'N/A'),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600, fontSize: 14)),
                             const SizedBox(height: 2),
@@ -2177,7 +2177,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                   if (ticket['description'] != null &&
                       (ticket['description'] as String).isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    Text(tr(ticket['description']),
+                    Text(trLabel(ticket['description']),
                         style: const TextStyle(
                             fontSize: 12, color: SboxColors.slate500),
                         maxLines: 1,
@@ -2238,7 +2238,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                         ],
                         if (isApproved) ...[
                           if (ticket['cashTransactionCode'] != null) ...[
-                            Text(tr('${tr('Phiếu thu: ')}${ticket['cashTransactionCode']}'),
+                            Text(tr('Phiếu thu: ${ticket['cashTransactionCode']}'),
                                 style: TextStyle(
                                     fontSize: 11, color: SboxColors.okSwatch[600])),
                             const SizedBox(width: 8),
@@ -2264,7 +2264,7 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
                   if (status == 'Cancelled' &&
                       ticket['cancellationReason'] != null) ...[
                     const SizedBox(height: 6),
-                    Text(tr('${tr('Lý do hủy: ')}${ticket['cancellationReason']}'),
+                    Text(tr('Lý do hủy: ${ticket['cancellationReason']}'),
                         style: TextStyle(
                             fontSize: 11,
                             color: Colors.red[300],

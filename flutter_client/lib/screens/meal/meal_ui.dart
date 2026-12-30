@@ -11,8 +11,11 @@ class MealUi {
   static const _weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
   static final _money = NumberFormat('#,##0', 'vi_VN');
 
+  /// Tiếng Việt, để ghép vào câu rồi mới dịch.
   static String weekday(DateTime d) => _weekdays[d.weekday - 1];
-  static String dateLong(DateTime d) => '${weekday(d)}, ${DateFormat('dd/MM/yyyy').format(d)}';
+
+  /// «Thứ Hai, 12/05/2026», đã dịch.
+  static String dateLong(DateTime d) => '${tr(weekday(d))}, ${DateFormat('dd/MM/yyyy').format(d)}';
   static String money(num? v) => '${_money.format(v ?? 0)} đ';
   static String time(DateTime d) => DateFormat('HH:mm').format(d);
   static String ymd(DateTime d) => DateFormat('yyyy-MM-dd').format(d);

@@ -91,9 +91,9 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
   @override
   void initState() {
     super.initState();
-    _copiesCtrl = TextEditingController(text: tr('1'));
+    _copiesCtrl = TextEditingController(text: '1');
     _lanHostCtrl = TextEditingController();
-    _lanPortCtrl = TextEditingController(text: tr('9100'));
+    _lanPortCtrl = TextEditingController(text: '9100');
     _selectedTemplate = posBarcodeLabelTemplateById(_labelPrinter.templateId) ??
         defaultBarcodeLabelTemplate;
     _loadPrinterSettings();
@@ -372,9 +372,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
         if (ok) {
           NotificationOverlayManager().showSuccess(
             title: 'Đã gửi in tem',
-            message: tr(
-              '$_countText → ${labelLocal.name}',
-            ),
+            message: '${tr(_countText)} → ${labelLocal.name}',
           );
         } else {
           NotificationOverlayManager().showError(
@@ -412,7 +410,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
         if (cloudOk) {
           NotificationOverlayManager().showSuccess(
             title: 'Đã gửi in tem',
-            message: tr('$_countText (cloud)'),
+            message: '${tr(_countText)} (cloud)',
           );
           return;
         }
@@ -904,8 +902,8 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
             ),
             ..._btDevices.map(
               (d) => ListTile(
-                title: Text(tr(d['name'] ?? 'Máy in')),
-                subtitle: Text(tr(d['address'] ?? '')),
+                title: Text(trLabel(d['name'] ?? 'Máy in')),
+                subtitle: Text(trLabel(d['address'] ?? '')),
                 onTap: () {
                   setState(() {
                     _labelPrinter = _labelPrinter.copyWith(
@@ -996,7 +994,7 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          tr(t.name),
+                          trLabel(t.name),
                           textAlign: TextAlign.center,
                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                         ),

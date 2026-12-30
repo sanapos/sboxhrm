@@ -72,7 +72,7 @@ class AbsenceDayActions {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                tr(employeeName),
+                trName(employeeName),
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -280,7 +280,7 @@ class AbsenceDayActions {
     } catch (_) {}
 
     final amountCtrl =
-        TextEditingController(text: tr(defaultAmount.toStringAsFixed(0)));
+        TextEditingController(text: defaultAmount.toStringAsFixed(0));
     final descCtrl = TextEditingController(
       text:
           tr('Nghỉ không phép — ${DateFormat('dd/MM/yyyy').format(date)} ($employeeName)'),
@@ -294,7 +294,7 @@ class AbsenceDayActions {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('$employeeName · ${DateFormat('dd/MM/yyyy').format(date)}')),
+            Text('$employeeName · ${DateFormat('dd/MM/yyyy').format(date)}'),
             const SizedBox(height: 12),
             TextField(
               controller: amountCtrl,

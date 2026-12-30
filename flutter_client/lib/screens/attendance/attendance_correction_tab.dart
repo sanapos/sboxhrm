@@ -603,7 +603,7 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(request.employeeName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trName(request.employeeName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(tr([typeLabel, DateFormat('dd/MM').format(request.correctionDate), '${request.originalTime} \u2192 ${request.requestedTime}'].join(' \u00b7 ')),
                 style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -642,7 +642,7 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(request.employeeName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(trName(request.employeeName), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 2),
             Text(tr([typeLabel, DateFormat('dd/MM').format(request.correctionDate), request.processedBy ?? ''].where((s) => s.isNotEmpty).join(' \u00b7 ')),
               style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -689,7 +689,7 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
                   Row(
                     children: [
                       Text(
-                        tr(request.employeeName),
+                        trName(request.employeeName),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 13),
                       ),
@@ -823,7 +823,7 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
                   Row(
                     children: [
                       Text(
-                        tr(request.employeeName),
+                        trName(request.employeeName),
                         style: const TextStyle(
                             fontWeight: FontWeight.w500, fontSize: 13),
                       ),
@@ -1181,7 +1181,7 @@ class AttendanceCorrectionTabState extends State<AttendanceCorrectionTab> {
                   children: [
                     Text(tr('Nhân viên: ${request.employeeName}')),
                     Text(tr('Loại: ${request.correctionType}')),
-                    Text(tr('${tr('Ngày: ')}${DateFormat('dd/MM/yyyy').format(request.correctionDate)}')),
+                    Text(tr('Ngày: ${DateFormat('dd/MM/yyyy').format(request.correctionDate)}')),
                   ],
                 ),
               ),

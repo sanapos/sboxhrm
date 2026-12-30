@@ -666,7 +666,7 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
                     flex: 3,
                     child: Padding(
                       padding: const EdgeInsets.only(right: 12),
-                      child: Text(tr(r.supplierName ?? '—'),
+                      child: Text(trName(r.supplierName ?? '—'),
                           style: const TextStyle(fontSize: 13),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis),
@@ -778,7 +778,7 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
                 rows: r.lines.map((l) {
                   return DataRow(cells: [
                     DataCell(Text(tr(l.productCode), style: const TextStyle(fontSize: 12))),
-                    DataCell(Text(tr(l.productName), style: const TextStyle(fontSize: 12))),
+                    DataCell(Text(trLabel(l.productName), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr(l.qty.toStringAsFixed(0)), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr('${_moneyFmt.format(l.costPrice)} đ'), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr('${_moneyFmt.format(l.discountAmount)} đ'), style: const TextStyle(fontSize: 12))),

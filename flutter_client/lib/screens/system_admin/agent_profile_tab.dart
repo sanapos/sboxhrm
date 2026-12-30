@@ -364,14 +364,14 @@ class AgentProfileTabState extends State<AgentProfileTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(p['name']?.toString() ?? 'Đại lý'),
+                  trLabel(p['name']?.toString() ?? 'Đại lý'),
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(tr('${tr('Mã đại lý: ')}${p['code'] ?? '—'}'),
+                Text(tr('Mã đại lý: ${p['code'] ?? '—'}'),
                   style: TextStyle(color: SboxColors.slate600, fontSize: 13),
                 ),
               ],

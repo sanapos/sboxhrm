@@ -653,14 +653,14 @@ class WhLineCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      tr(name),
+                      trLabel(name),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: WhMobileTheme.titleMedium.copyWith(fontSize: 13),
                     ),
                     if (code != null && code!.isNotEmpty)
                       Text(
-                        tr('$code${unit != null ? ' · $unit' : ''}'),
+                        '$code${unit != null ? ' · $unit' : ''}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: WhMobileTheme.caption.copyWith(fontSize: 10),

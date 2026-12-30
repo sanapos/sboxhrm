@@ -355,7 +355,7 @@ class _PosLineQtyDialogState extends State<_PosLineQtyDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              tr(widget.productName),
+              trLabel(widget.productName),
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             if (widget.serialOnly) ...[

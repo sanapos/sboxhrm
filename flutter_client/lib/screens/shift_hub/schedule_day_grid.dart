@@ -51,9 +51,11 @@ class ScheduleDayGrid extends StatelessWidget {
       final avail = inner - nameW;
       final colW = tpls.isEmpty ? minCol : math.max(minCol, (avail - offW) / tpls.length);
       final gridW = math.max(avail, colW * tpls.length + offW);
-      final rowH = compact ? 48.0 : 54.0;
-      // Điện thoại: tên ca 2 dòng + giờ + định mức cần 70 điểm; máy đặt chữ to thì đầu cột cao theo để không tràn.
-      final headH = (compact ? 72.0 : 70.0) * (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.6);
+      // Máy đặt chữ to thì hàng và đầu cột cao theo để không tràn.
+      final text = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.6);
+      final rowH = (compact ? 48.0 : 54.0) * text;
+      // Điện thoại: tên ca 2 dòng + giờ + định mức cần 70 điểm.
+      final headH = (compact ? 72.0 : 70.0) * text;
 
       Widget rowBox(Widget child, {double? h, Color? color}) => Container(
             height: h ?? rowH,
@@ -214,7 +216,8 @@ class ScheduleDayGrid extends StatelessWidget {
           Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: compact ? 12.5 : 13, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
           if (flag != null)
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: flag)
+            // Chữ Hàn / Nhật / Trung cao hơn: co nhãn trong phần còn lại của hàng.
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: flag))
           else if (dept.isNotEmpty)
             Text(dept, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: SboxColors.slate500)),
         ]),

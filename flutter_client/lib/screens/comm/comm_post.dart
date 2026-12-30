@@ -449,12 +449,12 @@ class _CommPostCardState extends State<CommPostCard> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
                     decoration: BoxDecoration(color: chColor.withValues(alpha: 0.12), borderRadius: SboxRadius.pillAll),
-                    child: Text(tr(p.channelName!), style: SboxType.captionStyle(chColor).copyWith(fontWeight: FontWeight.w600)),
+                    child: Text(trLabel(p.channelName!), style: SboxType.captionStyle(chColor).copyWith(fontWeight: FontWeight.w600)),
                   ),
                 ),
               Tooltip(
                 message: '${p.when.day}/${p.when.month}/${p.when.year} ${p.when.hour.toString().padLeft(2, '0')}:${p.when.minute.toString().padLeft(2, '0')}',
-                child: Text(commTimeAgo(p.when), style: SboxType.captionStyle()),
+                child: Text(tr(commTimeAgo(p.when)), style: SboxType.captionStyle()),
               ),
               if (p.audience != null && !p.audience!.isEveryone)
                 Tooltip(message: tr('Gửi cho một nhóm người'), child: const Icon(Icons.group_outlined, size: 14, color: SboxColors.slate400)),
@@ -629,7 +629,6 @@ class _CommPostCardState extends State<CommPostCard> {
 
   Widget _eventBox() {
     final d = p.eventAt!;
-    const months = ['', 'Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'Th10', 'Th11', 'Th12'];
     final past = d.isBefore(DateTime.now());
     return Container(
       padding: const EdgeInsets.all(12),
@@ -640,7 +639,7 @@ class _CommPostCardState extends State<CommPostCard> {
           padding: const EdgeInsets.symmetric(vertical: 6),
           decoration: BoxDecoration(color: SboxColors.surface, borderRadius: SboxRadius.mdAll),
           child: Column(children: [
-            Text(months[d.month], style: SboxType.captionStyle(SboxColors.dangerText).copyWith(fontWeight: FontWeight.w700)),
+            Text(commMonth(d.month), style: SboxType.captionStyle(SboxColors.dangerText).copyWith(fontWeight: FontWeight.w700)),
             Text('${d.day}', style: SboxType.headlineStyle()),
           ]),
         ),
@@ -971,14 +970,14 @@ class CommCommentBubble extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 6, top: 2),
               child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text(commTimeAgo(c.createdAt), style: SboxType.captionStyle()),
+                Text(tr(commTimeAgo(c.createdAt)), style: SboxType.captionStyle()),
                 if (c.edited) Text(tr(' · đã sửa'), style: SboxType.captionStyle()),
                 if (onLike != null)
                   action(c.myLiked ? 'Đã thích' : 'Thích', onLike, color: c.myLiked ? SboxColors.brand700 : null),
                 if (onReply != null) action('Trả lời', onReply),
                 if (onEdit != null && c.canEdit) action('Sửa', onEdit, weight: FontWeight.w500),
                 if (onDelete != null && c.canDelete) action('Xóa', onDelete, color: SboxColors.slate500, weight: FontWeight.w500),
-                if (onReport != null) action('Báo cáo', onReport, color: SboxColors.slate500, weight: FontWeight.w500),
+                if (onReport != null) action(trAs('Báo cáo', 'Báo cáo vi phạm'), onReport, color: SboxColors.slate500, weight: FontWeight.w500),
               ]),
             ),
           ]),
@@ -1096,7 +1095,7 @@ Future<void> showCommReaders(BuildContext context, CommPost p) async {
             leading: CommAvatar(name: x.name, size: 32),
             title: Text(x.name),
             trailing: const Icon(Icons.check_circle, color: SboxColors.success, size: 18),
-            subtitle: Text(commTimeAgo((p.requireAck ? x.ackAt : x.readAt) ?? DateTime.now())),
+            subtitle: Text(tr(commTimeAgo((p.requireAck ? x.ackAt : x.readAt) ?? DateTime.now()))),
           ),
       ]),
     ),
@@ -1359,7 +1358,7 @@ class _CommPostDetailPageState extends State<CommPostDetailPage> {
           backgroundColor: SboxColors.appBarBg(SboxColors.surface),
           surfaceTintColor: Colors.transparent,
           leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: _close),
-          title: Text(tr(p?.channelName ?? 'Bài viết')),
+          title: Text(trLabel(p?.channelName ?? 'Bài viết')),
           actions: [
             if (p != null && p.status == CommStatus.published)
               IconButton(tooltip: tr('Sao chép liên kết'), icon: const Icon(Icons.link_rounded), onPressed: () => commCopyLink(context, p)),
@@ -1481,7 +1480,7 @@ class _CommPostDetailPageState extends State<CommPostDetailPage> {
                           dense: true,
                           leading: CommAvatar(name: s.name, photo: s.photo, size: 28),
                           title: Text(s.name),
-                          subtitle: s.position == null ? null : Text(s.position!),
+                          subtitle: s.position == null ? null : Text(trLabel(s.position!)),
                           onTap: () => _insertMention(s),
                         ),
                     ]),

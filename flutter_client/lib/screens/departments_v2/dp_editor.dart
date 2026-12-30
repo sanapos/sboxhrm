@@ -349,7 +349,7 @@ class _ManagerPickerState extends State<_ManagerPicker> {
                 ListTile(
                   dense: true,
                   leading: DpAvatar(name: '${e['name'] ?? ''}', photo: e['photoUrl']?.toString(), size: 32),
-                  title: Text(tr('${e['name'] ?? ''}')),
+                  title: Text(trLabel('${e['name'] ?? ''}')),
                   subtitle: Text(tr([e['employeeCode'], e['position'], e['department']]
                       .whereType<Object>()
                       .map((x) => '$x')

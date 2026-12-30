@@ -126,10 +126,10 @@ class _EditorLine {
         qtyCtrl = TextEditingController(
           text: PosQtyRules.formatInput(qty),
         ),
-        costCtrl = TextEditingController(text: tr(cost.toStringAsFixed(0))),
-        discountCtrl = TextEditingController(text: tr(discount.toStringAsFixed(0))),
-        lineNoteCtrl = TextEditingController(text: tr(lineNote ?? '')),
-        lotNoCtrl = TextEditingController(text: tr(lotNo ?? ''));
+        costCtrl = TextEditingController(text: cost.toStringAsFixed(0)),
+        discountCtrl = TextEditingController(text: discount.toStringAsFixed(0)),
+        lineNoteCtrl = TextEditingController(text: lineNote ?? ''),
+        lotNoCtrl = TextEditingController(text: lotNo ?? '');
 
   String get lineKey => '$productId:${variantId ?? extraUnitId ?? 'base'}';
 
@@ -271,8 +271,8 @@ class _PosPurchaseReceiptEditorScreenState
   final _invoiceCtrl = TextEditingController();
   final _invoiceSerialCtrl = TextEditingController();
   DateTime? _invoiceDate;
-  final _discountCtrl = TextEditingController(text: tr('0'));
-  final _paidCtrl = TextEditingController(text: tr('0'));
+  final _discountCtrl = TextEditingController(text: '0');
+  final _paidCtrl = TextEditingController(text: '0');
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   String _paymentMethod = 'Tiền mặt';
   bool _discountIsPercent = false;
@@ -908,7 +908,7 @@ class _PosPurchaseReceiptEditorScreenState
 
   Future<void> _openDiscountEditor() async {
     if (_readOnly) return;
-    final ctrl = TextEditingController(text: tr(_discountCtrl.text));
+    final ctrl = TextEditingController(text: _discountCtrl.text);
     var isPercent = _discountIsPercent;
     final ok = await showDialog<bool>(
       context: context,
@@ -967,7 +967,7 @@ class _PosPurchaseReceiptEditorScreenState
     if (_readOnly) {
       return InputDecorator(
         decoration: PosTheme.inputDecoration(label: 'Giảm giá phiếu'),
-        child: Text(tr('$display $suffix')),
+        child: Text('$display ${tr(suffix)}'),
       );
     }
     return InkWell(
@@ -1001,7 +1001,7 @@ class _PosPurchaseReceiptEditorScreenState
   }
 
   Future<void> _editLineNote(_EditorLine line) async {
-    final ctrl = TextEditingController(text: tr(line.lineNoteCtrl.text));
+    final ctrl = TextEditingController(text: line.lineNoteCtrl.text);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1838,7 +1838,7 @@ class _PosPurchaseReceiptEditorScreenState
                       value: null, child: Text(tr('— Chọn NCC —'))),
                   ..._suppliers.map((s) => DropdownMenuItem(
                         value: s.id,
-                        child: Text(tr('${s.supplierCode} · ${s.name}'),
+                        child: Text('${s.supplierCode} · ${s.name}',
                             overflow: TextOverflow.ellipsis),
                       )),
                 ],
@@ -2314,7 +2314,7 @@ class _PosPurchaseReceiptEditorScreenState
   Widget _unitCell(_EditorLine l) {
     final views = l.unitViews;
     if (_readOnly || views.length <= 1) {
-      return Text(tr(l.unitName), style: const TextStyle(fontSize: 13));
+      return Text(trLabel(l.unitName), style: const TextStyle(fontSize: 13));
     }
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(
@@ -2424,7 +2424,7 @@ class _PosPurchaseReceiptEditorScreenState
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(tr(l.productName),
+                                Text(trLabel(l.productName),
                                     style: const TextStyle(
                                         fontSize: 13, fontWeight: FontWeight.w500)),
                                 if (!_readOnly)

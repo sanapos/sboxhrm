@@ -307,11 +307,11 @@ class LicensesTabState extends State<LicensesTab> {
           DropdownMenuItem(
               value: 'activated',
               child:
-                  Text(tr('${tr('Đã kích hoạt (')}${_countByStatus('activated')})'))),
+                  Text(tr('Đã kích hoạt (${_countByStatus('activated')})'))),
           if (!widget.agentMode)
             DropdownMenuItem(
                 value: 'revoked',
-                child: Text(tr('${tr('Thu hồi (')}${_countByStatus('revoked')})'))),
+                child: Text(tr('Thu hồi (${_countByStatus('revoked')})'))),
         ],
         onChanged: (v) {
           _statusFilter = v;
@@ -373,7 +373,7 @@ class LicensesTabState extends State<LicensesTab> {
             DropdownMenuItem(value: null, child: Text(tr('Tất cả đại lý'))),
             ..._agents.map((a) => DropdownMenuItem(
                 value: a['id']?.toString(),
-                child: Text(tr(a['fullName']?.toString() ??
+                child: Text(trName(a['fullName']?.toString() ??
                     a['userName']?.toString() ??
                     '')))),
           ],
@@ -780,9 +780,9 @@ class LicensesTabState extends State<LicensesTab> {
   void _showCreateLicenseDialog() {
     String licenseType = 'Basic';
     String? selectedPackageId;
-    final daysCtrl = TextEditingController(text: tr('365'));
-    final usersCtrl = TextEditingController(text: tr('50'));
-    final devicesCtrl = TextEditingController(text: tr('10'));
+    final daysCtrl = TextEditingController(text: '365');
+    final usersCtrl = TextEditingController(text: '50');
+    final devicesCtrl = TextEditingController(text: '10');
     final notesCtrl = TextEditingController();
 
     final submit = AdminDialogSubmit();
@@ -891,12 +891,12 @@ class LicensesTabState extends State<LicensesTab> {
   }
 
   void _showBatchCreateDialog() {
-    final countCtrl = TextEditingController(text: tr('10'));
+    final countCtrl = TextEditingController(text: '10');
     String licenseType = 'Basic';
     String? selectedPackageId;
-    final daysCtrl = TextEditingController(text: tr('365'));
-    final usersCtrl = TextEditingController(text: tr('50'));
-    final devicesCtrl = TextEditingController(text: tr('10'));
+    final daysCtrl = TextEditingController(text: '365');
+    final usersCtrl = TextEditingController(text: '50');
+    final devicesCtrl = TextEditingController(text: '10');
 
     final submit = AdminDialogSubmit();
     showDialog(
@@ -1008,7 +1008,7 @@ class LicensesTabState extends State<LicensesTab> {
     String? selectedAgentId;
     String? selectedPackageId;
     String? selectedLicenseType;
-    final countCtrl = TextEditingController(text: tr('10'));
+    final countCtrl = TextEditingController(text: '10');
 
     // Count available keys
     final availableCount = _licenses
@@ -1070,7 +1070,7 @@ class LicensesTabState extends State<LicensesTab> {
                       .map((a) => DropdownMenuItem(
                           value: a['id']?.toString(),
                           child: Text(
-                              tr('${a['name'] ?? ''} (${a['code'] ?? ''})'))))
+                              '${a['name'] ?? ''} (${a['code'] ?? ''})')))
                       .toList(),
                   onChanged: (v) => setSt(() => selectedAgentId = v),
                 ),

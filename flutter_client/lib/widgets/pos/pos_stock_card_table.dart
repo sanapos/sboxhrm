@@ -260,7 +260,7 @@ class PosStockCardTable extends StatelessWidget {
           ),
           if (t.partnerName?.trim().isNotEmpty == true) ...[
             const SizedBox(height: 4),
-            Text(tr(t.partnerName!),
+            Text(trName(t.partnerName!),
                 style: TextStyle(fontSize: 12, color: SboxColors.slate700)),
           ],
         ],
@@ -337,7 +337,7 @@ class PosStockCardTable extends StatelessWidget {
           SizedBox(
             width: 100,
             child: Text(
-              tr(t.partnerName?.trim().isNotEmpty == true ? t.partnerName! : '—'),
+              trName(t.partnerName?.trim().isNotEmpty == true ? t.partnerName! : '—'),
               style: TextStyle(fontSize: 11, color: SboxColors.slate700),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -492,7 +492,7 @@ class _PosStockCardViewState extends State<PosStockCardView> {
         for (final b in s.branches)
           PopupMenuItem<String>(
             value: b.id,
-            child: Text(b.isHeadquarter ? '${tr(b.name)} · ${tr('Trụ sở')}' : tr(b.name),
+            child: Text(b.isHeadquarter ? '${trLabel(b.name)} · ${tr('Trụ sở')}' : trLabel(b.name),
                 style: TextStyle(fontWeight: _branch == b.id ? FontWeight.w700 : FontWeight.w500)),
           ),
       ],

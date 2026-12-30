@@ -153,7 +153,7 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
             'ĐVT cơ bản',
         basePrice: p?.basePrice ?? it.price,
         priceCtrl: TextEditingController(
-          text: tr(VndThousandsInputFormatter.format(it.price)),
+          text: VndThousandsInputFormatter.format(it.price),
         ),
         selected: false,
       ));
@@ -191,7 +191,7 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
         unitLabel: v.label,
         basePrice: v.basePrice,
         priceCtrl: TextEditingController(
-          text: tr(VndThousandsInputFormatter.format(v.basePrice)),
+          text: VndThousandsInputFormatter.format(v.basePrice),
         ),
         selected: select,
       ));
@@ -583,7 +583,7 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
     return Scaffold(
       backgroundColor: PosTheme.background,
       appBar: AppBar(
-        title: Text(tr(widget.priceList.name)),
+        title: Text(trLabel(widget.priceList.name)),
         backgroundColor: SboxColors.appBarBg(Colors.white),
         foregroundColor: SboxColors.appBarFg(SboxColors.text),
         elevation: 0.5,
@@ -797,7 +797,7 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(r.productName),
+                  trLabel(r.productName),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -976,7 +976,7 @@ class _BulkProductPickerSheetState extends State<_BulkProductPickerSheet> {
                       return CheckboxListTile(
                         value: on,
                         activeColor: PosTheme.kiotBlue,
-                        title: Text(tr(p.name), maxLines: 2),
+                        title: Text(trLabel(p.name), maxLines: 2),
                         subtitle: Text(tr('${p.productCode} · ${_moneyFmt(p.basePrice)} đ'),
                           style: const TextStyle(fontSize: 12),
                         ),

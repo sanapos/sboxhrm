@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:sbox_pos/utils/pos_server_clock.dart';
+import 'package:sbox_pos/l10n/app_locale.dart';
 import 'package:sbox_pos/l10n/app_localizations.dart';
 import 'package:sbox_pos/models/user.dart';
 import 'package:sbox_pos/providers/auth_provider.dart';
@@ -1167,6 +1168,24 @@ void main() {
       }
     }, timeout: const Timeout(Duration(seconds: 90)));
   }
+
+  testWidgets('Nhãn báo bếp dài hơn tiếng Việt vẫn nằm gọn trong cột tên món', (t) async {
+    addTearDown(() => AppLocale.setLanguageCode('vi'));
+    _sellExtra = const {'extraJson': '{"invoiceActionButton":"kitchen"}'};
+    for (final (lang, label) in const [('en', 'Not sent to kitchen')]) {
+      AppLocale.setLanguageCode(lang);
+      for (final size in const [Size(1280, 800), Size(1024, 600), Size(960, 540)]) {
+        // Có hàng tràn khung thì lượt dựng tự báo hỏng.
+        await run(t, size, 'nhan-bep-$lang-${size.width.round()}', (visit, shot) async {
+          await _settle(t);
+          await t.tap(find.textContaining(RegExp(r'^(Bàn|Table) 1$')).first);
+          await _settle(t);
+          await shot('gio');
+          expect(find.text(label), findsWidgets, reason: '$lang $size');
+        });
+      }
+    }
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   /// Chữ «bàn» đang hiện trên màn: chữ, gợi ý nút, thông báo.
   Set<String> tableWords() {

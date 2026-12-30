@@ -1400,11 +1400,13 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     });
 
     final canEditRoles = _section == 0 && _perm.canEdit('Role');
+    // Điện thoại: hai nút ghi đủ chữ che hết tên trang, máy hẹp thì tràn khung.
+    final phone = MediaQuery.sizeOf(context).width < SboxBreakpoints.mobile;
     final saveAction = canEditRoles
         ? Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (SboxColors.isBoss && MediaQuery.sizeOf(context).width < SboxBreakpoints.mobile)
+              if (phone)
                 IconButton(
                   tooltip: tr('Mẫu phân quyền'),
                   onPressed: _isSaving ? null : () => _openPresets(),
@@ -1437,7 +1439,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.save, size: 18),
-              label: Text(tr(_isSaving ? 'Đang lưu...' : 'Lưu thay đổi')),
+              label: Text(tr(_isSaving ? 'Đang lưu...' : phone ? 'Lưu' : 'Lưu thay đổi')),
               style: FilledButton.styleFrom(
                 backgroundColor: HrmPageChrome.primaryNavy,
                 padding:
@@ -1746,7 +1748,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               if (!HrmPageChrome.isEmbedded) const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  tr(_selectedRolePermissions!['roleDisplayName'] ?? ''),
+                  trLabel(_selectedRolePermissions!['roleDisplayName'] ?? ''),
                   style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -2113,7 +2115,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
           ),
         ),
         title: Text(
-          tr(role['roleDisplayName'] ?? role['roleName']),
+          trLabel(role['roleDisplayName'] ?? role['roleName']),
           style: TextStyle(
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             color:
@@ -2179,7 +2181,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr('${tr('Phân quyền cho: ')}${_selectedRolePermissions!['roleDisplayName']}'),
+                    Text(tr('Phân quyền cho: ${_selectedRolePermissions!['roleDisplayName']}'),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,

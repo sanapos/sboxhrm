@@ -152,7 +152,7 @@ class _HolidaySettingsScreenState extends State<HolidaySettingsScreen> {
             for (final (p, d) in missing)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text('•  ${_dm(d)}  ${tr(p.name)}${p.lunar ? ' (âm lịch)' : ''}'),
+                child: Text('•  ${_dm(d)}  ${trLabel(p.name)}${p.lunar ? ' (${tr('âm lịch')})' : ''}'),
               ),
             const SizedBox(height: 8),
             Text(tr('Ngày dương lịch cố định được đánh dấu lặp hằng năm; ngày âm lịch chỉ thêm cho năm $_year.'),
@@ -339,7 +339,7 @@ class _HolidaySettingsScreenState extends State<HolidaySettingsScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(8)),
-              child: Text('${_dm(d)} · ${tr(p.name)}', style: const TextStyle(fontSize: 12.5, color: SboxColors.slate700)),
+              child: Text('${_dm(d)} · ${trLabel(p.name)}', style: const TextStyle(fontSize: 12.5, color: SboxColors.slate700)),
             ),
         ]),
         const SizedBox(height: 12),
@@ -384,13 +384,13 @@ class _HolidaySettingsScreenState extends State<HolidaySettingsScreen> {
               ),
               child: Column(children: [
                 Text('${h.date.day}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: accent, height: 1.1)),
-                Text('ÂL ${lunar.day}/${lunar.month}', style: const TextStyle(fontSize: 10, color: SboxColors.slate500)),
+                Text(tr('ÂL ${lunar.day}/${lunar.month}'), style: const TextStyle(fontSize: 10, color: SboxColors.slate500)),
               ]),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr(h.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: SboxColors.slate900)),
+                Text(trLabel(h.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: SboxColors.slate900)),
                 const SizedBox(height: 3),
                 Text(tr(meta), style: TextStyle(fontSize: 12.5, color: weekend ? SboxColors.warningText : SboxColors.slate500)),
                 const SizedBox(height: 6),

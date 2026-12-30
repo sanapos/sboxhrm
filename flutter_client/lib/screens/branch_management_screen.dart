@@ -64,9 +64,8 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
     if (l == null || max <= 0) return null;
     final used = (l['used'] as num?)?.toInt() ?? 0;
     final full = !_canAddBranch;
-    final source = l['overridden'] == true
-        ? 'theo thiết lập riêng của cửa hàng'
-        : 'theo gói «${l['packageName'] ?? 'dịch vụ'}»';
+    final own = l['overridden'] == true;
+    final pack = l['packageName'] ?? tr('dịch vụ');
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -83,8 +82,8 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
         Expanded(
           child: Text(
             tr(full
-                ? 'Đã dùng hết $used/$max chi nhánh $source. Liên hệ quản trị / nâng gói để thêm chi nhánh.'
-                : 'Đang dùng $used/$max chi nhánh $source.'),
+                ? 'Đã dùng hết $used/$max chi nhánh ${own ? 'theo thiết lập riêng của cửa hàng' : 'theo gói «$pack»'}. Liên hệ quản trị / nâng gói để thêm chi nhánh.'
+                : 'Đang dùng $used/$max chi nhánh ${own ? 'theo thiết lập riêng của cửa hàng' : 'theo gói «$pack»'}.'),
             style: TextStyle(fontSize: 12.5, color: full ? const Color(0xFF9A3412) : (SboxColors.isBoss ? SboxColors.brand500 : const Color(0xFF1E40AF))),
           ),
         ),
@@ -209,10 +208,10 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                 labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                 isScrollable: false,
                 tabs: [
-                  for (final t in const [
-                    (Icons.list_alt_rounded, 'Danh sách'),
-                    (Icons.account_tree_outlined, 'Sơ đồ'),
-                    (Icons.insights_rounded, 'Thống kê'),
+                  for (final t in [
+                    (Icons.list_alt_rounded, tr('Danh sách')),
+                    (Icons.account_tree_outlined, trAs('Sơ đồ', 'Sơ đồ tổ chức')),
+                    (Icons.insights_rounded, tr('Thống kê')),
                   ])
                     Tab(
                       height: 44,
@@ -221,7 +220,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Icon(t.$1, size: 18),
                           const SizedBox(width: 6),
-                          Text(tr(t.$2)),
+                          Text(t.$2),
                         ]),
                       ),
                     ),
@@ -462,7 +461,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr(branch.name),
+                  Text(trLabel(branch.name),
                       style: const TextStyle(
                           fontSize: 14, fontWeight: FontWeight.w600),
                       maxLines: 1,
@@ -769,7 +768,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                           Row(
                             children: [
                               Expanded(
-                                child: Text(tr(node.name),
+                                child: Text(trLabel(node.name),
                                     style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14)),
@@ -1106,7 +1105,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(tr(branch.name),
+                        Text(trLabel(branch.name),
                             style: theme.textTheme.titleLarge
                                 ?.copyWith(fontWeight: FontWeight.bold)),
                         Text(tr(branch.code),
@@ -1121,7 +1120,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
               // Details
               if (branch.description != null &&
                   branch.description!.isNotEmpty) ...[
-                Text(tr(branch.description!), style: const TextStyle(fontSize: 14)),
+                Text(trLabel(branch.description!), style: const TextStyle(fontSize: 14)),
                 const SizedBox(height: 12),
               ],
               _detailRow(
@@ -1192,7 +1191,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
               height: double.infinity,
               child: Scaffold(
                 appBar: AppBar(
-                  title: Text(tr(branch.name)),
+                  title: Text(trLabel(branch.name)),
                   leading: IconButton(
                       icon: const Icon(Icons.close),
                       onPressed: () => Navigator.pop(ctx)),
@@ -1245,7 +1244,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tr(branch.name),
+                              Text(trLabel(branch.name),
                                   style: theme.textTheme.titleLarge
                                       ?.copyWith(fontWeight: FontWeight.bold)),
                               Text(tr(branch.code),
@@ -1265,7 +1264,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                     const Divider(height: 32),
                     if (branch.description != null &&
                         branch.description!.isNotEmpty) ...[
-                      Text(tr(branch.description!),
+                      Text(trLabel(branch.description!),
                           style: const TextStyle(fontSize: 14)),
                       const SizedBox(height: 12),
                     ],
@@ -1658,7 +1657,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                           children: [
                             SizedBox(
                               width: 34,
-                              child: Text(BranchDayHours.dayLabels[i],
+                              child: Text(trWeekday(i + 1),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w600)),
                             ),

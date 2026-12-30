@@ -405,7 +405,7 @@ class _ShiftTemplatesV2ScreenState extends State<ShiftTemplatesV2Screen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Flexible(
-                  child: Text(tr(s.name),
+                  child: Text(trLabel(s.name),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -423,9 +423,9 @@ class _ShiftTemplatesV2ScreenState extends State<ShiftTemplatesV2Screen> {
               DefaultTextStyle.merge(
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SboxColors.slate700),
                 child: Wrap(spacing: 10, children: [
-                  Text('${StTime.hm(s.start)} – ${StTime.hm(s.end)}${s.overnight ? ' (hôm sau)' : ''}'),
+                  Text(tr('${StTime.hm(s.start)} – ${StTime.hm(s.end)}${s.overnight ? ' (hôm sau)' : ''}')),
                   // Khoảng trắng không ngắt trong «8 giờ làm» — trước xuống dòng giữa «8» và «giờ làm».
-                  Text('${StTime.duration(s.workMinutes)} làm'.replaceAll(' ', ' '), style: const TextStyle(color: SboxColors.slate500)),
+                  Text(tr('${StTime.duration(s.workMinutes)} làm').replaceAll(' ', ' '), style: const TextStyle(color: SboxColors.slate500)),
                 ]),
               ),
             ]),
@@ -434,7 +434,7 @@ class _ShiftTemplatesV2ScreenState extends State<ShiftTemplatesV2Screen> {
           if (!s.isActive)
             const SboxStatusChip(label: 'Ngừng dùng', tone: SboxTone.neutral, dot: true)
           else
-            SboxStatusChip(label: s.type.label, tone: s.type.tone),
+            SboxStatusChip(label: s.type.shown, tone: s.type.tone),
           PopupMenuButton<String>(
             tooltip: tr('Thao tác'),
             icon: const Icon(Icons.more_vert_rounded, color: SboxColors.slate500),

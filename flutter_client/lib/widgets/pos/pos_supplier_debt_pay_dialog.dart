@@ -124,7 +124,7 @@ class _PosSupplierDebtPayDialogState extends State<PosSupplierDebtPayDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('${tr('Phiếu ')}${widget.receipt.receiptNo}'
+            Text(tr('Phiếu ${widget.receipt.receiptNo}'
               '${widget.receipt.supplierName != null ? ' · ${widget.receipt.supplierName}' : ''}'),
               style: const TextStyle(fontSize: 13, color: PosTheme.textSecondary),
             ),

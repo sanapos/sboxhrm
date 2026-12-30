@@ -1029,7 +1029,7 @@ class _PosAiInvoicePageState extends State<_PosAiInvoicePage> {
                   children: [
                     Expanded(
                       child: Text(
-                        tr('1 ${r.unit.text.trim()} = ? ${r.baseUnit ?? ''}'),
+                        '1 ${r.unit.text.trim()} = ? ${r.baseUnit ?? ''}',
                         style: const TextStyle(fontSize: 13),
                       ),
                     ),

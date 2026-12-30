@@ -230,7 +230,7 @@ class _DepartmentsV2ScreenState extends State<DepartmentsV2Screen> {
       showSelectedIcon: false,
       segments: [
         ButtonSegment(value: false, icon: const Icon(Icons.format_list_bulleted_rounded, size: 18), label: Text(tr('Cây phòng ban'))),
-        ButtonSegment(value: true, icon: const Icon(Icons.account_tree_rounded, size: 18), label: Text(tr('Sơ đồ'))),
+        ButtonSegment(value: true, icon: const Icon(Icons.account_tree_rounded, size: 18), label: Text(trAs('Sơ đồ', 'Sơ đồ tổ chức'))),
       ],
       selected: {_chart},
       onSelectionChanged: (s) => setState(() => _chart = s.first),
@@ -371,14 +371,14 @@ class _DepartmentsV2ScreenState extends State<DepartmentsV2Screen> {
             const SizedBox(width: 4),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr(d.name),
+                Text(trLabel(d.name),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontWeight: depth == 0 ? FontWeight.w800 : FontWeight.w600,
                         color: d.isActive ? (sel ? SboxColors.brand700 : SboxColors.slate900) : SboxColors.slate400)),
                 Text(
-                  tr(d.managerName ?? 'Chưa có quản lý'),
+                  trName(d.managerName ?? 'Chưa có quản lý'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11.5, color: d.managerName == null ? SboxColors.warningText : SboxColors.slate500),
@@ -584,7 +584,7 @@ class _DeptDetailState extends State<_DeptDetail> {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('${m['name'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(trLabel('${m['name'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
               Text(tr(sub), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
             ]),
           ),
@@ -630,7 +630,7 @@ class _DeptDetailState extends State<_DeptDetail> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
-              Text(tr(d.name), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              Text(trLabel(d.name), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               SboxStatusChip(label: d.code),
               if (!d.isActive) const SboxStatusChip(label: 'Ngừng hoạt động', tone: SboxTone.danger, dot: true),
             ]),
@@ -663,9 +663,9 @@ class _DeptDetailState extends State<_DeptDetail> {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(d.managerName ?? 'Chưa có người quản lý'),
+              Text(trName(d.managerName ?? 'Chưa có người quản lý'),
                   style: TextStyle(fontWeight: FontWeight.w700, color: d.managerName == null ? SboxColors.warningText : null)),
-              Text(tr(d.managerPosition ?? 'Trưởng phòng / quản lý'), style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
+              Text(trLabel(d.managerPosition ?? 'Trưởng phòng / quản lý'), style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
             ]),
           ),
         ]),
@@ -683,7 +683,7 @@ class _DeptDetailState extends State<_DeptDetail> {
         ],
         if ((d.description ?? '').isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(tr(d.description!), style: const TextStyle(color: SboxColors.slate600)),
+          Text(trLabel(d.description!), style: const TextStyle(color: SboxColors.slate600)),
         ],
         if (tree.kids(d.id).isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -761,7 +761,7 @@ class _DeptOrgChart extends StatelessWidget {
             boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, 2))],
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(d.name),
+            Text(trLabel(d.name),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontWeight: FontWeight.w800, color: d.isActive ? SboxColors.slate900 : SboxColors.slate400)),
@@ -770,7 +770,7 @@ class _DeptOrgChart extends StatelessWidget {
               DpAvatar(name: d.managerName ?? '?', photo: d.managerPhoto, size: 26),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(tr(d.managerName ?? 'Chưa có quản lý'),
+                child: Text(trName(d.managerName ?? 'Chưa có quản lý'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: d.managerName == null ? SboxColors.warningText : SboxColors.slate600)),

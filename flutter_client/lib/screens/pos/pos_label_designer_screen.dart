@@ -411,7 +411,7 @@ class _PosLabelDesignerScreenState extends State<PosLabelDesignerScreen> {
     if (!mounted) return;
     if (r['isSuccess'] == true) {
       NotificationOverlayManager()
-          .showSuccess(title: 'Đã chọn mẫu đang dùng', message: tr(savedName));
+          .showSuccess(title: 'Đã chọn mẫu đang dùng', message: trLabel(savedName));
     } else {
       NotificationOverlayManager().showError(
         title: 'Chưa đặt được mẫu in',
@@ -444,7 +444,7 @@ class _PosLabelDesignerScreenState extends State<PosLabelDesignerScreen> {
     setState(() => _saving = false);
     if (res['isSuccess'] == true) {
       _dirty = false;
-      NotificationOverlayManager().showSuccess(title: 'Đã lưu mẫu tem', message: tr(name));
+      NotificationOverlayManager().showSuccess(title: 'Đã lưu mẫu tem', message: trLabel(name));
       // Mẫu được IN là mẫu «Đang dùng», không phải mẫu vừa sửa: mẫu mới luôn tạo với
       // isDefault = false. Không hỏi thì người dùng sửa mẫu xong vẫn thấy máy in ra mẫu cũ.
       await _offerUseForPrint(res, savedName: name);
@@ -1011,7 +1011,7 @@ class _PosLabelDesignerScreenState extends State<PosLabelDesignerScreen> {
       ]),
       _row([
         _NumField(label: 'Rộng', value: e.w, min: 1, max: 300, onChanged: (v) => _updateSel((x) => x.copyWith(w: v))),
-        _NumField(label: 'Cao', value: e.h, min: 0.5, max: 300, onChanged: (v) => _updateSel((x) => x.copyWith(h: v))),
+        _NumField(label: trAs('Cao', 'Bề cao'), value: e.h, min: 0.5, max: 300, onChanged: (v) => _updateSel((x) => x.copyWith(h: v))),
       ]),
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),

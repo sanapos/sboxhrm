@@ -291,10 +291,10 @@ class AgentsTabState extends State<AgentsTab> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr(name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(trName(name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(tr([code, email].where((s) => s.isNotEmpty).join(' \u00b7 ')), style: const TextStyle(color: SboxColors.slate500, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text(tr('${tr('ĐK: ')}${AdminHelpers.agentTotalStores(agent)} · '
+              Text(tr('ĐK: ${AdminHelpers.agentTotalStores(agent)} · '
                 'Kích hoạt: ${AdminHelpers.agentActivatedStores(agent)} · '
                 'D.thử: ${AdminHelpers.agentTrialStores(agent)} · '
                 'Key còn: ${AdminHelpers.agentAvailableKeys(agent)} · '
@@ -391,7 +391,7 @@ class AgentsTabState extends State<AgentsTab> {
                 color: AdminHelpers.warning, fontWeight: FontWeight.bold),
           ),
         ),
-        title: Text(tr(agent['name'] ?? 'N/A'),
+        title: Text(trLabel(agent['name'] ?? 'N/A'),
             style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,16 +401,16 @@ class AgentsTabState extends State<AgentsTab> {
                     style:
                         TextStyle(fontSize: 12, color: SboxColors.slate600)),
               if (agent['phone'] != null)
-                Text(tr('${tr('SĐT Zalo: ')}${agent['phone']}'),
+                Text(tr('SĐT Zalo: ${agent['phone']}'),
                     style:
                         TextStyle(fontSize: 12, color: SboxColors.slate500)),
               if (agent['address'] != null &&
                   agent['address'].toString().isNotEmpty)
-                Text(tr('${tr('Địa chỉ: ')}${agent['address']}'),
+                Text(tr('Địa chỉ: ${agent['address']}'),
                     style:
                         TextStyle(fontSize: 12, color: SboxColors.slate500)),
               if (agent['code'] != null)
-                Text(tr('${tr('Mã: ')}${agent['code']}'),
+                Text(tr('Mã: ${agent['code']}'),
                     style:
                         TextStyle(fontSize: 12, color: SboxColors.slate500)),
               const SizedBox(height: 4),
@@ -491,7 +491,7 @@ class AgentsTabState extends State<AgentsTab> {
           Text(tr('Thống kê'),
               style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(height: 8),
-          Text(tr('${tr('Cửa hàng đăng ký: ')}${AdminHelpers.agentTotalStores(agent)} · '
+          Text(tr('Cửa hàng đăng ký: ${AdminHelpers.agentTotalStores(agent)} · '
             'Đã kích hoạt: ${AdminHelpers.agentActivatedStores(agent)} · '
             'Dùng thử: ${AdminHelpers.agentTrialStores(agent)}'),
             style: TextStyle(fontSize: 12, color: SboxColors.slate700),
@@ -503,7 +503,7 @@ class AgentsTabState extends State<AgentsTab> {
             ),
           ],
           const SizedBox(height: 4),
-          Text(tr('${tr('License key: còn ')}${AdminHelpers.agentAvailableKeys(agent)} · '
+          Text(tr('License key: còn ${AdminHelpers.agentAvailableKeys(agent)} · '
             'đã dùng ${AdminHelpers.agentUsedKeys(agent)} · '
             'tổng ${AdminHelpers.agentTotalKeys(agent)}'),
             style: TextStyle(fontSize: 12, color: SboxColors.slate700),
@@ -922,8 +922,8 @@ class AgentsTabState extends State<AgentsTab> {
   void _showAdjustRenewalBalanceDialog(Map<String, dynamic> agent) {
     final name = agent['name']?.toString() ?? 'Đại lý';
     final current = (agent['renewalDayBalance'] as num?)?.toInt() ?? 0;
-    final addCtrl = TextEditingController(text: tr('500'));
-    final setCtrl = TextEditingController(text: tr(current.toString()));
+    final addCtrl = TextEditingController(text: '500');
+    final setCtrl = TextEditingController(text: current.toString());
     var modeAdd = true;
 
     final submit = AdminDialogSubmit();
@@ -999,13 +999,13 @@ class AgentsTabState extends State<AgentsTab> {
 
   void _showEditAgentDialog(Map<String, dynamic> agent, {bool readOnly = false}) {
     final nameCtrl =
-        TextEditingController(text: tr(agent['name'] ?? ''));
+        TextEditingController(text: agent['name'] ?? '');
     final emailCtrl =
-        TextEditingController(text: tr(agent['email'] ?? ''));
+        TextEditingController(text: agent['email'] ?? '');
     final phoneCtrl =
-        TextEditingController(text: tr(agent['phone'] ?? ''));
+        TextEditingController(text: agent['phone'] ?? '');
     final addressCtrl =
-        TextEditingController(text: tr(agent['address'] ?? ''));
+        TextEditingController(text: agent['address'] ?? '');
     final maxStoresCtrl = TextEditingController(
         text: '${AdminHelpers.agentMaxStores(agent)}');
     final agentCode = agent['code']?.toString().trim().toUpperCase() ?? '';
@@ -1066,7 +1066,7 @@ class AgentsTabState extends State<AgentsTab> {
                       color: SboxColors.violet, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(tr('${tr('Quỹ gia hạn còn: ')}${agent['renewalDayBalance'] ?? 0} ngày'),
+                    child: Text(tr('Quỹ gia hạn còn: ${agent['renewalDayBalance'] ?? 0} ngày'),
                       style: const TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 14),
                     ),

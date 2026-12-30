@@ -416,7 +416,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(user?.fullName ?? 'User'),
+                  trName(user?.fullName ?? 'User'),
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,

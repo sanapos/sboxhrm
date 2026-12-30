@@ -215,7 +215,6 @@ class _WorkTemplateEditorPageState extends State<WorkTemplateEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    const wd = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     final nameOf = {for (final p in widget.people) p.id: p.name};
     return Scaffold(
       backgroundColor: SboxColors.page,
@@ -357,7 +356,7 @@ class _WorkTemplateEditorPageState extends State<WorkTemplateEditorPage> {
               Wrap(spacing: 6, children: [
                 for (var i = 0; i < 7; i++)
                   FilterChip(
-                    label: Text(wd[i]),
+                    label: Text(trWeekday(i + 1)),
                     selected: _days.contains(i + 1),
                     onSelected: (v) => setState(() => v ? _days.add(i + 1) : _days.remove(i + 1)),
                   ),

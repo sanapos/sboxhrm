@@ -102,10 +102,10 @@ class _EditableUnit {
     this.isDirectSale = true,
     this.isBase = false,
     bool autoPrice = false,
-  })  : nameCtrl = TextEditingController(text: tr(name)),
+  })  : nameCtrl = TextEditingController(text: name),
         rateCtrl = TextEditingController(
-            text: tr(isBase ? '1' : _fmtRate(rate))),
-        priceCtrl = TextEditingController(text: tr(_fmtMoney(price))),
+            text: isBase ? '1' : _fmtRate(rate)),
+        priceCtrl = TextEditingController(text: _fmtMoney(price)),
         priceAuto = autoPrice || (!isBase && price <= 0);
 
   String? id;
@@ -154,8 +154,8 @@ class _EditableAttr {
     this.attributeId = '',
     String attributeName = '',
     String valuesText = '',
-  })  : nameCtrl = TextEditingController(text: tr(attributeName)),
-        valuesCtrl = TextEditingController(text: tr(valuesText));
+  })  : nameCtrl = TextEditingController(text: attributeName),
+        valuesCtrl = TextEditingController(text: valuesText);
 
   String attributeId;
   final TextEditingController nameCtrl;
@@ -180,16 +180,16 @@ class _RelatedRow {
     double cost = 0,
     double price = 0,
     double onHandQty = 0,
-  })  : codeCtrl = TextEditingController(text: tr(skuCode)),
-        barcodeCtrl = TextEditingController(text: tr(barcode)),
+  })  : codeCtrl = TextEditingController(text: skuCode),
+        barcodeCtrl = TextEditingController(text: barcode),
         costCtrl = TextEditingController(
-            text: tr(_EditableUnit._fmtMoney(cost))),
+            text: _EditableUnit._fmtMoney(cost)),
         priceCtrl = TextEditingController(
-            text: tr(_EditableUnit._fmtMoney(price))),
+            text: _EditableUnit._fmtMoney(price)),
         stockCtrl = TextEditingController(
-            text: tr(onHandQty == onHandQty.roundToDouble()
+            text: onHandQty == onHandQty.roundToDouble()
                 ? onHandQty.toStringAsFixed(0)
-                : onHandQty.toString()));
+                : onHandQty.toString());
 
   String? variantId;
   final String attrLabel;
@@ -362,7 +362,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
                 shrinkWrap: true,
                 children: _attrCatalog
                     .map((c) => ListTile(
-                          title: Text(tr(c.name)),
+                          title: Text(trLabel(c.name)),
                           onTap: () => Navigator.pop(ctx, c),
                         ))
                     .toList(),
@@ -386,7 +386,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
   }
 
   Future<void> _quickCreateAttribute(_EditableAttr a) async {
-    final ctrl = TextEditingController(text: tr(a.nameCtrl.text.trim()));
+    final ctrl = TextEditingController(text: a.nameCtrl.text.trim());
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -807,10 +807,10 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
 
   Future<void> _openPriceSetup() async {
     var mode = 'unit_prices';
-    final marginCtrl = TextEditingController(text: tr('30'));
+    final marginCtrl = TextEditingController(text: '30');
     final baseCost = widget.input.costPrice;
     final uniformCostCtrl = TextEditingController(
-      text: tr(_EditableUnit._fmtMoney(baseCost)),
+      text: _EditableUnit._fmtMoney(baseCost),
     );
 
     final applied = await showDialog<bool>(
@@ -1600,7 +1600,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  tr(baseName),
+                  trLabel(baseName),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13, color: SboxColors.slate700),
@@ -1740,7 +1740,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
                     child: Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text(
-                        tr(baseName),
+                        trLabel(baseName),
                         maxLines: 2,
                         overflow: TextOverflow.visible,
                         softWrap: true,
@@ -1984,7 +1984,7 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
           ),
           Expanded(
             flex: 14,
-            child: Text(tr(r.unitName), style: const TextStyle(fontSize: 12)),
+            child: Text(trLabel(r.unitName), style: const TextStyle(fontSize: 12)),
           ),
           if (!_sizeMode)
           Expanded(

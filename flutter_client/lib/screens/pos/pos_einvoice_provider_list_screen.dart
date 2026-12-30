@@ -290,7 +290,7 @@ class _PosEInvoiceProviderListScreenState
                 children: [
                   Expanded(
                     child: Text(
-                      'HĐ ${r['invoiceNo'] ?? '—'}${(r['series'] ?? '').toString().isEmpty ? '' : ' · ${r['series']}'}',
+                      tr('HĐ ${r['invoiceNo'] ?? '—'}${(r['series'] ?? '').toString().isEmpty ? '' : ' · ${r['series']}'}'),
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 14),
                     ),
@@ -309,7 +309,7 @@ class _PosEInvoiceProviderListScreenState
               ),
               const SizedBox(height: 4),
               Text(
-                '${r['buyerName'] ?? 'Khách lẻ'} · ${_moneyFmt.format(_num(r['amount']))} · ${_fmtDate(r['issuedAt'])}',
+                '${trName('${r['buyerName'] ?? 'Khách lẻ'}')} · ${_moneyFmt.format(_num(r['amount']))} · ${_fmtDate(r['issuedAt'])}',
                 style: TextStyle(fontSize: 12, color: SboxColors.slate600),
               ),
               const SizedBox(height: 4),

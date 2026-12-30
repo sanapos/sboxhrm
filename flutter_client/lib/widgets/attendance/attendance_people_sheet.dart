@@ -167,7 +167,7 @@ class _PeopleSheetState extends State<_PeopleSheet> {
         child: Text(initials,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SboxColors.brand800)),
       ),
-      title: Text(tr(r.name),
+      title: Text(trName(r.name),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),

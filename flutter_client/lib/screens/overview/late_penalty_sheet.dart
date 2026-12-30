@@ -157,7 +157,7 @@ class _LatePenaltySheetState extends State<LatePenaltySheet> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${r['fullName'] ?? ''}', style: SboxType.titleSmStyle()),
-              if (sub.isNotEmpty) Text(sub, style: SboxType.captionStyle()),
+              if (sub.isNotEmpty) Text(tr(sub), style: SboxType.captionStyle()),
             ]),
           ),
           Text(tr('Trễ ${r['lateMinutes'] ?? 0}p'), style: SboxType.bodyStyle(SboxColors.warningText)),

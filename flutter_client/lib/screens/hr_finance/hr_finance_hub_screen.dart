@@ -812,7 +812,7 @@ class _HrFinanceHubScreenState extends State<HrFinanceHubScreen> {
                 dense: true,
                 leading: HrFinAvatar(name: p.name, photo: p.photo, size: 32),
                 title: Text(p.name, style: SboxType.bodyStrong()),
-                subtitle: Text([p.code, p.department].whereType<String>().where((e) => e.isNotEmpty).join(' · '), style: SboxType.captionStyle()),
+                subtitle: Text([p.code, if (p.department != null) trLabel(p.department!)].whereType<String>().where((e) => e.isNotEmpty).join(' · '), style: SboxType.captionStyle()),
                 onTap: () => _loadLedger(p),
               );
             },
@@ -974,8 +974,16 @@ class _SettingsViewState extends State<_SettingsView> {
           Expanded(
             child: DropdownButtonFormField<int>(
               initialValue: s.advanceMaxInstallments.clamp(1, 12),
+              isExpanded: true,
               decoration: hrFinInput('Trả góp tối đa'),
-              items: [for (var i = 1; i <= 12; i++) DropdownMenuItem(value: i, child: Text(i == 1 ? 'Không trả góp' : '$i kỳ'))],
+              items: [
+                for (var i = 1; i <= 12; i++)
+                  DropdownMenuItem(
+                    value: i,
+                    // Ô nửa hàng trên điện thoại: «No installments» dài hơn thì co chữ.
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(i == 1 ? tr('Không trả góp') : tr('$i kỳ'), maxLines: 1)),
+                  ),
+              ],
               onChanged: (v) => setState(() => s.advanceMaxInstallments = v ?? 3),
             ),
           ),

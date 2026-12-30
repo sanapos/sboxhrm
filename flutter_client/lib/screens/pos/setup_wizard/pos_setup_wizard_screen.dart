@@ -15,6 +15,7 @@ import '../../../utils/navigation_notifier.dart';
 import '../../../utils/permission_navigation.dart';
 import '../../../utils/permission_role_options.dart';
 import '../../../utils/pos_printer_auto_detect.dart';
+import '../../../utils/pos_resource_words.dart';
 import '../../../utils/pos_sell_settings_helper.dart';
 import '../../../utils/screen_refresh_notifier.dart';
 import '../../../utils/settings_hub_catalog.dart';
@@ -439,7 +440,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
     return switch (step) {
       PosSetupStep.industry => s.profile.label,
       PosSetupStep.products => s.products == 0 ? 'Chưa có món / hàng nào' : '${s.products} món / hàng đang bán',
-      PosSetupStep.tables => s.resources == 0 ? 'Chưa có ${_noun()} nào' : '${s.resources} ${_noun()}',
+      PosSetupStep.tables => posResourceText(s.resources == 0 ? 'Chưa có bàn nào' : '${s.resources} bàn', _noun()),
       PosSetupStep.printers => _printers.local + _printers.shared == 0
           ? (kIsWeb && _printers.anyInStore > 0 ? 'Máy in ở thiết bị khác' : 'Chưa có máy in')
           : '${_printers.local + _printers.shared} máy in${_printers.hasInvoice ? ' · có máy in Hóa đơn' : ''}'
@@ -539,7 +540,9 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
           if (list.isNotEmpty) {
             NotificationOverlayManager().showError(
               title: 'Còn phiên đang mở',
-              message: tr('Còn ${list.length} ${prev.sellProfile.resourceNoun} đang mở. Thanh toán hoặc đóng trước khi đổi sang «${v.label}».'),
+              message: prev.sellProfile.resourceNoun.isEmpty
+                  ? tr('Còn ${list.length} phiên đang mở. Thanh toán hoặc đóng trước khi đổi sang «${v.label}».')
+                  : posResourceText('Còn ${list.length} bàn đang mở. Thanh toán hoặc đóng trước khi đổi sang «${v.label}».', prev.sellProfile.resourceNoun),
             );
             return;
           }
@@ -714,9 +717,11 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
     final s = _status!;
     final noun = _noun();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _note(s.resources == 0
-          ? 'Tạo nhanh $noun để mở $noun, gọi món và tạm tính. Đổi tên, kéo sắp xếp sau ở Sơ đồ.'
-          : 'Đã có ${s.resources} $noun. Tạo thêm khu khác hoặc sang bước sau.'),
+      _note(posResourceText(
+          s.resources == 0
+              ? 'Tạo nhanh bàn để mở bàn, gọi món và tạm tính. Đổi tên, kéo sắp xếp sau ở Sơ đồ.'
+              : 'Đã có ${s.resources} bàn. Tạo thêm khu khác hoặc sang bước sau.',
+          noun)),
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: TextField(
@@ -730,7 +735,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
         ),
       ]),
       const SizedBox(height: 10),
-      Text(tr('Số $noun'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+      Text(posResourceText(trAs('Số bàn', 'Số lượng bàn'), noun), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final n in const [4, 6, 8, 10, 12, 16, 20])
@@ -739,7 +744,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       const SizedBox(height: 10),
       _actions([
         SboxButton(
-          label: 'Tạo $_tableCount $noun',
+          label: posResourceText('Tạo $_tableCount bàn', noun),
           icon: Icons.add_rounded,
           loading: _busy,
           onPressed: _busy ? null : _createTables,
@@ -760,8 +765,9 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
             areaName: _areaName.text, count: _tableCount, kind: kind, capacity: kind == PosResourceKind.chair ? 1 : 4);
         if (r.created > 0) {
           NotificationOverlayManager().showSuccess(
-              // Câu mở đầu bằng chữ (không phải biến) để công cụ dịch lấy được mẫu; tên loại bàn dịch lồng bên trong.
-              title: 'Đã tạo', message: tr('Khu «${_areaName.text.trim()}»: đã tạo ${r.created} ${_noun()}'));
+              title: 'Đã tạo',
+              message: posResourceText('Khu «${_areaName.text.trim()}»: đã tạo ${r.created} bàn', _noun(),
+                  keep: [_areaName.text]));
         }
         if (r.error != null) {
           NotificationOverlayManager().showError(title: 'Tạo chưa đủ', message: tr(r.error!));

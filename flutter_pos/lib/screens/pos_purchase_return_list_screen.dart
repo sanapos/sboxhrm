@@ -9,6 +9,7 @@ import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../utils/pos_doc_status.dart';
 import '../utils/pos_mutation_result.dart';
+import '../utils/vietnamese_font.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/notification_overlay.dart';
 import '../utils/pos_kiot_time_range.dart';
@@ -908,7 +909,7 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
                     flex: 3,
                     child: Padding(
                       padding: const EdgeInsets.only(right: 12),
-                      child: Text(tr(r.supplierName ?? '—'),
+                      child: Text(trName(r.supplierName ?? '—'),
                           style: const TextStyle(fontSize: 13),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis),
@@ -1020,7 +1021,7 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
                 rows: r.lines.map((l) {
                   return DataRow(cells: [
                     DataCell(Text(tr(l.productCode), style: const TextStyle(fontSize: 12))),
-                    DataCell(Text(tr(l.productName), style: const TextStyle(fontSize: 12))),
+                    DataCell(Text(trLabel(l.productName), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr(l.qty.toStringAsFixed(0)), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr('${_moneyFmt.format(l.costPrice)} đ'), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr('${_moneyFmt.format(l.discountAmount)} đ'), style: const TextStyle(fontSize: 12))),
@@ -1105,7 +1106,11 @@ class _PosPurchaseReturnListScreenState extends State<PosPurchaseReturnListScree
 
   Widget _meta(String label, String value) => RichText(
         text: TextSpan(
-          style: const TextStyle(fontSize: 12, color: SboxColors.text),
+          style: const TextStyle(
+            fontFamily: kVietnameseFontFamily,
+            fontFamilyFallback: kVietnameseFontFallback,
+            fontSize: 12, color: SboxColors.text,
+          ),
           children: [
             TextSpan(
                 text: tr('$label: '),

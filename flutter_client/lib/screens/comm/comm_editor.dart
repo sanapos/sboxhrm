@@ -555,7 +555,7 @@ class _CommEditorPageState extends State<CommEditorPage> {
             padding: const EdgeInsets.only(right: 6),
             child: ChoiceChip(
               avatar: Icon(c.iconData, size: 16, color: _channelId == c.id ? Colors.white : c.colorValue),
-              label: Text(c.name),
+              label: Text(trLabel(c.name)),
               selected: _channelId == c.id,
               selectedColor: c.colorValue,
               labelStyle: TextStyle(color: _channelId == c.id ? Colors.white : SboxColors.text, fontWeight: FontWeight.w600),
@@ -647,7 +647,7 @@ class _CommEditorPageState extends State<CommEditorPage> {
           child: Row(children: [
             if (_aiGenerated) const SboxStatusChip(label: 'Có AI hỗ trợ', tone: SboxTone.violet, icon: Icons.auto_awesome),
             const Spacer(),
-            Text('${_ctrl.document.toPlainText().trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length} từ',
+            Text(tr('${_ctrl.document.toPlainText().trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length} từ'),
                 style: SboxType.captionStyle()),
           ]),
         ),
@@ -909,7 +909,7 @@ class _CommEditorPageState extends State<CommEditorPage> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(widget.ctx.myName, style: SboxType.bodyStrong()),
-                    Text(tr('${ch?.name ?? ''} · Xem trước'), style: SboxType.captionStyle()),
+                    Text('${trLabel(ch?.name ?? '')} · ${tr('Xem trước')}', style: SboxType.captionStyle()),
                   ]),
                 ),
               ]),
@@ -945,7 +945,7 @@ class _CommEditorPageState extends State<CommEditorPage> {
                     const Icon(Icons.event_outlined, color: SboxColors.danger),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(tr('${_fmt(_eventAt!)}${_location.text.trim().isEmpty ? '' : ' · ${_location.text.trim()}'}'),
+                      child: Text('${_fmt(_eventAt!)}${_location.text.trim().isEmpty ? '' : ' · ${_location.text.trim()}'}',
                           style: SboxType.bodyStrong()),
                     ),
                   ]),
@@ -1189,7 +1189,7 @@ class _CommAudienceDialogState extends State<CommAudienceDialog> {
                     value: _people.contains(p.employeeId),
                     onChanged: (v) => setState(() => v == true ? _people.add(p.employeeId) : _people.remove(p.employeeId)),
                     title: Text(p.name),
-                    subtitle: p.position == null ? null : Text(p.position!),
+                    subtitle: p.position == null ? null : Text(trLabel(p.position!)),
                   ),
               ]),
             )

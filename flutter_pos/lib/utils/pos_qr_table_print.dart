@@ -215,7 +215,7 @@ class PosQrLabelPrinterChoice {
           ? local!.name
           : (cloud?.name.trim().isNotEmpty == true
               ? cloud!.name
-              : 'Máy tem');
+              : tr('Máy tem'));
 
   String get subtitle {
     if (local != null) {
@@ -403,7 +403,7 @@ Future<PosQrLabelPrinterChoice?> pickPosQrLabelPrinter(
             ListTile(
               leading: const Icon(Icons.label_outline),
               title: Text(p.name),
-              subtitle: Text(p.subtitle),
+              subtitle: Text(tr(p.subtitle)),
               onTap: () => Navigator.pop(ctx, p),
             ),
           const SizedBox(height: 8),

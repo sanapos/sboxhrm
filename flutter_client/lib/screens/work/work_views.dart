@@ -187,12 +187,12 @@ class WorkOverviewView extends StatelessWidget {
           title: 'Cần chú ý',
           subtitle: urgent.isEmpty ? 'Không có việc quá hạn hay sắp đến hạn' : '${urgent.length} việc quá hạn hoặc đến hạn trong 1–2 ngày',
           child: urgent.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                   child: Row(children: [
-                    Icon(Icons.check_circle_rounded, color: SboxColors.success),
-                    SizedBox(width: 8),
-                    Expanded(child: Text('Mọi việc đang đúng tiến độ')),
+                    const Icon(Icons.check_circle_rounded, color: SboxColors.success),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(tr('Mọi việc đang đúng tiến độ'))),
                   ]),
                 )
               : Column(children: [
@@ -237,7 +237,7 @@ class WorkOverviewView extends StatelessWidget {
             child: SboxBarChart(
               valueFormat: (v) => '${SboxFmt.number(v)} việc',
               axisFormat: (v) => SboxFmt.number(v),
-              labels: [for (final s in selectedProject!.stages) s.name],
+              labels: [for (final s in selectedProject!.stages) trLabel(s.name)],
               series: [
                 SboxSeries(name: 'Việc', values: [
                   for (final s in selectedProject!.stages) tasks.where((t) => t.stageKey == s.key).length.toDouble(),
@@ -345,7 +345,7 @@ class _WorkBoardViewState extends State<WorkBoardView> {
           child: Row(children: [
             Container(width: 10, height: 10, decoration: BoxDecoration(color: c.color, shape: BoxShape.circle)),
             const SizedBox(width: 8),
-            Expanded(child: Text(tr(c.title), style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Expanded(child: Text(trLabel(c.title), style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis)),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
               decoration: BoxDecoration(color: SboxColors.slate100, borderRadius: SboxRadius.pillAll),
@@ -385,7 +385,7 @@ class _WorkBoardViewState extends State<WorkBoardView> {
                         child: Row(children: [
                           Container(width: 10, height: 10, decoration: BoxDecoration(color: o.color, shape: BoxShape.circle)),
                           const SizedBox(width: 8),
-                          Text(tr(o.title)),
+                          Text(trLabel(o.title)),
                         ]),
                       ),
                   ],
@@ -431,7 +431,7 @@ class _WorkBoardViewState extends State<WorkBoardView> {
             child: Row(children: [
               Container(width: 10, height: 10, decoration: BoxDecoration(color: c.color, shape: BoxShape.circle)),
               const SizedBox(width: 8),
-              Expanded(child: Text(tr(c.title), style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              Expanded(child: Text(trLabel(c.title), style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis)),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
                 decoration: BoxDecoration(color: SboxColors.surface, borderRadius: SboxRadius.pillAll),
@@ -531,7 +531,7 @@ class WorkListView extends StatelessWidget {
                   ? Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: s.colorValue.withValues(alpha: 0.12), borderRadius: SboxRadius.pillAll),
-                      child: Text(tr(s.name), style: SboxType.captionStyle(s.colorValue).copyWith(fontWeight: FontWeight.w600)),
+                      child: Text(trLabel(s.name), style: SboxType.captionStyle(s.colorValue).copyWith(fontWeight: FontWeight.w600)),
                     )
                   : SboxStatusChip(label: getTaskStatusLabel(t.status), tone: workStatusTone(t.status), dot: true),
             );
@@ -606,7 +606,7 @@ extension on WorkListView {
               Row(children: [
                 Flexible(
                   child: stage != null
-                      ? Text(tr(stage.name),
+                      ? Text(trLabel(stage.name),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: SboxType.captionStyle(stage.colorValue).copyWith(fontWeight: FontWeight.w600))
@@ -750,7 +750,7 @@ class _WorkGanttViewState extends State<WorkGanttView> {
                     alignment: Alignment.center,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       if (date.day == 1 || d == 0)
-                        Text('T${date.month}', style: SboxType.captionStyle(SboxColors.brand700).copyWith(fontSize: 10)),
+                        Text(trMonth(date.month), style: SboxType.captionStyle(SboxColors.brand700).copyWith(fontSize: 10)),
                       Text('${date.day}',
                           style: SboxType.captionStyle(isToday ? SboxColors.brand700 : SboxColors.textSecondary)
                               .copyWith(fontWeight: isToday ? FontWeight.w700 : FontWeight.w500)),
