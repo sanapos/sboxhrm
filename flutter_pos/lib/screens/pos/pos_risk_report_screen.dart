@@ -284,8 +284,8 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
           for (final o in shown.take(150)) _orderCard(o),
         ],
       ),
-      const PosHealthGlossary(entries: [
-        ('Tạm tính', 'Phiếu báo tiền in cho khách xem trước khi thanh toán. Sau tạm tính mà số tiền giảm là điểm cần soát nhất.'),
+      PosHealthGlossary(entries: [
+        (trAs('Tạm tính', 'Phiếu tạm tính'), 'Phiếu báo tiền in cho khách xem trước khi thanh toán. Sau tạm tính mà số tiền giảm là điểm cần soát nhất.'),
         ('Đá bill', 'Thu tiền của khách nhưng xóa / hủy hóa đơn (hoặc không lập hóa đơn) để giữ tiền lại.'),
         ('Đá món', 'Món đã làm và khách đã dùng nhưng bị hủy khỏi đơn — tiền món đó không vào doanh thu.'),
         ('Không in hóa đơn', 'Khách trả tiền mặt mà không nhận hóa đơn — dễ bị hủy đơn sau đó mà khách không biết.'),

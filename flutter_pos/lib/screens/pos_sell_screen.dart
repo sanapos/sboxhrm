@@ -5950,7 +5950,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (!mounted) return;
         if (ok) {
           NotificationOverlayManager().showSuccess(
-            title: 'Tạm tính',
+            title: trAs('Tạm tính', 'Phiếu tạm tính'),
             message: kitchenNote == null
                 ? tr('Đã gửi in hóa đơn tạm tính')
                 : '$kitchenNote · ${tr('Đã gửi in hóa đơn tạm tính')}',
@@ -21651,7 +21651,7 @@ class _PosSellScreenState extends State<_PosSellBody>
               )
             : FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(tr('Tạm tính'),
+                child: Text(trAs('Tạm tính', 'Phiếu tạm tính'),
                   maxLines: 1,
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                 ),
@@ -23236,7 +23236,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         ),
       if (showProvisional)
         _invoiceSecondaryButton(
-          label: 'Tạm tính',
+          label: trAs('Tạm tính', 'Phiếu tạm tính'),
           color: SboxColors.warningText,
           busy: _provisionalPrinting,
           height: height,

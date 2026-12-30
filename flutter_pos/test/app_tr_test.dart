@@ -4,6 +4,8 @@ import 'package:sbox_pos/l10n/app_locale.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 import 'package:sbox_pos/l10n/en_ui_map.g.dart';
 import 'package:sbox_pos/l10n/en_ui_more.g.dart';
+import 'package:sbox_pos/models/pos_sell_industry.dart';
+import 'package:sbox_pos/screens/pos/pos_quote_care_board_screen.dart';
 import 'package:sbox_pos/utils/permission_role_options.dart';
 import 'package:sbox_pos/widgets/sbox/sbox_report.dart';
 
@@ -72,6 +74,18 @@ void main() {
     expect(trRole('Quản lý ca tối'), 'Quản lý ca tối'); // chức danh quán tự đặt
     AppLocale.setLanguageCode('vi');
     expect((trRole('Quản lý'), trName('Quản lý')), ('Quản lý', 'Quản lý'));
+  });
+
+  test('Hai lựa chọn cạnh nhau không dịch trùng tên', () {
+    for (final (a, b) in [('Nghỉ trưa ra', 'Nghỉ trưa vào'), ('Nghỉ giải lao ra', 'Nghỉ giải lao vào'), ('Phiếu thu tiền.', 'Phiếu chi tiền.')]) {
+      expect(tr(a), isNot(tr(b)));
+    }
+    expect([for (final b in ['hot', 'warm', 'cold', 'none']) careBandLabel(b)], ['Hot', 'Warm', 'Cold', 'Not scored']);
+  });
+
+  test('«Tạm tính» ở dòng tiền là tiền hàng, ở nút là phiếu in cho khách xem trước', () {
+    expect((tr('Tạm tính'), trAs('Tạm tính', 'Phiếu tạm tính'), tr('Huỷ tạm tính')), ('Subtotal', 'Pre-bill', 'Cancel pre-bill'));
+    expect(PosSellProfile.restaurant.featureHints.last, 'Pre-bill');
   });
 
   test('Nút «Bỏ» không trùng tên với «Hủy» của cùng hộp thoại', () {
