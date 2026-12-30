@@ -290,3 +290,31 @@ public static class PosDraftLockHelper
         return t.Length <= max ? t : t[..max];
     }
 }
+
+/// <summary>
+/// Máy đang giữ bàn có đang ở màn thanh toán không. Chỉ nhớ trong bộ nhớ, mỗi lần gia hạn khóa báo lại một lần: khởi động lại
+/// máy chủ thì vài giây sau máy đó tự báo lại.
+/// </summary>
+public static class PosPayingHold
+{
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (string Device, DateTime At)> Held = new();
+
+    public static void Set(Guid orderId, string? deviceId, bool paying)
+    {
+        if (!paying || string.IsNullOrWhiteSpace(deviceId))
+        {
+            Held.TryRemove(orderId, out _);
+            return;
+        }
+        var now = DateTime.UtcNow;
+        Held[orderId] = (deviceId.Trim(), now);
+        if (Held.Count > 2000)
+            foreach (var k in Held.Where(x => now - x.Value.At > PosFloorOpGuard.ActiveHoldWindow).Select(x => x.Key).ToList())
+                Held.TryRemove(k, out _);
+    }
+
+    public static bool IsPaying(Guid orderId, string? holderDeviceId) =>
+        Held.TryGetValue(orderId, out var h)
+        && DateTime.UtcNow - h.At < PosFloorOpGuard.ActiveHoldWindow
+        && string.Equals(h.Device, (holderDeviceId ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+}

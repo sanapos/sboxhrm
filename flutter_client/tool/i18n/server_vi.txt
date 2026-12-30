@@ -1,6 +1,10 @@
 # Câu máy chủ ghép sẵn mà app hiện qua tr(). Mỗi dòng một câu, {0}, {1}… là giá trị.
 # Bộ trích chỉ đọc mã Dart nên không tự thấy: sửa câu ở máy chủ thì sửa cả ở đây.
 
+# Giữ bàn nhiều máy: PosSalesController.Lock
+{0} đang thu tiền bàn này — đợi thu xong rồi thử lại
+Bàn đang mở trên {0} — nhờ máy đó thoát về sơ đồ rồi thử lại
+
 # Trạng thái đơn online: QrOnlineOrderStatuses
 Chờ xác nhận
 Đã xác nhận

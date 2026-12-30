@@ -876,6 +876,7 @@
   "Bàn phòng": "룸 테이블",
   "Bàn vẫn mở trên": "다음 기기에서 테이블이 계속 열려 있습니다",
   "Bàn vẫn đang mở trên": "다음 기기에서 테이블이 아직 열려 있습니다",
+  "Bàn vừa chuyển sang máy khác": "테이블이 다른 기기로 넘어갔습니다",
   "Bàn vừa có thay đổi": "테이블이 방금 변경되었습니다",
   "Bàn «đang dùng» phải thanh toán hoặc trả bàn trước khi gán khách mới.": "«사용 중»인 테이블은 새 고객을 배정하기 전에 결제하거나 반납해야 합니다.",
   "Bàn · ly trên thanh đen, tên món to, size · giá": "테이블 · 검은 바 위 음료, 큰 메뉴명, 사이즈 · 가격",
@@ -1988,6 +1989,7 @@
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác chỉ xem tới khi máy đó thoát ra. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "켜짐: 임시 보류 주문을 연 기기가 잠금을 유지 — 그 기기가 나갈 때까지 다른 기기는 보기만 가능. 꺼짐: 여러 기기가 한 주문을 함께 수정(충돌하기 쉬움). 판매 기기가 2대 이상이면 켜 두는 것이 좋습니다.",
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. ": "켜짐: 임시 보류 주문을 연 기기가 잠금 — 다른 기기는 «테이블 인수» 후에만 수정 가능. ",
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "켜면: 임시 주문을 연 기기가 잠금을 유지하며, 다른 기기는 «테이블 인수»를 해야 수정할 수 있습니다. 끄면: 여러 기기가 한 주문을 함께 수정합니다(충돌하기 쉬움). 판매 기기가 2대 이상이면 켜는 것이 좋습니다.",
+  "Bật: mỗi lúc chỉ một máy sửa một đơn. Chạm vào bàn đang mở trên máy khác thì app hỏi vào luôn hay chỉ xem; máy mở bàn mà để yên 1 phút tự nhường bàn. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "켜기: 한 번에 한 기기만 주문을 수정합니다. 다른 기기에서 열린 테이블을 누르면 열지, 보기만 할지 묻고, 1분 동안 사용하지 않은 기기는 테이블을 자동으로 놓습니다. 끄기: 여러 기기가 한 주문을 함께 수정합니다(충돌 가능). 판매 기기가 2대 이상이면 켜는 것이 좋습니다.",
   "Bật: ngày nghỉ vẫn ghi nhận đi trễ/về sớm theo ca": "켜기: 휴무일에도 근무조 기준 지각/조퇴를 기록합니다",
   "Bật: nhập số combo. Khi bán trừ tồn combo. Thành phần dịch vụ không trừ kho.": "켜기: 콤보 수량을 입력합니다. 판매 시 콤보 재고가 차감되며, 서비스 구성품은 재고에서 차감되지 않습니다.",
   "Bật: thu ngân chọn ngày/giờ trên màn thanh toán. ": "켜기: 캐셔가 결제 화면에서 날짜/시간을 선택합니다. ",
@@ -3588,6 +3590,8 @@
   "Chưa tự in được tem vận đơn": "운송장 라벨을 자동 인쇄하지 못했습니다",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "근태 집계에 반영되지 않음 — 인사 근태 연동에서 연결하세요",
   "Chưa vào làm / đã nghỉ": "입사 전 / 퇴사",
+  "Chưa vào được bàn này": "이 테이블을 열 수 없습니다",
+  "Chưa vào được đơn này": "이 주문을 열 수 없습니다",
   "Chưa vân tay": "지문 미등록",
   "Chưa xong / chưa hủy và đã qua hạn.": "미완료 / 미취소이며 기한이 지남.",
   "Chưa xoá được": "삭제하지 못했습니다",
@@ -12249,6 +12253,7 @@
   "Món tính giờ tự thêm khi mở bàn": "테이블을 열면 자동 추가되는 시간요금",
   "Món tính giờ tự thêm khi mở phiên": "세션을 열면 자동 추가되는 시간요금",
   "Món tốn nguyên liệu nhất": "재료가 가장 많이 드는 메뉴",
+  "Món vừa thay đổi ở máy kia, xem lại rồi bấm tiếp.": "다른 기기에서 항목이 변경되었습니다. 확인한 뒤 계속하세요.",
   "Món ăn": "음식",
   "Món đang làm / đã xong": "조리 중 / 완료된 메뉴",
   "Món đang làm, âm báo, đọc món, tự in": "조리 중 메뉴, 알림음, 음성, 자동 인쇄",
@@ -18839,6 +18844,7 @@
   "Tìm nhân viên...": "직원 검색...",
   "Tìm nhân viên…": "직원 검색…",
   "Tìm nhật ký theo mô tả, người dùng...": "설명, 사용자로 로그 검색...",
+  "Tìm phiếu bảo hành": "보증 전표 찾기",
   "Tìm phòng": "객실 검색",
   "Tìm phòng / dịch vụ (F3)": "객실 / 서비스 검색 (F3)",
   "Tìm phòng ban": "부서 검색",
@@ -20620,6 +20626,8 @@
   "Vào Thiết lập lương để cấu hình.": "급여 설정으로 이동하여 설정하세요.",
   "Vào Thiết lập lương để tạo ca và gán ca cho nhân viên.": "급여 설정에서 근무조를 만들고 직원에게 배정하세요.",
   "Vào Thiết lập phạt để cấu hình bậc phạt đi trễ / về sớm": "벌금 설정으로 이동하여 지각 / 조퇴 벌금 단계를 설정하세요",
+  "Vào bàn này": "이 테이블 열기",
+  "Vào bàn này thì máy đó chuyển sang chỉ xem. Món đã lưu vẫn còn đủ.": "여기서 이 테이블을 열면 해당 기기는 보기만 가능해집니다. 저장된 항목은 그대로 유지됩니다.",
   "Vào bán": "판매 시작",
   "Vào bếp": "주방 열기",
   "Vào ca": "출근",
@@ -20641,6 +20649,8 @@
   "Vào trước ngày 20": "20일 이전 입사",
   "Vào trễ trong khoảng này không tính đi trễ": "이 범위 내 지각은 지각으로 계산하지 않음",
   "Vào từng gateway → Đổi WiFi / cấu hình máy để sửa.": "각 게이트웨이에 들어가 → WiFi 변경 / 단말 설정에서 수정하세요.",
+  "Vào đơn này": "이 주문 열기",
+  "Vào đơn này thì máy đó chuyển sang chỉ xem. Món đã lưu vẫn còn đủ.": "여기서 이 주문을 열면 해당 기기는 보기만 가능해집니다. 저장된 항목은 그대로 유지됩니다.",
   "Vân tay": "지문",
   "Vân tay / khuôn mặt: xem trên máy": "지문 / 얼굴: 단말기에서 확인",
   "Vân tay đã trên máy.\nĐang nhận file về server (thường 15–60 giây)…": "지문이 단말기에 있습니다.\n서버로 파일을 받는 중입니다(보통 15–60초)…",
@@ -24351,6 +24361,8 @@
   "Đã từ chối, nhân viên nhận được lý do": "거절됨, 직원에게 사유가 전달되었습니다",
   "Đã tự in lại phiếu bếp": "주방 전표를 자동으로 재인쇄했습니다",
   "Đã vào": "입장함",
+  "Đã vào bàn": "테이블을 열었습니다",
+  "Đã vào đơn": "주문을 열었습니다",
   "Đã vào/ra quỹ": "입출금 완료",
   "Đã vô hiệu": "비활성화됨",
   "Đã vô hiệu hóa tài khoản": "계정을 비활성화했습니다",
@@ -24898,8 +24910,10 @@
   "Đơn vị đã tồn tại": "이미 있는 단위입니다",
   "Đơn vị: ": "단위: ",
   "Đơn vừa bán": "방금 판매한 주문",
+  "Đơn vừa chuyển sang máy khác": "주문이 다른 기기로 넘어갔습니다",
   "Đơn xác nhận → hoàn thành bán hàng COD (trừ tồn), thu tiền khi giao.": "주문 확인 → COD 판매 완료(재고 차감), 배송 시 대금 수령.",
   "Đơn đang chờ gửi lên máy chủ.": "주문이 서버로 전송되기를 기다리고 있습니다.",
+  "Đơn đang mở trên máy khác": "다른 기기에서 열려 있는 주문",
   "Đơn đang được máy khác giữ.": "다른 기기에서 이 주문을 점유 중입니다.",
   "Đơn đang được máy khác lưu — thử lại": "다른 기기에서 이 주문을 저장 중입니다 — 다시 시도하세요",
   "Đơn đang được mở": "주문이 이미 열려 있습니다",
@@ -41976,6 +41990,14 @@
    "출퇴근 위치 {0}곳"
   ],
   [
+   "{0} vừa vào bàn này nên máy này chỉ xem. Cần làm tiếp thì bấm nhãn khóa ở đầu đơn.",
+   "{0}에서 이 테이블을 열어 이 기기는 보기만 가능합니다. 여기서 계속하려면 주문 상단의 잠금 표시를 누르세요."
+  ],
+  [
+   "{0} vừa vào đơn này nên máy này chỉ xem. Cần làm tiếp thì bấm nhãn khóa ở đầu đơn.",
+   "{0}에서 이 주문을 열어 이 기기는 보기만 가능합니다. 여기서 계속하려면 주문 상단의 잠금 표시를 누르세요."
+  ],
+  [
    "{0} xem",
    "{0}명 읽음"
   ],
@@ -42636,6 +42658,10 @@
    "{0} 열림"
   ],
   [
+   "{0} đang mở bàn này.",
+   "{0}에서 이 테이블을 열어 두었습니다."
+  ],
+  [
    "{0} đang mở trên {1}",
    "{0}이(가) {1}에서 열려 있습니다"
   ],
@@ -42648,8 +42674,16 @@
    "{0}이(가) {1}에서 열려 있습니다 — 서버가 덮어쓰기를 허용하지 않습니다.\n\n저장 안 됨 (오프라인 중 수정): {2}\n\n현재 서버에 있는 메뉴: {3}\n\n해당 기기가 테이블에서 나가거나 테이블 점유 시간이 끝나면 이 기기가 저장되지 않은 부분을 자동으로 보냅니다 — 두 기기의 메뉴를 모두 유지하므로 메뉴가 사라지지 않습니다."
   ],
   [
+   "{0} đang mở đơn này.",
+   "{0}에서 이 주문을 열어 두었습니다."
+  ],
+  [
    "{0} đang phục vụ",
    "{0} 서비스 중"
+  ],
+  [
+   "{0} đang thu tiền bàn này — đợi thu xong rồi thử lại",
+   "{0}에서 이 테이블을 결제하는 중입니다 — 결제가 끝난 뒤 다시 시도하세요"
   ],
   [
    "{0} đang xử lý · {1} đã xong",
@@ -44338,6 +44372,10 @@
   [
    "Đã chọn: {0} ({1})",
    "선택됨: {0} ({1})"
+  ],
+  [
+   "Đã chọn: {0} · {1}",
+   "선택됨: {0} · {1}"
   ],
   [
    "Đã chọn: {0}/{1}",

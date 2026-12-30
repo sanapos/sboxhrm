@@ -523,6 +523,7 @@
   "Bàn này đã thanh toán hoặc đã hủy": "This table has been paid or cancelled",
   "Bàn phím số": "Numeric keypad",
   "Bàn phòng": "Room table",
+  "Bàn vừa chuyển sang máy khác": "Table moved to another device",
   "Bàn vừa có thay đổi": "Table was just changed",
   "Bàn «đang dùng» phải thanh toán hoặc trả bàn trước khi gán khách mới.": "A table “in use” must be paid or released before assigning a new guest.",
   "Bàn · ly trên thanh đen, tên món to, size · giá": "Table · cup on the black bar, large item name, size · price",
@@ -1196,6 +1197,7 @@
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác chỉ xem tới khi máy đó thoát ra. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "On: the device that has a held order open keeps it locked — other devices can only view it until that device leaves it. Off: several devices can edit the same order (changes may conflict). Recommended when you sell on 2 or more devices.",
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. ": "On: the device that opened a held order locks it — other devices must \"Take over table\" before editing. ",
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "On: the device that has a held order open locks it — other devices must «Take over table» to edit. Off: several devices can edit one order (conflicts are likely). Recommended when you have 2 or more sales devices.",
+  "Bật: mỗi lúc chỉ một máy sửa một đơn. Chạm vào bàn đang mở trên máy khác thì app hỏi vào luôn hay chỉ xem; máy mở bàn mà để yên 1 phút tự nhường bàn. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "On: only one device edits an order at a time. Tapping a table open on another device asks whether to open it or just view it; a device left idle for 1 minute gives up its table. Off: several devices edit the same order (conflicts likely). Recommended with 2 or more POS devices.",
   "Bật: nhập số combo. Khi bán trừ tồn combo. Thành phần dịch vụ không trừ kho.": "On: enter the combo quantity. Selling deducts combo stock; service components do not deduct stock.",
   "Bật: thu ngân chọn ngày/giờ trên màn thanh toán. ": "On: the cashier picks the date/time on the payment screen. ",
   "Bật: thu ngân chọn ngày/giờ trên màn thanh toán. Tắt: đơn luôn ghi thời điểm thực tế.": "On: the cashier picks the date/time on the payment screen. Off: orders always record the actual time.",
@@ -2103,6 +2105,8 @@
   "Chưa tự in được tem vận đơn": "Could not auto-print the waybill label",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "Not in the attendance summary — link it under HR attendance",
   "Chưa vào làm / đã nghỉ": "Not yet joined / resigned",
+  "Chưa vào được bàn này": "Could not open this table",
+  "Chưa vào được đơn này": "Could not open this order",
   "Chưa vân tay": "No fingerprint",
   "Chưa xong / chưa hủy và đã qua hạn.": "Not done / not canceled and past due.",
   "Chưa xoá được": "Could not delete",
@@ -6811,6 +6815,7 @@
   "Món tính giờ tự thêm khi mở bàn": "Time item added when a table is opened",
   "Món tính giờ tự thêm khi mở phiên": "Time item added when a session is opened",
   "Món tốn nguyên liệu nhất": "Most ingredient-costly dishes",
+  "Món vừa thay đổi ở máy kia, xem lại rồi bấm tiếp.": "Items were just changed on the other device. Check them, then continue.",
   "Món đang làm / đã xong": "Dishes in progress / ready",
   "Món đang làm, âm báo, đọc món, tự in": "In-progress items, sounds, voice, auto-print",
   "Món đã báo bếp hết": "Items reported sold out to the kitchen",
@@ -10359,6 +10364,7 @@
   "Tìm nhân viên, mã NV, phòng ban": "Search employee, employee code, department",
   "Tìm nhân viên, tên máy": "Search employee, device name",
   "Tìm nhân viên…": "Search employees…",
+  "Tìm phiếu bảo hành": "Find a warranty ticket",
   "Tìm phòng ban": "Search departments",
   "Tìm seri / IMEI, tên hoặc SĐT khách, mã đơn, sản phẩm": "Search serial / IMEI, customer name or phone, order no., product",
   "Tìm seri, mã thẻ, IMEI, tên hàng…": "Search serial, card code, IMEI, item name…",
@@ -11229,6 +11235,8 @@
   "Vào Thiết lập SBOX › Máy in để thêm máy tem (TSPL), gắn vai trò Tem bếp hoặc Tem mã vạch.": "Go to SBOX Setup › Printer to add a label printer (TSPL) and give it the Kitchen label or Barcode label role.",
   "Vào Thiết lập SBOX › Máy in để thêm máy tem (TSPL), hoặc chọn «Giấy A4» để in bằng máy in văn phòng.": "Go to SBOX Setup › Printer to add a label printer (TSPL), or choose «A4 paper» to print on an office printer.",
   "Vào Thiết lập lương để tạo ca và gán ca cho nhân viên.": "Go to Salary settings to create shifts and assign them to employees.",
+  "Vào bàn này": "Open this table",
+  "Vào bàn này thì máy đó chuyển sang chỉ xem. Món đã lưu vẫn còn đủ.": "If you open this table here, that device becomes view-only. All saved items stay.",
   "Vào ca": "Clock in",
   "Vào làm": "Joined",
   "Vào làm / nghỉ việc giữa năm": "Mid-year join / leave",
@@ -11241,6 +11249,8 @@
   "Vào trước ngày 20": "Started before day 20",
   "Vào trễ trong khoảng này không tính đi trễ": "Arriving late within this range is not counted as late",
   "Vào từng gateway → Đổi WiFi / cấu hình máy để sửa.": "Open each gateway → Change WiFi / device config to fix it.",
+  "Vào đơn này": "Open this order",
+  "Vào đơn này thì máy đó chuyển sang chỉ xem. Món đã lưu vẫn còn đủ.": "If you open this order here, that device becomes view-only. All saved items stay.",
   "Vân tay / khuôn mặt: xem trên máy": "Fingerprint / face: check on the device",
   "Vân tay đã trên máy.\nĐang nhận file về server (thường 15–60 giây)…": "The fingerprint is on the device.\nReceiving the file on the server (usually 15–60 seconds)…",
   "Vân tay đã trên máy. File đang lên server.\nMở Copy khi thấy “vân tay” (không còn chữ đang đồng bộ).": "The fingerprint is on the device. The file is uploading to the server.\nOpen Copy once you see “fingerprint” (no more “syncing” text).",
@@ -13182,6 +13192,8 @@
   "Đã từ chối — chờ khách lấy máy": "Rejected — awaiting customer pickup",
   "Đã từ chối, nhân viên nhận được lý do": "Rejected; the employee received the reason",
   "Đã tự in lại phiếu bếp": "Kitchen ticket reprinted automatically",
+  "Đã vào bàn": "Table opened",
+  "Đã vào đơn": "Order opened",
   "Đã vô hiệu": "Disabled",
   "Đã về": "Went home",
   "Đã về sơ đồ — máy khác thử «Lấy quyền» nếu vẫn báo đang sửa": "Returned to the floor plan — if it still says editing, try \"Take control\" on another device",
@@ -13450,8 +13462,10 @@
   "Đơn vị tính *": "Unit *",
   "Đơn vị vận chuyển": "Carrier",
   "Đơn vị: ": "Unit: ",
+  "Đơn vừa chuyển sang máy khác": "Order moved to another device",
   "Đơn xác nhận → hoàn thành bán hàng COD (trừ tồn), thu tiền khi giao.": "Confirmed order → COD sale completed (stock deducted), cash collected on delivery.",
   "Đơn đang chờ gửi lên máy chủ.": "The order is waiting to be sent to the server.",
+  "Đơn đang mở trên máy khác": "Order open on another device",
   "Đơn đã có trả hàng — cần điều chỉnh / thay thế hóa đơn": "Order has a return — invoice must be adjusted / replaced",
   "Đơn đã duyệt": "Approved orders",
   "Đơn đã huỷ": "Order cancelled",
@@ -29878,6 +29892,14 @@
    "{0} timekeeping locations"
   ],
   [
+   "{0} vừa vào bàn này nên máy này chỉ xem. Cần làm tiếp thì bấm nhãn khóa ở đầu đơn.",
+   "{0} just opened this table, so this device is view-only. To continue here, tap the lock label at the top of the order."
+  ],
+  [
+   "{0} vừa vào đơn này nên máy này chỉ xem. Cần làm tiếp thì bấm nhãn khóa ở đầu đơn.",
+   "{0} just opened this order, so this device is view-only. To continue here, tap the lock label at the top of the order."
+  ],
+  [
    "{0} xem",
    "Seen by {0}"
   ],
@@ -30538,6 +30560,10 @@
    "{0} open"
   ],
   [
+   "{0} đang mở bàn này.",
+   "{0} has this table open."
+  ],
+  [
    "{0} đang mở trên {1}",
    "{0} is open on {1}"
   ],
@@ -30550,8 +30576,16 @@
    "{0} is open on {1} — the server won't allow overwriting.\n\nNot saved (edited while offline): {2}\n\nCurrently on the server: {3}\n\nThis device sends the unsaved part automatically when that device leaves the table or its table hold expires — items from both devices are kept, no items are lost."
   ],
   [
+   "{0} đang mở đơn này.",
+   "{0} has this order open."
+  ],
+  [
    "{0} đang phục vụ",
    "{0} being served"
+  ],
+  [
+   "{0} đang thu tiền bàn này — đợi thu xong rồi thử lại",
+   "{0} is taking payment for this table — wait until it is done, then try again"
   ],
   [
    "{0} đang xử lý · {1} đã xong",
@@ -32240,6 +32274,10 @@
   [
    "Đã chọn: {0} ({1})",
    "Selected: {0} ({1})"
+  ],
+  [
+   "Đã chọn: {0} · {1}",
+   "Selected: {0} · {1}"
   ],
   [
    "Đã chọn: {0}/{1}",

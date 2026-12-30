@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +7,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using ZKTecoADMS.Api.Controllers;
+using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Application.DTOs.Permissions;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
@@ -116,6 +119,112 @@ public class PosOpenTableOnceTests(PosPgFixture fx) : PosFlowTestBase(fx)
             Assert.Equal(2, Assert.Single(state.Order!.Lines).Qty);
         }
         Assert.Equal("A", (await OrderAsync(s.Order)).LockedByDeviceId);
+    }
+
+    /// <summary>Tài khoản order: tạo đơn được, không có quyền thu tiền (PosSell · Duyệt).</summary>
+    sealed class WaiterOnly : IModulePermissionService
+    {
+        public Task<IReadOnlyDictionary<string, ModulePermissionDto>> GetEffectivePermissionsAsync(
+            Guid userId, string role, Guid? storeId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, ModulePermissionDto>>(new Dictionary<string, ModulePermissionDto>());
+
+        public Task<bool> HasPermissionAsync(Guid userId, string role, Guid? storeId, string module,
+            ModulePermissionAction action, CancellationToken cancellationToken = default) =>
+            Task.FromResult(action != ModulePermissionAction.Approve);
+    }
+
+    /// <summary>Máy của một bạn order khác (tài khoản riêng, không được thu tiền).</summary>
+    static PosSalesController Waiter(ZKTecoDbContext db, Shop s, Guid user)
+    {
+        var c = PosPgFixture.As(new PosSalesController(db, null!, new WaiterOnly(), null!, null!), s.Store, "Employee");
+        var id = (ClaimsIdentity)c.HttpContext.User.Identity!;
+        id.RemoveClaim(id.FindFirst("id"));
+        id.AddClaim(new Claim("id", user.ToString()));
+        return c;
+    }
+
+    async Task<ActionResult<AppResponse<PosSalesController.DraftLockStateDto>>> WaiterLockAsync(
+        Shop s, Guid user, string device, bool force = false, bool takeOver = false)
+    {
+        await using var db = Fx.NewDb();
+        return await Waiter(db, s, user).LockDraft(s.Order,
+            new PosSalesController.DraftLockRequestDto(device, "Máy " + device, force, WithOrder: true, TakeOver: takeOver));
+    }
+
+    async Task<ActionResult<AppResponse<PosSalesController.DraftLockStateDto>>> BeatAsync(Shop s, Guid user, string device, bool paying = false)
+    {
+        await using var db = Fx.NewDb();
+        return await Waiter(db, s, user).HeartbeatDraftLock(s.Order,
+            new PosSalesController.DraftLockRequestDto(device, "Máy " + device, Paying: paying));
+    }
+
+    /// <summary>Máy giữ bàn thôi gia hạn từ [seconds] giây trước (hết pin, văng app, mất mạng).</summary>
+    async Task WentSilentAsync(Shop s, int seconds)
+    {
+        await using var db = Fx.NewDb();
+        await db.PosSaleOrders.Where(o => o.Id == s.Order)
+            .ExecuteUpdateAsync(x => x.SetProperty(o => o.LockedAt, DateTime.UtcNow.AddSeconds(-seconds)));
+    }
+
+    [Fact]
+    public async Task May_giu_ban_tat_ngang_thi_ban_order_khac_vao_duoc()
+    {
+        if (NoDb) return;
+        var s = await ShopAsync();
+        Guid an = Guid.NewGuid(), binh = Guid.NewGuid();
+        Data(await WaiterLockAsync(s, an, "A"));
+        await WentSilentAsync(s, 50);
+        // Sơ đồ báo «tạm rời» sau 45 giây: bạn order khác (không có quyền thu tiền) chạm vào bàn là vào được, không phải đợi khóa
+        // tự hết hạn sau 10 phút.
+        var got = Data(await WaiterLockAsync(s, binh, "B", force: true));
+        Assert.True(got.IsLockedByMe);
+        Assert.Single(got.Order!.Lines);
+        // Máy kia bật lại: bị báo ai đang giữ, không giành ngược.
+        Assert.IsType<ConflictObjectResult>((await BeatAsync(s, an, "A")).Result);
+        Assert.IsType<ConflictObjectResult>((await WaiterLockAsync(s, an, "A", force: true)).Result);
+        Assert.Equal("B", (await OrderAsync(s.Order)).LockedByDeviceId);
+    }
+
+    [Fact]
+    public async Task Bam_vao_ban_nay_thi_lay_duoc_ban_may_khac_dang_mo()
+    {
+        if (NoDb) return;
+        var s = await ShopAsync();
+        Guid an = Guid.NewGuid(), binh = Guid.NewGuid();
+        var before = Data(await WaiterLockAsync(s, an, "A"));
+        Assert.IsType<ConflictObjectResult>((await WaiterLockAsync(s, binh, "B", force: true)).Result);
+        var got = Data(await WaiterLockAsync(s, binh, "B", takeOver: true));
+        Assert.True(got.IsLockedByMe);
+        // Số phiên bản tăng: máy A đang lưu dở với số cũ bị từ chối, không ghi đè máy B.
+        Assert.True(got.LockVersion > before.LockVersion);
+        Assert.IsType<ConflictObjectResult>((await BeatAsync(s, an, "A")).Result);
+        await using var db = Fx.NewDb();
+        var late = await Waiter(db, s, an).UpdateSale(s.Order, new PosSalesController.UpdateSaleDto(
+            [new PosSalesController.SaleLineDto(s.Product, 9, null, 20000, null)], 0, 0, "Tiền mặt", null, null, null,
+            Complete: false, ServiceResourceId: s.Table, ExpectedLockVersion: before.LockVersion, DeviceId: "A", DeviceName: "Máy A"));
+        Assert.Contains("đang được mở bởi", Error(late));
+        // A muốn làm tiếp thì cũng bấm «Vào bàn này».
+        Assert.True(Data(await WaiterLockAsync(s, an, "A", takeOver: true)).IsLockedByMe);
+    }
+
+    [Fact]
+    public async Task May_kia_dang_thu_tien_thi_khong_lay_ban_duoc()
+    {
+        if (NoDb) return;
+        var s = await ShopAsync();
+        Guid an = Guid.NewGuid(), binh = Guid.NewGuid();
+        Data(await WaiterLockAsync(s, an, "A"));
+        Assert.Null(Error(await BeatAsync(s, an, "A", paying: true)));
+        var r = await WaiterLockAsync(s, binh, "B", takeOver: true);
+        Assert.IsType<ConflictObjectResult>(r.Result);
+        Assert.Contains("đang thu tiền bàn này", Error(r));
+        // Máy A thoát màn thanh toán.
+        Assert.Null(Error(await BeatAsync(s, an, "A")));
+        Assert.True(Data(await WaiterLockAsync(s, binh, "B", takeOver: true)).IsLockedByMe);
+        // Máy B thu tiền rồi tắt ngang: sau 45 giây không còn chặn.
+        Assert.Null(Error(await BeatAsync(s, binh, "B", paying: true)));
+        await WentSilentAsync(s, 50);
+        Assert.True(Data(await WaiterLockAsync(s, an, "A", force: true)).IsLockedByMe);
     }
 
     [Fact]
