@@ -1560,6 +1560,7 @@ public partial class PosSalesController(
         }
 
         var storeId = RequiredStoreId;
+        dto = dto with { Lines = await CleanQtyAsync(storeId, dto.Lines) };
 
         // Đơn offline gửi lại (lần trước đã tới server nhưng máy mất mạng lúc nhận kết quả) → trả đơn đã tạo.
         if (offlineNo != null

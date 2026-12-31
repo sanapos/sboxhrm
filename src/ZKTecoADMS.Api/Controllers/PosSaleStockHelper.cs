@@ -673,7 +673,9 @@ internal static class PosSaleStockHelper
         IEnumerable<(Guid ProductId, decimal Qty, Guid? VariantId, Guid? UnitId)> lineInputs,
         IReadOnlyCollection<Guid>? keepDeletedProductIds = null)
     {
-        var inputs = lineInputs.ToList();
+        // Dòng số lượng 0 không giữ chỗ gì. Trước đây một dòng 0 đã lỡ lưu làm mọi lần lưu, xóa, thu tiền của đơn đều bị từ chối
+        // «Số lượng không hợp lệ», kể cả khi xóa chính dòng đó.
+        var inputs = lineInputs.Where(l => l.Qty > 0).ToList();
         var needs = new Dictionary<Guid, decimal>();
         if (inputs.Count == 0) return (needs, null);
 
@@ -740,6 +742,35 @@ internal static class PosSaleStockHelper
         }
 
         return (needs, null);
+    }
+
+    /// <summary>Dịch vụ tính giờ trong các hàng này — chỉ dòng của chúng được phép có số lượng 0 (phòng vừa mở).</summary>
+    internal static async Task<HashSet<Guid>> TimedServiceIdsAsync(
+        ZKTecoDbContext db, Guid storeId, IEnumerable<Guid> productIds, CancellationToken ct = default)
+    {
+        var ids = productIds.Distinct().ToList();
+        var modes = PosServiceBillingHelper.TimedModes;
+        return (await db.PosProducts.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => ids.Contains(p.Id) && p.StoreId == storeId && p.ProductType == PosProductType.Service
+                        && modes.Contains(p.ServiceBillingMode))
+            .Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+    }
+
+    /// <summary>
+    /// Bỏ khỏi đơn tạm những dòng số lượng 0 đã lỡ lưu (xem <see cref="PosQtyRules.Clean"/>) trước khi hoàn thành theo dòng trên
+    /// máy chủ. Dòng tính giờ đang 0 vẫn giữ.
+    /// </summary>
+    internal static async Task DropZeroQtyLinesAsync(
+        ZKTecoDbContext db, Guid storeId, PosSaleOrder order, CancellationToken ct = default)
+    {
+        var empty = order.Lines.Where(l => l.Deleted == null && l.Qty == 0).ToList();
+        if (empty.Count == 0) return;
+        var timed = await TimedServiceIdsAsync(db, storeId, empty.Select(l => l.ProductId), ct);
+        foreach (var line in empty.Where(l => !timed.Contains(l.ProductId)))
+        {
+            order.Lines.Remove(line);
+            db.PosSaleOrderLines.Remove(line);
+        }
     }
 
     /// <summary>

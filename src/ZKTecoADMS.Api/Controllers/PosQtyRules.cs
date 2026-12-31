@@ -8,6 +8,20 @@ public static class PosQtyRules
 {
     public static bool IsWhole(decimal qty) => qty == decimal.Truncate(qty);
 
+    /// <summary>Số lượng như lúc nằm trong CSDL: cột giữ 4 số lẻ.</summary>
+    public static decimal Stored(decimal qty) => Math.Round(qty, 4, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Bỏ phần dư của phép tính số thực trên máy bán: 1,9999999999999998 là 2; 1 − 0,1 mười lần còn 1e-16 là 0. Trước đây số dư đó
+    /// qua được bước kiểm «lớn hơn 0» rồi ghi xuống thành 0,0000 — đơn có dòng số lượng 0 thì không lưu, xóa, thu tiền được nữa.
+    /// Số lẻ thật hơn 4 chữ số (hàng bán theo diện tích) giữ nguyên để thành tiền khớp máy bán.
+    /// </summary>
+    public static decimal Clean(decimal qty)
+    {
+        var stored = Stored(qty);
+        return stored == 0 || Math.Abs(qty - stored) < 0.000000001m ? stored : qty;
+    }
+
     /// <summary>Dịch vụ tính giờ (karaoke / bi-a / phòng): SL do đồng hồ tính, luôn lẻ được — không theo cờ.</summary>
     public static bool IsTimedService(PosProduct product) =>
         product.ProductType == PosProductType.Service &&

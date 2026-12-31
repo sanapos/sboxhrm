@@ -601,7 +601,9 @@ public partial class PosSellIndustryController
         var items = dto?.Items?
             .Where(x => x.LineId != Guid.Empty && x.Qty > 0)
             .GroupBy(x => x.LineId)
-            .Select(g => new SplitBillItemDto { LineId = g.Key, Qty = g.Sum(x => x.Qty) })
+            // Máy bán gửi 0,29999999999999993 của dòng 0,3: không làm tròn thì dòng gốc còn 7e-17, ghi xuống thành dòng số 0.
+            .Select(g => new SplitBillItemDto { LineId = g.Key, Qty = PosQtyRules.Stored(g.Sum(x => x.Qty)) })
+            .Where(x => x.Qty > 0)
             .ToList() ?? [];
         if (items.Count == 0)
             return BadRequest(AppResponse<object>.Fail("Chọn ít nhất một món để tách bill"));

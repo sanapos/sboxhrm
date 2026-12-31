@@ -147,6 +147,7 @@ public static class PosOnlineOrderHelper
             return (true, null);
         if (order.Status != PosSaleOrderStatus.Draft)
             return (false, "Đơn không ở trạng thái tạm");
+        await PosSaleStockHelper.DropZeroQtyLinesAsync(db, storeId, order, ct);
         if (order.Lines.Count(l => l.Deleted == null) == 0)
             return (false, "Đơn trống");
 

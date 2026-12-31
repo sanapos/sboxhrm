@@ -152,6 +152,7 @@ public class PosQrTableOrderController(
             }
         }
 
+        foreach (var x in dto?.Items ?? []) x.Qty = PosQtyRules.Clean(x.Qty);
         var rawItems = dto?.Items?
             .Where(x => x.ProductId != Guid.Empty && x.Qty > 0)
             .ToList() ?? [];

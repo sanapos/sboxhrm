@@ -46,6 +46,8 @@ public partial class PosSalesController
         decimal RateOf(Guid productId, decimal? percent) =>
             rated && !timed.Contains(productId) ? PosOrderDiscountHelper.Rate(percent ?? 0) ?? 0 : 0;
 
+        // So theo số đã lưu: máy bán nhớ 0,1 thành 0,09999999999999998 thì không phải là máy khác vừa sửa — trước đây món đã xóa
+        // bị thêm lại với số lượng 1e-17 (ghi xuống thành dòng số 0) hoặc bị báo oan lúc thu tiền.
         var counts = new Dictionary<string, Dictionary<decimal, (decimal B, decimal C, decimal S)>>();
         void Count(string key, decimal rate, decimal b = 0, decimal c = 0, decimal s = 0)
         {
@@ -56,7 +58,7 @@ public partial class PosSalesController
         foreach (var l in server)
             Count(Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId), RateOf(l.ProductId, l.DiscountPercent), s: l.Qty);
         foreach (var l in client)
-            Count(Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId), RateOf(l.ProductId, l.DiscountPercent), c: l.Qty);
+            Count(Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId), RateOf(l.ProductId, l.DiscountPercent), c: PosQtyRules.Stored(l.Qty));
         var serverById = server.ToDictionary(l => l.Id);
         foreach (var l in baseLines)
         {
@@ -64,7 +66,7 @@ public partial class PosSalesController
             var key = l.Id is Guid id && serverById.TryGetValue(id, out var row)
                 ? Key(row.ProductId, row.VariantId, row.ToppingsJson, row.LineNote, row.UnitId)
                 : Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId);
-            Count(key, RateOf(l.ProductId, l.DiscountPercent), b: l.Qty);
+            Count(key, RateOf(l.ProductId, l.DiscountPercent), b: PosQtyRules.Stored(l.Qty));
         }
 
         var result = client.ToList();
@@ -156,6 +158,19 @@ public partial class PosSalesController
             }
             return change - delta;
         }
+    }
+
+    /// <summary>
+    /// Giỏ máy bán gửi, đã bỏ phần dư số thực và các dòng về 0 (món vừa bớt hết). Dịch vụ tính giờ đang 0 giờ vẫn giữ dòng.
+    /// </summary>
+    async Task<List<SaleLineDto>> CleanQtyAsync(Guid storeId, List<SaleLineDto>? lines)
+    {
+        var clean = (lines ?? []).ConvertAll(l => l with { Qty = PosQtyRules.Clean(l.Qty) });
+        var empty = clean.Where(l => l.Qty == 0).Select(l => l.ProductId).ToList();
+        if (empty.Count == 0) return clean;
+        var timed = await PosSaleStockHelper.TimedServiceIdsAsync(dbContext, storeId, empty);
+        clean.RemoveAll(l => l.Qty == 0 && !timed.Contains(l.ProductId));
+        return clean;
     }
 
     /// <summary>Đổi số lượng một dòng máy bán gửi: dòng giảm theo % thì tiền giảm đổi theo.</summary>

@@ -139,6 +139,8 @@ public partial class PosSalesController
             }
         }
 
+        dto = dto with { Lines = await CleanQtyAsync(storeId, dto.Lines) };
+
         // Bớt / xóa món đã báo bếp (kể cả xóa sạch giỏ, thanh toán giỏ đã bớt) — đơn offline đã bán thật, không chặn.
         if (offlineNo == null
             && await DenyVoidKitchenSentAsync(storeId, order.Lines ?? [], dto.Lines ?? []) is { } voidDenied)
@@ -1325,6 +1327,7 @@ public partial class PosSalesController
         if (order.Status == PosSaleOrderStatus.Completed) return await DoneByOtherAsync(order);
         if (order.Status != PosSaleOrderStatus.Draft)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn không ở trạng thái tạm"));
+        await PosSaleStockHelper.DropZeroQtyLinesAsync(dbContext, storeId, order);
         if (order.Lines.Count == 0)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn trống"));
 
@@ -1366,6 +1369,7 @@ public partial class PosSalesController
         if (order.Status == PosSaleOrderStatus.Completed) return await DoneByOtherAsync(order);
         if (order.Status != PosSaleOrderStatus.Draft)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn không ở trạng thái tạm"));
+        await PosSaleStockHelper.DropZeroQtyLinesAsync(dbContext, storeId, order);
         // Đơn có dịch vụ tính giờ (karaoke / bi-a / KS) hoàn thành từ màn Đơn hàng: tính lại giờ tới lúc thanh toán
         // (trước đây dùng SL lưu lúc mở bàn → 0 giờ báo lỗi «Số lượng không hợp lệ» hoặc thu thiếu tiền giờ).
         // KHÔNG lưu ngay: chỉ ghi cùng giao dịch thanh toán. Trước đây SaveChanges ở đây, trước các bước kiểm tra
@@ -1430,6 +1434,7 @@ public partial class PosSalesController
                 if (order.Status == PosSaleOrderStatus.Completed) return await DoneByOtherAsync(order);
                 if (order.Status != PosSaleOrderStatus.Draft)
                     return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn không ở trạng thái tạm"));
+                await PosSaleStockHelper.DropZeroQtyLinesAsync(dbContext, storeId, order);
                 if (order.Lines.Count == 0)
                     return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn trống"));
                 await RecalcTimedLinesOnCompleteAsync(storeId, order, sellSettingsComplete);
