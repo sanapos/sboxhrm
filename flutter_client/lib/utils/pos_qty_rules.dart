@@ -12,6 +12,15 @@ class PosQtyRules {
 
   static bool isWhole(double qty) => qty == qty.roundToDouble();
 
+  /// Bỏ phần dư của phép cộng trừ số thực, như máy chủ: 1,2 − 1 = 0,19999999999999996 → 0,2; 0,3 trả 0,3 còn 5e-17 → 0.
+  /// Số lẻ thật hơn 4 chữ số (bán theo diện tích, giờ) giữ nguyên, làm tròn là lệch tiền.
+  static double settle(double qty) {
+    if (!qty.isFinite) return qty;
+    final r = (qty * 10000).roundToDouble() / 10000;
+    if (r == 0) return 0;
+    return (qty - r).abs() < 1e-9 ? r : qty;
+  }
+
   /// Hàng bật được «Bán số lẻ»: mọi loại (hàng hóa, NVL, topping, dịch vụ, combo) trừ hàng seri,
   /// gói buổi / thẻ tập (cấp buổi nguyên) và dịch vụ tính giờ (số giờ lẻ do đồng hồ tính) — như API.
   static bool canUseDecimal(PosProduct product) =>

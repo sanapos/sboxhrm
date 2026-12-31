@@ -589,7 +589,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
     final i = _cart.indexWhere((c) =>
         c.line.productId == p.id && (c.line.unitName ?? '') == unit);
     if (i >= 0) {
-      setState(() => _cart[i].line.qty += qty);
+      setState(() => _cart[i].line.qty = PosQtyRules.settle(_cart[i].line.qty + qty));
       return;
     }
     final row = _QLine(
@@ -713,7 +713,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
 
   void _adjustQty(int i, double delta) {
     if (i < 0 || i >= _cart.length) return;
-    final next = _cart[i].line.qty + delta;
+    final next = PosQtyRules.settle(_cart[i].line.qty + delta);
     if (next <= 0) {
       _removeRow(i);
       return;

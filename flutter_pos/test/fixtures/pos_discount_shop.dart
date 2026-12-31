@@ -33,13 +33,17 @@ import 'store_disk.dart';
 /// Quán thử của các bài giảm giá: máy bán thật trên máy chủ giả, có nhớ tiền giảm và mức % như máy chủ thật.
 /// Gọi [useShop] ở đầu `main`. Đặt SBOX_SHOT_DIR để lưu ảnh từng bước.
 
-Map<String, Object?> _product(String id, String name, double price) => {
+Map<String, Object?> _product(String id, String name, double price, {bool byWeight = false}) => {
       'id': id, 'productCode': id.toUpperCase(), 'name': name, 'categoryId': 'c0', 'basePrice': price, 'onHandQty': 99,
       'productType': '0', 'isActive': true, 'isDirectSale': true, 'units': <Object>[], 'variants': <Object>[],
+      'allowDecimalQty': byWeight,
     };
 final _menu = {
   for (final p in [_product('p1', 'Lẩu thái', 200000), _product('p2', 'Nước ép', 100000)]) p['id']! as String: p,
 };
+
+/// Thêm vào thực đơn một món bán theo cân (bật «Bán số lẻ»); gọi trong `setUpAll`.
+void addDishByWeight(String id, String name, double price) => _menu[id] = _product(id, name, price, byWeight: true);
 
 String _num(double v) => v % 1 == 0 ? '${v.round()}' : '$v';
 String _cut(double amount, double? percent) => '${amount.round()} · ${percent == null ? 'tiền' : '${_num(percent)}%'}';
@@ -47,9 +51,12 @@ double? _rate(Object? sent) => sent is num && sent > 0 ? sent.toDouble() : null;
 
 /// Một dòng món trên đơn. [percent] trống = giảm số tiền cố định; [discount] gồm cả khuyến mãi của món.
 class ShopLine {
-  ShopLine(this.dish, {this.qty = 1, this.discount = 0, this.percent});
+  ShopLine(this.dish, {this.qty = 1, this.discount = 0, this.percent, this.sent = 0});
   final String dish;
   final double qty, discount;
+
+  /// Phần đã báo bếp.
+  final double sent;
   final double? percent;
   double get price => _menu[dish]!['basePrice']! as double;
   double get total => qty * price - discount;
@@ -113,7 +120,7 @@ class ShopServer {
           {
             'id': 'l-${o.id}-$i', 'productId': l.dish, 'productName': _menu[l.dish]!['name'], 'productCode': l.dish,
             'qty': l.qty, 'unitPrice': l.price, 'discountAmount': l.discount, if (knowsPercent) 'discountPercent': l.percent,
-            'lineTotal': l.total,
+            'lineTotal': l.total, 'kitchenSentQty': l.sent,
           },
       ],
     };
@@ -137,7 +144,8 @@ class ShopServer {
             ShopLine('${l['productId']}',
                 qty: (l['qty'] as num).toDouble(),
                 discount: ((l['discountAmount'] ?? 0) as num).toDouble(),
-                percent: knowsPercent ? _rate(l['discountPercent']) : null),
+                percent: knowsPercent ? _rate(l['discountPercent']) : null,
+                sent: ((l['kitchenSentQty'] ?? 0) as num).toDouble()),
         ];
         o.promotions = body['promotionsJson'] as String?;
         final sent = (body['discount'] as num).toDouble();
@@ -173,9 +181,9 @@ class ShopServer {
       ]);
     }
     if (p.contains('/api/pos/promotions')) return json(promotions);
-    if (p.endsWith('/api/pos/catalog/categories')) return json([{'id': 'c0', 'name': 'Món', 'productCount': 2}]);
+    if (p.endsWith('/api/pos/catalog/categories')) return json([{'id': 'c0', 'name': 'Món', 'productCount': _menu.length}]);
     if (p.endsWith('/api/pos/products') || p.endsWith('/api/pos/sales/products')) {
-      return json({'items': [..._menu.values], 'total': 2, 'totalCount': 2, 'page': 1, 'totalPages': 1});
+      return json({'items': [..._menu.values], 'total': _menu.length, 'totalCount': _menu.length, 'page': 1, 'totalPages': 1});
     }
     return json(const []);
   });

@@ -350,13 +350,14 @@ class _SellCartLine {
     required this.displayCode,
     required this.unitPrice,
     required this.unitViews,
-    this.qty = 1,
+    double qty = 1,
     this.lineNote,
     this.discountIsPercent = false,
     this.discountInput = 0,
     this.vatRate = 8,
     this.vatExempt = false,
   })  : _unitLabel = unitLabel,
+        _qty = PosQtyRules.settle(qty),
         noteCtrl = TextEditingController(),
         priceCtrl = TextEditingController(text: _posLinePriceText(unitPrice)),
         discountCtrl = TextEditingController(
@@ -400,11 +401,18 @@ class _SellCartLine {
   double timeSurcharge = 0;
   String displayCode;
   double unitPrice;
-  double qty;
+
+  /// SL của dòng. Gán kiểu gì (cộng, trừ, gộp, tách, tải lại) cũng bỏ phần dư số thực: trước đây món bán lẻ trả hết
+  /// mà còn dư 5e-17 thì nằm lại giỏ với SL 0, máy chủ nhận dòng 0 đó là đơn không lưu, không thu tiền được nữa.
+  double get qty => _qty;
+  set qty(double v) => _qty = PosQtyRules.settle(v);
+  double _qty;
   /// Số lượng đã gửi in báo kho (theo dòng giỏ hiện tại).
   double warehouseSlipPrintedQty = 0;
   /// Số lượng đã báo chế biến / gửi bếp (không báo lại nếu chưa tăng SL).
-  double kitchenSentQty = 0;
+  double get kitchenSentQty => _kitchenSentQty;
+  set kitchenSentQty(double v) => _kitchenSentQty = PosQtyRules.settle(v);
+  double _kitchenSentQty = 0;
   /// Topping + ghi chú lúc báo bếp gần nhất — đổi sau đó là phần bổ sung, không phải món mới.
   String? kitchenSentContent;
   /// Phiên order (lượt báo chế biến) — 1 = lần báo đầu, 2 = gọi thêm…; 0 = chưa báo.
@@ -521,7 +529,7 @@ class _SellCartLine {
   /// SL còn chưa báo bếp (chỉ phần mới).
   double get kitchenPendingQty => _neverToKitchen
       ? 0
-      : (qty - kitchenSentQty).clamp(0.0, double.infinity);
+      : PosQtyRules.settle(qty - kitchenSentQty).clamp(0.0, double.infinity);
 
   /// Karaoke / phòng giờ, khách sạn: tiền giờ của phòng không phải món chế biến — trước đây mang nhãn «Chưa báo
   /// bếp», in ra phiếu bếp và chặn lúc thanh toán. Salon giữ nguyên: dịch vụ theo giờ vẫn báo được cho kỹ thuật viên.
@@ -603,7 +611,7 @@ class _SellCartLine {
 
   /// SL còn phải in tem ly: phần chưa in và phần in lại vì đổi ghi chú / topping.
   double get cupLabelPendingQty =>
-      (qty - cupLabelPrintedQty + cupLabelStaleQty).clamp(0.0, double.infinity);
+      PosQtyRules.settle(qty - cupLabelPrintedQty + cupLabelStaleQty).clamp(0.0, double.infinity);
 
   bool get kitchenFullySent => !_neverToKitchen && kitchenPendingQty <= 0 && !kitchenContentChanged && qty > 0;
 
@@ -14190,7 +14198,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     final productName = line.product.name;
     final kitchenVoid =
         _isTableOrderMode ? returnQty.clamp(0.0, line.kitchenSentQty) : 0.0;
-    final nextQty = current - returnQty;
+    final nextQty = PosQtyRules.settle(current - returnQty);
     final ticket = kitchenVoid > 0
         ? KitchenTicketLine(
             productName: productName,
@@ -14368,7 +14376,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       return;
     }
     final qtyBefore = line.qty;
-    final next = qtyBefore + delta;
+    final next = PosQtyRules.settle(qtyBefore + delta);
     if (next > 0) {
       final err = PosQtyRules.validate(line.product, next, action: 'Đổi SL');
       if (err != null) {
@@ -14441,7 +14449,7 @@ class _PosSellScreenState extends State<_PosSellBody>
 
     // Giảm SL vào phần đã báo bếp → xác nhận + in phiếu hủy ngay (không ghi đúp).
     if (delta < 0 && line.kitchenSentQty > next && _isTableOrderMode) {
-      final cut = line.kitchenSentQty - next;
+      final cut = PosQtyRules.settle(line.kitchenSentQty - next);
       if (cut > 0) {
         if (!await _confirmKitchenVoidPrintNow(
             productName: line.product.name, qty: cut)) {
@@ -16964,7 +16972,7 @@ class _PosSellScreenState extends State<_PosSellBody>
   }
 
   double _warehouseSlipPendingQty(_SellCartLine line) =>
-      (line.qty - line.warehouseSlipPrintedQty).clamp(0.0, double.infinity);
+      PosQtyRules.settle(line.qty - line.warehouseSlipPrintedQty).clamp(0.0, double.infinity);
 
   bool _hasWarehouseSlipPending() =>
       _tab.cart.any((l) => _warehouseSlipPendingQty(l) > 0);
