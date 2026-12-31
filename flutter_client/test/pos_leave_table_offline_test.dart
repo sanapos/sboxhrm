@@ -54,6 +54,19 @@ Future<void> _catalog(String store, List<PosProduct> items) => PosSellCatalogCac
     syncedAt: DateTime.now().toUtc().add(Duration(milliseconds: ++_asked)),
     fullSyncedAt: DateTime.now());
 
+/// Chờ danh mục của [store] ghi xong xuống máy: app gom 0,7 giây rồi mới ghi, máy bận thì còn lâu hơn. Trước đây bài chờ
+/// cứng 0,9 giây nên chạy chung cả bộ có lượt hỏng oan.
+Future<void> _catalogSaved(String store) async {
+  final prefs = await SharedPreferences.getInstance();
+  final mark = RegExp('^pos_sell_catalog_v5_${RegExp.escape(store)}(__b_.*)?_at\$');
+  for (final k in prefs.getKeys().where(mark.hasMatch).toList()) {
+    await prefs.remove(k);
+  }
+  for (var i = 0; i < 100 && !prefs.getKeys().any(mark.hasMatch); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
 /// Hóa đơn tạm trên máy chủ giả: món (mã → số lượng), máy đang giữ quyền sửa.
 class _Order {
   _Order(this.id, this.table, [Map<String, double>? qty]) : qty = {...?qty};
@@ -1422,7 +1435,7 @@ void main() {
       expect((since.last.isAfter(since.first), at.difference(since.last)), (true, const Duration(seconds: 5)));
 
       // Bán ở chi nhánh khác rồi quay lại: bản nạp từ máy có thể chưa có phần vừa vá, phải hỏi lại từ mốc của chính nó.
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await _catalogSaved(store);
       await _catalog('$store-khac', [PosProduct.fromJson(_menu['p1']!)]);
       await pull.run('$store-khac');
       await run();
@@ -1675,7 +1688,7 @@ void main() {
           };
       await service((told) async {
         await has(10, 1);
-        await Future<void>.delayed(const Duration(milliseconds: 900));
+        await _catalogSaved(store);
         // Mạng chập chờn: gửi hỏng vài lần rồi mới tới nơi. Từ đó danh mục chưa hỏi lại lần nào nên phần này chắc chắn chưa trừ.
         Future<void> sentAtLast() async {
           srv.online = false;
@@ -1688,7 +1701,7 @@ void main() {
         await off.addSale(sale(1, 'CN-A'));
         await sentAtLast();
         expect((await now(), off.localStock().isEmpty, taken.length), ((6, 0), true, 1), reason: srv.log.join(' · '));
-        await Future<void>.delayed(const Duration(milliseconds: 900));
+        await _catalogSaved(store);
         await _catalog('$store-khac', [PosProduct.fromJson(_menu['p1']!)]);
         expect(await now(), (6, 0), reason: 'đã ghi xuống máy, app bị tắt cũng không mất');
 
